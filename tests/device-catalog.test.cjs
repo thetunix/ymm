@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const sends=[],calls=[];
+const context={module:{exports:{}},URL,console,require:name=>{
+  if(name==='../yandex')return {getTracks:async(token,ids)=>{calls.push({token,ids});return ids.map(id=>({id,title:'Original '+id,artist:'Artist',durationMs:2000,cover:'https://fixture/cover.jpg'}));}};
+  if(name==='../http')return {send:(res,status,data)=>sends.push({status,data})};
+  if(name==='../overrides')return {applyOverrides:items=>items};
+  if(name==='../store')return {db:{uploads:{}},save:{}};
+  throw Error('Unexpected module '+name);
+}};
+vm.runInNewContext(fs.readFileSync(require.resolve('../src/routes/catalog'),'utf8'),context);
+(async()=>{
+  async function run(ids){const u=new URL('http://fixture/api/tracks?ids='+encodeURIComponent(ids));return context.module.exports({req:{method:'GET'},res:{},p:u.pathname,u,s:{token:'fixture-token'}});}
+  assert.equal(await run('42,43,42'),true);assert.equal(sends.at(-1).status,200);assert.equal(sends.at(-1).data.items.length,2);assert.deepEqual(Array.from(calls[0].ids),['42','43']);
+  for(const invalid of ['', '../file','u1',Array.from({length:51},(_,i)=>String(i)).join(',')]){await run(invalid);assert.equal(sends.at(-1).status,400);}
+  assert.equal(calls.length,1);console.log('Device catalog batch: normalized metadata, dedupe, bad IDs and 50-item bound PASS (mock upstream)');
+})().catch(e=>{console.error(e);process.exitCode=1;});

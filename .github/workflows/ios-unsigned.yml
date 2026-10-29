@@ -1,0 +1,53 @@
+name: Unsigned iPhone IPA
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack source bundle when uploaded through the browser
+        run: |
+          if [ -f ios-source.zip ] && [ ! -f ios/Sources/AppDelegate.swift ]; then unzip -q ios-source.zip; fi
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd ios
+          xcodegen generate
+      - name: Set unique build number
+        run: |
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}" ios/Info.plist
+      - name: Build unsigned device application
+        run: |
+          xcodebuild -project ios/YMMMusic.xcodeproj -scheme YMMMusic -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build
+      - name: Package real arm64 IPA
+        id: package
+        run: |
+          APP='build/ios/Build/Products/Release-iphoneos/YMM Music.app'
+          test -f "$APP/YMM Music"
+          lipo "$APP/YMM Music" -verify_arch arm64
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
+          DATE=$(TZ=Europe/Moscow date +%Y-%m-%d)
+          NAME="YMM-Music-v${VERSION}-build${BUILD}-${DATE}-unsigned"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          mkdir -p build/package/Payload
+          ditto "$APP" 'build/package/Payload/YMM Music.app'
+          cd build/package
+          zip -qry "$NAME.ipa" Payload
+          printf 'Version: %s\nBuild: %s\nDate (Europe/Moscow): %s\nCommit: %s\nSigning: unsigned\n' "$VERSION" "$BUILD" "$DATE" "$GITHUB_SHA" > BUILD.txt
+          printf '### YMM Music %s (build %s)\n\nDate: %s (Europe/Moscow)\n\nIPA: `%s.ipa`\n\nUnsigned; sign in ESign. Server-side fixes are delivered separately.\n' "$VERSION" "$BUILD" "$DATE" "$NAME" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: |
+            build/package/*.ipa
+            build/package/BUILD.txt
+          retention-days: 7
+          if-no-files-found: error

@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Моя волна — оригинальный шейдер</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#0b0b0d;color:#eee;font-family:-apple-system,Segoe UI,Roboto,sans-serif;padding:20px}
+  h1{font-size:15px;margin:0 0 3px}
+  p.sub{color:#8a8a93;font-size:12px;margin:0 0 16px}
+  .wrap{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
+  .stage{position:relative;width:520px;height:520px;border-radius:16px;overflow:hidden;background:#0d0d10;flex:0 0 auto}
+  canvas{width:100%;height:100%;display:block}
+  .panel{flex:1 1 260px;min-width:250px;background:#141419;border:1px solid #23232b;border-radius:14px;padding:16px}
+  .row{margin-bottom:14px}
+  .row label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:#8a8a93;margin-bottom:6px}
+  input[type=range]{width:100%}
+  input[type=color]{width:100%;height:38px;background:none;border:1px solid #2c2c36;border-radius:8px;cursor:pointer}
+  button{background:#2b2b36;border:none;color:#fff;padding:9px 14px;border-radius:9px;font-size:13px;cursor:pointer;margin-right:6px;margin-bottom:6px}
+  button:hover{background:#3a3a48}
+  button.on{background:#ffcc00;color:#111;font-weight:600}
+  .val{float:right;color:#c9c9d2;font-variant-numeric:tabular-nums}
+  .bars{display:flex;gap:5px;align-items:flex-end;height:38px;margin-top:6px}
+  .bars div{flex:1;background:#ffcc00;border-radius:2px 2px 0 0;height:2px;transition:height .05s}
+  small{color:#6d6d77;font-size:11px;line-height:1.5;display:block;margin-top:10px}
+</style>
+</head>
+<body>
+<h1>«Моя волна» — оригинальный шейдер Яндекс Музыки</h1>
+<p class="sub">Вытащен из vibe-animation-worker. Симплекс-шум + 3 блоба, реакция на звук и лайки.</p>
+
+<div class="wrap">
+  <div class="stage"><canvas id="c" width="650" height="650"></canvas></div>
+
+  <div class="panel">
+    <div class="row">
+      <label>Цвет обложки (averageColor)</label>
+      <input type="color" id="col" value="#d9452b">
+    </div>
+    <div class="row">
+      <label>Состояние</label>
+      <button id="play">▶ Играет</button>
+      <button id="like">♥ Лайк</button>
+      <button id="lite">Lite (2 блоба)</button>
+    </div>
+    <div class="row">
+      <label>Масштаб <span class="val" id="vsc">0.35</span></label>
+      <input type="range" id="scale" min="10" max="90" value="35">
+    </div>
+    <div class="row">
+      <label>Энергия <span class="val" id="ven">0.60</span></label>
+      <input type="range" id="energy" min="5" max="200" value="60">
+    </div>
+    <div class="row">
+      <label>Звук (low / middle / high)</label>
+      <div class="bars"><div id="b0"></div><div id="b1"></div><div id="b2"></div></div>
+      <small>По умолчанию частоты имитируются. Подключи реальный трек — будет как в оригинале.</small>
+      <input type="file" id="audio" accept="audio/*" style="margin-top:8px;font-size:12px;width:100%">
+    </div>
+    <small id="err" style="color:#ff6b6b"></small>
+  </div>
+</div>
+
+<script type="x-shader/x-fragment" id="fragsrc">
+precision highp float;
+
+uniform vec2 vScreenSize;
+uniform float vTime;
+uniform float vScale;
+
+uniform __VEC__ vColorBackground;
+
+uniform vec3 vColor[6];
+uniform vec3 vRotation[3];
+
+uniform float vAudio[3];
+uniform float vReact[3];
+
+uniform vec2 vInteractionPoint;
+uniform float vInteraction;
+
+#define CIRCLE_WIDTH_BASE 0.8
+#define CIRCLE_WIDTH_STEP 0.2
+
+#define SPARK_STRENGTH_BASE 1.0
+#define SPARK_STRENGTH_STEP 0.3
+
+#define CIRCLE_RADIUS_BASE 0.95
+#define CIRCLE_RADIUS_STEP 0.15
+
+#define CIRCLE_OFFSET_BASE 0.0
+#define CIRCLE_OFFSET_STEP 1.57
+
+vec4 permute(vec4 x){return mod(((x*34.0)+1.0)*x, 289.0);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159 - 0.85373472095314 * r;}
+
+float snoise3(vec3 v) {
+  const vec2 C = vec2(0.1666667, 0.3333333);
+  const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+
+  vec3 i  = floor(v + dot(v, C.yyy));
+  vec3 x0 = v - i + dot(i, C.xxx);
+
+  vec3 g = step(x0.yzx, x0.xyz);
+  vec3 l = 1.0 - g;
+  vec3 i1 = min(g.xyz, l.zxy);
+  vec3 i2 = max(g.xyz, l.zxy);
+
+  vec3 x1 = x0 - i1 + 1.0 * C.xxx;
+  vec3 x2 = x0 - i2 + 2.0 * C.xxx;
+  vec3 x3 = x0 - 1. + 3.0 * C.xxx;
+
+  i = mod(i, 289.0);
+  vec4 p = permute( permute( permute(
+             i.z + vec4(0.0, i1.z, i2.z, 1.0 ))
+           + i.y + vec4(0.0, i1.y, i2.y, 1.0 ))
+           + i.x + vec4(0.0, i1.x, i2.x, 1.0 ));
+
+  float n_ = 0.142857142857;
+  vec3 ns = n_ * D.wyz - D.xzx;
+
+  vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+
+  vec4 x_ = floor(j * ns.z);
+  vec4 y_ = floor(j - 7.0 * x_);
+
+  vec4 x = x_ * ns.x + ns.yyyy;
+  vec4 y = y_ * ns.x + ns.yyyy;
+  vec4 h = 1.0 - abs(x) - abs(y);
+
+  vec4 b0 = vec4( x.xy, y.xy );
+  vec4 b1 = vec4( x.zw, y.zw );
+
+  vec4 s0 = floor(b0)*2.0 + 1.0;
+  vec4 s1 = floor(b1)*2.0 + 1.0;
+  vec4 sh = -step(h, vec4(0.0));
+
+  vec4 a0 = b0.xzyw + s0.xzyw*sh.xxyy;
+  vec4 a1 = b1.xzyw + s1.xzyw*sh.zzww;
+
+  vec3 p0 = vec3(a0.xy,h.x);
+  vec3 p1 = vec3(a0.zw,h.y);
+  vec3 p2 = vec3(a1.xy,h.z);
+  vec3 p3 = vec3(a1.zw,h.w);
+
+  vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2, p2), dot(p3,p3)));
+  p0 *= norm.x;
+  p1 *= norm.y;
+  p2 *= norm.z;
+  p3 *= norm.w;
+
+  vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+  m = m * m;
+  return 42.0 * dot(m*m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
+}
+
+float tri(in float x){return abs(fract(x)-.5);}
+vec3 tri3(in vec3 p){return vec3( tri(p.z+tri(p.y*20.)), tri(p.z+tri(p.x*1.)), tri(p.y+tri(p.x*1.)));}
+
+float triNoise3D(in vec3 p, in float spd)
+{
+  float z=0.4;
+  float rz = 0.1;
+  vec3 bp = p;
+  for (float i=0.; i<=4.; i++ )
+  {
+    vec3 dg = tri3(bp*0.01);
+    p += (dg+vTime*.1*spd);
+
+    bp *= 4.;
+    z *= 0.9;
+    p *= 1.6;
+
+    rz+= (tri(p.z+tri(0.6*p.x+0.1*tri(p.y))))/z;
+  }
+  return smoothstep(0.0, 8., rz + sin(rz + sin(z) * 2.8) * 2.2);
+}
+
+vec2 rotate(vec2 p, float a) {
+  float s = sin(a);
+  float c = cos(a);
+  return vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+}
+
+float light(float intensity, float attenuation, float dist) {
+  return intensity / (1.0 + dist + dist * attenuation);
+}
+
+vec4 makeNoiseBlob2(vec2 uv, vec3 color1, vec3 color2, float strength, float offset) {
+  float len = length(uv);
+  float v0, v1, cl;
+  float r0, d0, n0;
+
+  n0 = snoise3( vec3(uv * 1.2 + offset, vTime * 0.5 + offset) ) * 0.5 + 0.5;
+  r0 = mix(0.0, 1.0, n0);
+  d0 = distance(uv, r0 / len * uv);
+  v0 = smoothstep(r0 + 0.1 + (sin(vTime + offset) + 1.0), r0, len);
+
+  v1 = light(0.15 * (1.0 + 1.5 * (-sin(vTime * 2. + offset * 0.5) * 0.5)) + 0.3 * strength, 10.0 , d0);
+
+  vec3 col = mix(color1, color2, uv.y * 2.);
+  col = col + v1;
+  col.rgb = clamp(col.rgb, 0.0, 1.0);
+  return vec4(col, v0);
+}
+
+vec4 makeBlob(vec2 uv,
+              float blob,
+              vec3 color1,
+              vec3 color2,
+              float width,
+              float baseReaction,
+              float likeReaction,
+              float audioStrength,
+              float offset,
+              vec2 noiseOffset) {
+  float len = length(uv);
+
+  float outerRadius = blob + width * 0.5 + baseReaction * (1.0 + max(likeReaction, audioStrength * 0.6) * 50. * baseReaction);
+
+  float strength = max(likeReaction, audioStrength);
+
+  vec4 noise = makeNoiseBlob2(uv * (1.0 - likeReaction * 0.5) + noiseOffset, color1, color2, strength, offset);
+  noise.a = mix(0.0, noise.a, smoothstep(outerRadius, 0.5, len));
+  noise.rgb += 0.6 * likeReaction * (1.0 - smoothstep(0.2, outerRadius * 0.8, len));
+
+  return noise;
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / vScreenSize.xy;
+
+  uv = uv * 2.0 - 1.0;
+  uv.y *= vScreenSize.y / min(vScreenSize.x, vScreenSize.y) / vScale;
+  uv.x *= vScreenSize.x / min(vScreenSize.x, vScreenSize.y) / vScale;
+
+  vec2 ruv = uv * 2.0;
+  float pr = length(ruv);
+  float pa = atan(ruv.y, ruv.x);
+
+  float idx = (pa/3.1415) / 2.0;
+
+  vec2 ruv1 = rotate(uv * 2.0, 3.1415);
+  float pa1 = atan(ruv1.y, ruv1.x);
+  float idx1 = (pa1/3.1415) / 2.0;
+  float idx21 = (pa1/3.1415 + 1.0) / 2.0 * 3.1415;
+
+  float spark = triNoise3D(vec3(idx, 0.0, 0.0), 0.1);
+  spark = mix(spark, triNoise3D(vec3(idx1, 0.0, idx1), 0.1), smoothstep(0.9, 1.0, sin(idx21)));
+  spark = spark * 0.2 + pow(spark, 10.);
+  spark = smoothstep(0.0, spark, 0.3) * spark;
+
+  __VEC__ color = vColorBackground;
+  vec4 blobColor;
+  float floatIndex;
+  float radius;
+
+  float n0 = snoise3(vec3(uv * 1.2, vTime * 0.5));
+
+  for (int i = 0; i < __COUNT__; i++) {
+    floatIndex = float(i);
+    radius = CIRCLE_RADIUS_BASE - CIRCLE_RADIUS_STEP * floatIndex;
+    blobColor = makeBlob(uv,
+                         mix(radius, radius + 0.3, n0),
+                         vColor[i],
+                         vColor[i+3],
+                         CIRCLE_WIDTH_BASE - CIRCLE_WIDTH_STEP * floatIndex,
+                         (SPARK_STRENGTH_BASE - SPARK_STRENGTH_STEP * floatIndex) * spark,
+                         vReact[i],
+                         vAudio[i],
+                         CIRCLE_OFFSET_BASE + CIRCLE_OFFSET_STEP * floatIndex,
+                         rotate(vRotation[i].xy, vTime * vRotation[i].z));
+
+    __MIX__
+  }
+
+  __OUT__
+}
+</script>
+
+<script>
+var VERT = 'precision highp float;\nattribute vec4 position;\nvoid main() { gl_Position = position; }';
+var TRANSPARENT = true;
+
+function buildFrag(count, transparent){
+  var src = document.getElementById('fragsrc').textContent;
+  return src
+    .replace(/__VEC__/g, transparent ? 'vec4' : 'vec3')
+    .replace(/__COUNT__/g, String(count))
+    .replace(/__MIX__/g, transparent
+      ? 'color.rgb = mix(color.rgb, blobColor.rgb, blobColor.a); color.a = max(blobColor.a, color.a);'
+      : 'color = mix(color, blobColor.rgb, blobColor.a);')
+    .replace(/__OUT__/g, transparent
+      ? 'gl_FragColor = color;'
+      : 'gl_FragColor = vec4(color, 1.0);');
+}
+
+/* ---------- твины и цвет (из воркера) ---------- */
+function Tween(cur, tgt, dur){ this.c=cur; this.t=tgt; this.d=dur; this.e=0; }
+Tween.prototype.update=function(v){ this.t=v; this.e=0; };
+Tween.prototype.next=function(dt){
+  var k=Math.min(Math.max(this.e/this.d,0),1);
+  this.e+=dt;
+  this.c=this.c+(this.t-this.c)*k;
+  return this.c;
+};
+
+function hsl2rgb(h,s,l){
+  var f=function(n){
+    var k=(n+h/30)%12, a=s*Math.min(l,1-l);
+    return l - a*Math.max(-1, Math.min(k-3, 9-k, 1));
+  };
+  return [f(0), f(8), f(4)];
+}
+
+function ColorTween(hue){
+  var e=hsl2rgb(hue,1,.5);
+  this.r=new Tween(e[0],e[0],3000);
+  this.g=new Tween(e[1],e[1],3000);
+  this.b=new Tween(e[2],e[2],3000);
+}
+ColorTween.prototype.value=function(){ return [this.r.c, this.g.c, this.b.c]; };
+ColorTween.prototype.update=function(h,s,l){
+  var v=(typeof s==='number'&&typeof l==='number')?hsl2rgb(h,s,l):hsl2rgb(h,1,.5);
+  this.r.update(v[0]); this.g.update(v[1]); this.b.update(v[2]);
+};
+ColorTween.prototype.next=function(dt){ this.r.next(dt); this.g.next(dt); this.b.next(dt); };
+
+function rnd(a,b){ return Math.floor(Math.random()*(Math.floor(b)-a+1))+a; }
+function ot(t){ return (t+280)%360; }
+function ht(t,e){ return (e>=280 && e<360) ? t%360 : t; }
+
+function Palette(hue){
+  hue = hue==null?10:hue;
+  var e=ot(hue), i=ht(e+rnd(30,40),e);
+  this.bottomStart=new ColorTween(e);
+  this.middleStart=new ColorTween(300);
+  this.topStart   =new ColorTween(50);
+  this.bottomEnd  =new ColorTween(i);
+  this.middleEnd  =new ColorTween(320);
+  this.topEnd     =new ColorTween(50);
+}
+Palette.prototype.value=function(){
+  var a=[this.bottomStart,this.middleStart,this.topStart,this.bottomEnd,this.middleEnd,this.topEnd];
+  var out=[]; for(var i=0;i<6;i++){ var v=a[i].value(); out.push(v[0],v[1],v[2]); }
+  return out;
+};
+Palette.prototype.updateCustom=function(c){
+  this.topStart.update(c.top.h,c.top.s,c.top.l);
+  this.topEnd.update(c.top.h,c.top.s,c.top.l);
+  this.middleStart.update(c.middle.h,c.middle.s,c.middle.l);
+  this.middleEnd.update(c.middle.h,c.middle.s,c.middle.l);
+  this.bottomStart.update(c.bottom.h,c.bottom.s,c.bottom.l);
+  this.bottomEnd.update(c.bottom.h,c.bottom.s,c.bottom.l);
+};
+Palette.prototype.next=function(dt){
+  this.topStart.next(dt); this.topEnd.next(dt);
+  this.middleStart.next(dt); this.middleEnd.next(dt);
+  this.bottomStart.next(dt); this.bottomEnd.next(dt);
+};
+
+/* ---------- uniforms ---------- */
+function Uniforms(){
+  this.background=[0,0,0,0];
+  this.baseScale=1;
+  this.desktopScale=0.35;
+  this.energy=new Tween(.2,.2,1000);
+  this.time=Math.floor(3600*Math.random());
+  this.color=new Palette(10);
+  this.rotation=[-.3,.3,.2, -.3,-.3,-.2, -.3,-.3,.2];
+  this.audioLow=0; this.audioMiddle=0; this.audioHigh=0;
+  this.audioRatio=new Tween(0,0,1000);
+  this.audioFrequencies=null;
+  this.reactTop=new Tween(0,0,600);
+  this.reactMiddle=new Tween(0,0,600);
+  this.reactBottom=new Tween(0,0,600);
+  this.width=650; this.height=650;
+}
+Uniforms.prototype.clampAudio=function(prev,next,step){
+  step = step==null?.02:step;
+  var s=Math.max(0,Math.min(1,prev)), r=Math.max(0,Math.min(1,next));
+  if(r>s) return r;
+  if(r<s) return s-Math.min(step,s-r);
+  return s;
+};
+Uniforms.prototype.update=function(dt){
+  this.energy.next(dt);
+  this.color.next(dt);
+  this.reactTop.next(dt); this.reactMiddle.next(dt); this.reactBottom.next(dt);
+  this.time=(this.time + this.energy.c*dt/1000)%86400;
+  if(this.audioFrequencies){
+    this.audioRatio.next(dt);
+    this.audioLow=this.clampAudio(this.audioLow,this.audioFrequencies.low)*this.audioRatio.c;
+    this.audioMiddle=this.clampAudio(this.audioMiddle,this.audioFrequencies.middle)*this.audioRatio.c;
+    this.audioHigh=this.clampAudio(this.audioHigh,this.audioFrequencies.high)*this.audioRatio.c;
+  }
+};
+
+/* ---------- WebGL ---------- */
+var canvas=document.getElementById('c');
+var gl=canvas.getContext('webgl2',{alpha:true,premultipliedAlpha:false,antialias:false})
+     || canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false});
+var errBox=document.getElementById('err');
+if(!gl){ errBox.textContent='WebGL недоступен'; }
+
+var prog=null, loc={}, count=3;
+
+function compile(type,src){
+  var s=gl.createShader(type);
+  gl.shaderSource(s,src); gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){
+    errBox.textContent=gl.getShaderInfoLog(s);
+    console.error(gl.getShaderInfoLog(s));
+  }
+  return s;
+}
+
+function buildProgram(n){
+  count=n;
+  if(prog) gl.deleteProgram(prog);
+  var p=gl.createProgram();
+  gl.attachShader(p,compile(gl.VERTEX_SHADER,VERT));
+  gl.attachShader(p,compile(gl.FRAGMENT_SHADER,buildFrag(n,TRANSPARENT)));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)){ errBox.textContent=gl.getProgramInfoLog(p); }
+  prog=p; gl.useProgram(p);
+
+  var buf=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]),gl.STATIC_DRAW);
+  var a=gl.getAttribLocation(p,'position');
+  gl.enableVertexAttribArray(a);
+  gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
+
+  loc={
+    vScreenSize:gl.getUniformLocation(p,'vScreenSize'),
+    vTime:gl.getUniformLocation(p,'vTime'),
+    vScale:gl.getUniformLocation(p,'vScale'),
+    vColorBackground:gl.getUniformLocation(p,'vColorBackground'),
+    vColor:gl.getUniformLocation(p,'vColor[0]'),
+    vRotation:gl.getUniformLocation(p,'vRotation[0]'),
+    vAudio:gl.getUniformLocation(p,'vAudio[0]'),
+    vReact:gl.getUniformLocation(p,'vReact[0]'),
+    vInteractionPoint:gl.getUniformLocation(p,'vInteractionPoint'),
+    vInteraction:gl.getUniformLocation(p,'vInteraction')
+  };
+}
+
+var U=new Uniforms();
+buildProgram(3);
+
+function draw(){
+  gl.viewport(0,0,canvas.width,canvas.height);
+  gl.clearColor(0,0,0,0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(prog);
+  gl.uniform2f(loc.vScreenSize,U.width,U.height);
+  gl.uniform1f(loc.vTime,U.time);
+  gl.uniform1f(loc.vScale,U.baseScale*U.desktopScale);
+  gl.uniform4fv(loc.vColorBackground,U.background);
+  gl.uniform3fv(loc.vColor,new Float32Array(U.color.value()));
+  gl.uniform3fv(loc.vRotation,new Float32Array(U.rotation));
+  gl.uniform1fv(loc.vAudio,new Float32Array([U.audioLow,U.audioMiddle,U.audioHigh]));
+  gl.uniform1fv(loc.vReact,new Float32Array([U.reactTop.c,U.reactMiddle.c,U.reactBottom.c]));
+  gl.uniform2f(loc.vInteractionPoint,0,0);
+  gl.uniform1f(loc.vInteraction,0);
+  gl.drawArrays(gl.TRIANGLES,0,6);
+}
+
+/* тикер 25 fps — как в оригинале */
+var FPS=25, last=performance.now(), acc=0;
+function loop(now){
+  requestAnimationFrame(loop);
+  var dt=now-last;
+  if(dt < 1000/FPS - 0.1) return;
+  last=now;
+  simulateAudio(dt);
+  U.update(dt);
+  draw();
+  document.getElementById('b0').style.height=(2+U.audioLow*36)+'px';
+  document.getElementById('b1').style.height=(2+U.audioMiddle*36)+'px';
+  document.getElementById('b2').style.height=(2+U.audioHigh*36)+'px';
+}
+requestAnimationFrame(loop);
+
+/* ---------- цвет из обложки ---------- */
+function hexToHsl(hex){
+  var r=parseInt(hex.slice(1,3),16)/255,
+      g=parseInt(hex.slice(3,5),16)/255,
+      b=parseInt(hex.slice(5,7),16)/255;
+  var mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn;
+  var h=0;
+  if(d){
+    if(mx===r) h=((g-b)/d)%6;
+    else if(mx===g) h=(b-r)/d+2;
+    else h=(r-g)/d+4;
+    h*=60; if(h<0) h+=360;
+  }
+  var l=(mx+mn)/2;
+  var s=d?d/(1-Math.abs(2*l-1)):0;
+  return {h:h, s:s*100, l:l*100};
+}
+function clamp01(v){ return Math.min(1,Math.max(0,v)); }
+function V(h,s,l){ return {h:h, s:clamp01(s/100), l:clamp01(l/100)}; }
+
+var isPlaying=true;
+function applyColors(){
+  var hex=document.getElementById('col').value;
+  var c=hexToHsl(hex);
+  var cc = isPlaying
+    ? { top:V(c.h,c.s+15,c.l+10), middle:V(c.h,c.s+15,c.l+5), bottom:V(c.h,c.s,c.l) }
+    : { top:V(50,100,50), middle:V(330,100,50), bottom:V(300,100,50) };
+  U.color.updateCustom(cc);
+}
+applyColors();
+
+/* ---------- управление ---------- */
+var btnPlay=document.getElementById('play');
+btnPlay.classList.add('on');
+function setPlaying(v){
+  isPlaying=v;
+  btnPlay.classList.toggle('on',v);
+  btnPlay.textContent = v ? '▶ Играет' : '‖ Пауза';
+  U.energy.update(v ? parseFloat(document.getElementById('energy').value)/100 : .2);
+  U.audioRatio.update(v?1:0);
+  if(!U.audioFrequencies) U.audioFrequencies={low:0,middle:0,high:0};
+  applyColors();
+}
+setPlaying(true);
+btnPlay.onclick=function(){ setPlaying(!isPlaying); };
+
+document.getElementById('like').onclick=function(){
+  U.reactTop.update(.7);
+  setTimeout(function(){U.reactMiddle.update(.7);},100);
+  setTimeout(function(){U.reactBottom.update(.7);},150);
+  setTimeout(function(){U.reactTop.update(0);},850);
+  setTimeout(function(){U.reactMiddle.update(0);},950);
+  setTimeout(function(){U.reactBottom.update(0);},1050);
+};
+
+var liteOn=false;
+document.getElementById('lite').onclick=function(){
+  liteOn=!liteOn;
+  this.classList.toggle('on',liteOn);
+  buildProgram(liteOn?2:3);
+};
+
+document.getElementById('col').oninput=applyColors;
+document.getElementById('scale').oninput=function(){
+  U.desktopScale=this.value/100;
+  document.getElementById('vsc').textContent=U.desktopScale.toFixed(2);
+};
+document.getElementById('energy').oninput=function(){
+  var v=this.value/100;
+  document.getElementById('ven').textContent=v.toFixed(2);
+  if(isPlaying) U.energy.update(v);
+};
+
+/* ---------- звук ---------- */
+var actx=null, analyser=null, freqData=null, audioEl=null;
+function bands(low,high){
+  if(!analyser) return 0;
+  analyser.getByteFrequencyData(freqData);
+  var nyq=actx.sampleRate/2, n=freqData.length;
+  var i0=Math.floor(low/nyq*n), i1=Math.ceil(high/nyq*n);
+  var s=0,c=0;
+  for(var i=i0;i<i1&&i<n;i++){ s+=freqData[i]; c++; }
+  return c ? s/c/255 : 0;
+}
+var simT=0;
+function simulateAudio(dt){
+  if(analyser){
+    U.audioFrequencies={ low:bands(0,250), middle:bands(500,2000), high:bands(2000,4000) };
+    return;
+  }
+  simT+=dt/1000;
+  if(!isPlaying){ U.audioFrequencies={low:0,middle:0,high:0}; return; }
+  var beat=Math.pow(Math.max(0,Math.sin(simT*3.2)),6);
+  U.audioFrequencies={
+    low: 0.15+0.75*beat,
+    middle: 0.12+0.35*Math.abs(Math.sin(simT*1.7+1)),
+    high: 0.08+0.25*Math.abs(Math.sin(simT*2.9+2))
+  };
+}
+
+document.getElementById('audio').onchange=function(e){
+  var f=e.target.files[0]; if(!f) return;
+  if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)();
+  if(audioEl){ audioEl.pause(); }
+  audioEl=new Audio(URL.createObjectURL(f));
+  audioEl.crossOrigin='anonymous';
+  var src=actx.createMediaElementSource(audioEl);
+  analyser=actx.createAnalyser();
+  analyser.fftSize=2048;
+  freqData=new Uint8Array(analyser.frequencyBinCount);
+  src.connect(analyser);
+  analyser.connect(actx.destination);
+  actx.resume();
+  audioEl.play();
+  setPlaying(true);
+};
+</script>
+</body>
+</html>

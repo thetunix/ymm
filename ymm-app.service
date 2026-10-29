@@ -1,0 +1,24 @@
+[Unit]
+Description=YMM app (Yandex Music + replacements)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/ymm-app
+ExecStart=/usr/bin/node /opt/ymm-app/server.js
+Restart=always
+RestartSec=3
+Environment=YMM_PORT=8770
+Environment=YMM_HOST=0.0.0.0
+Environment=YMM_DATA_DIR=/opt/ymm-app/data
+# При желании: Environment=YMM_DEBUG=0
+# --- OAuth через Яндекс (зарегистрируй приложение на https://oauth.yandex.ru/client/new) ---
+# Environment=YMM_OAUTH_CLIENT_ID=
+# Environment=YMM_OAUTH_CLIENT_SECRET=
+# Environment=YMM_OAUTH_REDIRECT_URI=https://твой-домен/api/auth/yandex/callback
+# Сид-бэкап для авто-импорта при старте (по умолч. /opt/ymm-app/data/seed-backup.zip):
+# Environment=YMM_SEED_BACKUP=/opt/ymm-app/data/seed-backup.zip
+User=root
+
+[Install]
+WantedBy=multi-user.target
