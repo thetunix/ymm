@@ -9,13 +9,102 @@
     let body={};try{body=JSON.parse(r.body||'{}');}catch(_){}
     return response(r.status,body);
   }
-  function normalizeTrack(t){
-    if(!t)return null;
-    const a=(t.artists||[]).map(x=>({id:String(x.id||''),name:x.name||''}));
-    const alb=t.albums&&t.albums[0]||{};
-    let cover=String((t.coverUri||alb.coverUri||'')).replace('%%','400x400');if(cover&&!/^https?:\/\//.test(cover))cover='https://'+cover;
-    return {id:String(t.id||''),title:t.title||'',artist:a.map(x=>x.name).join(', '),artistList:a,album:alb.title||'',albumId:alb.id?String(alb.id):'',durationMs:Number(t.durationMs||0),cover:cover};
-  }
+"use strict";
+// Нормализация сырых объектов API → компактные треки/альбомы для фронта.
+function cover(uri, size) {
+  if (!uri) return null;
+  if (typeof uri === "object") uri = uri.uri || uri.url;
+  if (typeof uri !== "string" || !uri.trim()) return null;
+  const value = String(uri).replace("%%", (size || "400x400"));
+  if (/^https?:\/\//i.test(value)) return value;
+  if (value.startsWith("//")) return "https:" + value;
+  return "https://" + value.replace(/^\/+/, "");
+}
+
+function normTrack(t) {
+  if (!t) return null;
+  const id = String(t.id || t.trackId || "");
+  const album = t.albums && t.albums[0] ? t.albums[0] : {};
+  const position = t.trackPosition || album.trackPosition || {};
+  const primaryArtist = t.artists && t.artists[0];
+  const artistCover = primaryArtist && primaryArtist.cover && primaryArtist.cover.uri
+    ? cover(primaryArtist.cover.uri, "400x400")
+    : null;
+  const artists = (t.artists || []).map(a => a.name).filter(Boolean);
+  const albumArtists = (album.artists || []).map(a => a.name).filter(Boolean);
+  const releaseDate = t.releaseDate || album.releaseDate || "";
+  const labels = [].concat(t.labels || album.labels || []).map(x => typeof x === "string" ? x : x && x.name).filter(Boolean);
+  return {
+    id,
+    title: String(t.title || "") + (t.version ? " (" + t.version + ")" : ""),
+    version: t.version || "",
+    artists,
+    artist: artists.join(", "),
+    artistId: t.artists && t.artists[0] ? String(t.artists[0].id) : null,
+    artistList: (t.artists || []).map(a => ({ id: String(a.id), name: a.name, cover: a.cover && a.cover.uri ? cover(a.cover.uri, "400x400") : null })),
+    artistCover,
+    album: album.title || "",
+    albumId: album.id != null ? String(album.id) : null,
+    albumArtists,
+    albumArtist: albumArtists.join(", "),
+    year: t.year || album.year || (releaseDate ? String(releaseDate).slice(0, 4) : ""),
+    releaseDate,
+    trackNumber: position.index || t.trackNumber || 0,
+    trackTotal: album.trackCount || t.trackTotal || 0,
+    discNumber: position.volume || t.discNumber || 0,
+    discTotal: album.volumeCount || (Array.isArray(album.volumes) ? album.volumes.length : 0),
+    genre: t.genre || album.genre || "",
+    label: labels.join(", "),
+    copyright: t.copyright || album.copyright || "",
+    isrc: t.isrc || t.isrcCode || "",
+    composers: (t.composers || []).map(x => typeof x === "string" ? x : x && x.name).filter(Boolean),
+    bpm: t.bpm || "",
+    cover: cover(t.coverUri || album.coverUri),
+    coverHd: cover(t.coverUri || album.coverUri, "1000x1000"),
+    durationMs: t.durationMs || 0,
+    available: t.available !== false,
+    explicit: t.contentWarning === "explicit" || t.explicit === true,
+    sourceUrl: id ? "https://music.yandex.ru/track/" + encodeURIComponent(id) : "",
+  };
+}
+
+function normAlbumType(a) {
+  const raw = String((a && (a.type || a.releaseType || a.kind || a.metaType)) || "").toLowerCase();
+  const count = Number((a && a.trackCount) || 0);
+  if (raw.includes("single") || raw.includes("сингл")) return "single";
+  if (raw === "ep" || raw.includes("extended")) return "ep";
+  // Yandex sometimes marks a one-track single as a generic album/music entity.
+  if (count === 1) return "single";
+  if ((raw === "" || raw === "music") && count > 0 && count <= 3) return "single";
+  if (raw.includes("podcast")) return "podcast";
+  if (raw.includes("compilation")) return "compilation";
+  return "album";
+}
+
+function normAlbum(a) {
+  if (!a) return null;
+  const primaryArtist = a.artists && a.artists[0];
+  const labels = [].concat(a.labels || []).map(x => typeof x === "string" ? x : x && x.name).filter(Boolean);
+  return {
+    id: String(a.id), title: a.title,
+    version: a.version || "",
+    explicit: !!(a.explicit === true || (a.contentWarning && String(a.contentWarning).toLowerCase().indexOf("explicit") >= 0)),
+    year: a.year || (a.releaseDate ? String(a.releaseDate).slice(0, 4) : ""),
+    releaseDate: a.releaseDate || "",
+    artist: (a.artists || []).map(x => x.name).join(", "),
+    artists: (a.artists || []).map(x => x.name).filter(Boolean),
+    artistId: primaryArtist ? String(primaryArtist.id) : null,
+    artistCover: primaryArtist && primaryArtist.cover && primaryArtist.cover.uri ? cover(primaryArtist.cover.uri, "100x100") : null,
+    cover: cover(a.coverUri), trackCount: a.trackCount || 0,
+    discCount: a.volumeCount || (Array.isArray(a.volumes) ? a.volumes.length : 0),
+    genre: a.genre || "", label: labels.join(", "), copyright: a.copyright || "",
+    type: normAlbumType(a),
+  };
+}
+
+
+
+  const normalizeTrack=normTrack;
   async function uid(){const r=await yandex('/account/status');if(!r.ok)throw new Error('Не удалось получить аккаунт');return String(r.body.result.account.uid);}
   function formRequest(values){return {method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(values).toString()};}
   window.ymmDirectStream=async function(id){
@@ -23,6 +112,16 @@
     return r&&r.ok?r.url:'';
   };
   window.ymmDirectApi=async function(path,opts){
+    if(path==='/api/mytracks'||path==='/api/uploaded'){
+      const local=window.ymmLocalAudio,items=local?local.list():[];
+      return response(200,{ok:true,items:path==='/api/uploaded'?items.filter(t=>t.uploaded):items,counts:local?local.counts():{}});
+    }
+    if(path.indexOf('/api/wave/feedback?')===0){
+      const q=new URLSearchParams(path.split('?')[1]),station=q.get('station')||'user:onyourwave';
+      const r=await yandex('/rotor/station/'+encodeURIComponent(station)+'/feedback?batch-id='+encodeURIComponent(q.get('batch')||''),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:q.get('type'),trackId:q.get('track'),totalPlayedSeconds:Number(q.get('seconds')||0),timestamp:new Date().toISOString(),from:'web-radio-user'})});
+      return response(r.status,{ok:r.ok});
+    }
+
     if(path.indexOf('/api/lyrics/custom')===0){
       const q=new URLSearchParams(path.split('?')[1]||''),id=q.get('id')||'',key='ymm.direct.lyrics.v1',bag=JSON.parse(localStorage.getItem(key)||'{}'),method=(opts&&opts.method)||'GET';
       if(method==='GET')return response(200,{ok:true,text:id?(bag[id]||null):null,items:id?undefined:bag});
@@ -145,13 +244,13 @@
       const x=r.body&&r.body.result||{};return response(r.status,{ok:r.ok,items:((x.tracks&&x.tracks.results)||[]).map(normalizeTrack).filter(Boolean)});
     }
     if(path==='/api/library' || path.indexOf('/api/library?')===0){
-      const t=await token();const uid=(await yandex('/account/status')).body?.result?.account?.uid||'';
-      const r=await yandex('/users/'+encodeURIComponent(uid)+'/likes/tracks');
-      const rows=(r.body&&r.body.result&&r.body.result.library&&r.body.result.library.tracks)||[];
-      const ids=rows.map(x=>String(x.id||'')).filter(Boolean);
-      if(!ids.length)return response(r.status,{ok:r.ok,items:[]});
-      const tr=await yandex('/tracks',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'track-ids='+encodeURIComponent(ids.slice(0,300).join(','))+'&with-positions=true'});
-      return response(tr.status,{ok:tr.ok,items:(tr.body&&tr.body.result||[]).map(normalizeTrack).filter(Boolean)});
+      const owner=await uid(),r=await yandex('/users/'+owner+'/likes/tracks');
+      if(!r.ok)return response(r.status,{ok:false,error:'Не удалось получить библиотеку'});
+      const ids=(r.body.result?.library?.tracks||[]).map(t=>String(t.id));
+      const q=new URLSearchParams(path.split('?')[1]||''),offset=Math.max(0,Number(q.get('offset')||0)),limit=q.has('limit')?Math.max(1,Math.min(300,Number(q.get('limit'))||20)):ids.length;
+      const selected=ids.slice(offset,offset+limit),items=[];
+      for(let i=0;i<selected.length;i+=50){const tr=await yandex('/tracks',formRequest({'track-ids':selected.slice(i,i+50).join(','),'with-positions':'true'}));if(!tr.ok)return response(tr.status,{ok:false,error:'Не удалось получить треки'});items.push(...(tr.body.result||[]).map(normTrack).filter(Boolean));}
+      return response(200,{ok:true,items,total:ids.length,offset,limit,nextOffset:offset+selected.length,hasMore:offset+selected.length<ids.length});
     }
     if(path==='/api/playlists' || path.indexOf('/api/playlists?')===0){
       const t=await token();const uid=(await yandex('/account/status')).body?.result?.account?.uid||'';
