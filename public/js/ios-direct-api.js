@@ -810,6 +810,7 @@ function lyricsResult(source, raw, plain) {
 
 
 
+
   function response(status,body){return {status,body,ok:status>=200&&status<300,json:async()=>body,text:async()=>JSON.stringify(body)};}
   function page(items,q){
     const offset=Math.max(0,Number(q.get('offset'))||0),limit=q.has('limit')?Math.max(1,Math.min(300,Number(q.get('limit'))||20)):items.length;
@@ -858,7 +859,10 @@ function lyricsResult(source, raw, plain) {
       if(!uid)return response(401,{ok:false,error:'Яндекс не вернул аккаунт'});
       const id=q.get('id')||'';
       const result=x=>response(200,Object.assign({ok:true},x));
-      if(p==='/api/me')return result({me:{...account,uid,name:account.name||account.login,avatar:'',admin:false},stats:local()?.counts()||{},pending:0});
+      if(p==='/api/me'){
+        let avatar='';try{const r=await window.ymmDirect.request('https://login.yandex.ru/info?format=json',{headers:{Authorization:'OAuth '+token}});const profile=JSON.parse(r.body||'{}');if(r.ok&&!profile.is_avatar_empty&&profile.default_avatar_id)avatar='https://avatars.yandex.net/get-yapic/'+profile.default_avatar_id+'/islands-200';}catch(_){}
+        return result({me:{...account,uid,name:account.name||account.login,avatar,admin:false},stats:local()?.counts()||{},pending:0});
+      }
       if(p.startsWith('/api/rename/')){
         const tid=decodeURIComponent(p.slice('/api/rename/'.length));if(!local())throw Error('Локальное хранилище недоступно');
         if(method==='DELETE')await local().removeRename(tid);else await local().setRename(tid,body().title);
@@ -880,7 +884,7 @@ function lyricsResult(source, raw, plain) {
       if(p==='/api/mytracks'||p==='/api/uploaded')return result({items:[],counts:{}});
       if(p==='/api/library'){
         const ids=await catalog.likedTrackIds(token,uid),localLikes=readMap(userKey(uid,'likes')),refs=[...Object.keys(localLikes).filter(id=>!ids.includes(id)),...ids],slice=page(refs,q),wanted=slice.items.filter(id=>!localLikes[id]);
-        const fetched=await catalog.getTracks(token,wanted),byId=new Map(fetched.map(t=>[String(t.id),t]));
+        const fetched=[];for(let i=0;i<wanted.length;i+=300)fetched.push(...await catalog.getTracks(token,wanted.slice(i,i+300)));const byId=new Map(fetched.map(t=>[String(t.id),t]));
         return result({...slice,items:override(slice.items.map(id=>localLikes[id]||byId.get(id)).filter(Boolean))});
       }
       if(p==='/api/likes')return result({ids:[...new Set([...(await catalog.likedTrackIds(token,uid)),...Object.keys(readMap(userKey(uid,'likes')))])]});
