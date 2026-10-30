@@ -21,6 +21,17 @@
     return r&&r.ok?r.url:'';
   };
   window.ymmDirectApi=async function(path,opts){
+    if(path.indexOf('/api/lyrics/custom')===0){
+      const q=new URLSearchParams(path.split('?')[1]||''),id=q.get('id')||'',key='ymm.direct.lyrics.v1',bag=JSON.parse(localStorage.getItem(key)||'{}'),method=(opts&&opts.method)||'GET';
+      if(method==='GET')return response(200,{ok:true,text:id?(bag[id]||null):null,items:id?undefined:bag});
+      if(method==='DELETE'){delete bag[id];localStorage.setItem(key,JSON.stringify(bag));return response(200,{ok:true,deleted:true});}
+      if(method==='POST'||method==='PUT'){const body=JSON.parse((opts&&opts.body)||'{}');if(body.text)bag[id]=String(body.text);else delete bag[id];localStorage.setItem(key,JSON.stringify(bag));return response(200,{ok:true,saved:true});}
+    }
+    if(path.indexOf('/api/lyrics/variants?')===0){
+      const q=new URLSearchParams(path.split('?')[1]||''),id=q.get('id')||'';
+      const r=await yandex('/tracks/'+encodeURIComponent(id)+'/lyrics'),x=r.body&&r.body.result||{};
+      return response(r.status,{ok:r.ok,items:Array.isArray(x)?x:[x]});
+    }
     if(path==='/api/logout' && (opts&&opts.method)==='POST'){
       const r=await window.ymmDirect.clearToken();return response(r.ok?200:500,{ok:!!r.ok});
     }
