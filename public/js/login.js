@@ -46,10 +46,11 @@ devicecancel.onclick=()=>{stopDeviceAuth();deviceauth.hidden=true;oauthbtn.style
 async function login(){err.textContent='';const token=tok.value.trim();if(!token){err.textContent='Введи токен';return;}go.disabled=true;go.textContent='Проверяю...';
 try{
   if(window.ymmDirect){
-    const r=await window.ymmDirect.setToken(token);
-    if(!r.ok)throw new Error('Не удалось сохранить токен');
-    const probe=await window.ymmDirect.request('https://api.music.yandex.net/account/status',{headers:{'X-Yandex-Music-Client':'YandexMusicDesktopAppWindows/5.13.2','Accept':'*/*'}});
-    if(!probe.ok)throw new Error('Токен не принят Яндексом');
+    const probe=await window.ymmDirect.request('https://api.music.yandex.net/account/status',{headers:{'Authorization':'OAuth '+token,'X-Yandex-Music-Client':'YandexMusicDesktopAppWindows/5.13.2','Accept':'*/*'}});
+    let status={};try{status=JSON.parse(probe.body||'{}');}catch(_){}
+    if(!probe.ok||!status.result||!status.result.account||!status.result.account.uid)throw new Error('Токен не дал доступ к аккаунту Яндекс Музыки');
+    const saved=await window.ymmDirect.setToken(token);
+    if(!saved.ok)throw new Error('Не удалось сохранить токен');
     location.href='/';
   }else{
     const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})});const j=await r.json();
