@@ -70,6 +70,27 @@
       const x=r.body&&r.body.result||{},items=(x.tracks||[]).map(x=>normalizeTrack(x.track||x)).filter(Boolean);
       return response(r.status,{ok:r.ok,items,playlist:x});
     }
+    if(path==='/api/library/entities'){
+      const uid=(await yandex('/account/status')).body?.result?.account?.uid||'';
+      const [a,b,p]=await Promise.all([yandex('/users/'+uid+'/likes/albums'),yandex('/users/'+uid+'/likes/artists'),yandex('/users/'+uid+'/likes/playlists')]);
+      const ids=x=>((x.body&&x.body.result)||[]).map(v=>String(v.id||v.kind||'')).filter(Boolean);
+      return response(200,{ok:true,albums:ids(a),artists:ids(b),playlists:ids(p)});
+    }
+    if(path==='/api/stations'){
+      const r=await yandex('/rotor/stations/list'),items=r.body&&r.body.result||[];
+      return response(r.status,{ok:r.ok,items});
+    }
+    if(path.indexOf('/api/entity/like?')===0){
+      const q=new URLSearchParams(path.split('?')[1]||''),type=q.get('type')||'',id=q.get('id')||'',uid=(await yandex('/account/status')).body?.result?.account?.uid||'';
+      if(type==='track')return window.ymmDirectApi('/api/like/'+encodeURIComponent(id),opts);
+      const r=await yandex('/users/'+uid+'/likes/'+type+'/'+encodeURIComponent(id),{method:(opts&&opts.method)==='DELETE'?'DELETE':'POST'});
+      return response(r.status,{ok:r.ok});
+    }
+    if(path.indexOf('/api/entity/dislike?')===0){
+      const q=new URLSearchParams(path.split('?')[1]||''),type=q.get('type')||'track',id=q.get('id')||'',uid=(await yandex('/account/status')).body?.result?.account?.uid||'';
+      const r=await yandex('/users/'+uid+'/dislikes/'+type+'/'+encodeURIComponent(id),{method:'POST'});
+      return response(r.status,{ok:r.ok});
+    }
     if(path.indexOf('/api/like/')===0){
       const id=decodeURIComponent(path.split('/api/like/')[1].split('?')[0]||''),uid=(await yandex('/account/status')).body?.result?.account?.uid||'',remove=(opts&&opts.method)==='DELETE';
       const r=await yandex('/users/'+encodeURIComponent(uid)+'/likes/tracks/'+(remove?'remove':'add-multiple'),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'track-ids='+encodeURIComponent(id)});
