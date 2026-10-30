@@ -41,7 +41,7 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
             let title = String(payload["title"] as? String ?? "Track")
             let codec = String(payload["codec"] as? String ?? "mp3")
             let ext = ["aac": "aac", "he-aac": "aac", "mp3": "mp3", "flac": "flac"][codec] ?? "bin"
-            let safe = title.components(separatedBy: CharacterSet(charactersIn: "/\\:\\n\\r")).joined(separator: "_")
+            let safe = title.components(separatedBy: CharacterSet(charactersIn: #"/\:"#).union(.controlCharacters)).joined(separator: "_")
             let fileName = String(safe.prefix(120)) + "." + ext
             URLSession.shared.downloadTask(with: url) { [weak self] temp, response, error in
                 guard let self = self else { return }
