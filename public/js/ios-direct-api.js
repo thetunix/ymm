@@ -75,6 +75,20 @@
       }
       return response(400,{ok:false,error:'unsupported_entity'});
     }
+    if(path.indexOf('/api/chart?')===0){
+      const q=new URLSearchParams(path.split('?')[1]||''),id=q.get('id')||'russia';
+      const r=await yandex('/landing3/chart/'+encodeURIComponent(id)),x=r.body&&r.body.result||{},chart=x.chart||{};
+      return response(r.status,{ok:r.ok,chart:{id,title:chart.title||'Чарт',description:x.title||'',items:(chart.tracks||[]).map(z=>normalizeTrack(z.track||z)).filter(Boolean)}});
+    }
+    if(path.indexOf('/api/similar?')===0){
+      const id=new URLSearchParams(path.split('?')[1]||'').get('id')||'';
+      const r=await yandex('/tracks/'+encodeURIComponent(id)+'/similar'),x=r.body&&r.body.result||{};
+      return response(r.status,{ok:r.ok,items:(x.similarTracks||x.tracks||[]).map(normalizeTrack).filter(Boolean)});
+    }
+    if(path==='/api/feed'){
+      const r=await yandex('/feed'),x=r.body&&r.body.result||{};
+      return response(r.status,{ok:r.ok,blocks:(x.blocks||[]).map(b=>({id:String(b.id||''),type:b.type||'',title:b.title||'',description:b.description||'',items:(b.entities||[]).map(e=>normalizeTrack(e.data&&e.data.track||e.data)).filter(Boolean)}))});
+    }
     if(path.indexOf('/api/track/info?')===0){
       const q=new URLSearchParams(path.split('?')[1]||''),id=q.get('id')||'';
       const r=await yandex('/tracks',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'track-ids='+encodeURIComponent(id)+'&with-positions=true'});
