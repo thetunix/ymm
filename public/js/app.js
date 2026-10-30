@@ -1732,7 +1732,7 @@ function playQueue(list,i,isWave,pager){
   if(queue.length)playAt(shuffle?0:i);
   if(shuffle&&queueAllLoader)loadFullShuffleQueue(queueLoadToken);
 }
-function streamUrl(id){const local=window.ymmLocalAudio;return local&&local.has(id)?local.cached(id)||'':'/api/stream/'+encodeURIComponent(id);}
+const directStreamCache=new Map(),directStreamPending=new Map();async function ensureDirectStream(id){id=String(id);if(directStreamCache.has(id))return directStreamCache.get(id);if(directStreamPending.has(id))return directStreamPending.get(id);const p=window.ymmDirectStream(id).then(function(url){if(url)directStreamCache.set(id,url);return url;}).finally(function(){directStreamPending.delete(id);});directStreamPending.set(id,p);return p;}function streamUrl(id){const local=window.ymmLocalAudio;return local&&local.has(id)?local.cached(id)||'':(window.ymmDirectStream&&directStreamCache.get(String(id))||'/api/stream/'+encodeURIComponent(id));}
 function assignPlayerSource(id,suffix){const source=streamUrl(id);if(source)audio.src=source+(source.startsWith('blob:')?'':suffix||'');else{audio.removeAttribute('src');audio.load();}return source;}
 function upcomingId(){if(repeat===2)return null;const n=qi+1;return (n>=0&&n<queue.length)?queue[n].id:null;}
 function preloadNext(){try{
@@ -1753,7 +1753,7 @@ async function prefetchQueuePage(){
   }catch(e){return [];}finally{queuePageBusy=false;}
 }
 function playAt(i){if(i<0||i>=queue.length)return;var requested=queue[i];transitionPlayerTrack(function(){if(queue[i]!==requested){cancelPlayerFade();return;}playAtNow(i);});}
-function playAtNow(i){if(i<0||i>=queue.length)return;clearTimeout(waveEndTimer);waveEndAttempts=0;audioSkipPendingId='';qi=i;const t=queue[i];
+async function playAtNow(i){if(i<0||i>=queue.length)return;clearTimeout(waveEndTimer);waveEndAttempts=0;audioSkipPendingId='';qi=i;const t=queue[i];if(window.ymmDirectStream&&!(window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id))){try{await ensureDirectStream(t.id);}catch(_){}}
   updateHomeShaderColor(t);
   applyLySourceForTrack(t.id);
   try{fillFullMobile();}catch(_e){}
