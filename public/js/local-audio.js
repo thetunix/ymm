@@ -131,6 +131,13 @@
       ids.delete(id);
     }
   }
+  async function putUpload(id,file,meta){
+    if(!db||!account)throw new Error('Войдите в аккаунт');
+    id=String(id);await transaction('readwrite',function(store){return store.put({blob:file,name:file.name||('track-'+id+'.mp3')},key(id));});
+    var next=Object.assign({},backup,{tracks:Object.assign({},backup.tracks),uploads:Object.assign({},backup.uploads),catalog:Object.assign({},backup.catalog)});
+    next.tracks[id]={title:String(meta&&meta.title||file.name||id),enabled:true};next.uploads[id]=Object.assign({},meta||{}, {id:id,title:String(meta&&meta.title||file.name||id)});
+    backup=next;ids.add(id);await transaction('readwrite',function(store){return store.put(backup,account);},'backupMeta');
+  }
   async function setRename(id,title){
     if(!db||!account)throw new Error('Войдите в аккаунт');
     id=String(id);var next=Object.assign({},backup,{renames:Object.assign({},backup.renames)});
@@ -219,7 +226,7 @@
     link.href=url;link.download='ymm-device-backup-'+new Date().toISOString().slice(0,10)+'.zip';document.body.appendChild(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(url);},60000);
     return blob;
   }
-  window.ymmLocalAudio = { init: init, put: put, resolve: resolve, remove: remove, download: download, importBackup:importBackup, exportBackup:exportBackup, decorate:decorate, list:list,hydrate:hydrate,setEnabled:setEnabled,setRename:setRename,removeRename:removeRename,setCover:setCover,removeCover:removeCover,contains:function(id){return !!own(backup.tracks,String(id));},
+  window.ymmLocalAudio = { init: init, put: put, resolve: resolve, remove: remove, download: download, importBackup:importBackup, exportBackup:exportBackup, decorate:decorate, list:list,hydrate:hydrate,setEnabled:setEnabled,putUpload:putUpload,setRename:setRename,removeRename:removeRename,setCover:setCover,removeCover:removeCover,contains:function(id){return !!own(backup.tracks,String(id));},
     counts:function(){return {replacements:new Set(Object.keys(backup.tracks).concat(Array.from(ids))).size,covers:Object.keys(backup.covers).length,renames:Object.keys(backup.renames).length};},
     has: function (id) { return ids.has(String(id)); }, cached: function (id) { return urls.get(String(id)); }, releaseExcept: releaseExcept };
 })();
