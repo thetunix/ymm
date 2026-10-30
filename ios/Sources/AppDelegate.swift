@@ -49,6 +49,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         directAPI = DirectAPI()
         config.userContentController.add(directAPI, name: "ymmDirectAPI")
         NotificationCenter.default.addObserver(self, selector: #selector(directAPIReply(_:)), name: .directAPIReply, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(directDownloadReady(_:)), name: .directDownloadReady, object: nil)
         let supportsGlass: Bool
         if #available(iOS 26.0, *) { supportsGlass = true } else { supportsGlass = false }
         let directBridge = """
@@ -65,6 +66,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
             request: function(url, options){ return call('request',{url:url,method:(options&&options.method)||'GET',headers:(options&&options.headers)||{},body:(options&&options.body)||null}); },
             streamInfo: function(trackId){ return call('streamInfo',{trackId:String(trackId)}); },
             lyricsSignature: function(trackId){ return call('lyricsSignature',{trackId:String(trackId)}); },
+            downloadFile: function(url,title,codec){ return call('downloadFile',{url:url,title:title,codec:codec}); },
             getToken: function(){ return call('getToken'); },
             setToken: function(token){ return call('setToken',{token:token}); },
             clearToken: function(){ return call('clearToken'); },
@@ -160,6 +162,14 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         })
         if server != nil { alert.addAction(UIAlertAction(title: "Отмена", style: .cancel)) }
         present(alert, animated: true)
+    }
+
+    @objc private func directDownloadReady(_ notification: Notification) {
+        guard sameOrigin(web.url), let url = notification.userInfo?["url"] as? URL, presentedViewController == nil else { return }
+        let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        share.popoverPresentationController?.sourceView = view
+        share.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        present(share, animated: true)
     }
 
     @objc private func directAPIReply(_ notification: Notification) {
