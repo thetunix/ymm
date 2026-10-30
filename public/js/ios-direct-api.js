@@ -105,6 +105,54 @@ function normAlbum(a) {
 
 
   const normalizeTrack=normTrack;
+  function parseLrc(lrc) {
+  const out = [];
+  if (!lrc) return out;
+  const re = /\[(\d+):(\d+)(?:[.:](\d+))?\]/g;
+  for (const line of String(lrc).split(/\r?\n/)) {
+    let m, times = []; re.lastIndex = 0;
+    while ((m = re.exec(line)) !== null) {
+      const frac = m[3] ? parseFloat("0." + m[3]) : 0;
+      times.push(parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + frac);
+    }
+    const text = line.replace(re, "").trim();
+    if (times.length) { for (const t of times) out.push({ t, text }); }
+    else if (text && !/^\[[a-zA-Z#]+:.*\]$/.test(line.trim())) out.push({ t: null, text });
+  }
+  out.sort((a, b) => (a.t == null ? 1e9 : a.t) - (b.t == null ? 1e9 : b.t));
+  return out;
+}
+
+function hasTiming(lines) {
+  return Array.isArray(lines) && lines.some(line => line && line.t != null && Number.isFinite(Number(line.t)));
+}
+
+function isPlaceholderLyrics(lines) {
+  if (!Array.isArray(lines) || !lines.length) return true;
+  const text = lines.map(line => String(line && line.text || "")).join("").replace(/\s+/g, "");
+  return !text || /^[.…⋯·•]+$/u.test(text);
+}
+
+function lyricsResult(source, raw, plain) {
+  const lines = parseLrc(raw || plain || "");
+  if (!lines.length || isPlaceholderLyrics(lines)) return null;
+  return { source, synced: lines, plain: plain || raw || null, isSynced: hasTiming(lines) };
+}
+
+
+  async function directLyrics(trackId){
+    if(!/^\d+$/.test(String(trackId)))return null;
+    const signed=await window.ymmDirect.lyricsSignature(String(trackId));
+    if(!signed.ok)throw Error('Не удалось подписать запрос текста');
+    const q=new URLSearchParams({format:'LRC',timeStamp:String(signed.timestamp),sign:signed.sign});
+    const r=await yandex('/tracks/'+encodeURIComponent(trackId)+'/lyrics?'+q,{headers:{'X-Yandex-Music-Client':'YandexMusicAndroid/24023621','User-Agent':'Yandex-Music-API'}});
+    if(!r.ok)throw Error('Текст Яндекса недоступен (HTTP '+r.status+')');
+    const url=r.body?.result?.downloadUrl;if(!url)return null;
+    const data=await window.ymmDirect.request(url,{});
+    if(!data.ok)throw Error('Не удалось скачать текст Яндекса');
+    return lyricsResult('yandex',data.body,data.body);
+  }
+
   async function uid(){const r=await yandex('/account/status');if(!r.ok)throw new Error('Не удалось получить аккаунт');return String(r.body.result.account.uid);}
   function formRequest(values){return {method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(values).toString()};}
   window.ymmDirectStream=async function(id){
@@ -133,10 +181,9 @@ function normAlbum(a) {
       if(method==='DELETE'){delete bag[id];localStorage.setItem(key,JSON.stringify(bag));return response(200,{ok:true,deleted:true});}
       if(method==='POST'||method==='PUT'){const body=JSON.parse((opts&&opts.body)||'{}');if(body.text)bag[id]=String(body.text);else delete bag[id];localStorage.setItem(key,JSON.stringify(bag));return response(200,{ok:true,saved:true});}
     }
-    if(path.indexOf('/api/lyrics/variants?')===0){
-      const q=new URLSearchParams(path.split('?')[1]||''),id=q.get('id')||'';
-      const r=await yandex('/tracks/'+encodeURIComponent(id)+'/lyrics'),x=r.body&&r.body.result||{};
-      return response(r.status,{ok:r.ok,items:Array.isArray(x)?x:[x]});
+    if(path.startsWith('/api/lyrics/variants?')){
+      const q=new URLSearchParams(path.split('?')[1]);let ly=null;try{ly=await directLyrics(q.get('id'));}catch(_){}
+      return response(200,{ok:true,items:ly?[Object.assign({key:'yandex',title:q.get('title')||'',artist:q.get('artist')||'',album:q.get('album')||'',lineCount:ly.synced.length},ly)]:[]});
     }
     if(path==='/api/logout' && (opts&&opts.method)==='POST'){
       const r=await window.ymmDirect.clearToken();return response(r.ok?200:500,{ok:!!r.ok});
@@ -324,8 +371,10 @@ function normAlbum(a) {
     }
     if(path.indexOf('/api/lyrics?')===0){
       const q=new URLSearchParams(path.split('?')[1]||'');const id=q.get('id')||'';
-      const r=await yandex('/tracks/'+encodeURIComponent(id)+'/lyrics');
-      return response(r.status,{ok:r.ok,lyrics:r.body&&r.body.result||null});
+      const source=q.get('source')||'auto';
+      if(!['auto','yandex'].includes(source))return response(409,{ok:false,error:'Внешние источники текстов пока не включены в IPA'});
+      let lyrics=null;try{lyrics=await directLyrics(id);}catch(e){return response(502,{ok:false,error:e.message});}
+      return response(200,{ok:true,lyrics});
     }
     return response(501,{ok:false,error:'Этот маршрут ещё не перенесён на устройство: '+String(path).split('?')[0]});
   };
