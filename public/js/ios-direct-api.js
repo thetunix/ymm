@@ -809,6 +809,7 @@ function lyricsResult(source, raw, plain) {
 
 
 
+
   function response(status,body){return {status,body,ok:status>=200&&status<300,json:async()=>body,text:async()=>JSON.stringify(body)};}
   function page(items,q){
     const offset=Math.max(0,Number(q.get('offset'))||0),limit=q.has('limit')?Math.max(1,Math.min(300,Number(q.get('limit'))||20)):items.length;
@@ -816,6 +817,8 @@ function lyricsResult(source, raw, plain) {
     return {items:selected,offset,limit,total:items.length,nextOffset:offset+selected.length,hasMore:offset+selected.length<items.length};
   }
   const local=()=>window.ymmLocalAudio;
+  let accountCache=null;
+  async function currentAccount(token){if(accountCache&&accountCache.token===token&&Date.now()-accountCache.time<15000)return accountCache.value;const value=await catalog.accountStatus(token);accountCache={token,time:Date.now(),value};return value;}
   const session=()=>window.ymmDirect.getToken().then(r=>r.token||'');
   async function api(token,path,options={}){
     const headers={'X-Yandex-Music-Client':options.client||'YandexMusicDesktopAppWindows/5.13.2',Accept:'*/*'};
@@ -848,14 +851,32 @@ function lyricsResult(source, raw, plain) {
     const u=new URL(path,location.href),p=u.pathname,q=u.searchParams,method=opts.method||'GET';
     const body=()=>typeof opts.body==='string'?JSON.parse(opts.body||'{}'):{};
     try{
-      if(p==='/api/logout'){await window.ymmDirect.clearToken();return response(200,{ok:true});}
+      if(p==='/api/logout'){accountCache=null;await window.ymmDirect.clearToken();return response(200,{ok:true});}
       if(p==='/api/vibe-shader'){const r=await shellFetch('/js/vibe-shader.json');return response(r.status,await r.json());}
       const token=await session();if(!token)return response(401,{ok:false,error:'auth'});
-      const account=await catalog.accountStatus(token),uid=String(account.uid||'');
+      const account=await currentAccount(token),uid=String(account.uid||'');
       if(!uid)return response(401,{ok:false,error:'Яндекс не вернул аккаунт'});
       const id=q.get('id')||'';
       const result=x=>response(200,Object.assign({ok:true},x));
       if(p==='/api/me')return result({me:{...account,uid,name:account.name||account.login,avatar:'',admin:false},stats:local()?.counts()||{},pending:0});
+      if(p.startsWith('/api/rename/')){
+        const tid=decodeURIComponent(p.slice('/api/rename/'.length));if(!local())throw Error('Локальное хранилище недоступно');
+        if(method==='DELETE')await local().removeRename(tid);else await local().setRename(tid,body().title);
+        return result({title:body().title||'',local:true});
+      }
+      if(p.startsWith('/api/cover/')){
+        const tid=decodeURIComponent(p.slice('/api/cover/'.length));if(!local())throw Error('Локальное хранилище недоступно');
+        if(method==='DELETE')await local().removeCover(tid);else if(method==='POST')await local().setCover(tid,opts.body);else return response(405,{ok:false,error:'Используется локальный URL обложки'});
+        return result({local:true});
+      }
+      if(p.startsWith('/api/replace/')){
+        const tid=decodeURIComponent(p.slice('/api/replace/'.length));if(!local())throw Error('Локальное хранилище недоступно');
+        if(method==='DELETE'){if(local().list().some(t=>String(t.id)===tid&&t.uploaded))await local().deleteTrack(tid);else await local().remove(tid);}
+        else if(method==='PATCH')await local().setEnabled(tid,!!body().enabled);
+        else if(method==='POST')await local().put(tid,opts.body);
+        else return response(405,{ok:false,error:'method'});
+        return result({enabled:local().has(tid),local:true});
+      }
       if(p==='/api/mytracks'||p==='/api/uploaded')return result({items:[],counts:{}});
       if(p==='/api/library'){
         const ids=await catalog.likedTrackIds(token,uid),localLikes=readMap(userKey(uid,'likes')),refs=[...Object.keys(localLikes).filter(id=>!ids.includes(id)),...ids],slice=page(refs,q),wanted=slice.items.filter(id=>!localLikes[id]);
@@ -866,7 +887,7 @@ function lyricsResult(source, raw, plain) {
       if(p.startsWith('/api/like/')){
         const tid=decodeURIComponent(p.slice('/api/like/'.length)),on=method!=='DELETE';
         if(/^\d+$/.test(tid)){if(on)await catalog.likeTracks(token,uid,[tid]);else await catalog.unlikeTracks(token,uid,[tid]);}
-        else{const key=userKey(uid,'likes'),bag=readMap(key);if(on)bag[tid]=body();else delete bag[tid];storeMap(key,bag);}
+        else{const key=userKey(uid,'likes'),bag=readMap(key);if(on)bag[tid]=Object.assign({id:tid},body());else delete bag[tid];storeMap(key,bag);}
         return result({liked:on});
       }
       if(p==='/api/tracks')return result({items:override(await catalog.getTracks(token,(q.get('ids')||'').split(',').filter(Boolean)))});
@@ -883,7 +904,7 @@ function lyricsResult(source, raw, plain) {
       if(p==='/api/chart'){const chart=await catalog.chartTracks(token,id||'russia');chart.items=override(chart.items);return result({chart});}
       if(p==='/api/similar')return result({items:override(await catalog.similarTracks(token,id))});
       if(p==='/api/playlists')return result(page(await catalog.userPlaylists(token,uid),q));
-      if(p==='/api/playlist'){const [owner,kind]=id.split(':');if(!owner||!kind)return response(400,{ok:false,error:'Неверный плейлист'});return result({...page(await catalog.playlistTracks(token,owner,kind),q),items:override(page(await catalog.playlistTracks(token,owner,kind),q).items)});}
+      if(p==='/api/playlist'){const [owner,kind]=id.split(':');if(!owner||!kind)return response(400,{ok:false,error:'Неверный плейлист'});const data=page(await catalog.playlistTracks(token,owner,kind),q);return result({...data,items:override(data.items)});}
       if(p==='/api/playlist/create'){const b=body();return result({item:await catalog.createPlaylist(token,uid,b.title,b.visibility)});}
       if(p==='/api/playlist/name'){const b=body();return response(200,{ok:await catalog.renamePlaylist(token,uid,String(b.kind).split(':').pop(),b.title)});}
       if(p==='/api/playlist/delete')return response(200,{ok:await catalog.deletePlaylist(token,uid,String(body().kind).split(':').pop())});
