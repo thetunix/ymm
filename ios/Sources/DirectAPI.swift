@@ -34,6 +34,34 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
             reply(id: id, value: ["ok": deleteToken()])
             return
         }
+        if command == "downloadFile",
+           let rawURL = payload["url"] as? String, let url = URL(string: rawURL),
+           url.scheme == "https", let host = url.host,
+           host == "yandex.net" || host.hasSuffix(".yandex.net") {
+            let title = String(payload["title"] as? String ?? "Track")
+            let codec = String(payload["codec"] as? String ?? "mp3")
+            let ext = ["aac": "aac", "he-aac": "aac", "mp3": "mp3", "flac": "flac"][codec] ?? "bin"
+            let safe = title.components(separatedBy: CharacterSet(charactersIn: "/\\:\\n\\r")).joined(separator: "_")
+            let fileName = String(safe.prefix(120)) + "." + ext
+            URLSession.shared.downloadTask(with: url) { [weak self] temp, response, error in
+                guard let self = self else { return }
+                guard error == nil, let temp = temp, let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                    self.reply(id: id, value: ["ok": false, "error": error?.localizedDescription ?? "Download failed"]); return
+                }
+                do {
+                    let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Downloads", isDirectory: true).appendingPathComponent(UUID().uuidString, isDirectory: true)
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    let target = folder.appendingPathComponent(fileName)
+                    try FileManager.default.moveItem(at: temp, to: target)
+                    DispatchQueue.main.async {
+                        NotificationCenter.default.post(name: .directDownloadReady, object: nil, userInfo: ["url": target])
+                    }
+                    self.reply(id: id, value: ["ok": true, "filename": fileName])
+                } catch { self.reply(id: id, value: ["ok": false, "error": error.localizedDescription]) }
+            }.resume()
+            return
+        }
+
         if command == "lyricsSignature", let trackId = payload["trackId"] as? String {
             guard !trackId.isEmpty, trackId.allSatisfy({ $0.isNumber }) else {
                 reply(id: id, value: ["ok": false, "error": "invalid_track"]); return
@@ -107,7 +135,7 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
     }
 
     private func isAllowedHost(_ host: String) -> Bool {
-        return ["api.music.yandex.net", "login.yandex.ru", "lrclib.net", "api.lrcmux.dev"].contains(host) || host.hasSuffix(".storage.yandex.net") || host == "storage.yandex.net"
+        return ["api.music.yandex.net", "login.yandex.ru", "storage.mds.yandex.net"].contains(host) || host.hasSuffix(".storage.yandex.net") || host == "storage.yandex.net"
     }
 
     private func reply(id: String, value: [String: Any]) {
@@ -152,5 +180,6 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
 }
 
 extension Notification.Name {
+    static let directDownloadReady = Notification.Name("ymm.direct.download.ready")
     static let directAPIReply = Notification.Name("ymm.direct.api.reply")
 }
