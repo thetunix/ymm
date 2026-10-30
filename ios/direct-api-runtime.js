@@ -76,7 +76,7 @@
       if(p.startsWith('/api/like/')){
         const tid=decodeURIComponent(p.slice('/api/like/'.length)),on=method!=='DELETE';
         if(/^\d+$/.test(tid)){if(on)await catalog.likeTracks(token,uid,[tid]);else await catalog.unlikeTracks(token,uid,[tid]);}
-        else{const key=userKey(uid,'likes'),bag=readMap(key);if(on)bag[tid]=body();else delete bag[tid];storeMap(key,bag);}
+        else{const key=userKey(uid,'likes'),bag=readMap(key);if(on)bag[tid]=Object.assign({id:tid},body());else delete bag[tid];storeMap(key,bag);}
         return result({liked:on});
       }
       if(p==='/api/tracks')return result({items:override(await catalog.getTracks(token,(q.get('ids')||'').split(',').filter(Boolean)))});
