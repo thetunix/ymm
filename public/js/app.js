@@ -2723,10 +2723,12 @@ function applyTrackTitle(id,title){
   if(cur_track()&&String(cur_track().id)===id){updateNow();saveLast();}
 }
 async function act_rename(){const t=sheetTrack;closeSheet();if(!t)return;
+  if(window.ymmDirect&&window.ymmLocalAudio){const local=await askText('Переименовать трек',t.title||'',async function(title){await window.ymmLocalAudio.setRename(t.id,title);return {ok:true,data:{title:title}};});if(local){applyTrackTitle(t.id,local.value||local.data&&local.data.title||t.title);toast('Переименовано на этом устройстве');refreshView();}return;}
   const result=await askText('Переименовать трек',t.title||'',function(title){return jaction('/api/rename/'+encodeURIComponent(t.id),'POST',{title:title,artist:t.artist||''});});
   if(!result)return;const d=result.data;if(!d.pending)applyTrackTitle(t.id,d.title||result.value);
   toast(d.pending?'Отправлено на модерацию ⏳':'Переименовано');refreshView();}
 async function act_reset(){const t=sheetTrack;closeSheet();
+  if(window.ymmDirect&&window.ymmLocalAudio){await window.ymmLocalAudio.removeRename(t.id);await window.ymmLocalAudio.removeCover(t.id);if(window.ymmLocalAudio.has(t.id))await window.ymmLocalAudio.remove(t.id);toast('Локальные изменения сброшены');refreshView();return;}
   await api('/api/replace/'+encodeURIComponent(t.id),{method:'DELETE'});
   await api('/api/rename/'+encodeURIComponent(t.id),{method:'DELETE'});
   await api('/api/cover/'+encodeURIComponent(t.id),{method:'DELETE'});toast('Сброшено');refreshView();}
@@ -2737,7 +2739,7 @@ async function act_delup(){const t=sheetTrack;closeSheet();if(!confirm('Удал
 $('fileAud').addEventListener('change',async e=>{const f=e.target.files[0];if(!f||!actTarget)return;const ext=(f.name.split('.').pop()||'mp3');
   toast('Загрузка…');const r=await api('/api/replace/'+encodeURIComponent(actTarget)+'?ext='+ext+'&title='+encodeURIComponent(actMeta.title||'')+'&artist='+encodeURIComponent(actMeta.artist||''),{method:'POST',body:f});const j=await r.json().catch(()=>({}));toast(j.pending?'Отправлено на модерацию ⏳':'Аудио заменено');e.target.value='';refreshView();});
 $('fileCov').addEventListener('change',async e=>{const f=e.target.files[0];if(!f||!actTarget)return;const ext=(f.name.split('.').pop()||'jpg');
-  const targetId=String(actTarget);const r=await api('/api/cover/'+encodeURIComponent(targetId)+'?ext='+ext+'&title='+encodeURIComponent(actMeta.title||'')+'&artist='+encodeURIComponent(actMeta.artist||''),{method:'POST',body:f});const j=await r.json().catch(()=>({}));if(!r.ok){toast('Не удалось обновить обложку');e.target.value='';return;}if(!j.pending)applyCustomCover(targetId);toast(j.pending?'Отправлено на модерацию ⏳':'Обложка обновлена');e.target.value='';refreshView();});
+  const targetId=String(actTarget);if(window.ymmDirect&&window.ymmLocalAudio){await window.ymmLocalAudio.setCover(targetId,f);applyCustomCover(targetId);toast('Обложка сохранена только на этом устройстве');e.target.value='';refreshView();return;}const r=await api('/api/cover/'+encodeURIComponent(targetId)+'?ext='+ext+'&title='+encodeURIComponent(actMeta.title||'')+'&artist='+encodeURIComponent(actMeta.artist||''),{method:'POST',body:f});const j=await r.json().catch(()=>({}));if(!r.ok){toast('Не удалось обновить обложку');e.target.value='';return;}if(!j.pending)applyCustomCover(targetId);toast(j.pending?'Отправлено на модерацию ⏳':'Обложка обновлена');e.target.value='';refreshView();});
 
 /* ---- upload own track ---- */
 let upArtist='';
