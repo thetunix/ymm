@@ -2707,7 +2707,7 @@ async function act_toggle_replace(){
 }
 function act_cover(){actTarget=sheetTrack.id;actMeta={title:sheetTrack.title||'',artist:sheetTrack.artist||''};closeSheet();$('fileCov').click();}
 function applyCustomCover(id){
-  id=String(id);var cover='/api/cover/'+encodeURIComponent(id)+'?v='+Date.now();
+  id=String(id);var cover='/api/cover/'+encodeURIComponent(id)+'?v='+Date.now();if(window.ymmDirect&&window.ymmLocalAudio){cover=window.ymmLocalAudio.decorate({id:id,durationMs:0}).cover||'';}
   [queue,_rowCtx,window._liked,window._plq,window._homeWave,window._homeRecent,window._chart,window._searchChart,window._alb].forEach(function(list){
     if(!Array.isArray(list))return;list.forEach(function(t){if(t&&String(t.id)===id){t.cover=cover;t.coverHd=cover;t.customCover=true;}});
   });
