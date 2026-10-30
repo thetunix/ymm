@@ -31,6 +31,27 @@
       const r=await yandex('/tracks',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'track-ids='+encodeURIComponent(ids)+'&with-positions=true'});
       const arr=r.body&&r.body.result||[];return response(r.status,{ok:r.ok,items:arr.map(normalizeTrack).filter(Boolean)});
     }
+    if(path.indexOf('/api/playlist?')===0){
+      const q=new URLSearchParams(path.split('?')[1]||''),id=q.get('id')||'',parts=id.split(':');
+      if(parts.length<2)return response(400,{ok:false,error:'bad_playlist'});
+      const r=await yandex('/users/'+encodeURIComponent(parts[0])+'/playlists/'+encodeURIComponent(parts[1]));
+      const x=r.body&&r.body.result||{},items=(x.tracks||[]).map(x=>normalizeTrack(x.track||x)).filter(Boolean);
+      return response(r.status,{ok:r.ok,items,playlist:x});
+    }
+    if(path==='/api/entity/like' || path.indexOf('/api/entity/like?')===0){
+      const q=new URLSearchParams(path.split('?')[1]||''),type=q.get('type')||'',id=q.get('id')||'';
+      const method=(opts&&opts.method)||'GET';const uid=(await yandex('/account/status')).body?.result?.account?.uid||'';
+      if(type==='track' && id && method==='POST'){
+        const r=await yandex('/users/'+encodeURIComponent(uid)+'/likes/tracks/add-multiple',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'track-ids='+encodeURIComponent(id)});
+        return response(r.status,{ok:r.ok});
+      }
+      return response(400,{ok:false,error:'unsupported_entity'});
+    }
+    if(path.indexOf('/api/search?')===0){
+      const q=new URLSearchParams(path.split('?')[1]||'').get('q')||'';
+      const r=await yandex('/search?text='+encodeURIComponent(q)+'&type=track&page=0&nocorrect=false');
+      const x=r.body&&r.body.result||{};return response(r.status,{ok:r.ok,items:((x.tracks&&x.tracks.results)||[]).map(normalizeTrack).filter(Boolean)});
+    }
     if(path==='/api/library' || path.indexOf('/api/library?')===0){
       const t=await token();const uid=(await yandex('/account/status')).body?.result?.account?.uid||'';
       const r=await yandex('/users/'+encodeURIComponent(uid)+'/likes/tracks');
