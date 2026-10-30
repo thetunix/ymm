@@ -19,4 +19,6 @@ const vendor=path.join(root,'node_modules/@ybouane/liquidglass/dist/index.js');
 if(!fs.existsSync(vendor))throw Error('Install production dependencies before packaging the static shell');
 fs.mkdirSync(path.join(out,'js/vendor'),{recursive:true});
 fs.copyFileSync(vendor,path.join(out,'js/vendor/liquidglass.js'));
+const license=path.join(path.dirname(vendor),'LICENSE');
+if(fs.existsSync(license))fs.copyFileSync(license,path.join(out,'js/vendor/liquidglass.LICENSE'));
 console.log('Static IPA shell: '+out);
