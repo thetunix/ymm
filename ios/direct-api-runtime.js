@@ -69,7 +69,7 @@
       if(p==='/api/mytracks'||p==='/api/uploaded')return result({items:[],counts:{}});
       if(p==='/api/library'){
         const ids=await catalog.likedTrackIds(token,uid),localLikes=readMap(userKey(uid,'likes')),refs=[...Object.keys(localLikes).filter(id=>!ids.includes(id)),...ids],slice=page(refs,q),wanted=slice.items.filter(id=>!localLikes[id]);
-        const fetched=await catalog.getTracks(token,wanted),byId=new Map(fetched.map(t=>[String(t.id),t]));
+        const fetched=[];for(let i=0;i<wanted.length;i+=300)fetched.push(...await catalog.getTracks(token,wanted.slice(i,i+300)));const byId=new Map(fetched.map(t=>[String(t.id),t]));
         return result({...slice,items:override(slice.items.map(id=>localLikes[id]||byId.get(id)).filter(Boolean))});
       }
       if(p==='/api/likes')return result({ids:[...new Set([...(await catalog.likedTrackIds(token,uid)),...Object.keys(readMap(userKey(uid,'likes')))])]});
