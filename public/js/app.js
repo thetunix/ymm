@@ -2777,6 +2777,7 @@ async function submitOwnUpload(e){
   const q='?ext='+encodeURIComponent(ext)+'&title='+encodeURIComponent(title)+'&artist='+encodeURIComponent(artist)+'&explicit='+(explicit?'1':'0')+'&dur='+dur;
   try{
     $('uploadTrackStatus').textContent='Загружаем трек…';prog(0,'Загрузка трека');
+    if(window.ymmDirect&&window.ymmLocalAudio){const localId='local-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);await window.ymmLocalAudio.putUpload(localId,file,{title:title,artistName:artist,durationMs:dur,explicit:explicit});$('uploadTrackStatus').textContent='Сохранено на устройстве';prog(100,'Готово');upSubmitting=false;closeOwnUpload();toast('Трек сохранён только на этом устройстве');go('mytracks',false);return;}
     const rt=await xhrUp('/api/upload'+q,file,p=>{$('uploadTrackStatus').textContent=p<100?'Загружено '+p+'%':'Сохраняем трек…';prog(p,p<100?'Загрузка трека':'Обработка…');});
     let rp={};try{rp=JSON.parse(rt);}catch(_){}if(rp.ok===false)throw new Error(rp.error||'Сервер не принял файл');
     upSubmitting=false;closeOwnUpload();toast(rp.pending?'Отправлено на модерацию ⏳':'Трек добавлен');go('mytracks',false);
