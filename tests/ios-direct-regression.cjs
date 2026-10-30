@@ -6,11 +6,11 @@ getToken:async()=>({token:'fixture-token'}),
 streamInfo:async id=>({ok:true,url:'https://audio.example/'+id}),
 request:async(url,o)=>{calls.push({url,...o});let result={};
 if(url.includes('/account/status'))result={account:{uid:42,login:'fixture'},plus:{hasPlus:true}};
-else if(url.endsWith('/likes/tracks'))result={library:{tracks:Array.from({length:320},(_,i)=>({id:i+1}))}};
+else if(new URL(url).pathname.endsWith('/likes/tracks'))result={library:{tracks:Array.from({length:320},(_,i)=>({id:i+1}))}};
 else if(url.endsWith('/tracks'))result=new URLSearchParams(o.body).get('track-ids').split(',').map(id=>({id,title:'Track',coverUri:'avatars.yandex.net/%%',artists:[]}));
 else if(url.endsWith('/playlists/9'))result={revision:7};
 else if(url.includes('/rotor/station/'))result={sequence:[{track:{id:2,title:'Wave'}}]};
-return {status:200,body:JSON.stringify({result})};}
+return {ok:true,status:200,body:JSON.stringify({result})};}
 }};
 vm.runInNewContext(fs.readFileSync('public/js/ios-direct-api.js','utf8'),{
 window:w,URL,URLSearchParams,location:{href:'https://shell.example/app.html',origin:'https://shell.example'},localStorage:{getItem:()=>null},fetch:w.fetch});
