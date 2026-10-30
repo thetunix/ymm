@@ -56,9 +56,10 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         (function(){
           const pending = new Map();
           function call(command, payload){
-            return new Promise(function(resolve){
+            return new Promise(function(resolve,reject){
               const id = Math.random().toString(36).slice(2) + Date.now();
-              pending.set(id, resolve);
+              const timeout = setTimeout(function(){pending.delete(id);reject(new Error('Превышено время ожидания устройства'));}, command==='downloadFile'?600000:120000);
+              pending.set(id,function(value){clearTimeout(timeout);resolve(value);});
               window.webkit.messageHandlers.ymmDirectAPI.postMessage(Object.assign({id:id,command:command}, payload||{}));
             });
           }
