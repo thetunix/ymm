@@ -75,6 +75,15 @@
       }
       return response(400,{ok:false,error:'unsupported_entity'});
     }
+    if(path.indexOf('/api/track/info?')===0){
+      const q=new URLSearchParams(path.split('?')[1]||''),id=q.get('id')||'';
+      const r=await yandex('/tracks',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'track-ids='+encodeURIComponent(id)+'&with-positions=true'});
+      const t=(r.body&&r.body.result||[])[0];return response(r.status,{ok:r.ok,track:normalizeTrack(t),credits:[]});
+    }
+    if(path==='/api/search/landing'){
+      const r=await yandex('/landing3?blocks=personal-playlists,chart'),x=r.body&&r.body.result||{};
+      return response(r.status,{ok:r.ok,blocks:(x.blocks||[]).map(b=>({id:String(b.id||''),type:b.type||'',title:b.title||'',description:b.description||'',items:(b.entities||[]).map(e=>normalizeTrack(e.data&&e.data.track||e.data)).filter(Boolean)}))});
+    }
     if(path.indexOf('/api/search?')===0){
       const q=new URLSearchParams(path.split('?')[1]||'').get('q')||'';
       const r=await yandex('/search?text='+encodeURIComponent(q)+'&type=track&page=0&nocorrect=false');
