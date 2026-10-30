@@ -34,6 +34,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
     private var lastHaptic: TimeInterval = 0
     private var downloadFiles: [ObjectIdentifier: URL] = [:]
     private var nativeChrome: NativeChrome!
+    private var directAPI: DirectAPI!
     private var audioInterrupted = false
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
@@ -45,8 +46,30 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(WeakBridge(self), name: "ymmNative")
+        directAPI = DirectAPI()
+        config.userContentController.add(directAPI, name: "ymmDirectAPI")
+        NotificationCenter.default.addObserver(self, selector: #selector(directAPIReply(_:)), name: .directAPIReply, object: nil)
         let supportsGlass: Bool
         if #available(iOS 26.0, *) { supportsGlass = true } else { supportsGlass = false }
+        let directBridge = """
+        (function(){
+          const pending = new Map();
+          function call(command, payload){
+            return new Promise(function(resolve){
+              const id = Math.random().toString(36).slice(2) + Date.now();
+              pending.set(id, resolve);
+              window.webkit.messageHandlers.ymmDirectAPI.postMessage(Object.assign({id:id,command:command}, payload||{}));
+            });
+          }
+          window.ymmDirect = Object.freeze({
+            request: function(url, options){ return call('request',{url:url,method:(options&&options.method)||'GET',headers:(options&&options.headers)||{},body:(options&&options.body)||null}); },
+            getToken: function(){ return call('getToken'); },
+            setToken: function(token){ return call('setToken',{token:token}); },
+            clearToken: function(){ return call('clearToken'); },
+            _resolve: function(id,value){ var fn=pending.get(id); if(fn){ pending.delete(id); fn(value); } }
+          });
+        })();
+        """
         let bridge = """
         Object.defineProperty(window, 'ymmIOS', {value: Object.freeze({
           nativeGlass: \(supportsGlass ? "true" : "false"),
@@ -61,6 +84,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         })});
         """
         config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        config.userContentController.addUserScript(WKUserScript(source: directBridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -133,6 +157,15 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         })
         if server != nil { alert.addAction(UIAlertAction(title: "Отмена", style: .cancel)) }
         present(alert, animated: true)
+    }
+
+    @objc private func directAPIReply(_ notification: Notification) {
+        guard let info = notification.userInfo,
+              let id = info["id"] as? String,
+              let json = info["json"] as? String,
+              sameOrigin(web?.url) else { return }
+        let escaped = json.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
+        web.evaluateJavaScript("window.ymmDirect && window.ymmDirect._resolve('"+id+"', JSON.parse('"+escaped+"'))", completionHandler: nil)
     }
 
     func receive(_ message: WKScriptMessage) {
