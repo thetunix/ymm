@@ -131,6 +131,29 @@
       ids.delete(id);
     }
   }
+  async function setRename(id,title){
+    if(!db||!account)throw new Error('Войдите в аккаунт');
+    id=String(id);var next=Object.assign({},backup,{renames:Object.assign({},backup.renames)});
+    if(String(title||'').trim())next.renames[id]=String(title).trim();else delete next.renames[id];
+    backup=next;await transaction('readwrite',function(store){return store.put(backup,account);},'backupMeta');
+  }
+  async function removeRename(id){return setRename(id,'');}
+  async function setCover(id,file){
+    if(!db||!account)throw new Error('Войдите в аккаунт');
+    if(!file||!file.size||file.size>20*1024*1024)throw new Error('Обложка слишком большая');
+    id=String(id);var old=backup.covers[id],fileKey=key('cover:'+id+':'+Date.now());
+    await transaction('readwrite',function(store){return store.put({blob:file,name:file.name||'cover',crc:0},fileKey);},'backupFiles');
+    var next=Object.assign({},backup,{covers:Object.assign({},backup.covers)});next.covers[id]=fileKey;backup=next;
+    if(old)try{await transaction('readwrite',function(store){return store.delete(old);},'backupFiles');}catch(_){}
+    if(coverUrls.has(id))URL.revokeObjectURL(coverUrls.get(id));coverUrls.set(id,URL.createObjectURL(file));
+    await transaction('readwrite',function(store){return store.put(backup,account);},'backupMeta');
+  }
+  async function removeCover(id){
+    id=String(id);var old=backup.covers[id],next=Object.assign({},backup,{covers:Object.assign({},backup.covers)});delete next.covers[id];backup=next;
+    if(old)try{await transaction('readwrite',function(store){return store.delete(old);},'backupFiles');}catch(_){}
+    if(coverUrls.has(id))URL.revokeObjectURL(coverUrls.get(id));coverUrls.delete(id);
+    await transaction('readwrite',function(store){return store.put(backup,account);},'backupMeta');
+  }
   async function importBackup(file,onProgress) {
     if(!db||!account)throw new Error('Войдите в аккаунт перед импортом');
     if(importBackup.busy)throw new Error('Дождитесь окончания текущего импорта');
@@ -196,7 +219,7 @@
     link.href=url;link.download='ymm-device-backup-'+new Date().toISOString().slice(0,10)+'.zip';document.body.appendChild(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(url);},60000);
     return blob;
   }
-  window.ymmLocalAudio = { init: init, put: put, resolve: resolve, remove: remove, download: download, importBackup:importBackup, exportBackup:exportBackup, decorate:decorate, list:list,hydrate:hydrate,setEnabled:setEnabled,contains:function(id){return !!own(backup.tracks,String(id));},
+  window.ymmLocalAudio = { init: init, put: put, resolve: resolve, remove: remove, download: download, importBackup:importBackup, exportBackup:exportBackup, decorate:decorate, list:list,hydrate:hydrate,setEnabled:setEnabled,setRename:setRename,removeRename:removeRename,setCover:setCover,removeCover:removeCover,contains:function(id){return !!own(backup.tracks,String(id));},
     counts:function(){return {replacements:new Set(Object.keys(backup.tracks).concat(Array.from(ids))).size,covers:Object.keys(backup.covers).length,renames:Object.keys(backup.renames).length};},
     has: function (id) { return ids.has(String(id)); }, cached: function (id) { return urls.get(String(id)); }, releaseExcept: releaseExcept };
 })();
