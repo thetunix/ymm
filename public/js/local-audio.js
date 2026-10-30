@@ -135,7 +135,7 @@
     if(!db||!account)throw new Error('Войдите в аккаунт');
     id=String(id);await transaction('readwrite',function(store){return store.put({blob:file,name:file.name||('track-'+id+'.mp3')},key(id));});
     var next=Object.assign({},backup,{tracks:Object.assign({},backup.tracks),uploads:Object.assign({},backup.uploads),catalog:Object.assign({},backup.catalog)});
-    next.tracks[id]={title:String(meta&&meta.title||file.name||id),enabled:true};next.uploads[id]=Object.assign({},meta||{}, {id:id,title:String(meta&&meta.title||file.name||id)});
+    next.tracks[id]={title:String(meta&&meta.title||file.name||id),enabled:true,preferLegacy:true};next.uploads[id]=Object.assign({},meta||{}, {id:id,title:String(meta&&meta.title||file.name||id)});
     backup=next;ids.add(id);await transaction('readwrite',function(store){return store.put(backup,account);},'backupMeta');
   }
   async function deleteTrack(id){
