@@ -47,7 +47,10 @@
       if(!uid)return response(401,{ok:false,error:'Яндекс не вернул аккаунт'});
       const id=q.get('id')||'';
       const result=x=>response(200,Object.assign({ok:true},x));
-      if(p==='/api/me')return result({me:{...account,uid,name:account.name||account.login,avatar:'',admin:false},stats:local()?.counts()||{},pending:0});
+      if(p==='/api/me'){
+        let avatar='';try{const r=await window.ymmDirect.request('https://login.yandex.ru/info?format=json',{headers:{Authorization:'OAuth '+token}});const profile=JSON.parse(r.body||'{}');if(r.ok&&!profile.is_avatar_empty&&profile.default_avatar_id)avatar='https://avatars.yandex.net/get-yapic/'+profile.default_avatar_id+'/islands-200';}catch(_){}
+        return result({me:{...account,uid,name:account.name||account.login,avatar,admin:false},stats:local()?.counts()||{},pending:0});
+      }
       if(p.startsWith('/api/rename/')){
         const tid=decodeURIComponent(p.slice('/api/rename/'.length));if(!local())throw Error('Локальное хранилище недоступно');
         if(method==='DELETE')await local().removeRename(tid);else await local().setRename(tid,body().title);
