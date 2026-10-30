@@ -1,0 +1,36 @@
+(function(){
+  if(!window.ymmDirect)return;
+  function response(status,body){return {status:status,ok:status>=200&&status<300,json:async()=>body,text:async()=>JSON.stringify(body)};}
+  async function token(){const r=await window.ymmDirect.getToken();return r&&r.token||'';}
+  async function yandex(path,options){
+    const t=await token();
+    if(!t) return response(401,{ok:false,error:'auth'});
+    const r=await window.ymmDirect.request('https://api.music.yandex.net'+path,{method:(options&&options.method)||'GET',headers:Object.assign({'X-Yandex-Music-Client':'YandexMusicDesktopAppWindows/5.13.2','Accept':'*/*'},(options&&options.headers)||{}),body:options&&options.body});
+    let body={};try{body=JSON.parse(r.body||'{}');}catch(_){}
+    return response(r.status,body);
+  }
+  function normalizeTrack(t){
+    if(!t)return null;
+    const a=(t.artists||[]).map(x=>({id:String(x.id||''),name:x.name||''}));
+    const alb=t.albums&&t.albums[0]||{};
+    const cover=String((t.coverUri||alb.coverUri||'')).replace('%%','400x400');
+    return {id:String(t.id||''),title:t.title||'',artist:a.map(x=>x.name).join(', '),artistList:a,album:alb.title||'',albumId:alb.id?String(alb.id):'',durationMs:Number(t.durationMs||0),cover:cover};
+  }
+  window.ymmDirectApi=async function(path,opts){
+    if(path==='/api/me'){
+      const r=await yandex('/account/status');const a=r.ok&&r.body&&r.body.result&&r.body.result.account||{};
+      return response(r.status,{ok:r.ok,me:{uid:String(a.uid||''),login:a.login||'',name:a.fullName||a.displayName||a.login||'',plus:!!(r.body.result&&r.body.result.plus&&r.body.result.plus.hasPlus),avatar:'',admin:false}});
+    }
+    if(path.indexOf('/api/searchall?')===0){
+      const q=new URLSearchParams(path.split('?')[1]||'').get('q')||'';
+      const r=await yandex('/search?text='+encodeURIComponent(q)+'&type=all&page=0&nocorrect=false');
+      const x=r.body&&r.body.result||{};return response(r.status,{ok:r.ok,tracks:((x.tracks&&x.tracks.results)||[]).map(normalizeTrack).filter(Boolean),artists:((x.artists&&x.artists.results)||[]),albums:((x.albums&&x.albums.results)||[])});
+    }
+    if(path.indexOf('/api/tracks?')===0){
+      const ids=new URLSearchParams(path.split('?')[1]||'').get('ids')||'';
+      const r=await yandex('/tracks',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'track-ids='+encodeURIComponent(ids)+'&with-positions=true'});
+      const arr=r.body&&r.body.result||[];return response(r.status,{ok:r.ok,items:arr.map(normalizeTrack).filter(Boolean)});
+    }
+    return fetch(path,opts||{});
+  };
+})();
