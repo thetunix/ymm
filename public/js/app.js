@@ -2645,7 +2645,7 @@ async function act_pl_rename(){var p=sheetPlaylist;closeSheet();if(!p)return;
 async function act_pl_delete(){var p=sheetPlaylist;closeSheet();if(!confirm('Удалить плейлист «'+(p.title||'')+'»?'))return;try{await jaction('/api/playlist/delete','POST',{kind:p.kind});if(pinned('playlist',p.id))await setPinItem(p,false);delete _plmeta[p.id];toast('Плейлист удалён');showPlaylists();}catch(e){toast(e.message||'Не удалось удалить плейлист');}}
 function act_trailer(){const t=sheetTrack;closeSheet();playQueue([t],0);window.clearTimeout(act_trailer.timer);act_trailer.timer=window.setTimeout(function(){if(cur_track()&&String(cur_track().id)===String(t.id))pausePlayback();},30000);}
 async function act_wave_track(){const t=sheetTrack;closeSheet();try{const d=await waveByStation('track:'+String(t.id),String(t.id));const items=(d&&d.items)||[];if(!items.length)throw new Error('empty');playQueue(items,0,true);}catch(e){toast('Не удалось запустить волну по треку');}}
-function act_download(){const t=sheetTrack;closeSheet();if(!t)return;const a=document.createElement('a');a.href='/api/download/'+encodeURIComponent(t.id);a.download='';a.style.display='none';document.body.appendChild(a);a.click();a.remove();toast('Готовим файл с обложкой и метаданными…');}
+function act_download(){const t=sheetTrack;closeSheet();if(!t)return;if(window.ymmDirect&&window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id)){window.ymmLocalAudio.download(t.id).catch(function(e){toast(e.message||'Не удалось скачать');});return;}if(window.ymmDirectStream){ensureDirectStream(t.id).then(function(url){if(!url)throw new Error('Поток недоступен');const a=document.createElement('a');a.href=url;a.download=(t.title||'track')+'.mp3';a.target='_blank';document.body.appendChild(a);a.click();a.remove();}).catch(function(e){toast(e.message||'Не удалось скачать');});return;}const a=document.createElement('a');a.href='/api/download/'+encodeURIComponent(t.id);a.download='';a.style.display='none';document.body.appendChild(a);a.click();a.remove();toast('Готовим файл с обложкой и метаданными…');}
 async function dislikeTrack(t,skip){if(!t)return false;try{await jaction('/api/entity/dislike?type=track&id='+encodeURIComponent(t.id),'POST');_likes.delete(String(t.id));reflectLike();if(waveMode)waveFeedback('skip',t,audio.currentTime||0);toast('Трек больше не будет рекомендоваться');if(skip&&cur_track()&&String(cur_track().id)===String(t.id))next();return true;}catch(e){toast('Не удалось изменить рекомендации');return false;}}
 async function dislikeCurrent(){var t=cur_track();if(!t){toast('Нет трека');return;}await dislikeTrack(t,true);}
 async function act_dislike(){var t=sheetTrack;closeSheet();await dislikeTrack(t,cur_track()&&String(cur_track().id)===String(t.id));}
@@ -2791,7 +2791,7 @@ function audioDur(f,timeout){return new Promise((res,rej)=>{const a=new Audio(),
 
 /* ---- import backup ---- */
 async function exportMyBackup(){
-  const local=window.ymmLocalAudio,counts=local?local.counts():{};
+  const local=window.ymmLocalAudio,counts=local?local.counts():{};if(window.ymmDirect&&local){try{await local.exportBackup();toast('Бэкап устройства подготовлен');}catch(e){toast('Ошибка экспорта: '+e.message,'error');}return;}
   if(counts.replacements||counts.covers||counts.renames){try{await local.exportBackup();toast('Бэкап устройства подготовлен');}catch(e){toast('Ошибка экспорта: '+e.message,'error');}return;}
   location.href='/api/export';
 }
