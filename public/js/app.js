@@ -161,7 +161,7 @@ let waveHistory={};try{waveHistory=JSON.parse(localStorage.getItem(WAVE_HISTORY_
 let lyLines=[], lyCur=-1, lySource='auto', lyOffset=0, customLrc=null, lyReqId=0, lyScrollRaf=0;
 let lyTimedLines=[],lyLineEls=[],lyGaps=[],lyLastTarget=null,lyTranslateY=0,lyManualUntil=0;
 let lySourceTrackId=null, lyResolvedSource='', lyIsSynced=false, lyManualTimer=0;
-const LY_SOURCE_MAP_KEY='ymm.lyrics.source.map',LY_CUSTOM_MAP_KEY='ymm.lyrics.custom.map';
+let LY_SOURCE_MAP_KEY='ymm.lyrics.source.map',LY_CUSTOM_MAP_KEY='ymm.lyrics.custom.map';
 let lySourceMap={},lyCustomMap={};
 try{lySourceMap=JSON.parse(localStorage.getItem(LY_SOURCE_MAP_KEY)||'{}')||{};}catch(_){lySourceMap={};}
 try{lyCustomMap=JSON.parse(localStorage.getItem(LY_CUSTOM_MAP_KEY)||'{}')||{};}catch(_){lyCustomMap={};}
@@ -2860,6 +2860,12 @@ function cur_track(){return queue[qi]||null;}
 (async function init(){
   paintIcons(document);setSrcTabs();
   try{const d=await jget('/api/me');me=d.me;const nm=me.name||me.login||'?';$('sidenm').textContent=nm;$('sidefoot').setAttribute('aria-label','Открыть меню профиля '+nm);if(me.avatar){$('ava2').innerHTML='<img src="'+esc(me.avatar)+'" alt="">';}else{$('ava2').textContent=(nm[0]||'?').toUpperCase();}if(me.plus){$('sidepl').hidden=false;$('sidefoot').classList.add('plus');}if(me.admin){var _nm=$('navmod');if(_nm)_nm.style.display='';updateModBadge(d.pending||0);}}catch(e){}
+  if(window.ymmDirect&&me&&me.uid){
+    LY_SOURCE_MAP_KEY='ymm.lyrics.source.map.'+String(me.uid);LY_CUSTOM_MAP_KEY='ymm.lyrics.custom.map.'+String(me.uid);
+    try{lySourceMap=JSON.parse(localStorage.getItem(LY_SOURCE_MAP_KEY)||'{}');}catch(_){lySourceMap={};}
+    try{lyCustomMap=JSON.parse(localStorage.getItem(LY_CUSTOM_MAP_KEY)||'{}');}catch(_){lyCustomMap={};}
+    lySourceTrackId=null;customLrc=null;
+  }
   if(window.ymmLocalAudio)try{await window.ymmLocalAudio.init(me&&me.uid);}catch(e){toast('Локальное хранилище недоступно');}
   restoreLast();
   router();
