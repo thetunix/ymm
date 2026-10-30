@@ -26,6 +26,9 @@ jobs:
           node --check public/js/ios-direct-api.js
           node --check public/js/local-audio.js
           node tests/ios-direct-regression.cjs
+          node tests/ios-local-audio-regression.cjs
+      - name: Install static UI dependencies
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
       - name: Package static IPA shell
         run: |
           node scripts/package-ios-shell.cjs
