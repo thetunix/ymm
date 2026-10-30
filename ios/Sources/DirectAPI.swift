@@ -34,6 +34,16 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
             reply(id: id, value: ["ok": deleteToken()])
             return
         }
+        if command == "lyricsSignature", let trackId = payload["trackId"] as? String {
+            guard !trackId.isEmpty, trackId.allSatisfy({ $0.isNumber }) else {
+                reply(id: id, value: ["ok": false, "error": "invalid_track"]); return
+            }
+            let timestamp = Int(Date().timeIntervalSince1970)
+            let key = SymmetricKey(data: Data("p93jhgh689SBReK6ghtw62".utf8))
+            let digest = HMAC<SHA256>.authenticationCode(for: Data((trackId + String(timestamp)).utf8), using: key)
+            reply(id: id, value: ["ok": true, "timestamp": timestamp, "sign": Data(digest).base64EncodedString()])
+            return
+        }
         if command == "streamInfo", let trackId = payload["trackId"] as? String {
             let ts = Int(Date().timeIntervalSince1970)
             let quality = "nq", codecs = "aac,he-aac,mp3", transports = "raw"
@@ -60,7 +70,7 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
               let urlText = payload["url"] as? String,
               let url = URL(string: urlText),
               url.scheme?.lowercased() == "https",
-              ["api.music.yandex.net", "login.yandex.ru"].contains(url.host?.lowercased() ?? ""),
+              isAllowedHost(url.host?.lowercased() ?? ""),
               url.user == nil, url.password == nil else {
             reply(id: id, value: ["ok": false, "error": "invalid_request"])
             return
@@ -72,7 +82,7 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
         if let headers = payload["headers"] as? [String: String] {
             for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
         }
-        if let token = readToken(), request.value(forHTTPHeaderField: "Authorization") == nil {
+        if url.host?.lowercased() == "api.music.yandex.net", let token = readToken(), request.value(forHTTPHeaderField: "Authorization") == nil {
             request.setValue("OAuth \(token)", forHTTPHeaderField: "Authorization")
         }
         if let body = payload["body"] as? String {
@@ -94,6 +104,10 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
             }
             self?.reply(id: id, value: result)
         }.resume()
+    }
+
+    private func isAllowedHost(_ host: String) -> Bool {
+        return ["api.music.yandex.net", "login.yandex.ru", "lrclib.net", "api.lrcmux.dev"].contains(host) || host.hasSuffix(".storage.yandex.net") || host == "storage.yandex.net"
     }
 
     private func reply(id: String, value: [String: Any]) {
