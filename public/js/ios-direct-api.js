@@ -321,6 +321,12 @@ function normAlbum(a) {
       const r=await yandex('/tracks/'+encodeURIComponent(id)+'/lyrics');
       return response(r.status,{ok:r.ok,lyrics:r.body&&r.body.result||null});
     }
-    return fetch(path,opts||{});
+    return response(501,{ok:false,error:'Этот маршрут ещё не перенесён на устройство: '+String(path).split('?')[0]});
+  };
+  const shellFetch=window.fetch.bind(window);
+  window.fetch=function(input,options){
+    const url=new URL(typeof input==='string'?input:input.url,location.href);
+    if(url.origin===location.origin&&url.pathname.startsWith('/api/'))return window.ymmDirectApi(url.pathname+url.search,options||{});
+    return shellFetch(input,options);
   };
 })();
