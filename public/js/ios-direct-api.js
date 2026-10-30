@@ -16,6 +16,10 @@
     const cover=String((t.coverUri||alb.coverUri||'')).replace('%%','400x400');
     return {id:String(t.id||''),title:t.title||'',artist:a.map(x=>x.name).join(', '),artistList:a,album:alb.title||'',albumId:alb.id?String(alb.id):'',durationMs:Number(t.durationMs||0),cover:cover};
   }
+  window.ymmDirectStream=async function(id){
+    const r=await window.ymmDirect.request('streamInfo',{trackId:String(id)});
+    return r&&r.ok?r.url:'';
+  };
   window.ymmDirectApi=async function(path,opts){
     if(path==='/api/logout' && (opts&&opts.method)==='POST'){
       const r=await window.ymmDirect.clearToken();return response(r.ok?200:500,{ok:!!r.ok});
