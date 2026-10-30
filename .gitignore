@@ -1,0 +1,48 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Runtime data and backups
+**/data/
+data*/
+*.db
+*.sqlite
+*.sqlite3
+
+# Dependencies and generated output
+node_modules/
+out/
+logs/
+.webpack/
+dist/
+build/
+
+# Archives, installers and binaries
+*.zip
+*.tgz
+*.tar.gz
+*.7z
+*.ipa
+*.exe
+*.msi
+*.dmg
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+*.swp
+
+# Private keys and certificates
+*.key
+*.pem
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+authorized_keys*
+
+# Local Codex/agent metadata
+.codex/
+.agents/

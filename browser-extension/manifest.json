@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Открывать Яндекс Музыку в YMM Music",
+  "version": "1.0.0",
+  "description": "Открывает ссылки на треки music.yandex.ru в настольном приложении YMM Music.",
+  "permissions": ["contextMenus"],
+  "host_permissions": ["https://music.yandex.ru/*", "https://music.yandex.com/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://music.yandex.ru/*", "https://music.yandex.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

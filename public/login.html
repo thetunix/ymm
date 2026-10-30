@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>YMM — вход</title>
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/css/login.css">
+</head>
+<body>
+<div class="card">
+<h1>🎵 Яндекс Музыка + замены</h1>
+<p class="sub">Войди через свой аккаунт Яндекс.Музыки. Каталог и подписка — твои, замены — общие.</p>
+<section class="desktop-data" id="desktopdata" hidden>
+  <div><b>Папка данных</b><small id="desktopdatapath">Определяем текущую папку…</small><small id="desktopdatastats"></small></div>
+  <span><button id="desktopdatachoose" type="button">Выбрать data</button><button id="desktopdataopen" type="button">Открыть</button></span>
+</section>
+<button id="oauthbtn" class="oauth" style="display:none">Войти через Яндекс Музыку</button>
+<section class="device-auth" id="deviceauth" hidden aria-live="polite">
+  <p class="device-title">Подтверди вход в Яндексе</p>
+  <p class="device-help">Открой страницу Яндекса и введи этот код:</p>
+  <button class="device-code" id="devicecode" type="button" title="Скопировать код"></button>
+  <a class="device-open" id="deviceopen" target="_blank" rel="noopener noreferrer">Открыть Яндекс</a>
+  <p class="device-status" id="devicestatus">Жду подтверждения…</p>
+  <button class="device-cancel" id="devicecancel" type="button">Отмена</button>
+</section>
+<div class="orline" id="orline" style="display:none"><span>или по токену</span></div>
+<label>OAuth-токен</label>
+<input id="tok" type="password" placeholder="y0_Ag..." autocomplete="off" autocapitalize="off" spellcheck="false">
+<button id="go">Войти</button>
+<div class="err" id="err"></div>
+<details>
+<summary>Где взять токен?</summary>
+<p>Токен — это ключ доступа к твоему аккаунту Яндекс.Музыки. Получить можно через официальную страницу OAuth Яндекса или из десктоп-клиента. Никому его не показывай — он хранится только на твоём сервере.</p>
+</details>
+</div>
+<script src="/js/login.js?v=20260812-data-folder-v20"></script>
+</body>
+</html>

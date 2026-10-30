@@ -1,0 +1,325 @@
+import UIKit
+import WebKit
+import AVFoundation
+import AVKit
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    var window: UIWindow?
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch { NSLog("Audio session: %@", error.localizedDescription) }
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        window.rootViewController = PlayerController()
+        window.makeKeyAndVisible()
+        self.window = window
+        return true
+    }
+}
+
+final class WeakBridge: NSObject, WKScriptMessageHandler {
+    weak var owner: PlayerController?
+    init(_ owner: PlayerController) { self.owner = owner }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        owner?.receive(message)
+    }
+}
+
+final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+    private var web: WKWebView!
+    private var server: URL?
+    private let feedback = UIImpactFeedbackGenerator(style: .light)
+    private var lastHaptic: TimeInterval = 0
+    private var downloadFiles: [ObjectIdentifier: URL] = [:]
+    private var nativeChrome: NativeChrome!
+    private var audioInterrupted = false
+    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.userContentController.add(WeakBridge(self), name: "ymmNative")
+        let supportsGlass: Bool
+        if #available(iOS 26.0, *) { supportsGlass = true } else { supportsGlass = false }
+        let bridge = """
+        Object.defineProperty(window, 'ymmIOS', {value: Object.freeze({
+          nativeGlass: \(supportsGlass ? "true" : "false"),
+          audioRoutes: true,
+          audioRoute: function(){window.webkit.messageHandlers.ymmNative.postMessage('audioRoute');},
+          activateAudio: function(id){window.webkit.messageHandlers.ymmNative.postMessage({type:'activateAudio',payload:{id:id}});},
+          routePicker: function(){window.webkit.messageHandlers.ymmNative.postMessage('routePicker');},
+          notify: function(value){window.webkit.messageHandlers.ymmNative.postMessage({type:'notice',payload:value});},
+          chrome: function(value){window.webkit.messageHandlers.ymmNative.postMessage({type:'chrome',payload:value});},
+          haptic: function(){window.webkit.messageHandlers.ymmNative.postMessage('haptic');},
+          configureServer: function(){window.webkit.messageHandlers.ymmNative.postMessage('configureServer');}
+        })});
+        """
+        config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        web = WKWebView(frame: .zero, configuration: config)
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.isOpaque = false
+        web.backgroundColor = .black
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(web)
+        NSLayoutConstraint.activate([
+            web.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            web.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            web.topAnchor.constraint(equalTo: view.topAnchor),
+            web.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        nativeChrome = NativeChrome(host: view)
+        nativeChrome.action = { [weak self] command in
+            guard let self = self, self.sameOrigin(self.web.url),
+                  let data = try? JSONSerialization.data(withJSONObject: [command]),
+                  let json = String(data: data, encoding: .utf8) else { return }
+            self.web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('ymm-native-action',{detail:" + json + "[0]}))", completionHandler: nil)
+        }
+        feedback.prepare()
+        let notifications = NotificationCenter.default
+        notifications.addObserver(self, selector: #selector(audioInterruption(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+        notifications.addObserver(self, selector: #selector(audioRouteChanged(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
+        notifications.addObserver(self, selector: #selector(audioServicesReset), name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        notifications.addObserver(self, selector: #selector(audioForeground), name: UIApplication.didBecomeActiveNotification, object: nil)
+        if let text = UserDefaults.standard.string(forKey: "YMMServer"), let url = validated(text) {
+            connect(url)
+        } else { DispatchQueue.main.async { self.configureServer() } }
+    }
+
+    private func validated(_ text: String) -> URL? {
+        guard let components = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+              components.scheme?.lowercased() == "https", components.host != nil,
+              components.user == nil, components.password == nil,
+              components.query == nil, components.fragment == nil,
+              components.path.isEmpty || components.path == "/" else { return nil }
+        return components.url
+    }
+
+    private func sameOrigin(_ url: URL?) -> Bool {
+        guard let url = url, let server = server else { return false }
+        return url.scheme == server.scheme && url.host == server.host && (url.port ?? 443) == (server.port ?? 443)
+    }
+
+    private func connect(_ url: URL) {
+        server = url
+        UserDefaults.standard.set(url.absoluteString, forKey: "YMMServer")
+        web.load(URLRequest(url: url))
+    }
+
+    private func configureServer(error: String? = nil) {
+        guard presentedViewController == nil else { return }
+        let alert = UIAlertController(title: "Подключение к YMM", message: error ?? "Введите HTTPS-адрес своего сервера. Он сохранится; замены остаются только на этом iPhone.", preferredStyle: .alert)
+        alert.addTextField { field in
+            field.placeholder = "https://music.example.com"
+            field.accessibilityLabel = "HTTPS-адрес сервера"
+            field.keyboardType = .URL
+            field.autocorrectionType = .no
+            field.autocapitalizationType = .none
+            field.text = self.server?.absoluteString
+        }
+        alert.addAction(UIAlertAction(title: "Подключить", style: .default) { _ in
+            guard let url = self.validated(alert.textFields?.first?.text ?? "") else {
+                DispatchQueue.main.async { self.configureServer(error: "Нужен HTTPS-адрес без логина, пароля и пути, например https://music.example.com") }
+                return
+            }
+            self.connect(url)
+        })
+        if server != nil { alert.addAction(UIAlertAction(title: "Отмена", style: .cancel)) }
+        present(alert, animated: true)
+    }
+
+    func receive(_ message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, sameOrigin(message.frameInfo.request.url) else { return }
+        if let value = message.body as? [String: Any], let payload = value["payload"] as? [String: Any] {
+            if value["type"] as? String == "notice" { nativeChrome.showNotice(payload) }
+            else if value["type"] as? String == "chrome" { nativeChrome.update(payload) }
+            else if value["type"] as? String == "activateAudio" {
+                let ok = activateAudio()
+                emitAudio(["type": "activated", "id": payload["id"] ?? "", "ok": ok])
+            }
+            return
+        }
+        guard let command = message.body as? String else { return }
+        if command == "haptic" {
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now - lastHaptic > 0.06 else { return }
+            lastHaptic = now
+            feedback.impactOccurred()
+            feedback.prepare()
+        } else if command == "configureServer" { configureServer() }
+        else if command == "audioRoute" { emitRoute() }
+        else if command == "routePicker" { showRoutePicker() }
+    }
+
+    private func emitAudio(_ payload: [String: Any]) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, self.sameOrigin(self.web.url),
+                  let data = try? JSONSerialization.data(withJSONObject: payload),
+                  let json = String(data: data, encoding: .utf8) else { return }
+            self.web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:" + json + "}))", completionHandler: nil)
+        }
+    }
+
+    private func emitRoute() {
+        let ports = AVAudioSession.sharedInstance().currentRoute.outputs
+        let ids = ports.map { $0.uid }.joined(separator: "|")
+        let names = ports.map { $0.portName }.joined(separator: ", ")
+        emitAudio(["type": "route", "id": ids.isEmpty ? "ios-default" : ids,
+                   "name": names.isEmpty ? "iPhone" : names,
+                   "kind": ports.first?.portType.rawValue ?? "built-inSpeaker"])
+    }
+
+    private func activateAudio() -> Bool {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default)
+            try session.setActive(true)
+            audioInterrupted = false
+            emitRoute()
+            return true
+        } catch { return false }
+    }
+
+    @objc private func audioInterruption(_ notification: Notification) {
+        guard let number = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: number) else { return }
+        if type == .began {
+            audioInterrupted = true
+            emitAudio(["type": "interruption", "began": true])
+        } else {
+            audioInterrupted = false
+            let flags = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            let shouldResume = AVAudioSession.InterruptionOptions(rawValue: flags).contains(.shouldResume)
+            let active = shouldResume && activateAudio()
+            emitAudio(["type": "interruption", "began": false, "shouldResume": active])
+        }
+    }
+
+    @objc private func audioRouteChanged(_ notification: Notification) {
+        let reason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
+        if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+            emitAudio(["type": "unplugged"])
+        }
+        emitRoute()
+    }
+
+    @objc private func audioServicesReset() {
+        audioInterrupted = false
+        // Do not steal focus from another app; the next requested play reactivates it.
+        emitAudio(["type": "reset"])
+        emitRoute()
+    }
+
+    @objc private func audioForeground() {
+        emitRoute()
+        emitAudio(["type": "foreground", "interrupted": audioInterrupted])
+    }
+
+    private func showRoutePicker() {
+        guard presentedViewController == nil else { return }
+        let controller = UIViewController()
+        controller.modalPresentationStyle = .formSheet
+        controller.view.backgroundColor = .systemBackground
+        let label = UILabel()
+        label.text = "Выберите устройство вывода звука"
+        label.textAlignment = .center
+        label.numberOfLines = 0
+        label.font = .preferredFont(forTextStyle: .headline)
+        label.adjustsFontForContentSizeCategory = true
+        let picker = AVRoutePickerView()
+        picker.tintColor = .label
+        picker.activeTintColor = .systemYellow
+        let close = UIButton(type: .system)
+        close.setTitle("Готово", for: .normal)
+        close.addAction(UIAction { [weak controller] _ in controller?.dismiss(animated: true) }, for: .touchUpInside)
+        let stack = UIStackView(arrangedSubviews: [label, picker, close])
+        stack.axis = .vertical
+        stack.spacing = 24
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        controller.view.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerYAnchor.constraint(equalTo: controller.view.centerYAnchor),
+            stack.leadingAnchor.constraint(equalTo: controller.view.safeAreaLayoutGuide.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: controller.view.safeAreaLayoutGuide.trailingAnchor, constant: -24),
+            picker.heightAnchor.constraint(equalToConstant: 80), close.heightAnchor.constraint(equalToConstant: 48)
+        ])
+        present(controller, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { emitRoute() }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        nativeChrome?.layout()
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        // Login, reload and server changes must not leave stale controls above a new page.
+        nativeChrome?.update(["visible": false])
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url else { decisionHandler(.cancel); return }
+        if action.shouldPerformDownload && (sameOrigin(url) || url.scheme == "blob") { decisionHandler(.download); return }
+        if action.targetFrame?.isMainFrame == false { decisionHandler(.allow); return }
+        if sameOrigin(url) { decisionHandler(.allow); return }
+        if action.navigationType == .linkActivated && ["https", "http"].contains(url.scheme ?? "") { UIApplication.shared.open(url) }
+        decisionHandler(.cancel)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { showFailure(error) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { showFailure(error) }
+    private func showFailure(_ error: Error) {
+        guard (error as NSError).code != NSURLErrorCancelled, presentedViewController == nil else { return }
+        let alert = UIAlertController(title: "Сервер недоступен", message: error.localizedDescription, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Повторить", style: .default) { _ in if let url = self.server { self.connect(url) } })
+        alert.addAction(UIAlertAction(title: "Изменить адрес", style: .default) { _ in DispatchQueue.main.async { self.configureServer() } })
+        present(alert, animated: true)
+    }
+
+    // JavaScript dialogs remain functional inside WKWebView (reset/rename/etc.).
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "ОК", style: .default) { _ in completionHandler() })
+        present(alert, animated: true)
+    }
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel) { _ in completionHandler(false) })
+        alert.addAction(UIAlertAction(title: "ОК", style: .default) { _ in completionHandler(true) })
+        present(alert, animated: true)
+    }
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        let alert = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
+        alert.addTextField { $0.text = defaultText }
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel) { _ in completionHandler(nil) })
+        alert.addAction(UIAlertAction(title: "Сохранить", style: .default) { _ in completionHandler(alert.textFields?.first?.text) })
+        present(alert, animated: true)
+    }
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        let name = URL(fileURLWithPath: suggestedFilename).lastPathComponent
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = folder.appendingPathComponent(UUID().uuidString + "-" + name)
+        downloadFiles[ObjectIdentifier(download)] = url
+        completionHandler(url)
+    }
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let url = downloadFiles.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        share.popoverPresentationController?.sourceView = view
+        share.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        present(share, animated: true)
+    }
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        if let url = downloadFiles.removeValue(forKey: ObjectIdentifier(download)) { try? FileManager.default.removeItem(at: url) }
+        showFailure(error)
+    }
+}

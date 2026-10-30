@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b0b0d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Музыка">
+<title>Музыка</title>
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/css/app.css?v=20261025-mobile-header1">
+</head>
+<body>
+<div id="app">
+  <nav id="side">
+    <button type="button" class="logo" id="brandLogo" onclick="go('home')" aria-label="Перейти в Мою волну"><span class="lc ic" id="logic"></span><span class="logo-copy"><small>Яндекс</small><b>Музыка</b></span></button>
+    <div class="navi" data-v="search"><span class="ic" data-i="search"></span> Поиск</div>
+    <div class="navi act" data-v="home"><span class="ic" data-i="wave"></span> Моя волна</div>
+    <div class="navi" data-v="foryou"><span class="ic" data-i="trends"></span> Для вас и Тренды</div>
+    <div class="sep"></div> 
+    <div class="navi" data-v="mytracks"><span class="ic" data-i="swap"></span> Мои замены</div>
+    <div class="navi" data-v="moderation" id="navmod" style="display:none"><span class="ic" data-i="swap"></span> Модерация <span id="modcount" class="modbadge"></span></div>
+    <div class="navi" data-v="playlists"><span class="ic" data-i="library"></span> Коллекция</div>
+    <div class="side-pins" id="sidepins" aria-label="Закреплённое"></div>
+    <button class="side-liked" data-v="library"><img src="/img/heart.png" alt=""><span><b>Мне нравится</b><small>Плейлист</small></span></button>
+    <div class="grow"></div>
+    <div class="navi" data-v="settings"><span class="ic" data-i="settings"></span> Настройки</div>
+    <div class="profile-wrap" id="profileWrap">
+      <div class="profile-menu" id="profileMenu" role="menu" aria-hidden="true">
+        <button type="button" class="profile-menu-item danger" role="menuitem" onclick="openLogoutConfirm(event)"><span class="ic" data-i="logout"></span><span>Выйти</span></button>
+      </div>
+      <div id="sidefoot" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="false" aria-label="Открыть меню профиля">
+        <div id="ava2">?</div>
+        <div class="profile-copy">
+          <div class="nm" id="sidenm">—</div>
+          <a id="sidepl" class="profile-plus" target="_blank" rel="noreferrer noopener" href="https://plus.yandex.ru/" aria-label="Открыть Яндекс Плюс" hidden><span class="profile-plus-mark"><span class="ic" data-i="plusBrand"></span></span><span>Плюс</span></a>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <div id="top">
+      <button class="rnd" id="backb" title="Назад" aria-label="Назад"><span class="ic" data-i="back"></span></button>
+      <button class="rnd" id="fwdb" title="Вперёд" aria-label="Вперёд"><span class="ic" data-i="arrowRight"></span></button>
+      <div id="searchbox"><span class="ic" data-i="search"></span><input id="q" placeholder="Треки, исполнители, альбомы"></div>
+      <button class="rnd" id="impbtn" title="Импорт бэкапа"><span class="ic" data-i="download"></span></button>
+      <button class="rnd top-more" id="topmore" title="Ещё" aria-label="Ещё"><span class="ic" data-i="more"></span></button>
+    </div>
+    <div id="content"><div class="spin"></div></div>
+  </main>
+</div>
+
+<div id="mobile-dock">
+<!-- PLAYER BAR -->
+<div id="bar">
+  <div class="mobile-progress" aria-hidden="true"><div class="mobile-progress-fill" id="mobileProgressFill"></div></div>
+  <div class="binfo">
+    <div class="bcover"><img id="bcov" onclick="openFull(false)"><button class="bfs" onclick="openFull()" title="На весь экран"><span class="ic" data-i="fullscreen"></span></button></div>
+    <div class="bmeta" onclick="openBarMeta(event)"><button class="bt now-track-title" type="button" onclick="openBarTrack(event)"><span id="bt">—</span><span class="ic explicit-ic now-explicit" id="bexplicit" data-i="explicit" title="Ненормативная лексика" aria-hidden="true"></span></button><button class="ba artist-link" id="ba" type="button" onclick="openBarArtist(event)"></button></div>
+    <button class="mobilelike" id="mblike" onclick="event.stopPropagation();toggleLike()" title="Мне нравится"><span class="ic" data-i="heart"></span></button>
+    <button class="miniplay" onclick="togglePlay(event)"><span class="ic" id="mpp"></span></button>
+  </div>
+  <div class="bctr">
+    <div class="btns">
+      <button class="pbtn sm" id="bdis" onclick="dislikeCurrent()" title="Не нравится"><span class="ic" data-i="dislike"></span></button>
+      <button class="pbtn sm" id="bshuf" onclick="toggleShuffle()"><span class="ic" data-i="shuffle"></span></button>
+      <button class="pbtn" id="bprev" type="button" onclick="prev()" title="Предыдущий трек" aria-label="Предыдущий трек"><span class="ic" data-i="prev"></span></button>
+      <button id="bplay" onclick="togglePlay()"><span class="ic" id="bpp"></span></button>
+      <button class="pbtn" id="bnext" type="button" onclick="next()" title="Следующий трек" aria-label="Следующий трек"><span class="ic" data-i="next"></span></button>
+      <button class="pbtn sm" id="brep" onclick="toggleRepeat()"><span class="ic" data-i="repeat"></span></button>
+      <button class="pbtn sm on" id="blike" onclick="toggleLike()"><span class="ic" data-i="heart"></span></button>
+    </div>
+    <div class="prog"><span id="cur">0:00</span><div class="seek" id="seek" role="slider" tabindex="0" aria-label="Позиция в треке" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="fill" id="fill"></div></div><span id="dur">0:00</span></div>
+  </div>
+  <div class="bright">
+    <button class="pbtn sm" onclick="openFull(true)"><span class="ic" data-i="lyrics"></span></button>
+    <button class="pbtn sm" id="bqueue" onclick="openQueue()" title="Очередь (Q)"><span class="ic" data-i="queue"></span></button>
+    <button class="pbtn sm" onclick="openSheet(cur_track(),this)" title="Настройки трека"><span class="ic" data-i="settings"></span></button>
+    <div class="vol"><button class="pbtn sm" id="bmute" onclick="toggleMute()"><span class="ic" data-i="vol"></span></button><div class="volpop"><div class="vbar" id="vbar"><div class="vfillv" id="vfill"></div></div></div></div>
+  </div>
+</div>
+
+<!-- BOTTOM NAV -->
+<nav id="nav"><div class="in">
+  <button class="nb act" data-v="home"><span class="ic" data-i="wave"></span>Главное</button>
+  <button class="nb" data-v="search"><span class="ic" data-i="search"></span>Поиск</button>
+  <button class="nb" data-v="mytracks"><span class="ic" data-i="swap"></span>Замены</button>
+  <button class="nb" data-v="library"><span class="ic" data-i="heart"></span>Коллекция</button>
+  <button class="nb" data-v="settings"><span class="ic" data-i="settings"></span>Настройки</button>
+</div></nav>
+</div>
+
+<!-- FULLSCREEN -->
+<div id="full">
+  <div id="fullbg"></div>
+  <div class="f-top">
+    <button class="ovb f-close" onclick="closeFull()" title="Свернуть"><span class="ic" data-i="down"></span></button>
+    <div class="f-context"><div class="ti" id="fcontext">Сейчас играет</div><div id="froute" hidden></div></div>
+    <button class="ovb f-device" onclick="openAudioDevices(this)" title="Устройства"><span class="ic" data-i="cast"></span></button>
+    <button class="ovb f-lytoggle-btn" id="flytoggle" onclick="toggleLyrics()" title="Текст / Обложка" aria-label="Показать текст песни" aria-pressed="false"><span class="ic" data-i="lyrics"></span></button>
+    <button class="ovb f-qbtn" onclick="openQueue()" title="Очередь"><span class="ic" data-i="queue"></span></button>
+  </div>
+  <div class="f-body">
+    <div class="f-left">
+      <div class="f-cover" id="fcover" onclick="onCoverTap(event)">
+        <img id="fcovGlow" class="f-cover-glow" alt="" aria-hidden="true">
+        <img id="fcov" alt="">
+        <div class="f-ov">
+          <div class="r1"><button class="ovb" onclick="openQueue()" title="Очередь"><span class="ic" data-i="queue"></span></button></div>
+          <div class="r2">
+            <button class="ovb" id="fshuf" onclick="toggleShuffle()" title="Перемешать"><span class="ic" data-i="shuffle"></span></button>
+            <button class="ovb" onclick="prev()"><span class="ic" data-i="prev"></span></button>
+            <button class="ovb big" onclick="togglePlay()"><span class="ic" id="fpp"></span></button>
+            <button class="ovb" onclick="next()"><span class="ic" data-i="next"></span></button>
+            <button class="ovb" id="frep" onclick="toggleRepeat()" title="Повтор"><span class="ic" data-i="repeat"></span></button>
+          </div>
+          <div class="r3">
+            <button class="ovb" onclick="openSheet(cur_track(),this)" title="Ещё"><span class="ic" data-i="more"></span></button>
+            <button class="ovb" onclick="toggleLyrics()" title="Текст песни"><span class="ic" data-i="lyrics"></span></button>
+            <button class="ovb" id="fovlike" onclick="toggleLike()" title="Мне нравится"><span class="ic" data-i="heart"></span></button>
+          </div>
+        </div>
+      </div>
+      <div class="f-meta">
+        <img class="f-avatar" id="favatar" alt="">
+        <div class="f-meta-text">
+          <button class="ft now-track-title" type="button" onclick="event.stopPropagation();openTrackCard(cur_track())"><span class="f-title-group"><span id="ft">—</span><span class="ic explicit-ic now-explicit" id="fexplicit" data-i="explicit" title="Ненормативная лексика" aria-hidden="true"></span></span></button>
+          <button class="fa artist-link" id="fa" type="button" onclick="faClick(event)"></button>
+        </div>
+        <button class="f-share" onclick="fmobShare()" title="Поделиться"><span class="ic" data-i="share"></span></button>
+        <button class="f-mmore" onclick="openSheet(cur_track(),this)" title="Ещё"><span class="ic" data-i="more"></span></button>
+        <button class="f-track-settings" onclick="openSheet(cur_track(),this)" title="Настройки трека"><span class="ic" data-i="settings"></span></button>
+      </div>
+      <div class="f-prog"><span id="fcur">0:00</span><div class="seek" id="fseek" role="slider" tabindex="0" aria-label="Позиция в треке" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="fill" id="ffill"></div></div><span id="fdur">0:00</span></div>
+      <div class="f-mctrl">
+        <button class="fmc" id="fmdis" onclick="dislikeCurrent()" aria-label="Не нравится"><span class="ic" data-i="dislike"></span></button>
+        <button class="fmc" onclick="prev()" aria-label="Предыдущий трек"><span class="ic" data-i="prev"></span></button>
+        <button class="fmc big" onclick="togglePlay()" aria-label="Воспроизвести" id="fmplay"><span class="ic" id="fmpp"></span></button>
+        <button class="fmc" onclick="next()" aria-label="Следующий трек"><span class="ic" data-i="next"></span></button>
+        <button class="fmc" id="fmlike" onclick="toggleLike()" aria-label="Мне нравится" aria-pressed="false"><span class="ic" data-i="heart"></span></button>
+      </div>
+      <div class="f-secondary">
+        <button class="fsec" id="fmrep" onclick="toggleRepeat()" aria-label="Повтор выключен" aria-pressed="false"><span class="ic" data-i="repeat"></span></button>
+        <button class="fsec" id="lytoggle" onclick="toggleLyrics()" title="Текст песни" aria-label="Показать или скрыть текст песни" aria-pressed="false"><span class="ic" data-i="lyrics"></span></button>
+        <button class="fsec" id="fmshuf" onclick="toggleShuffle()" aria-label="Перемешать" aria-pressed="false"><span class="ic" data-i="shuffle"></span></button>
+      </div>
+      <div class="f-mob" id="fmob"></div>
+    </div>
+    <div class="f-right">
+      <div class="ly-scroll" id="lyscroll"><div class="ly-empty">Нет текста</div></div>
+    </div>
+  </div>
+  <!-- source panel -->
+  <div class="lp" id="lp">
+    <p class="cap">ИСТОЧНИК ТЕКСТА</p>
+    <div class="tabs">
+      <button class="tab" data-s="auto">Авто</button>
+      <button class="tab" data-s="yandex">Оригинал</button>
+      <button class="tab" data-s="lrcmux">lrcmux</button>
+      <button class="tab" data-s="lrclib">LRCLIB</button>
+      <button class="tab" data-s="custom">Свой текст</button>
+    </div>
+    <input id="lyq" placeholder="ИСКАТЬ: исполнитель — название">
+    <div class="lp-row">
+      <button class="ob wide" onclick="openLyVariants()">Варианты текста</button>
+      <button class="ob" onclick="resetLyVariant()" title="Сбросить выбранный вариант">Сбросить</button>
+    </div>
+    <div class="lp-variants" id="lyVariants" hidden></div>
+    <div class="lp-custom" id="lyCustomBox" hidden>
+      <p class="cap">СВОЙ ТЕКСТ (только для вас)</p>
+      <textarea id="lycustom" spellcheck="false" placeholder="Вставьте текст песни. Можно LRC с таймкодами [mm:ss.xx]"></textarea>
+      <div class="lp-custom-actions">
+        <button class="ob z" onclick="saveCustomLyrics()">Сохранить</button>
+        <button class="ob" onclick="clearCustomLyrics()">Удалить</button>
+        <span class="lp-hint" id="lyCustomHint"></span>
+      </div>
+    </div>
+    <div class="offs">
+      <button class="ob" onclick="offAdj(-1000)">−1000</button>
+      <button class="ob" onclick="offAdj(-100)">−100</button>
+      <button class="ob" onclick="offAdj(-10)">−10</button>
+      <button class="ob z" id="lyoff">0 мс</button>
+      <button class="ob" onclick="offAdj(10)">+10</button>
+      <button class="ob" onclick="offAdj(100)">+100</button>
+      <button class="ob" onclick="offAdj(1000)">+1000</button>
+      <button class="ob" onclick="offReset()">Сброс</button>
+    </div>
+    <button class="off" onclick="toggleLyrics()"><span class="ic" data-i="close" style="width:16px;height:16px"></span> Выключить текст</button>
+  </div>
+  <button class="ovb f-settings" onclick="openSheet(cur_track(),this)" title="Настройки трека"><span class="ic" data-i="settings"></span></button>
+  <button class="ovb" style="position:absolute;right:18px;bottom:18px;z-index:6" id="lpbtn" onclick="toggleLp()"><span class="ic" data-i="eq"></span></button>
+</div>
+
+<div id="veil" onclick="closeSheet()"></div>
+<div id="sheet"></div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<div class="confirm-layer" id="logoutConfirm" aria-hidden="true">
+  <button type="button" class="confirm-backdrop" onclick="closeLogoutConfirm()" aria-label="Отмена"></button>
+  <section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="logoutTitle">
+    <div class="confirm-icon"><span class="ic" data-i="logout"></span></div>
+    <h2 id="logoutTitle">Выйти из аккаунта?</h2>
+    <p>Чтобы снова открыть музыку, потребуется войти в аккаунт Яндекса.</p>
+    <div class="confirm-actions">
+      <button type="button" class="confirm-cancel" id="logoutCancel" onclick="closeLogoutConfirm()">Отмена</button>
+      <button type="button" class="confirm-logout" id="logoutSubmit" onclick="confirmLogout()">Выйти</button>
+    </div>
+  </section>
+</div>
+
+<div class="confirm-layer" id="uploadTrackDialog" aria-hidden="true">
+  <button type="button" class="confirm-backdrop" onclick="closeOwnUpload()" aria-label="Отмена"></button>
+  <section class="confirm-dialog upload-track-dialog" role="dialog" aria-modal="true" aria-labelledby="uploadTrackTitle">
+    <div class="confirm-icon upload-track-icon"><span class="ic" data-i="upload"></span></div>
+    <h2 id="uploadTrackTitle">Загрузить свой трек</h2>
+    <p class="upload-track-file" id="uploadTrackFile"></p>
+    <form id="uploadTrackForm" onsubmit="submitOwnUpload(event)">
+      <label class="upload-track-field">
+        <span>Название</span>
+        <input id="uploadTrackName" type="text" maxlength="160" autocomplete="off" required>
+      </label>
+      <label class="upload-track-field">
+        <span>Исполнитель</span>
+        <input id="uploadTrackArtist" type="text" maxlength="240" autocomplete="off" placeholder="Можно указать нескольких через запятую">
+      </label>
+      <label class="upload-track-explicit">
+        <input id="uploadTrackExplicit" type="checkbox">
+        <span>Трек содержит ненормативную лексику</span>
+      </label>
+      <p class="upload-track-status" id="uploadTrackStatus" aria-live="polite"></p>
+      <div class="confirm-actions">
+        <button type="button" class="confirm-cancel" id="uploadTrackCancel" onclick="closeOwnUpload()">Отмена</button>
+        <button type="submit" class="upload-track-submit" id="uploadTrackSubmit">Загрузить</button>
+      </div>
+    </form>
+  </section>
+</div>
+
+<input type="file" id="fileImp" accept=".zip" style="display:none">
+<input type="file" id="fileAud" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.opus,.webm" style="display:none">
+<input type="file" id="fileLocalAud" accept="audio/mpeg,audio/mp4,audio/aac,audio/wav,.mp3,.m4a,.aac,.wav" style="display:none">
+<input type="file" id="fileCov" accept="image/*" style="display:none">
+<input type="file" id="fileUp" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.opus,.webm" style="display:none">
+
+<script src="/js/original-icons.js?v=20260808-ui37"></script>
+<script src="/js/device-backup.js?v=20261007-device-backup1"></script>
+<script src="/js/local-audio.js?v=20261024-device-switch1"></script>
+<script src="/js/app.js?v=20261025-mobile-header1"></script>
+<script src="/js/equalizer.js?v=20261024-audio2"></script>
+<script src="/js/native-chrome.js?v=20261007-native-glass1"></script>
+<script src="/js/np-report.js?v=1"></script>
+</body>
+</html>

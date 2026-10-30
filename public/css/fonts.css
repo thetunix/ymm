@@ -1,0 +1,132 @@
+@font-face {
+  font-family: "YS Text Variable";
+  src: url("/fonts/text-variable-full.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YS Text";
+  src: url("/fonts/YSText-Thin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YS Text";
+  src: url("/fonts/YSText-Thin-Italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 100;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YS Text";
+  src: url("/fonts/YSText-Light.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YS Text";
+  src: url("/fonts/YSText-Light-Italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 300;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YS Text";
+  src: url("/fonts/YSText-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YS Text";
+  src: url("/fonts/YSText-Regular-Italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YS Text";
+  src: url("/fonts/YSText-Medium.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YS Text";
+  src: url("/fonts/YSText-Medium-Italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YS Text";
+  src: url("/fonts/YSText-Bold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YS Text";
+  src: url("/fonts/YSText-Bold-Italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YS Text";
+  src: url("/fonts/YSText-Heavy.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YS Text";
+  src: url("/fonts/YSText-Heavy-Italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YS Text";
+  src: url("/fonts/YSText-Black.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YS Text";
+  src: url("/fonts/YSText-Black-Italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YSMusic-HeadlineBold";
+  src: url("/fonts/YSMusic-HeadlineBold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700 900;
+  font-display: swap;
+}
+
+:root {
+  --font-text: "YS Text", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-headline: "YSMusic-HeadlineBold", "YS Text", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
