@@ -1,0 +1,114 @@
+
+  function response(status,body){return {status,body,ok:status>=200&&status<300,json:async()=>body,text:async()=>JSON.stringify(body)};}
+  function page(items,q){
+    const offset=Math.max(0,Number(q.get('offset'))||0),limit=q.has('limit')?Math.max(1,Math.min(300,Number(q.get('limit'))||20)):items.length;
+    const selected=items.slice(offset,offset+limit);
+    return {items:selected,offset,limit,total:items.length,nextOffset:offset+selected.length,hasMore:offset+selected.length<items.length};
+  }
+  const local=()=>window.ymmLocalAudio;
+  const session=()=>window.ymmDirect.getToken().then(r=>r.token||'');
+  async function api(token,path,options={}){
+    const headers={'X-Yandex-Music-Client':options.client||'YandexMusicDesktopAppWindows/5.13.2',Accept:'*/*'};
+    if(options.userAgent)headers['User-Agent']=options.userAgent;
+    let body;
+    if(options.form){headers['Content-Type']='application/x-www-form-urlencoded';body=new URLSearchParams(options.form).toString();}
+    if(options.json!==undefined){headers['Content-Type']='application/json';body=JSON.stringify(options.json);}
+    const query=options.params?new URLSearchParams(options.params).toString():'';
+    const result=await window.ymmDirect.request('https://api.music.yandex.net'+path+(query?(path.includes('?')?'&':'?')+query:''),{method:options.method||'GET',headers,body});
+    let parsed;try{parsed=JSON.parse(result.body||'null');}catch(_){}
+    if(!result.ok){const error=new Error(parsed?.error?.message||result.error||('Яндекс: HTTP '+result.status));error.status=result.status||502;throw error;}
+    return parsed?.result??null;
+  }
+  async function directLyrics(id){
+    if(!/^\d+$/.test(String(id)))return null;
+    const signed=await window.ymmDirect.lyricsSignature(String(id));
+    if(!signed.ok)throw Error('Не удалось подписать запрос текста');
+    const data=await api(null,'/tracks/'+encodeURIComponent(id)+'/lyrics',{params:{format:'LRC',timeStamp:signed.timestamp,sign:signed.sign},client:'YandexMusicAndroid/24023621',userAgent:'Yandex-Music-API'});
+    if(!data?.downloadUrl)return null;
+    const raw=await window.ymmDirect.request(data.downloadUrl,{});
+    if(!raw.ok)throw Error('Не удалось скачать текст Яндекса');
+    return lyricsResult('yandex',raw.body,raw.body);
+  }
+  const userKey=(uid,name)=>'ymm.direct.'+uid+'.'+name;
+  function readMap(key){try{return JSON.parse(localStorage.getItem(key)||'{}');}catch(_){return {};}}
+  function storeMap(key,value){localStorage.setItem(key,JSON.stringify(value));}
+  function override(items){return local()?local().decorate(items):items;}
+  window.ymmDirectStream=async id=>{const r=await window.ymmDirect.streamInfo(String(id));if(!r.ok)throw Error(r.error||'Яндекс не выдал аудиоссылку');return r.url;};
+  window.ymmDirectApi=async function(path,opts={}){
+    const u=new URL(path,location.href),p=u.pathname,q=u.searchParams,method=opts.method||'GET';
+    const body=()=>typeof opts.body==='string'?JSON.parse(opts.body||'{}'):{};
+    try{
+      if(p==='/api/logout'){await window.ymmDirect.clearToken();return response(200,{ok:true});}
+      if(p==='/api/vibe-shader'){const r=await shellFetch('/js/vibe-shader.json');return response(r.status,await r.json());}
+      const token=await session();if(!token)return response(401,{ok:false,error:'auth'});
+      const account=await catalog.accountStatus(token),uid=String(account.uid||'');
+      if(!uid)return response(401,{ok:false,error:'Яндекс не вернул аккаунт'});
+      const id=q.get('id')||'';
+      const result=x=>response(200,Object.assign({ok:true},x));
+      if(p==='/api/me')return result({me:{...account,uid,name:account.name||account.login,avatar:'',admin:false},stats:local()?.counts()||{},pending:0});
+      if(p==='/api/mytracks'||p==='/api/uploaded')return result({items:[],counts:{}});
+      if(p==='/api/library'){
+        const ids=await catalog.likedTrackIds(token,uid),localLikes=readMap(userKey(uid,'likes')),refs=[...Object.keys(localLikes).filter(id=>!ids.includes(id)),...ids],slice=page(refs,q),wanted=slice.items.filter(id=>!localLikes[id]);
+        const fetched=await catalog.getTracks(token,wanted),byId=new Map(fetched.map(t=>[String(t.id),t]));
+        return result({...slice,items:override(slice.items.map(id=>localLikes[id]||byId.get(id)).filter(Boolean))});
+      }
+      if(p==='/api/likes')return result({ids:[...new Set([...(await catalog.likedTrackIds(token,uid)),...Object.keys(readMap(userKey(uid,'likes')))])]});
+      if(p.startsWith('/api/like/')){
+        const tid=decodeURIComponent(p.slice('/api/like/'.length)),on=method!=='DELETE';
+        if(/^\d+$/.test(tid)){if(on)await catalog.likeTracks(token,uid,[tid]);else await catalog.unlikeTracks(token,uid,[tid]);}
+        else{const key=userKey(uid,'likes'),bag=readMap(key);if(on)bag[tid]=body();else delete bag[tid];storeMap(key,bag);}
+        return result({liked:on});
+      }
+      if(p==='/api/tracks')return result({items:override(await catalog.getTracks(token,(q.get('ids')||'').split(',').filter(Boolean)))});
+      if(p==='/api/track'||p==='/api/track/info'){
+        const own=local()?.list().find(t=>String(t.id)===id),track=own||(await catalog.getTracks(token,[id]))[0];
+        if(!track)return response(404,{ok:false,error:'Трек не найден'});
+        let credits=[];if(p==='/api/track/info'&&!own)try{credits=await catalog.trackCredits(token,id);}catch(_){}
+        return result({track:override(track),credits});
+      }
+      if(p==='/api/searchall'){const data=await catalog.searchAll(token,q.get('q')||'');data.tracks=override(data.tracks);return result(data);}
+      if(p==='/api/search')return result({items:override(await catalog.search(token,q.get('q')||'',q.get('type')||'track',Number(q.get('page')||0)))});
+      if(p==='/api/search/landing')return result({blocks:await catalog.searchLanding(token)});
+      if(p==='/api/feed')return result({blocks:await catalog.feedBlocks(token)});
+      if(p==='/api/chart'){const chart=await catalog.chartTracks(token,id||'russia');chart.items=override(chart.items);return result({chart});}
+      if(p==='/api/similar')return result({items:override(await catalog.similarTracks(token,id))});
+      if(p==='/api/playlists')return result(page(await catalog.userPlaylists(token,uid),q));
+      if(p==='/api/playlist'){const [owner,kind]=id.split(':');if(!owner||!kind)return response(400,{ok:false,error:'Неверный плейлист'});return result({...page(await catalog.playlistTracks(token,owner,kind),q),items:override(page(await catalog.playlistTracks(token,owner,kind),q).items)});}
+      if(p==='/api/playlist/create'){const b=body();return result({item:await catalog.createPlaylist(token,uid,b.title,b.visibility)});}
+      if(p==='/api/playlist/name'){const b=body();return response(200,{ok:await catalog.renamePlaylist(token,uid,String(b.kind).split(':').pop(),b.title)});}
+      if(p==='/api/playlist/delete')return response(200,{ok:await catalog.deletePlaylist(token,uid,String(body().kind).split(':').pop())});
+      if(p==='/api/playlist/add')return response(200,{ok:await catalog.addToPlaylist(token,uid,String(q.get('kind')||'').split(':').pop(),q.get('track'),q.get('album')||'')});
+      if(p==='/api/library/entities'){const [albums,artists,playlists]=await Promise.all(['album','artist','playlist'].map(type=>catalog.likedEntityIds(token,uid,type)));return result({albums,artists,playlists});}
+      if(p==='/api/entity/like')return response(200,{ok:await catalog.setEntityLike(token,uid,q.get('type'),id,method!=='DELETE'),liked:method!=='DELETE'});
+      if(p==='/api/entity/dislike')return response(200,{ok:await catalog.setEntityDislike(token,uid,q.get('type'),id,method!=='DELETE'),disliked:method!=='DELETE'});
+      if(p==='/api/pins')return result({items:await catalog.pins(token)});
+      if(p==='/api/pin'){const b=body();return response(200,{ok:await catalog.setPin(token,b.type,b,method!=='DELETE'),pinned:method!=='DELETE'});}
+      if(p==='/api/history'){const h=await catalog.musicHistoryPage(token,q.get('date')||'',Number(q.get('offset')||0),Number(q.get('limit')||20));return result({...h,items:override(h.items),hasMore:h.nextOffset<h.total});}
+      if(p==='/api/stations')return result({items:await catalog.rotorStations(token)});
+      if(p==='/api/wave'){const station=q.get('station')||'user:onyourwave',data=await catalog.waveTracks(token,station,q.get('queue')||'');return result({...data,items:override(data.items),station});}
+      if(p==='/api/wave/feedback')return response(200,{ok:await catalog.waveFeedback(token,q.get('station')||'user:onyourwave',q.get('type'),q.get('track'),q.get('batch'),Number(q.get('seconds')||0))});
+      if(p==='/api/album'){const data=await catalog.albumWithTracks(token,id);return data?result({album:data.album,items:override(data.tracks)}):response(404,{ok:false,error:'Альбом не найден'});}
+      if(p==='/api/artist')return result({info:await catalog.artistInfo(token,id)});
+      if(p==='/api/artist/tracks'){const n=Number(q.get('page')||0),limit=Number(q.get('limit')||20),items=await catalog.artistTracks(token,id,n,limit);return result({items:override(items),offset:n*limit,nextOffset:(n+1)*limit,limit,hasMore:items.length>=limit});}
+      if(p==='/api/artist/albums'){const n=Number(q.get('page')||0),limit=Number(q.get('limit')||20);return result({...await catalog.artistAlbums(token,id,n,limit),offset:n*limit,nextOffset:(n+1)*limit,limit});}
+      if(p==='/api/artist/familiar'){
+        const [likes,history,info]=await Promise.all([catalog.likedTracks(token,uid),catalog.musicHistoryTracks(token,20),catalog.artistInfo(token,id)]),belongs=t=>(t.artistList||[]).some(a=>String(a.id)===id);
+        const liked=new Set(likes.map(t=>t.id)),all=[...likes,...(info?.popularTracks||[])],unique=[...new Map(all.map(t=>[t.id,t])).values()];
+        return result({collection:override(unique.filter(t=>belongs(t)&&liked.has(t.id))),wave:override(history.filter(belongs))});
+      }
+      if(p==='/api/lyrics/custom'){
+        const key=userKey(uid,'lyrics'),bag=readMap(key);
+        if(method==='GET')return result(id?{text:bag[id]||null}:{items:bag});
+        if(method==='DELETE'||!body().text)delete bag[id];else bag[id]=String(body().text).slice(0,60000);storeMap(key,bag);return result({saved:true,deleted:method==='DELETE'});
+      }
+      if(p==='/api/lyrics'||p==='/api/lyrics/variants'){
+        const source=q.get('source')||'auto';if(!['auto','yandex'].includes(source))return response(409,{ok:false,error:'Внешние источники текстов требуют отдельного согласия'});
+        const lyrics=await directLyrics(id);
+        return p==='/api/lyrics'?result({lyrics}):result({items:lyrics?[{...lyrics,key:'yandex',title:q.get('title')||'',artist:q.get('artist')||'',lineCount:lyrics.synced.length}]:[]});
+      }
+      if(p==='/api/admin/pending')return result({items:[]});
+      return response(501,{ok:false,error:'Маршрут недоступен в IPA: '+p});
+    }catch(error){return response(error.status||502,{ok:false,error:error.message||String(error)});}
+  };
+  const shellFetch=window.fetch.bind(window);
+  window.fetch=function(input,opts){const u=new URL(typeof input==='string'?input:input.url,location.href);return u.origin===location.origin&&u.pathname.startsWith('/api/')?window.ymmDirectApi(u.pathname+u.search,opts||{}):shellFetch(input,opts);};
