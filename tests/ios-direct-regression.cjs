@@ -4,8 +4,10 @@ const calls=[];let serverCalls=0;
 const w={fetch:async()=>{serverCalls++;throw Error('unexpected server API request');},ymmDirect:{
 getToken:async()=>({token:'fixture-token'}),
 streamInfo:async id=>({ok:true,url:'https://audio.example/'+id}),
-request:async(url,o)=>{calls.push({url,...o});let result={};
-if(url.includes('/account/status'))result={account:{uid:42,login:'fixture'},plus:{hasPlus:true}};
+lyricsSignature:async()=>({ok:true,timestamp:123,sign:'fixture-sign'}),
+request:async(url,o)=>{calls.push({url,...o});if(url==='https://storage.mds.yandex.net/fixture-lyrics')return {ok:true,status:200,body:'[00:01.00]First line\\n[00:02.00]Second line'};let result={};
+if(new URL(url).pathname.endsWith('/lyrics'))result={downloadUrl:'https://storage.mds.yandex.net/fixture-lyrics'};
+else if(url.includes('/account/status'))result={account:{uid:42,login:'fixture'},plus:{hasPlus:true}};
 else if(new URL(url).pathname.endsWith('/likes/tracks'))result={library:{tracks:Array.from({length:320},(_,i)=>({id:i+1}))}};
 else if(url.endsWith('/tracks'))result=new URLSearchParams(o.body).get('track-ids').split(',').map(id=>({id,title:'Track',coverUri:'avatars.yandex.net/%%',artists:[]}));
 else if(url.endsWith('/playlists/9'))result={revision:7};
@@ -28,6 +30,10 @@ assert.equal(new URLSearchParams(calls.at(-1).body).get('revision'),'7');
 assert.equal(await w.ymmDirectStream('2'),'https://audio.example/2');
 assert.equal((await(await w.ymmDirectApi('/api/wave')).json()).items[0].id,'2');
 assert(calls.at(-1).url.includes('/rotor/station/'));
+const lyrics=await(await w.ymmDirectApi('/api/lyrics?id=2&source=yandex')).json();
+assert.equal(lyrics.lyrics.isSynced,true);assert.equal(lyrics.lyrics.synced[0].t,1);
+assert.equal((await w.ymmDirectApi('/api/lyrics?id=2&source=lrclib')).status,409);
+assert(!calls.some(c=>c.url.includes('lrclib')||c.url.includes('lrcmux')));
 assert.equal((await w.fetch('/api/not-implemented')).status,501);
 assert.equal(serverCalls,0);
 console.log('PASS: direct API regressions (mock upstream; no live account required)');
