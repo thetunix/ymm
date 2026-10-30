@@ -15,4 +15,8 @@ const match=html.match(/<script[^>]*id=["']fragsrc["'][^>]*>([\s\S]*?)<\/script>
 if(!match)throw Error('Shader source missing');
 fs.writeFileSync(path.join(out,'js/vibe-shader.json'),JSON.stringify({ok:true,source:match[1].trim()}));
 fs.copyFileSync(path.join(out,'app.html'),path.join(out,'index.html'));
+const vendor=path.join(root,'node_modules/@ybouane/liquidglass/dist/index.js');
+if(!fs.existsSync(vendor))throw Error('Install production dependencies before packaging the static shell');
+fs.mkdirSync(path.join(out,'js/vendor'),{recursive:true});
+fs.copyFileSync(vendor,path.join(out,'js/vendor/liquidglass.js'));
 console.log('Static IPA shell: '+out);
