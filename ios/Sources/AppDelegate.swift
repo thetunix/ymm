@@ -63,6 +63,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
           }
           window.ymmDirect = Object.freeze({
             request: function(url, options){ return call('request',{url:url,method:(options&&options.method)||'GET',headers:(options&&options.headers)||{},body:(options&&options.body)||null}); },
+            streamInfo: function(trackId){ return call('streamInfo',{trackId:String(trackId)}); },
             getToken: function(){ return call('getToken'); },
             setToken: function(token){ return call('setToken',{token:token}); },
             clearToken: function(){ return call('clearToken'); },
