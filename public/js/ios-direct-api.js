@@ -31,6 +31,21 @@
       const r=await yandex('/tracks',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'track-ids='+encodeURIComponent(ids)+'&with-positions=true'});
       const arr=r.body&&r.body.result||[];return response(r.status,{ok:r.ok,items:arr.map(normalizeTrack).filter(Boolean)});
     }
+    if(path==='/api/library' || path.indexOf('/api/library?')===0){
+      const t=await token();const uid=(await yandex('/account/status')).body?.result?.account?.uid||'';
+      const r=await yandex('/users/'+encodeURIComponent(uid)+'/likes/tracks');
+      const rows=(r.body&&r.body.result&&r.body.result.library&&r.body.result.library.tracks)||[];
+      const ids=rows.map(x=>String(x.id||'')).filter(Boolean);
+      if(!ids.length)return response(r.status,{ok:r.ok,items:[]});
+      const tr=await yandex('/tracks',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'track-ids='+encodeURIComponent(ids.slice(0,300).join(','))+'&with-positions=true'});
+      return response(tr.status,{ok:tr.ok,items:(tr.body&&tr.body.result||[]).map(normalizeTrack).filter(Boolean)});
+    }
+    if(path==='/api/playlists' || path.indexOf('/api/playlists?')===0){
+      const t=await token();const uid=(await yandex('/account/status')).body?.result?.account?.uid||'';
+      const r=await yandex('/users/'+encodeURIComponent(uid)+'/playlists/list');
+      const items=(r.body&&r.body.result||[]).map(p=>({id:String(p.uid)+':'+String(p.kind),uid:String(p.uid),kind:String(p.kind),title:p.title||'',trackCount:Number(p.trackCount||0),visibility:p.visibility||'private'}));
+      return response(r.status,{ok:r.ok,items});
+    }
     if(path.indexOf('/api/track?')===0){
       const id=new URLSearchParams(path.split('?')[1]||'').get('id')||'';
       const r=await yandex('/tracks',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'track-ids='+encodeURIComponent(id)+'&with-positions=true'});
