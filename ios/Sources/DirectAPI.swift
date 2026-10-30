@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import WebKit
 import Security
 
@@ -28,6 +29,28 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
             reply(id: id, value: ["ok": deleteToken()])
             return
         }
+        if command == "streamInfo", let trackId = payload["trackId"] as? String {
+            let ts = Int(Date().timeIntervalSince1970)
+            let quality = "nq", codecs = "aac,he-aac,mp3", transports = "raw"
+            let key = SymmetricKey(data: Data("kzqU4XhfCaY6B6JTHODeq5".utf8))
+            let message = "\(ts)\(trackId)\(quality)\(codecs.replacingOccurrences(of: ",", with: ""))\(transports)"
+            let digest = HMAC<SHA256>.authenticationCode(for: Data(message.utf8), using: key)
+            let sign = Data(digest).base64EncodedString().dropLast()
+            var comps = URLComponents(string: "https://api.music.yandex.net/get-file-info")!
+            comps.queryItems = [URLQueryItem(name:"ts",value:"\(ts)"),URLQueryItem(name:"trackId",value:trackId),URLQueryItem(name:"quality",value:quality),URLQueryItem(name:"codecs",value:codecs),URLQueryItem(name:"transports",value:transports),URLQueryItem(name:"sign",value:String(sign))]
+            var req = URLRequest(url: comps.url!)
+            req.setValue("OAuth \(readToken() ?? "")", forHTTPHeaderField:"Authorization")
+            req.setValue("YandexMusicDesktopAppWindows/5.13.2", forHTTPHeaderField:"X-Yandex-Music-Client")
+            URLSession.shared.dataTask(with:req){ [weak self] data,response,error in
+                guard let self=self else{return}
+                if let error=error { self.reply(id:id,value:["ok":false,"error":error.localizedDescription]); return }
+                let status=(response as? HTTPURLResponse)?.statusCode ?? 0
+                guard let data=data, let obj=try? JSONSerialization.jsonObject(with:data) as? [String:Any], let result=obj["result"] as? [String:Any], let info=result["downloadInfo"] as? [String:Any], let url=info["url"] as? String else { self.reply(id:id,value:["ok":false,"status":status,"error":"stream_unavailable"]); return }
+                self.reply(id:id,value:["ok":true,"status":status,"url":url,"codec":info["codec"] ?? ""])
+            }.resume()
+            return
+        }
+
         guard command == "request",
               let urlText = payload["url"] as? String,
               let url = URL(string: urlText),
