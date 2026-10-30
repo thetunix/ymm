@@ -31,6 +31,26 @@
       const r=await yandex('/tracks',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'track-ids='+encodeURIComponent(ids)+'&with-positions=true'});
       const arr=r.body&&r.body.result||[];return response(r.status,{ok:r.ok,items:arr.map(normalizeTrack).filter(Boolean)});
     }
+    if(path.indexOf('/api/track?')===0){
+      const id=new URLSearchParams(path.split('?')[1]||'').get('id')||'';
+      const r=await yandex('/tracks',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'track-ids='+encodeURIComponent(id)+'&with-positions=true'});
+      const arr=r.body&&r.body.result||[];return response(r.status,{ok:r.ok,track:normalizeTrack(arr[0])});
+    }
+    if(path.indexOf('/api/album?')===0){
+      const id=new URLSearchParams(path.split('?')[1]||'').get('id')||'';
+      const r=await yandex('/albums/'+encodeURIComponent(id)+'/with-tracks');
+      const a=r.body&&r.body.result||{};return response(r.status,{ok:r.ok,album:a.album||{},items:(a.volumes||[]).flat().map(normalizeTrack).filter(Boolean)});
+    }
+    if(path.indexOf('/api/artist?')===0){
+      const id=new URLSearchParams(path.split('?')[1]||'').get('id')||'';
+      const r=await yandex('/artists/'+encodeURIComponent(id)+'/brief-info');
+      const x=r.body&&r.body.result||{};return response(r.status,{ok:r.ok,info:{artist:x.artist||{},description:(x.artist&&x.artist.description)||'',popularTracks:(x.popularTracks||[]).map(normalizeTrack).filter(Boolean),albums:x.albums||[],similar:x.similarArtists||[]}});
+    }
+    if(path.indexOf('/api/lyrics?')===0){
+      const q=new URLSearchParams(path.split('?')[1]||'');const id=q.get('id')||'';
+      const r=await yandex('/tracks/'+encodeURIComponent(id)+'/lyrics');
+      return response(r.status,{ok:r.ok,lyrics:r.body&&r.body.result||null});
+    }
     return fetch(path,opts||{});
   };
 })();
