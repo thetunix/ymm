@@ -1,6 +1,6 @@
 (function(){
   if(!window.ymmDirect)return;
-  function response(status,body){return {status:status,ok:status>=200&&status<300,json:async()=>body,text:async()=>JSON.stringify(body)};}
+  function response(status,body){return {status:status,body:body,ok:status>=200&&status<300,json:async()=>body,text:async()=>JSON.stringify(body)};}
   async function token(){const r=await window.ymmDirect.getToken();return r&&r.token||'';}
   async function yandex(path,options){
     const t=await token();
@@ -13,11 +13,11 @@
     if(!t)return null;
     const a=(t.artists||[]).map(x=>({id:String(x.id||''),name:x.name||''}));
     const alb=t.albums&&t.albums[0]||{};
-    const cover=String((t.coverUri||alb.coverUri||'')).replace('%%','400x400');
+    let cover=String((t.coverUri||alb.coverUri||'')).replace('%%','400x400');if(cover&&!/^https?:\/\//.test(cover))cover='https://'+cover;
     return {id:String(t.id||''),title:t.title||'',artist:a.map(x=>x.name).join(', '),artistList:a,album:alb.title||'',albumId:alb.id?String(alb.id):'',durationMs:Number(t.durationMs||0),cover:cover};
   }
   window.ymmDirectStream=async function(id){
-    const r=await window.ymmDirect.request('streamInfo',{trackId:String(id)});
+    const r=await window.ymmDirect.streamInfo(String(id));
     return r&&r.ok?r.url:'';
   };
   window.ymmDirectApi=async function(path,opts){
@@ -177,7 +177,7 @@
     if(path==='/api/wave' || path.indexOf('/api/wave?')===0){
       const q=new URLSearchParams(path.split('?')[1]||''),station=q.get('station')||'user:onyourwave',queue=q.get('queue')||'';
       const r=await yandex('/rotor/stations/'+encodeURIComponent(station)+'/tracks?queue='+encodeURIComponent(queue));
-      const x=r.body&&r.body.result||{};return response(r.status,{ok:r.ok,items:(x.sequence||x.tracks||[]).map(normalizeTrack).filter(Boolean),station,batchId:x.batchId||''});
+      const x=r.body&&r.body.result||{};return response(r.status,{ok:r.ok,items:(x.sequence||x.tracks||[]).map(z=>normalizeTrack(z.track||z)).filter(Boolean),station,batchId:x.batchId||''});
     }
     if(path.indexOf('/api/artist/tracks?')===0){
       const q=new URLSearchParams(path.split('?')[1]||''),id=q.get('id')||'',page=Number(q.get('page')||0),limit=Number(q.get('limit')||20);
