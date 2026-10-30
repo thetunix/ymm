@@ -17,6 +17,14 @@
     return {id:String(t.id||''),title:t.title||'',artist:a.map(x=>x.name).join(', '),artistList:a,album:alb.title||'',albumId:alb.id?String(alb.id):'',durationMs:Number(t.durationMs||0),cover:cover};
   }
   window.ymmDirectApi=async function(path,opts){
+    if(path==='/api/logout' && (opts&&opts.method)==='POST'){
+      const r=await window.ymmDirect.clearToken();return response(r.ok?200:500,{ok:!!r.ok});
+    }
+    if(path==='/api/likes'){
+      const uid=(await yandex('/account/status')).body?.result?.account?.uid||'',r=await yandex('/users/'+encodeURIComponent(uid)+'/likes/tracks');
+      const rows=r.body&&r.body.result&&r.body.result.library&&r.body.result.library.tracks||[];
+      return response(r.status,{ok:r.ok,ids:rows.map(x=>String(x.id||'')).filter(Boolean)});
+    }
     if(path==='/api/me'){
       const r=await yandex('/account/status');const a=r.ok&&r.body&&r.body.result&&r.body.result.account||{};
       return response(r.status,{ok:r.ok,me:{uid:String(a.uid||''),login:a.login||'',name:a.fullName||a.displayName||a.login||'',plus:!!(r.body.result&&r.body.result.plus&&r.body.result.plus.hasPlus),avatar:'',admin:false}});
