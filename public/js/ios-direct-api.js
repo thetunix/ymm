@@ -16,6 +16,8 @@
     let cover=String((t.coverUri||alb.coverUri||'')).replace('%%','400x400');if(cover&&!/^https?:\/\//.test(cover))cover='https://'+cover;
     return {id:String(t.id||''),title:t.title||'',artist:a.map(x=>x.name).join(', '),artistList:a,album:alb.title||'',albumId:alb.id?String(alb.id):'',durationMs:Number(t.durationMs||0),cover:cover};
   }
+  async function uid(){const r=await yandex('/account/status');if(!r.ok)throw new Error('Не удалось получить аккаунт');return String(r.body.result.account.uid);}
+  function formRequest(values){return {method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(values).toString()};}
   window.ymmDirectStream=async function(id){
     const r=await window.ymmDirect.streamInfo(String(id));
     return r&&r.ok?r.url:'';
@@ -59,19 +61,21 @@
       const r=await yandex('/users/'+encodeURIComponent(uid)+'/playlists/create',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'title='+encodeURIComponent(body.title||'')+'&visibility='+encodeURIComponent(body.visibility||'private')});
       return response(r.status,{ok:r.ok,item:r.body&&r.body.result||null});
     }
-    if(path.indexOf('/api/playlist/name')===0 && (opts&&opts.method)==='POST'){
-      const body=JSON.parse((opts&&opts.body)||'{}'),parts=String(body.kind||'').split(':'),uid=parts[0]||'';
-      const r=await yandex('/users/'+encodeURIComponent(uid)+'/playlists/'+encodeURIComponent(parts[1]||'')+'/name',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'title='+encodeURIComponent(body.title||'')});
+    if(path.indexOf('/api/playlist/name')===0 && opts.method==='POST'){
+      const body=JSON.parse(opts.body||'{}'),owner=await uid(),kind=String(body.kind||'').split(':').pop();
+      const r=await yandex('/users/'+owner+'/playlists/'+encodeURIComponent(kind)+'/name',formRequest({value:body.title||''}));
       return response(r.status,{ok:r.ok});
     }
-    if(path.indexOf('/api/playlist/delete')===0 && (opts&&opts.method)==='POST'){
-      const body=JSON.parse((opts&&opts.body)||'{}'),parts=String(body.kind||'').split(':'),uid=parts[0]||'';
-      const r=await yandex('/users/'+encodeURIComponent(uid)+'/playlists/'+encodeURIComponent(parts[1]||''),{method:'DELETE'});
+    if(path.indexOf('/api/playlist/delete')===0 && opts.method==='POST'){
+      const body=JSON.parse(opts.body||'{}'),owner=await uid(),kind=String(body.kind||'').split(':').pop();
+      const r=await yandex('/users/'+owner+'/playlists/'+encodeURIComponent(kind)+'/delete',{method:'POST'});
       return response(r.status,{ok:r.ok});
     }
-    if(path.indexOf('/api/playlist/add?')===0 && (opts&&opts.method)==='POST'){
-      const q=new URLSearchParams(path.split('?')[1]||''),parts=String(q.get('kind')||'').split(':'),uid=parts[0]||'';
-      const r=await yandex('/users/'+encodeURIComponent(uid)+'/playlists/'+encodeURIComponent(parts[1]||'')+'/tracks',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'track-id='+encodeURIComponent(q.get('track')||'')+'&album-id='+encodeURIComponent(q.get('album')||'')});
+    if(path.indexOf('/api/playlist/add?')===0 && opts.method==='POST'){
+      const q=new URLSearchParams(path.split('?')[1]),owner=await uid(),kind=String(q.get('kind')||'').split(':').pop(),base='/users/'+owner+'/playlists/'+encodeURIComponent(kind);
+      const pl=await yandex(base);if(!pl.ok)return response(pl.status,{ok:false,error:'Не удалось получить плейлист'});
+      const diff=JSON.stringify([{op:'insert',at:0,tracks:[{id:q.get('track'),albumId:q.get('album')||''}]}]);
+      const r=await yandex(base+'/change-relative',formRequest({diff,revision:pl.body.result.revision}));
       return response(r.status,{ok:r.ok});
     }
     if(path.indexOf('/api/playlist?')===0){
@@ -91,16 +95,12 @@
       const r=await yandex('/rotor/stations/list'),items=r.body&&r.body.result||[];
       return response(r.status,{ok:r.ok,items});
     }
-    if(path.indexOf('/api/entity/like?')===0){
-      const q=new URLSearchParams(path.split('?')[1]||''),type=q.get('type')||'',id=q.get('id')||'',uid=(await yandex('/account/status')).body?.result?.account?.uid||'';
-      if(type==='track')return window.ymmDirectApi('/api/like/'+encodeURIComponent(id),opts);
-      const r=await yandex('/users/'+uid+'/likes/'+type+'/'+encodeURIComponent(id),{method:(opts&&opts.method)==='DELETE'?'DELETE':'POST'});
-      return response(r.status,{ok:r.ok});
-    }
-    if(path.indexOf('/api/entity/dislike?')===0){
-      const q=new URLSearchParams(path.split('?')[1]||''),type=q.get('type')||'track',id=q.get('id')||'',uid=(await yandex('/account/status')).body?.result?.account?.uid||'';
-      const r=await yandex('/users/'+uid+'/dislikes/'+type+'/'+encodeURIComponent(id),{method:'POST'});
-      return response(r.status,{ok:r.ok});
+    if(path.indexOf('/api/entity/like?')===0||path.indexOf('/api/entity/dislike?')===0){
+      const q=new URLSearchParams(path.split('?')[1]),type=q.get('type')||'',id=q.get('id')||'',owner=await uid(),dislike=path.startsWith('/api/entity/dislike');
+      if(!['track','album','artist','playlist'].includes(type))return response(400,{ok:false,error:'bad_entity'});
+      const action=opts&&opts.method==='DELETE'?'remove':'add-multiple';
+      const r=await yandex('/users/'+owner+'/'+(dislike?'dislikes':'likes')+'/'+type+'s/'+action,formRequest({[type+'-ids']:id}));
+      return response(r.status,{ok:r.ok,liked:action!=='remove',disliked:action!=='remove'});
     }
     if(path.indexOf('/api/like/')===0){
       const id=decodeURIComponent(path.split('/api/like/')[1].split('?')[0]||''),uid=(await yandex('/account/status')).body?.result?.account?.uid||'',remove=(opts&&opts.method)==='DELETE';
@@ -197,7 +197,7 @@
     if(path.indexOf('/api/album?')===0){
       const id=new URLSearchParams(path.split('?')[1]||'').get('id')||'';
       const r=await yandex('/albums/'+encodeURIComponent(id)+'/with-tracks');
-      const a=r.body&&r.body.result||{};return response(r.status,{ok:r.ok,album:a.album||{},items:(a.volumes||[]).flat().map(normalizeTrack).filter(Boolean)});
+      const a=r.body&&r.body.result||{};return response(r.status,{ok:r.ok,album:a,items:(a.volumes||[]).flat().map(normalizeTrack).filter(Boolean)});
     }
     if(path.indexOf('/api/artist?')===0){
       const id=new URLSearchParams(path.split('?')[1]||'').get('id')||'';
