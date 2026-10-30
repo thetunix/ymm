@@ -5,6 +5,9 @@ on:
     branches:
       - main
       - ios-direct-yandex
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -16,6 +19,12 @@ jobs:
       - name: Unpack source bundle when uploaded through the browser
         run: |
           if [ -f ios-source.zip ] && [ ! -f ios/Sources/AppDelegate.swift ]; then unzip -q ios-source.zip; fi
+      - name: Check direct API and JavaScript
+        run: |
+          node --check public/js/app.js
+          node --check public/js/ios-direct-api.js
+          node --check public/js/local-audio.js
+          node tests/ios-direct-regression.cjs
       - name: Generate Xcode project
         run: |
           brew install xcodegen
