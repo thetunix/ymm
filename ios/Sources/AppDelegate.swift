@@ -134,8 +134,9 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
 
     private func connect(_ url: URL) {
         server = url
+        directAPI.allowedOrigin = url
         UserDefaults.standard.set(url.absoluteString, forKey: "YMMServer")
-        web.load(URLRequest(url: url))
+        web.load(URLRequest(url: url.appendingPathComponent("app.html")))
     }
 
     private func configureServer(error: String? = nil) {
@@ -165,8 +166,9 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
               let id = info["id"] as? String,
               let json = info["json"] as? String,
               sameOrigin(web?.url) else { return }
-        let escaped = json.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
-        web.evaluateJavaScript("window.ymmDirect && window.ymmDirect._resolve('"+id+"', JSON.parse('"+escaped+"'))", completionHandler: nil)
+        guard let args = try? JSONSerialization.data(withJSONObject: [id]),
+              let encodedID = String(data: args, encoding: .utf8) else { return }
+        web.evaluateJavaScript("window.ymmDirect && window.ymmDirect._resolve(" + encodedID + "[0]," + json + ")", completionHandler: nil)
     }
 
     func receive(_ message: WKScriptMessage) {
@@ -301,6 +303,12 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
+        if sameOrigin(url) && ["/", "/index.html", "/login"].contains(url.path) {
+            let file = url.path == "/login" ? "login.html" : "app.html"
+            decisionHandler(.cancel)
+            if let origin = server { web.load(URLRequest(url: origin.appendingPathComponent(file))) }
+            return
+        }
         if action.shouldPerformDownload && (sameOrigin(url) || url.scheme == "blob") { decisionHandler(.download); return }
         if action.targetFrame?.isMainFrame == false { decisionHandler(.allow); return }
         if sameOrigin(url) { decisionHandler(.allow); return }
