@@ -66,6 +66,11 @@
       const x=r.body&&r.body.result||{},items=(x.tracks||[]).map(x=>normalizeTrack(x.track||x)).filter(Boolean);
       return response(r.status,{ok:r.ok,items,playlist:x});
     }
+    if(path.indexOf('/api/like/')===0){
+      const id=decodeURIComponent(path.split('/api/like/')[1].split('?')[0]||''),uid=(await yandex('/account/status')).body?.result?.account?.uid||'',remove=(opts&&opts.method)==='DELETE';
+      const r=await yandex('/users/'+encodeURIComponent(uid)+'/likes/tracks/'+(remove?'remove':'add-multiple'),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'track-ids='+encodeURIComponent(id)});
+      return response(r.status,{ok:r.ok});
+    }
     if(path==='/api/entity/like' || path.indexOf('/api/entity/like?')===0){
       const q=new URLSearchParams(path.split('?')[1]||''),type=q.get('type')||'',id=q.get('id')||'';
       const method=(opts&&opts.method)||'GET';const uid=(await yandex('/account/status')).body?.result?.account?.uid||'';
