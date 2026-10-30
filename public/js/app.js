@@ -520,7 +520,7 @@ function toast(m,kind){
   t._t=setTimeout(function(){t.classList.remove('on');},duration);
 }
 async function api(path,opts){const r=window.ymmDirectApi?await window.ymmDirectApi(path,opts||{}):await fetch(path,opts||{});if(r.status===401){location.href='/login';throw new Error('401');}return r;}
-function xhrUp(url,file,onp){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',url);x.timeout=10*60*1000;x.upload.onprogress=e=>{if(e.lengthComputable&&onp)onp(Math.round(e.loaded/e.total*100));};x.onload=()=>{if(x.status===401){location.href='/login';return;}if(x.status>=200&&x.status<300){res(x.responseText);return;}let detail='HTTP '+x.status;try{const body=JSON.parse(x.responseText||'{}');if(body.error)detail=body.error;}catch(_){}rej(new Error(detail));};x.onerror=()=>rej(new Error('net'));x.ontimeout=()=>rej(new Error('timeout'));x.send(file);});}
+function xhrUp(url,file,onp){if(window.ymmDirectApi){if(onp)onp(0);return window.ymmDirectApi(url,{method:'POST',body:file}).then(async function(r){const d=await r.json();if(!r.ok)throw new Error(d.error||('HTTP '+r.status));if(onp)onp(100);return JSON.stringify(d);});}return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',url);x.timeout=10*60*1000;x.upload.onprogress=e=>{if(e.lengthComputable&&onp)onp(Math.round(e.loaded/e.total*100));};x.onload=()=>{if(x.status===401){location.href='/login';return;}if(x.status>=200&&x.status<300){res(x.responseText);return;}let detail='HTTP '+x.status;try{const body=JSON.parse(x.responseText||'{}');if(body.error)detail=body.error;}catch(_){}rej(new Error(detail));};x.onerror=()=>rej(new Error('net'));x.ontimeout=()=>rej(new Error('timeout'));x.send(file);});}
 function prog(p,label){
   const percent=Math.max(0,Math.min(100,Math.round(Number(p)||0))),now=Date.now();
   // Upload events can arrive dozens of times per second. Avoid flashing and
@@ -1733,7 +1733,21 @@ function playQueue(list,i,isWave,pager){
   if(shuffle&&queueAllLoader)loadFullShuffleQueue(queueLoadToken);
 }
 const directStreamCache=new Map(),directStreamPending=new Map();async function ensureDirectStream(id){id=String(id);if(directStreamCache.has(id)&&Date.now()-(directStreamCache.get(id+'@time')||0)<60000)return directStreamCache.get(id);if(directStreamPending.has(id))return directStreamPending.get(id);const p=window.ymmDirectStream(id).then(function(url){if(!url)throw new Error('Яндекс не выдал ссылку на аудио');directStreamCache.set(id,url);directStreamCache.set(id+'@time',Date.now());return url;}).finally(function(){directStreamPending.delete(id);});directStreamPending.set(id,p);return p;}function streamUrl(id){const local=window.ymmLocalAudio;return local&&local.has(id)?local.cached(id)||'':(window.ymmDirectStream?(directStreamCache.get(String(id))||''):'/api/stream/'+encodeURIComponent(id));}
-function assignPlayerSource(id,suffix){const source=streamUrl(id);if(source)audio.src=source+(source.startsWith('blob:')?'':suffix||'');else{audio.removeAttribute('src');audio.load();}return source;}
+let sourceAssignment=0;function assignPlayerSource(id,suffix){
+  const assignment=++sourceAssignment;
+  if(window.ymmDirect&&suffix){directStreamCache.delete(String(id));directStreamCache.delete(String(id)+'@time');}
+  const source=streamUrl(id);
+  if(source){audio.src=source+((window.ymmDirect||source.startsWith('blob:'))?'':suffix||'');return source;}
+  audio.removeAttribute('src');audio.load();
+  if(window.ymmDirect){
+    const own=window.ymmLocalAudio&&window.ymmLocalAudio.has(id);
+    Promise.resolve(own?window.ymmLocalAudio.resolve(id):ensureDirectStream(id)).then(function(url){
+      if(!url||sourceAssignment!==assignment||!cur_track()||String(cur_track().id)!==String(id))return;
+      audio.src=url;audio.load();if(playbackWanted)requestAudioPlay();
+    }).catch(function(e){if(sourceAssignment===assignment)toast(e.message||'Аудио недоступно');});
+  }
+  return '';
+}
 function upcomingId(){if(repeat===2)return null;const n=qi+1;return (n>=0&&n<queue.length)?queue[n].id:null;}
 function preloadNext(){try{
   if(IS_IOS){nextA=null;nextId=null;return;}
@@ -1753,7 +1767,7 @@ async function prefetchQueuePage(){
   }catch(e){return [];}finally{queuePageBusy=false;}
 }
 function playAt(i){if(i<0||i>=queue.length)return;var requested=queue[i];transitionPlayerTrack(function(){if(queue[i]!==requested){cancelPlayerFade();return;}playAtNow(i);});}
-async function playAtNow(i){if(i<0||i>=queue.length)return;clearTimeout(waveEndTimer);waveEndAttempts=0;audioSkipPendingId='';qi=i;const t=queue[i];if(window.ymmDirectStream&&!(window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id))){try{await ensureDirectStream(t.id);if(queue[qi]!==t)return;}catch(e){toast(e.message||'Не удалось загрузить аудио');return;}}
+async function playAtNow(i){if(i<0||i>=queue.length)return;clearTimeout(waveEndTimer);waveEndAttempts=0;audioSkipPendingId='';qi=i;const t=queue[i];if(window.ymmDirect){audio.pause();if(window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id)){await window.ymmLocalAudio.resolve(t.id);if(queue[qi]!==t)return;}}if(window.ymmDirectStream&&!(window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id))){try{await ensureDirectStream(t.id);if(queue[qi]!==t)return;}catch(e){toast(e.message||'Не удалось загрузить аудио');return;}}
   updateHomeShaderColor(t);
   applyLySourceForTrack(t.id);
   try{fillFullMobile();}catch(_e){}
