@@ -87,6 +87,26 @@
       const items=(r.body&&r.body.result||[]).map(p=>({id:String(p.uid)+':'+String(p.kind),uid:String(p.uid),kind:String(p.kind),title:p.title||'',trackCount:Number(p.trackCount||0),visibility:p.visibility||'private'}));
       return response(r.status,{ok:r.ok,items});
     }
+    if(path.indexOf('/api/history?')===0){
+      const q=new URLSearchParams(path.split('?')[1]||''),offset=Number(q.get('offset')||0),limit=Number(q.get('limit')||20);
+      const r=await yandex('/users/'+encodeURIComponent((await yandex('/account/status')).body?.result?.account?.uid||'')+'/history');
+      const rows=(r.body&&r.body.result&&r.body.result.history)||[],items=rows.slice(offset,offset+limit).map(x=>normalizeTrack(x.track||x)).filter(Boolean);
+      return response(r.status,{ok:r.ok,items,offset,nextOffset:offset+items.length,total:rows.length,hasMore:offset+items.length<rows.length});
+    }
+    if(path.indexOf('/api/entity/dislike?')===0 && (opts&&opts.method)==='POST'){
+      const q=new URLSearchParams(path.split('?')[1]||''),type=q.get('type')||'track',id=q.get('id')||'';
+      const r=await yandex('/users/'+encodeURIComponent((await yandex('/account/status')).body?.result?.account?.uid||'' )+'/dislikes/'+encodeURIComponent(type)+'/'+encodeURIComponent(id),{method:'POST'});
+      return response(r.status,{ok:r.ok});
+    }
+    if(path==='/api/pins'){
+      const r=await yandex('/users/'+encodeURIComponent((await yandex('/account/status')).body?.result?.account?.uid||'')+'/pins');
+      return response(r.status,{ok:r.ok,items:r.body&&r.body.result||[]});
+    }
+    if(path==='/api/wave' || path.indexOf('/api/wave?')===0){
+      const q=new URLSearchParams(path.split('?')[1]||''),station=q.get('station')||'user:onyourwave',queue=q.get('queue')||'';
+      const r=await yandex('/rotor/stations/'+encodeURIComponent(station)+'/tracks?queue='+encodeURIComponent(queue));
+      const x=r.body&&r.body.result||{};return response(r.status,{ok:r.ok,items:(x.sequence||x.tracks||[]).map(normalizeTrack).filter(Boolean),station,batchId:x.batchId||''});
+    }
     if(path.indexOf('/api/artist/tracks?')===0){
       const q=new URLSearchParams(path.split('?')[1]||''),id=q.get('id')||'',page=Number(q.get('page')||0),limit=Number(q.get('limit')||20);
       const r=await yandex('/artists/'+encodeURIComponent(id)+'/tracks?page='+page+'&pageSize='+limit);
