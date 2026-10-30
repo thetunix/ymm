@@ -6,11 +6,16 @@ import Security
 /// Native transport used by the IPA target. It keeps the Yandex token on-device
 /// and performs requests outside WKWebView, avoiding CORS and server proxying.
 final class DirectAPI: NSObject, WKScriptMessageHandler {
+    var allowedOrigin: URL?
     private let service = "com.ymm.music.direct"
     private let account = "yandex-oauth-token"
 
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame,
+              let origin = allowedOrigin, let source = message.frameInfo.request.url,
+              source.scheme == origin.scheme, source.host == origin.host,
+              (source.port ?? 443) == (origin.port ?? 443) else { return }
         guard let payload = message.body as? [String: Any],
               let id = payload["id"] as? String,
               let command = payload["command"] as? String else { return }
@@ -54,7 +59,9 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
         guard command == "request",
               let urlText = payload["url"] as? String,
               let url = URL(string: urlText),
-              ["https"].contains(url.scheme?.lowercased() ?? "") else {
+              url.scheme?.lowercased() == "https",
+              ["api.music.yandex.net", "login.yandex.ru"].contains(url.host?.lowercased() ?? ""),
+              url.user == nil, url.password == nil else {
             reply(id: id, value: ["ok": false, "error": "invalid_request"])
             return
         }
