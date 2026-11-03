@@ -40,6 +40,8 @@ jobs:
           ditto build/ios-shell ios/Resources/WebUI
           swiftc ios/Sources/BundledUI.swift tests/bundled-ui/main.swift -o build/test-bundled-ui
           build/test-bundled-ui ios/Resources/WebUI
+      - name: Generate complete app icon catalog
+        run: swift scripts/generate-ios-icons.swift ios/Resources/Assets.xcassets
       - name: Generate Xcode project
         run: |
           brew install xcodegen
@@ -57,6 +59,7 @@ jobs:
           APP='build/ios/Build/Products/Release-iphoneos/YMM Music.app'
           test -f "$APP/YMM Music"
           lipo "$APP/YMM Music" -verify_arch arm64
+          python3 scripts/check-ios-package.py "$APP"
           test -s "$APP/WebUI/app.html"
           test -s "$APP/WebUI/js/app.js"
           test -s "$APP/WebUI/js/ios-direct-api.js"
