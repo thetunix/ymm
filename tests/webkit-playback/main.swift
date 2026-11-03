@@ -1,0 +1,68 @@
+import AppKit
+import WebKit
+
+// Actual WebKit media playback against the packaged UI and a generated WAV.
+// Native-session messages are fixtures; this is not a physical iPhone test.
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+let config = WKWebViewConfiguration()
+config.mediaTypesRequiringUserActionForPlayback = []
+let setup = #"""
+window.__nativeActivations=0;
+window.ymmIOS={audioRoutes:true,nativeGlass:false,appVersion:'WebKit fixture',haptic(){},chrome(){},notify(){},audioRoute(){},routePicker(){},activateAudio(id){
+  window.__nativeActivations++;
+  setTimeout(()=>window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'activated',id,ok:true}})),0);
+}};
+localStorage.setItem('ymm.setting.audioFade','0');
+localStorage.setItem('ymm.setting.restorePlayback','0');
+const originalFetch=window.fetch.bind(window);
+window.fetch=function(input,options){
+  const path=new URL(typeof input==='string'?input:input.url,location.href).pathname;
+  if(!path.startsWith('/api/'))return originalFetch(input,options);
+  let body={ok:true,items:[],ids:[],blocks:[],albums:[],artists:[],playlists:[],pins:[]};
+  if(path==='/api/me')body={ok:true,me:{uid:'webkit-fixture',name:'Fixture',admin:false},stats:{},pending:0};
+  if(path==='/api/chart')body.chart={items:[]};
+  if(path==='/api/vibe-shader')return originalFetch('/js/vibe-shader.json');
+  return Promise.resolve(new Response(JSON.stringify(body),{status:200,headers:{'Content-Type':'application/json'}}));
+};
+"""#
+config.userContentController.addUserScript(WKUserScript(source: setup, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
+let window = NSWindow(contentRect: web.frame, styleMask: [.titled], backing: .buffered, defer: false)
+window.contentView = web
+window.orderFrontRegardless()
+web.load(URLRequest(url: URL(string: "http://127.0.0.1:18740/app.html")!))
+var stage = 0, ticks = 0, busy = false, pausedPosition = 0.0
+func fail(_ message: String) { fputs("FAIL WebKit playback: \(message)\n", stderr); exit(1) }
+let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
+    guard !busy else { return }
+    ticks += 1
+    if ticks > 90 { fail("timed out at stage \(stage)") }
+    busy = true
+    web.evaluateJavaScript("({ready:typeof me!=='undefined'&&!!me&&!!window.ymmEqualizer,position:typeof audio==='undefined'?0:audio.currentTime,paused:typeof audio==='undefined'?true:audio.paused,wanted:typeof playbackWanted==='undefined'?false:playbackWanted,error:typeof audio==='undefined'||!audio.error?0:audio.error.code,activations:window.__nativeActivations||0})") { value, error in
+        busy = false
+        guard error == nil, let state = value as? [String: Any] else { return }
+        let position = state["position"] as? Double ?? 0
+        if stage == 0 && state["ready"] as? Bool == true {
+            stage = 1
+            web.evaluateJavaScript(#"""
+            window.ymmDirect={};
+            window.ymmDirectStream=()=>Promise.resolve('http://127.0.0.1:18741/fixture.wav');
+            playQueue([{id:'900001',title:'WebKit fixture',artist:'Local test',durationMs:20000}],0);
+            """#, completionHandler: nil)
+        } else if stage == 1 && position >= 1.5 && state["paused"] as? Bool == false {
+            stage = 2; pausedPosition = position
+            web.evaluateJavaScript("pausePlayback()", completionHandler: nil)
+        } else if stage == 2 {
+            guard state["paused"] as? Bool == true, state["wanted"] as? Bool == false else { fail("user pause was undone") }
+            stage = 3
+            web.evaluateJavaScript("playbackWanted=true;for(let i=0;i<12;i++)requestAudioPlay();", completionHandler: nil)
+        } else if stage == 3 && position > pausedPosition + 4 {
+            guard state["paused"] as? Bool == false, state["error"] as? Int == 0,
+                  (state["activations"] as? Int ?? 100) <= 2 else { fail("play/activation loop: \(state)") }
+            print("PASS: real WebKit packaged-UI audio advances >5 seconds, user pause holds, resume succeeds and 12 parallel requests use one activation (native bridge fixture)")
+            exit(0)
+        }
+    }
+}
+app.run()

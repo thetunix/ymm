@@ -37,6 +37,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
     private var nativeChrome: NativeChrome!
     private var directAPI: DirectAPI!
     private var audioInterrupted = false
+    private var nativeAudioActive = false
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
     override func viewDidLoad() {
@@ -80,6 +81,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         Object.defineProperty(window, 'ymmIOS', {value: Object.freeze({
           nativeGlass: \(supportsGlass ? "true" : "false"),
           audioRoutes: true,
+          appVersion: '\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))',
           audioRoute: function(){window.webkit.messageHandlers.ymmNative.postMessage('audioRoute');},
           activateAudio: function(id){window.webkit.messageHandlers.ymmNative.postMessage({type:'activateAudio',payload:{id:id}});},
           routePicker: function(){window.webkit.messageHandlers.ymmNative.postMessage('routePicker');},
@@ -213,8 +215,14 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
     private func activateAudio() -> Bool {
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .default)
-            try session.setActive(true)
+            if session.category != .playback || session.mode != .default {
+                try session.setCategory(.playback, mode: .default)
+                nativeAudioActive = false
+            }
+            if !nativeAudioActive {
+                try session.setActive(true)
+                nativeAudioActive = true
+            }
             audioInterrupted = false
             emitRoute()
             return true
@@ -225,6 +233,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         guard let number = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: number) else { return }
         if type == .began {
+            nativeAudioActive = false
             audioInterrupted = true
             emitAudio(["type": "interruption", "began": true])
         } else {
@@ -245,6 +254,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
     }
 
     @objc private func audioServicesReset() {
+        nativeAudioActive = false
         audioInterrupted = false
         // Do not steal focus from another app; the next requested play reactivates it.
         emitAudio(["type": "reset"])
