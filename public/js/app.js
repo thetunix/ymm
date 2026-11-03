@@ -1908,6 +1908,8 @@ var audioPlayPending=null,audioPlayEpoch=0,audioStablePosition=0,audioDiagnostic
 function recordAudioEvent(type,detail){
   if(!window.ymmDirect)return;
   var track=cur_track(),entry={at:Date.now(),event:type,trackId:track?String(track.id):'',position:Number(audio.currentTime)||0,paused:!!audio.paused,wanted:!!playbackWanted,interrupted:!!audioInterrupted,readyState:audio.readyState||0,networkState:audio.networkState||0,error:audio.error?audio.error.code:0,retries:audioRecoverCount,detail:detail||''};
+  entry.sessionOwner=window.ymmIOS&&window.ymmIOS.audioSessionOwner||'legacy';
+  try{entry.webSession=navigator.audioSession?navigator.audioSession.state:'unsupported';}catch(_){}
   audioDiagnosticEvents.push(entry);if(audioDiagnosticEvents.length>100)audioDiagnosticEvents.shift();
 }
 window.ymmPlaybackDiagnostics=function(){return {version:window.ymmIOS&&window.ymmIOS.appVersion||'',events:audioDiagnosticEvents.slice()};};
@@ -1924,7 +1926,7 @@ function requestAudioPlay(nativeReady){
   ticket.promise=Promise.resolve().then(async function(){
     if(!current())return;
     recordAudioEvent('request-play');
-    if(!nativeReady&&window.ymmEqualizer&&window.ymmIOS&&window.ymmIOS.activateAudio){
+    if(!nativeReady&&window.ymmEqualizer&&window.ymmIOS&&window.ymmIOS.activateAudio&&window.ymmIOS.audioSessionOwner!=='webkit'){
       var ok=await window.ymmEqualizer.activate();
       if(!current())return;
       if(!ok){pausePlayback();toast('Не удалось активировать аудиосессию iOS. Нажми воспроизведение ещё раз.','error');return;}
@@ -2160,16 +2162,22 @@ function updateMediaSession(t){
 function updatePos(){if(!('mediaSession'in navigator)||!navigator.mediaSession.setPositionState)return;var d=audio.duration,ct=audio.currentTime||0;if(!isFinite(d)||d<=0)return;try{navigator.mediaSession.setPositionState({duration:d,position:Math.min(Math.max(ct,0),d),playbackRate:audio.paused?0:(audio.playbackRate||1)});}catch(e){}}
 let iosAudioSessionBound=false;
 function ensureIOSAudioSession(){
-  if(window.ymmIOS&&window.ymmIOS.audioRoutes)return;
+  if(window.ymmIOS&&window.ymmIOS.audioRoutes&&window.ymmIOS.audioSessionOwner!=='webkit')return;
   if(!IS_IOS||!('audioSession'in navigator)||!navigator.audioSession)return;
   try{
-    navigator.audioSession.type='playback';
-    if(!iosAudioSessionBound&&navigator.audioSession.addEventListener){
+    var session=navigator.audioSession;
+    if(session.type!=='playback')session.type='playback';
+    if(!iosAudioSessionBound&&session.addEventListener){
       iosAudioSessionBound=true;
-      navigator.audioSession.addEventListener('statechange',function(){
-        if(window.ymmIOS&&window.ymmIOS.audioRoutes)return;
-        if(navigator.audioSession.state==='interrupted'){audioInterrupted=true;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);}
-        else if(navigator.audioSession.state==='active'){audioInterrupted=false;if(playbackWanted&&!audio.ended){audioRecoverCount=0;requestAudioPlay();}}
+      session.addEventListener('statechange',function(){
+        if(window.ymmIOS&&window.ymmIOS.audioRoutes&&window.ymmIOS.audioSessionOwner!=='webkit')return;
+        var wasInterrupted=audioInterrupted;
+        recordAudioEvent('webkit-session',session.state);
+        if(session.state==='interrupted'){audioInterrupted=true;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);}
+        else if(session.state==='active'){
+          audioInterrupted=false;
+          if(wasInterrupted&&playbackWanted&&audio.paused&&!audio.ended)requestAudioPlay();
+        }
       });
     }
   }catch(_){ }

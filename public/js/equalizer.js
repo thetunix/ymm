@@ -34,13 +34,16 @@
     profile();apply();labelRoute();if(changed&&document.querySelector('#eqPanel'))render();
   }
   function activate(){
-    if(!window.ymmIOS||!window.ymmIOS.activateAudio)return Promise.resolve(true);
+    if(!window.ymmIOS||!window.ymmIOS.activateAudio||window.ymmIOS.audioSessionOwner==='webkit')return Promise.resolve(true);
     var id=String(++requestId);
     return new Promise(function(resolve){var timer=setTimeout(function(){pending.delete(id);resolve(false);},1800);pending.set(id,function(ok){clearTimeout(timer);resolve(ok);});window.ymmIOS.activateAudio(id);});
   }
   window.addEventListener('ymm-audio-session',function(event){
     var value=event.detail||{};
     if(typeof recordAudioEvent==='function')recordAudioEvent('native-'+(value.type||'unknown'),value.began===undefined?(value.shouldResume===undefined?'':String(value.shouldResume)):String(value.began));
+    // WKWebView owns media focus; app-process AVAudioSession notifications
+    // describe a different session and must not pause the HTML audio element.
+    if(window.ymmIOS&&window.ymmIOS.audioSessionOwner==='webkit'&&['interruption','reset','foreground'].includes(value.type))return;
     if(value.type==='route'){setRoute({id:'ios:'+(value.id||'default'),name:value.name||'iPhone',kind:value.kind||'built-inSpeaker'});return;}
     if(value.type==='activated'){var done=pending.get(String(value.id));if(done){pending.delete(String(value.id));done(!!value.ok);}return;}
     if(value.type==='interruption'){
