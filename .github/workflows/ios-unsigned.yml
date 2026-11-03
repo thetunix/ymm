@@ -38,6 +38,8 @@ jobs:
         run: |
           mkdir -p ios/Resources
           ditto build/ios-shell ios/Resources/WebUI
+          swiftc ios/Sources/YandexStreamResolver.swift tests/ios-stream/main.swift -o build/test-ios-stream
+          build/test-ios-stream
           swiftc ios/Sources/BundledUI.swift tests/bundled-ui/main.swift -o build/test-bundled-ui
           build/test-bundled-ui ios/Resources/WebUI
       - name: Generate complete app icon catalog

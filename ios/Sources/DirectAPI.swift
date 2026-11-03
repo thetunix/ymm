@@ -40,7 +40,7 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
            host == "yandex.net" || host.hasSuffix(".yandex.net") {
             let title = String(payload["title"] as? String ?? "Track")
             let codec = String(payload["codec"] as? String ?? "mp3")
-            let ext = ["aac": "aac", "he-aac": "aac", "mp3": "mp3", "flac": "flac"][codec] ?? "bin"
+            let ext = ["aac": "aac", "he-aac": "aac", "aac-mp4": "m4a", "he-aac-mp4": "m4a", "mp3": "mp3", "flac": "flac"][codec] ?? "bin"
             let safe = title.components(separatedBy: CharacterSet(charactersIn: #"/\:"#).union(.controlCharacters)).joined(separator: "_")
             let fileName = String(safe.prefix(120)) + "." + ext
             URLSession.shared.downloadTask(with: url) { [weak self] temp, response, error in
@@ -73,7 +73,7 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
             return
         }
         if command == "streamInfo", let trackId = payload["trackId"] as? String {
-            resolveStream(trackId, attempt: 0) { [weak self] value in self?.reply(id: id, value: value) }
+            YandexStreamResolver().resolve(trackID: trackId, token: readToken() ?? "") { [weak self] value in self?.reply(id: id, value: value) }
             return
         }
 
@@ -114,38 +114,6 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
                 result["ok"] = (200..<(300)).contains(http?.statusCode ?? 0)
             }
             self?.reply(id: id, value: result)
-        }.resume()
-    }
-
-    private func resolveStream(_ trackId: String, attempt: Int, completion: @escaping ([String: Any]) -> Void) {
-        guard !trackId.isEmpty, trackId.allSatisfy({ $0.isNumber }) else {
-            completion(["ok": false, "error": "invalid_track"]); return
-        }
-        let formats = [("lossless", "aac,he-aac,mp3"), ("nq", "aac,he-aac,mp3"), ("lq", "aac,mp3"), ("lossless", "flac,aac,he-aac,mp3")]
-        guard attempt < formats.count else { completion(["ok": false, "error": "Яндекс не выдал поддерживаемый аудиопоток"]); return }
-        let ts = Int(Date().timeIntervalSince1970)
-        let (quality, codecs) = formats[attempt], transports = "raw"
-        let key = SymmetricKey(data: Data("kzqU4XhfCaY6B6JTHODeq5".utf8))
-        let message = String(ts) + trackId + quality + codecs.replacingOccurrences(of: ",", with: "") + transports
-        let digest = HMAC<SHA256>.authenticationCode(for: Data(message.utf8), using: key)
-        let sign = String(Data(digest).base64EncodedString().dropLast())
-        var components = URLComponents(string: "https://api.music.yandex.net/get-file-info")!
-        components.queryItems = [URLQueryItem(name:"ts", value:String(ts)),URLQueryItem(name:"trackId",value:trackId),URLQueryItem(name:"quality",value:quality),URLQueryItem(name:"codecs",value:codecs),URLQueryItem(name:"transports",value:transports),URLQueryItem(name:"sign",value:sign)]
-        var request = URLRequest(url: components.url!)
-        request.timeoutInterval = 20
-        request.setValue("OAuth " + (readToken() ?? ""), forHTTPHeaderField:"Authorization")
-        request.setValue("YandexMusicDesktopAppWindows/5.13.2", forHTTPHeaderField:"X-Yandex-Music-Client")
-        URLSession.shared.dataTask(with:request) { [weak self] data, response, error in
-            guard let self = self else { return }
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if status == 401 { completion(["ok":false,"status":401,"error":"Нужно войти заново"]); return }
-            if error == nil, (200..<300).contains(status), let data = data,
-               let obj = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
-               let result = obj["result"] as? [String:Any],
-               let info = result["downloadInfo"] as? [String:Any],
-               let url = (info["url"] as? String) ?? (info["urls"] as? [String])?.first {
-                completion(["ok":true,"status":status,"url":url,"codec":info["codec"] ?? "", "quality":info["quality"] ?? quality])
-            } else { self.resolveStream(trackId, attempt:attempt+1, completion:completion) }
         }.resume()
     }
 
