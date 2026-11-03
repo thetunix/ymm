@@ -34,6 +34,12 @@ jobs:
           node scripts/package-ios-shell.cjs
           cd build/ios-shell
           zip -qry ../YMM-IPA-static-shell.zip .
+      - name: Embed UI and test bundled resource transport
+        run: |
+          mkdir -p ios/Resources
+          ditto build/ios-shell ios/Resources/WebUI
+          swiftc ios/Sources/BundledUI.swift tests/bundled-ui/main.swift -o build/test-bundled-ui
+          build/test-bundled-ui ios/Resources/WebUI
       - name: Generate Xcode project
         run: |
           brew install xcodegen
@@ -51,6 +57,10 @@ jobs:
           APP='build/ios/Build/Products/Release-iphoneos/YMM Music.app'
           test -f "$APP/YMM Music"
           lipo "$APP/YMM Music" -verify_arch arm64
+          test -s "$APP/WebUI/app.html"
+          test -s "$APP/WebUI/js/app.js"
+          test -s "$APP/WebUI/js/ios-direct-api.js"
+          test -s "$APP/WebUI/login.html"
           VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
           BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
           DATE=$(TZ=Europe/Moscow date +%Y-%m-%d)
@@ -61,7 +71,7 @@ jobs:
           cd build/package
           zip -qry "$NAME.ipa" Payload
           printf 'Version: %s\nBuild: %s\nDate (Europe/Moscow): %s\nCommit: %s\nSigning: unsigned\n' "$VERSION" "$BUILD" "$DATE" "$GITHUB_SHA" > BUILD.txt
-          printf '### YMM Music %s (build %s)\n\nDate: %s (Europe/Moscow)\n\nIPA: `%s.ipa`\n\nUnsigned; sign in ESign. Server-side fixes are delivered separately.\n' "$VERSION" "$BUILD" "$DATE" "$NAME" >> "$GITHUB_STEP_SUMMARY"
+          printf '### YMM Music %s (build %s)\n\nDate: %s (Europe/Moscow)\n\nIPA: `%s.ipa`\n\nUnsigned; sign in ESign. Interface is bundled; no external UI server is required.\n' "$VERSION" "$BUILD" "$DATE" "$NAME" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.package.outputs.name }}
@@ -71,3 +81,4 @@ jobs:
             build/YMM-IPA-static-shell.zip
           retention-days: 7
           if-no-files-found: error
+
