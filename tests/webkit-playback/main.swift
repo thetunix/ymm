@@ -33,7 +33,7 @@ window.contentView = web
 window.orderFrontRegardless()
 web.load(URLRequest(url: URL(string: "http://127.0.0.1:18740/app.html")!))
 var stage = 0, ticks = 0, busy = false, pausedPosition = 0.0
-func fail(_ message: String) { fputs("FAIL WebKit playback: \(message)\n", stderr); exit(1) }
+func fail(_ message: String) -> Never { fputs("FAIL WebKit playback: \(message)\n", stderr); exit(1) }
 let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
     guard !busy else { return }
     ticks += 1
