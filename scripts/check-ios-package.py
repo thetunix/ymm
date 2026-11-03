@@ -21,7 +21,20 @@ dimensions = set()
 for png in pngs:
     data = png.read_bytes()
     assert data[:8] == bytes.fromhex("89504e470d0a1a0a")
-    dimensions.add(struct.unpack(">II", data[16:24]))
+    # Xcode may prepend CgBI to optimized device PNGs; locate IHDR.
+    offset = 8
+    found = False
+    while offset + 12 <= len(data):
+        length = struct.unpack_from(">I", data, offset)[0]
+        kind = data[offset + 4:offset + 8]
+        assert offset + 12 + length <= len(data), "Truncated PNG chunk"
+        if kind == b"IHDR":
+            assert length == 13
+            dimensions.add(struct.unpack_from(">II", data, offset + 8))
+            found = True
+            break
+        offset += 12 + length
+    assert found, "PNG has no IHDR"
 assert (120, 120) in dimensions, "Missing 120px iPhone icon"
 assert (152, 152) in dimensions, "Missing 152px iPad icon"
 print("IPA metadata PASS: arm64, executable, compiled icons, primary icon records, iPhone/iPad PNGs")
