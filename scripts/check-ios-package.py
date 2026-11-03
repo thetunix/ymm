@@ -20,7 +20,7 @@ pngs = list(root.glob("AppIcon*.png"))
 dimensions = set()
 for png in pngs:
     data = png.read_bytes()
-    assert data[:8] == b"\\x89PNG\\r\\n\\x1a\\n"
+    assert data[:8] == bytes.fromhex("89504e470d0a1a0a")
     dimensions.add(struct.unpack(">II", data[16:24]))
 assert (120, 120) in dimensions, "Missing 120px iPhone icon"
 assert (152, 152) in dimensions, "Missing 152px iPad icon"
