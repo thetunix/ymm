@@ -1,53 +1,56 @@
-# YMM Music 0.4 — direct iPhone client
+# YMM Music 0.5 — standalone iPhone client
 
-Unsigned arm64 IPA; minimum iOS 16. Sign with your own certificate/profile in ESign.
+Unsigned arm64 IPA, iOS 16+. Sign the IPA with your certificate/profile in ESign.
+Open the app and enter a Yandex Music token. No server address, domain, TLS
+certificate, Node process, database or OAuth callback is required.
 
-## Install and host the UI
+## Bundled interface
 
-The workflow artifact contains the IPA, BUILD.txt, and YMM-IPA-static-shell.zip.
-Extract the static shell ZIP into the root of an HTTPS static host. Enter that origin
-in the IPA, then enter your Yandex Music OAuth token on the login page.
+CI generates the direct adapter and packages the same public HTML, CSS, JS, fonts,
+icons, glass library and shader used by the repository. Xcode copies the resulting
+WebUI folder into the signed application bundle. Interface updates need a new IPA.
 
-The IPA loads app.html/login.html directly. The shell requires no Node process,
-server account session, database, OAuth callback, or API endpoints. The host serves
-HTML, CSS, JavaScript, images, fonts and the shader JSON. It must serve the matching
-shell from this artifact; installing the IPA does not deploy those files for you.
+BundledUI.swift exposes immutable bundle files to WKWebView at a fixed device-only
+loopback origin, 127.0.0.1:18739. This keeps root-relative paths, fetch, IndexedDB
+and localStorage working. It binds only loopback, rejects other Host headers,
+path traversal and writes, and implements no backend/API endpoints. It requires
+no separate process, installation, external network or hosting. The fixed origin
+preserves local data across app launches and updates with the same bundle ID.
+Do not uninstall the app without exporting a backup.
+
+The previous remote-shell origin's IndexedDB cannot be automatically accessed
+from the new origin. Export local files from the old build before updating and
+import the backup in the standalone build. The Keychain token is retained.
 
 ## Data flow
 
-- Catalog, playlists, likes, history, stations and track file-info requests originate
-  from iPhone URLSession; audio plays from Yandex CDN.
-- Token storage: device Keychain. Only music API requests automatically receive it.
-- Uploads, replacements, renames and cover edits use local IndexedDB; imports and
-  exports are local. Web storage remains subject to iOS quotas. Export backups.
-- CDN downloads go to app Documents/Downloads and open the iOS share sheet.
-- Desktop wallpaper reporting is disabled in IPA. Server moderation/shared
-  replacements are desktop/server features; the direct client owns its local files.
-- Native origin and host checks limit the API bridge. HTTPS validation stays enabled.
-- Unknown API routes return an explicit error; they never silently proxy to the UI host.
-
-## Lyrics
-
-Yandex LRC signatures and downloads run on-device. Custom lyrics are local and
-scoped to the signed-in account. LRCLIB/LRCMUX automatic requests are not enabled
-in this build; they would send artist/title/album/duration to external services.
-No external-source permission is implied by installing this IPA.
+- The token is entered manually and stored in device Keychain.
+- Catalog, playlists, likes, history, stations and track file-info calls go from
+  iPhone URLSession to Yandex over HTTPS. Audio comes directly from Yandex CDN.
+- Uploads, replacements, renames, covers, imports and exports remain local.
+- Downloads go to Documents/Downloads and open the iOS share sheet.
+- Desktop wallpaper reporting is disabled. Shared server replacements and
+  multiuser moderation remain desktop/server features.
+- The native bridge is restricted to the bundled loopback origin. External API
+  destinations are allowlisted and require HTTPS; TLS validation is unchanged.
+- Unknown API routes fail explicitly and never proxy to an external UI host.
 
 ## One repository
 
-Edit src/yandex/catalog.js and src/yandex/normalize.js for shared catalog behavior.
-scripts/build-ios-direct.cjs generates public/js/ios-direct-api.js for the IPA,
-replacing the Node transport with the native bridge. Stream and lyric signing
-remain native. Do not hand-edit the generated adapter.
-scripts/package-ios-shell.cjs packages public assets, original icons, vendor glass
-and shader data. CI regenerates and tests before compiling.
+Shared catalog behavior lives in src/yandex/catalog.js and normalize.js.
+scripts/build-ios-direct.cjs generates the iOS adapter. Do not edit that output.
+scripts/package-ios-shell.cjs generates WebUI from public assets. Electron keeps
+its Node transport and OAuth. The direct adapter runs only inside the IPA.
 
-Electron keeps its Node transport and OAuth. It does not enable the direct adapter.
+## Lyrics
 
-## Validation limits
+Yandex lyric signing and downloads run on-device; custom lyrics are local and
+account-scoped. External lyric services are disabled pending separate consent.
 
-CI checks JavaScript syntax, mock API regression cases, and the local audio lifecycle
-with an in-memory IndexedDB fixture, then compiles the unsigned device application.
-These checks do not prove live Yandex acceptance, iPhone background playback,
-device storage persistence, ESign installation, or lock-screen behavior. Those need
-a signed physical-device test; no such runtime test is claimed.
+## Validation
+
+CI runs mock catalog/API tests, an in-memory IndexedDB audio lifecycle regression,
+and a real macOS Network/URLSession integration test of the bundled UI resources,
+then compiles an unsigned arm64 iPhone app and verifies embedded files.
+These checks do not prove live Yandex acceptance, physical iPhone background
+playback, lock-screen behavior, storage persistence or ESign installation.

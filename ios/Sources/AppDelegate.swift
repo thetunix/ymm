@@ -30,6 +30,7 @@ final class WeakBridge: NSObject, WKScriptMessageHandler {
 final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private var web: WKWebView!
     private var server: URL?
+    private var bundledUI: BundledUI?
     private let feedback = UIImpactFeedbackGenerator(style: .light)
     private var lastHaptic: TimeInterval = 0
     private var downloadFiles: [ObjectIdentifier: URL] = [:]
@@ -85,7 +86,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
           notify: function(value){window.webkit.messageHandlers.ymmNative.postMessage({type:'notice',payload:value});},
           chrome: function(value){window.webkit.messageHandlers.ymmNative.postMessage({type:'chrome',payload:value});},
           haptic: function(){window.webkit.messageHandlers.ymmNative.postMessage('haptic');},
-          configureServer: function(){window.webkit.messageHandlers.ymmNative.postMessage('configureServer');}
+          bundledUI: true
         })});
         """
         config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -117,52 +118,37 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         notifications.addObserver(self, selector: #selector(audioRouteChanged(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
         notifications.addObserver(self, selector: #selector(audioServicesReset), name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
         notifications.addObserver(self, selector: #selector(audioForeground), name: UIApplication.didBecomeActiveNotification, object: nil)
-        if let text = UserDefaults.standard.string(forKey: "YMMServer"), let url = validated(text) {
-            connect(url)
-        } else { DispatchQueue.main.async { self.configureServer() } }
-    }
-
-    private func validated(_ text: String) -> URL? {
-        guard let components = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
-              components.scheme?.lowercased() == "https", components.host != nil,
-              components.user == nil, components.password == nil,
-              components.query == nil, components.fragment == nil,
-              components.path.isEmpty || components.path == "/" else { return nil }
-        return components.url
+        startBundledUI()
     }
 
     private func sameOrigin(_ url: URL?) -> Bool {
         guard let url = url, let server = server else { return false }
-        return url.scheme == server.scheme && url.host == server.host && (url.port ?? 443) == (server.port ?? 443)
+        return url.scheme == server.scheme && url.host == server.host && url.port == server.port
     }
 
-    private func connect(_ url: URL) {
-        server = url
-        directAPI.allowedOrigin = url
-        UserDefaults.standard.set(url.absoluteString, forKey: "YMMServer")
-        web.load(URLRequest(url: url.appendingPathComponent("app.html")))
-    }
-
-    private func configureServer(error: String? = nil) {
-        guard presentedViewController == nil else { return }
-        let alert = UIAlertController(title: "Подключение к YMM", message: error ?? "Введите HTTPS-адрес своего сервера. Он сохранится; замены остаются только на этом iPhone.", preferredStyle: .alert)
-        alert.addTextField { field in
-            field.placeholder = "https://music.example.com"
-            field.accessibilityLabel = "HTTPS-адрес сервера"
-            field.keyboardType = .URL
-            field.autocorrectionType = .no
-            field.autocapitalizationType = .none
-            field.text = self.server?.absoluteString
+    private func startBundledUI() {
+        guard let root = Bundle.main.resourceURL?.appendingPathComponent("WebUI", isDirectory: true),
+              FileManager.default.fileExists(atPath: root.appendingPathComponent("app.html").path) else {
+            showFailure(NSError(domain: "YMM", code: 1, userInfo: [NSLocalizedDescriptionKey: "В IPA отсутствуют файлы интерфейса. Установите полную сборку."]))
+            return
         }
-        alert.addAction(UIAlertAction(title: "Подключить", style: .default) { _ in
-            guard let url = self.validated(alert.textFields?.first?.text ?? "") else {
-                DispatchQueue.main.async { self.configureServer(error: "Нужен HTTPS-адрес без логина, пароля и пути, например https://music.example.com") }
-                return
+        let ui = BundledUI(root: root)
+        bundledUI = ui
+        ui.start { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .success(let origin):
+                self.server = origin
+                self.directAPI.allowedOrigin = origin
+                self.loadBundledUI()
+            case .failure(let error): self.showFailure(error)
             }
-            self.connect(url)
-        })
-        if server != nil { alert.addAction(UIAlertAction(title: "Отмена", style: .cancel)) }
-        present(alert, animated: true)
+        }
+    }
+
+    private func loadBundledUI() {
+        guard let origin = server else { return }
+        web.load(URLRequest(url: origin.appendingPathComponent("app.html")))
     }
 
     @objc private func directDownloadReady(_ notification: Notification) {
@@ -201,7 +187,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
             lastHaptic = now
             feedback.impactOccurred()
             feedback.prepare()
-        } else if command == "configureServer" { configureServer() }
+        }
         else if command == "audioRoute" { emitRoute() }
         else if command == "routePicker" { showRoutePicker() }
     }
@@ -332,9 +318,10 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { showFailure(error) }
     private func showFailure(_ error: Error) {
         guard (error as NSError).code != NSURLErrorCancelled, presentedViewController == nil else { return }
-        let alert = UIAlertController(title: "Сервер недоступен", message: error.localizedDescription, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Повторить", style: .default) { _ in if let url = self.server { self.connect(url) } })
-        alert.addAction(UIAlertAction(title: "Изменить адрес", style: .default) { _ in DispatchQueue.main.async { self.configureServer() } })
+        let alert = UIAlertController(title: "Не удалось открыть интерфейс", message: error.localizedDescription, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Повторить", style: .default) { _ in
+            if self.server == nil { self.startBundledUI() } else { self.loadBundledUI() }
+        })
         present(alert, animated: true)
     }
 
@@ -377,3 +364,4 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         showFailure(error)
     }
 }
+
