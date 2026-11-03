@@ -29,6 +29,7 @@ jobs:
           node --check public/js/local-audio.js
           node tests/ios-direct-regression.cjs
           node tests/ios-local-audio-regression.cjs
+          node tests/ios-playback-guard.cjs
       - name: Install static UI dependencies
         run: node scripts/install-ios-ui-asset.cjs
       - name: Package static IPA shell
@@ -44,6 +45,16 @@ jobs:
           build/test-ios-stream
           swiftc ios/Sources/BundledUI.swift tests/bundled-ui/main.swift -o build/test-bundled-ui
           build/test-bundled-ui ios/Resources/WebUI
+      - name: Test packaged UI playback in real WebKit
+        run: |
+          python3 scripts/build-webkit-playback-fixture.py
+          swiftc tests/webkit-playback/main.swift -framework AppKit -framework WebKit -o build/WebKitPlaybackTest.app/Contents/MacOS/WebKitPlaybackTest
+          python3 -m http.server 18740 --bind 127.0.0.1 --directory build/webkit-fixture > build/webkit-http.log 2>&1 &
+          fixture_pid=$!
+          python3 -m http.server 18741 --bind 127.0.0.1 --directory build/webkit-fixture > build/webkit-media-http.log 2>&1 &
+          media_fixture_pid=$!
+          trap 'kill "$fixture_pid" "$media_fixture_pid" 2>/dev/null || true' EXIT
+          build/WebKitPlaybackTest.app/Contents/MacOS/WebKitPlaybackTest
       - name: Generate complete app icon catalog
         run: swift scripts/generate-ios-icons.swift ios/Resources/Assets.xcassets
       - name: Generate Xcode project
