@@ -9,7 +9,6 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
-            try AVAudioSession.sharedInstance().setActive(true)
         } catch { NSLog("Audio session: %@", error.localizedDescription) }
         let window = UIWindow(frame: UIScreen.main.bounds)
         window.rootViewController = PlayerController()
@@ -36,8 +35,6 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
     private var downloadFiles: [ObjectIdentifier: URL] = [:]
     private var nativeChrome: NativeChrome!
     private var directAPI: DirectAPI!
-    private var audioInterrupted = false
-    private var nativeAudioActive = false
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
     override func viewDidLoad() {
@@ -81,6 +78,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         Object.defineProperty(window, 'ymmIOS', {value: Object.freeze({
           nativeGlass: \(supportsGlass ? "true" : "false"),
           audioRoutes: true,
+          audioSessionOwner: 'webkit',
           appVersion: '\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))',
           audioRoute: function(){window.webkit.messageHandlers.ymmNative.postMessage('audioRoute');},
           activateAudio: function(id){window.webkit.messageHandlers.ymmNative.postMessage({type:'activateAudio',payload:{id:id}});},
@@ -212,37 +210,20 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
                    "kind": ports.first?.portType.rawValue ?? "built-inSpeaker"])
     }
 
+    // Compatibility acknowledgement for older JS. WebKit alone activates the
+    // media session; activating the app process here steals focus from WebContent.
     private func activateAudio() -> Bool {
-        do {
-            let session = AVAudioSession.sharedInstance()
-            if session.category != .playback || session.mode != .default {
-                try session.setCategory(.playback, mode: .default)
-                nativeAudioActive = false
-            }
-            if !nativeAudioActive {
-                try session.setActive(true)
-                nativeAudioActive = true
-            }
-            audioInterrupted = false
-            emitRoute()
-            return true
-        } catch { return false }
+        emitRoute()
+        return true
     }
 
     @objc private func audioInterruption(_ notification: Notification) {
         guard let number = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: number) else { return }
-        if type == .began {
-            nativeAudioActive = false
-            audioInterrupted = true
-            emitAudio(["type": "interruption", "began": true])
-        } else {
-            audioInterrupted = false
-            let flags = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
-            let shouldResume = AVAudioSession.InterruptionOptions(rawValue: flags).contains(.shouldResume)
-            let active = shouldResume && activateAudio()
-            emitAudio(["type": "interruption", "began": false, "shouldResume": active])
-        }
+        let flags = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+        let shouldResume = AVAudioSession.InterruptionOptions(rawValue: flags).contains(.shouldResume)
+        // Diagnostic observation only, never playback instructions for WebKit.
+        emitAudio(["type": "session-observed", "began": type == .began, "shouldResume": shouldResume])
     }
 
     @objc private func audioRouteChanged(_ notification: Notification) {
@@ -254,16 +235,13 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
     }
 
     @objc private func audioServicesReset() {
-        nativeAudioActive = false
-        audioInterrupted = false
-        // Do not steal focus from another app; the next requested play reactivates it.
-        emitAudio(["type": "reset"])
+        emitAudio(["type": "session-observed", "reset": true])
         emitRoute()
     }
 
     @objc private func audioForeground() {
         emitRoute()
-        emitAudio(["type": "foreground", "interrupted": audioInterrupted])
+        emitAudio(["type": "foreground", "interrupted": false])
     }
 
     private func showRoutePicker() {

@@ -30,6 +30,7 @@ jobs:
           node tests/ios-direct-regression.cjs
           node tests/ios-local-audio-regression.cjs
           node tests/ios-playback-guard.cjs
+          node tests/ios-session-owner.cjs
       - name: Install static UI dependencies
         run: node scripts/install-ios-ui-asset.cjs
       - name: Package static IPA shell

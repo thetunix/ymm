@@ -9,7 +9,7 @@ let config = WKWebViewConfiguration()
 config.mediaTypesRequiringUserActionForPlayback = []
 let setup = #"""
 window.__nativeActivations=0;
-window.ymmIOS={audioRoutes:true,nativeGlass:false,appVersion:'WebKit fixture',haptic(){},chrome(){},notify(){},audioRoute(){},routePicker(){},activateAudio(id){
+window.ymmIOS={audioRoutes:true,audioSessionOwner:'webkit',nativeGlass:false,appVersion:'WebKit fixture',haptic(){},chrome(){},notify(){},audioRoute(){},routePicker(){},activateAudio(id){
   window.__nativeActivations++;
   setTimeout(()=>window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'activated',id,ok:true}})),0);
 }};
@@ -32,7 +32,7 @@ let window = NSWindow(contentRect: web.frame, styleMask: [.titled], backing: .bu
 window.contentView = web
 window.orderFrontRegardless()
 web.load(URLRequest(url: URL(string: "http://127.0.0.1:18740/app.html")!))
-var stage = 0, ticks = 0, busy = false, pausedPosition = 0.0
+var stage = 0, ticks = 0, busy = false, pausedPosition = 0.0, traceInjected = false
 func fail(_ message: String) -> Never { fputs("FAIL WebKit playback: \(message)\n", stderr); exit(1) }
 let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
     guard !busy else { return }
@@ -50,6 +50,11 @@ let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             window.ymmDirectStream=()=>Promise.resolve('http://127.0.0.1:18741/fixture.wav');
             playQueue([{id:'900001',title:'WebKit fixture',artist:'Local test',durationMs:20000}],0);
             """#, completionHandler: nil)
+        } else if stage == 1 && position >= 0.5 && !traceInjected {
+            traceInjected = true
+            web.evaluateJavaScript("""
+            [true,false,true,false,false].forEach(began=>window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'interruption',began,shouldResume:false}})));
+            """, completionHandler: nil)
         } else if stage == 1 && position >= 1.5 && state["paused"] as? Bool == false {
             stage = 2; pausedPosition = position
             web.evaluateJavaScript("pausePlayback()", completionHandler: nil)
@@ -59,8 +64,8 @@ let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             web.evaluateJavaScript("playbackWanted=true;for(let i=0;i<12;i++)requestAudioPlay();", completionHandler: nil)
         } else if stage == 3 && position > pausedPosition + 4 {
             guard state["paused"] as? Bool == false, state["error"] as? Int == 0,
-                  (state["activations"] as? Int ?? 100) <= 2 else { fail("play/activation loop: \(state)") }
-            print("PASS: real WebKit packaged-UI audio advances >5 seconds, user pause holds, resume succeeds and 12 parallel requests use one activation (native bridge fixture)")
+                  (state["activations"] as? Int ?? 100) == 0 else { fail("play/activation loop: \(state)") }
+            print("PASS: real WebKit packaged-UI audio advances >5 seconds, user pause holds, resume succeeds and host interruption replay cannot pause playback and native activation stays at zero (WebKit bridge fixture)")
             exit(0)
         }
     }
