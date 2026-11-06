@@ -8,6 +8,7 @@ app.setActivationPolicy(.accessory)
 let config = WKWebViewConfiguration()
 config.mediaTypesRequiringUserActionForPlayback = []
 let setup = #"""
+window.__pageErrors=[];window.addEventListener('error',e=>__pageErrors.push(e.message));window.addEventListener('unhandledrejection',e=>__pageErrors.push(String(e.reason)));
 window.__nativeActivations=0;
 window.ymmIOS={audioRoutes:true,audioSessionOwner:'webkit',nativeGlass:false,appVersion:'WebKit fixture',haptic(){},chrome(){},notify(){},audioRoute(){},routePicker(){},activateAudio(id){
   window.__nativeActivations++;
@@ -39,9 +40,10 @@ let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
     ticks += 1
     if ticks > 90 { fail("timed out at stage \(stage)") }
     busy = true
-    web.evaluateJavaScript("({ready:typeof me!=='undefined'&&!!me&&!!window.ymmEqualizer,position:typeof audio==='undefined'?0:audio.currentTime,paused:typeof audio==='undefined'?true:audio.paused,wanted:typeof playbackWanted==='undefined'?false:playbackWanted,error:typeof audio==='undefined'||!audio.error?0:audio.error.code,activations:window.__nativeActivations||0,fx:typeof playerFxContext==='undefined'||!playerFxContext?'none':playerFxContext.state,energy:window.__audioEnergy?window.__audioEnergy():0})") { value, error in
+    web.evaluateJavaScript("({ready:typeof me!=='undefined'&&!!me&&!!window.ymmEqualizer,position:typeof audio==='undefined'?0:audio.currentTime,paused:typeof audio==='undefined'?true:audio.paused,wanted:typeof playbackWanted==='undefined'?false:playbackWanted,error:typeof audio==='undefined'||!audio.error?0:audio.error.code,errors:window.__pageErrors||[],href:location.href,title:document.title,activations:window.__nativeActivations||0,fx:typeof playerFxContext==='undefined'||!playerFxContext?'none':playerFxContext.state,energy:window.__audioEnergy?window.__audioEnergy():0})") { value, error in
         busy = false
-        guard error == nil, let state = value as? [String: Any] else { return }
+        guard error == nil, let state = value as? [String: Any] else { if ticks % 10 == 0 { print("WebKit probe evaluation: \(String(describing: error))") }; return }
+        if ticks % 10 == 0 { print("WebKit stage \(stage): \(state)") }
         let position = state["position"] as? Double ?? 0
         if stage == 0 && state["ready"] as? Bool == true {
             stage = 1
