@@ -1,12 +1,38 @@
 name: Unsigned iPhone IPA
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'ios/**'
+      - 'public/js/**'
+      - 'src/**'
+      - 'tests/**'
+      - '.github/workflows/ios-unsigned.yml'
   push:
     branches:
       - main
 permissions:
   contents: read
 jobs:
+  playback-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/audio-output-recovery.test.cjs && node tests/stream-info-cache.test.cjs && node tests/player-feedback.test.cjs && node tests/audio-recovery-wave.cjs
+      - name: Install browser test runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ymm-browser" --no-package-lock playwright
+          "$RUNNER_TEMP/ymm-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify equalizer and playback in browser
+        env:
+          NODE_PATH: ${{ runner.temp }}/ymm-browser/node_modules
+        run: |
+          mkdir -p out
+          node tests/equalizer.browser.cjs
+          node tests/audio-session-integration.browser.cjs
   build:
     runs-on: macos-26
     timeout-minutes: 25
@@ -51,3 +77,4 @@ jobs:
             build/package/BUILD.txt
           retention-days: 7
           if-no-files-found: error
+

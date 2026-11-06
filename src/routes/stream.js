@@ -20,10 +20,12 @@ async function handle(ctx) {
   if (!s) { send(res, 401, { ok: false, error: "auth" }); return true; }
   const ua = req.headers["user-agent"] || "";
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && /Mobile/.test(ua));
-  const info = await ya.getStreamInfo(s.token, id, { compat: isIOS });
+  const fresh = new URL(req.url, 'http://localhost').searchParams.has('retry');
+  const info = await ya.getStreamInfo(s.token, id, { compat: isIOS, fresh });
   log("stream yandex", id, info.codec, info.bitrate, isIOS ? "(ios-compat)" : "");
   await streamRemote(req, res, info.url, info.codec);
   return true;
 }
 
 module.exports = handle;
+

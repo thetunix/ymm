@@ -212,13 +212,15 @@ function setSetting(key,value){localStorage.setItem(SET_PREFIX+key,String(value)
 /* Player feedback: one audio element, cancellable gain envelopes. */
 var playerFxContext=null,playerFxGain=null,playerFadeTimer=0,playerFadePending=null,playerFadeIn=false,playerEndFade=false,playerFxRecoveryTimer=0,playerFxRecoveryUsed=false;
 function rebuildPlayerAudio(){
+  clearTimeout(playerFxRecoveryTimer);playerFxRecoveryTimer=0;
   var old=audio,src=old.src,position=old.currentTime||0,volume=old.volume,rate=old.playbackRate,sink=old.sinkId;
   audio=new Audio();audio.volume=volume;audio.playbackRate=rate;attachAudio(audio);
   if(sink&&typeof audio.setSinkId==='function')audio.setSinkId(sink).catch(function(){});
   old.pause();old.removeAttribute('src');old.load();old.remove();
-  if(playerFxContext)playerFxContext.close().catch(function(){});
+  if(playerFxContext){playerFxContext.onstatechange=null;playerFxContext.close().catch(function(){});}
   playerFxContext=null;playerFxGain=null;cancelPlayerFade();
-  if(src){audio.addEventListener('loadedmetadata',function(){if(position>0)try{audio.currentTime=Math.min(position,audio.duration||position);}catch(_){}},{once:true});audio.src=src;}
+  if(window.ymmEqualizer)window.ymmEqualizer.detach();
+  if(src){var rebuilt=audio;audio.addEventListener('loadedmetadata',function(){if(audio===rebuilt&&rebuilt.src===src&&position>0)try{rebuilt.currentTime=Math.min(position,rebuilt.duration||position);}catch(_){}},{once:true});audio.src=src;}
 }
 function playerFadeDuration(){return Math.max(100,Math.min(5000,Number(getSetting('audioFadeMs'))||800))/1000;}
 function ensurePlayerAudioFx(){
@@ -232,6 +234,18 @@ function ensurePlayerAudioFx(){
       if(window.ymmEqualizer)window.ymmEqualizer.attach(ctx,source,gain);else source.connect(gain);
       gain.connect(ctx.destination);
       playerFxContext=ctx;playerFxGain=gain;
+      ctx.onstatechange=function(){
+        if(playerFxContext!==ctx)return;
+        if(ctx.state==='running'){
+          clearTimeout(playerFxRecoveryTimer);playerFxRecoveryTimer=0;
+          if(playbackWanted&&!audioInterrupted&&audio.paused)requestAudioPlay();
+        }else if(playbackWanted){
+          // A media element can keep advancing while Web Audio is silent.
+          // Freeze its position until the output context is audible again.
+          audio.pause();setPP(false);
+          if(!audioInterrupted)ensurePlayerAudioFx();
+        }
+      };
       if(audio.sinkId&&typeof ctx.setSinkId==='function')ctx.setSinkId(audio.sinkId).catch(function(){});
     }
     if(!audioInterrupted&&playerFxContext.state!=='running'&&playerFxContext.state!=='closed'){
@@ -1763,7 +1777,7 @@ function playAtNow(i){if(i<0||i>=queue.length)return;clearTimeout(waveEndTimer);
   // WebKit can otherwise keep the old decoded tail audible for a couple seconds.
   // Keep autoplay off while detaching: otherwise load() can restart the old
   // source from 0 before the new source is assigned.
-  try{audio.autoplay=false;audio.pause();audio.load();}catch(_){ }
+  try{audio.autoplay=false;audio.pause();}catch(_){ }
   assignPlayerSource(t.id);audio.autoplay=false;try{audio.load();}catch(_){ }
   requestAudioPlay();if(waveMode)waveFeedback('trackStarted',t,0);
   updateNow();markPlaying();saveLast();
@@ -1892,8 +1906,10 @@ function markPlaying(){var c=cur_track();document.querySelectorAll('.tr').forEac
 function requestAudioPlay(nativeReady){
   if(!playbackWanted||!cur_track()||audioInterrupted)return Promise.resolve();
   if(!nativeReady&&window.ymmEqualizer&&window.ymmIOS&&window.ymmIOS.activateAudio){
-    var requestedId=String(cur_track().id);
-    return window.ymmEqualizer.activate().then(function(ok){if(!playbackWanted||!cur_track()||String(cur_track().id)!==requestedId)return;if(ok)return requestAudioPlay(true);setPP(false);});
+    var requestedAudio=audio,requestedId=String(cur_track().id);
+    // Send activation without delaying play() beyond the user's tap. JS replies
+    // can be throttled when the screen is locked; they must not gate playback.
+    window.ymmEqualizer.activate().then(function(ok){if(ok&&playbackWanted&&!audioInterrupted&&audio===requestedAudio&&cur_track()&&String(cur_track().id)===requestedId)ensurePlayerAudioFx();});
   }
   // Resume during the tap, before an asynchronous IndexedDB read loses activation.
   ensurePlayerAudioFx();
@@ -1908,7 +1924,8 @@ function requestAudioPlay(nativeReady){
   if(local)local.releaseExcept(id);
   ensurePlayerAudioFx();
   keepAlive();
-  try{var p=audio.play();if(p&&p.catch)return p.catch(function(error){if(!cur_track()||String(cur_track().id)!==id)return;if(error&&error.name==='NotAllowedError'){pausePlayback();toast('Нажми воспроизведение ещё раз: iOS не разрешила запуск звука.','error');}else scheduleAudioRecovery('play');});return Promise.resolve();}
+  var playingAudio=audio,playingSource=audio.src;
+  try{var p=audio.play();if(p&&p.catch)return p.catch(function(error){if(audio!==playingAudio||audio.src!==playingSource||!cur_track()||String(cur_track().id)!==id||!playbackWanted||audioInterrupted)return;if(error&&error.name==='AbortError')return;if(error&&error.name==='NotAllowedError'){pausePlayback();toast('Нажми воспроизведение ещё раз: iOS не разрешила запуск звука.','error');}else scheduleAudioRecovery('play');});return Promise.resolve();}
   catch(e){scheduleAudioRecovery('play');return Promise.resolve();}
 }
 function pausePlayback(){cancelPlayerFade();playbackWanted=false;audio.autoplay=false;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);try{audio.pause();}catch(e){}keepStop();}
@@ -1978,7 +1995,7 @@ async function loadLikes(){try{const d=await jget('/api/likes');_likes=new Set((
 function attachAudio(a){
   if(!a._dom){a._dom=1;try{a.setAttribute('playsinline','');a.setAttribute('webkit-playsinline','');a.setAttribute('x-webkit-airplay','allow');a.preload='auto';if(document.body)document.body.appendChild(a);}catch(e){}}
   a.addEventListener('play',function(){if(a!==audio)return;keepAlive();setPP(true);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(true);if('mediaSession'in navigator)navigator.mediaSession.playbackState='playing';});
-  a.addEventListener('playing',function(){if(a!==audio)return;playerAudioStarted();clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);audioRecoverCount=0;audioSkipPendingId='';var current=cur_track();if(current)preloadFailedTrackIds.delete(String(current.id));lastAudioProgress=a.currentTime||0;lastAudioProgressAt=Date.now();setupMS();});
+  a.addEventListener('playing',function(){if(a!==audio)return;if(playerFxContext&&playerFxContext.state!=='running'){a.pause();setPP(false);ensurePlayerAudioFx();return;}playerAudioStarted();clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);audioRecoverCount=0;audioSkipPendingId='';var current=cur_track();if(current)preloadFailedTrackIds.delete(String(current.id));lastAudioProgress=a.currentTime||0;lastAudioProgressAt=Date.now();setupMS();});
   a.addEventListener('seeking',function(){if(a===audio)cancelPlayerFade();});
   a.addEventListener('pause',function(){if(a!==audio)return;setPP(false);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(false);if('mediaSession'in navigator)navigator.mediaSession.playbackState='paused';
     // A hardware pause (headphones, lock screen, Control Center) is a real user
@@ -2143,7 +2160,7 @@ ensureIOSAudioSession();setupMS();
    плеер и отдельный preload-аудио приводили к остановке после блокировки. */
 function keepAlive(){ensureIOSAudioSession();setupMS();}
 function keepStop(){}
-document.addEventListener('visibilitychange',function(){ensureIOSAudioSession();if(!playbackWanted||document.visibilityState!=='visible'||audio.ended)return;audioRecoverCount=0;var nowPos=audio.currentTime||0;if(audio.paused)requestAudioPlay();else if(Date.now()-lastAudioProgressAt>12000&&nowPos<=lastAudioProgress+.1)recoverAudioStream('visible');else{lastAudioProgress=nowPos;lastAudioProgressAt=Date.now();}});
+document.addEventListener('visibilitychange',function(){ensureIOSAudioSession();if(!playbackWanted||document.visibilityState!=='visible'||audio.ended)return;ensurePlayerAudioFx();audioRecoverCount=0;var nowPos=audio.currentTime||0;if(audio.paused)requestAudioPlay();else if(Date.now()-lastAudioProgressAt>12000&&nowPos<=lastAudioProgress+.1)recoverAudioStream('visible');else{lastAudioProgress=nowPos;lastAudioProgressAt=Date.now();}});
 window.addEventListener('online',function(){if(playbackWanted&&!audioInterrupted){audioRecoverCount=0;if(window.ymmLocalAudio&&cur_track()&&window.ymmLocalAudio.has(cur_track().id))requestAudioPlay();else recoverAudioStream('online');if(waveMode)feedWave(5);}});
 window.addEventListener('pageshow',function(){ensureIOSAudioSession();if(playbackWanted&&audio.paused&&!audio.ended){audioRecoverCount=0;requestAudioPlay();}});
 
@@ -3856,3 +3873,4 @@ function fmobCtxMq(){try{var c=$('fcontext');if(!c)return;c.setAttribute('data-m
 
   window.addEventListener('scroll', onScroll, { capture: true, passive: true });
 })();
+
