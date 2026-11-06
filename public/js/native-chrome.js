@@ -1,6 +1,6 @@
 /* Only a new IPA advertises this capability. Safari/old IPA keep the web UI. */
 (function(){
-  var bridge=window.ymmIOS;if(!bridge||!bridge.nativeGlass||typeof bridge.chrome!=='function')return;
+  var bridge=window.ymmIOS;if(!bridge||typeof bridge.chrome!=='function')return;
   var pending=false,last='',artworkKey='',artworkData='';
   function artwork(img){
     if(!img||!img.complete||!img.naturalWidth)return '';
@@ -17,7 +17,7 @@
     pending=false;
     var dock=document.getElementById('mobile-dock'),bar=document.getElementById('bar');
     if(!dock||!bar)return;
-    var wanted=typeof getSetting==='function'&&!!getSetting('liquidGlass');
+    var wanted=bridge.nativeGlass&&typeof getSetting==='function'&&!!getSetting('liquidGlass');
     var full=document.body.classList.contains('full-open'),compact=document.body.classList.contains('fmob-dock');
     var keyboard=document.documentElement.classList.contains('keyboard-focus');
     var blocked=!!document.querySelector('#sheet.on,dialog[open],.confirm-layer.on,#profileMenu.open');
@@ -27,6 +27,11 @@
     var like=document.getElementById('mblike');
     var track=typeof cur_track==='function'?cur_track():null;
     var state={visible:visible,navigation:!full,title:track&&track.title||title&&title.textContent||'Нет трека',artist:track&&track.artist||artist&&artist.textContent||'',cover:artwork(img)||img&&img.src||'',selected:selected&&selected.dataset.v||'home',liked:!!(like&&like.classList.contains('on')),playing:typeof audio!=='undefined'&&!audio.paused};
+    var album=document.querySelector('.album-page'),albumTitle=album&&album.querySelector('.album-title');
+    var albumCapable=!!(bridge.albumHeader&&window.innerWidth<900&&album);
+    if(document.documentElement.classList.contains('native-album-header')!==albumCapable)document.documentElement.classList.toggle('native-album-header',albumCapable);
+    var collapsed=!!(albumTitle&&albumTitle.getBoundingClientRect().bottom<110);
+    state.albumHeader={visible:albumCapable&&!full&&!keyboard&&!blocked,collapsed:collapsed,title:collapsed&&window._albumPageMeta?window._albumPageMeta.title||'Альбом':''};
     var serialized=JSON.stringify(state);
     try{
       if(serialized!==last){bridge.chrome(state);last=serialized;}
@@ -38,7 +43,10 @@
   function schedule(){if(pending)return;pending=true;requestAnimationFrame(sync);}
   window.addEventListener('ymm-native-action',function(event){
     var command=event.detail;
-    if(command==='like'&&typeof toggleLike==='function')toggleLike();
+    if(command==='albumBack'){if(history.length>1)history.back();else go('home');}
+    else if(command==='albumSearch'&&typeof searchCurrentAlbum==='function')searchCurrentAlbum();
+    else if(command==='albumMore'&&window._albumPageMeta)openAlbumSheet(window._albumPageMeta.id);
+    else if(command==='like'&&typeof toggleLike==='function')toggleLike();
     else if(command==='play'&&typeof togglePlay==='function')togglePlay();
     else if(command==='openPlayer'&&typeof openFull==='function')openFull(false);
     else if(['home','search','mytracks','library','settings'].indexOf(command)>=0&&typeof go==='function')go(command);
@@ -55,7 +63,10 @@
     document.addEventListener('focusin',schedule);document.addEventListener('focusout',schedule);
     if(typeof audio!=='undefined')['play','pause','ended'].forEach(function(name){audio.addEventListener(name,schedule);});
     window.addEventListener('ymm-settings-changed',schedule);
+    window.addEventListener('ymm-album-changed',schedule);
+    var content=document.getElementById('content');if(content){observer.observe(content,{childList:true,subtree:true});content.addEventListener('scroll',schedule,{passive:true});}
     sync();
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 })();
+

@@ -78,6 +78,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         Object.defineProperty(window, 'ymmIOS', {value: Object.freeze({
           nativeGlass: \(supportsGlass ? "true" : "false"),
           audioRoutes: true,
+          albumHeader: true,
           audioSessionOwner: 'webkit',
           appVersion: '\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))',
           audioRoute: function(){window.webkit.messageHandlers.ymmNative.postMessage('audioRoute');},
@@ -352,4 +353,5 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         showFailure(error)
     }
 }
+
 
