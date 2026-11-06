@@ -6,7 +6,8 @@ import sys
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
-        self.send_header('Access-Control-Allow-Origin', '*')
+        if not self.path.startswith('/no-cors.wav'):
+            self.send_header('Access-Control-Allow-Origin', '*')
         super().end_headers()
 
 
