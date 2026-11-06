@@ -768,7 +768,7 @@ function setActive(v){document.querySelectorAll('#side [data-v],#nav .nb').forEa
 function setMobilePageTop(col){const main=$('main');if(main)main.style.setProperty('--mobile-page-top',col||'#0c0c0c');}
 function setSearchShell(on){const main=$('main');if(main)main.classList.toggle('search-mode',!!on);if(on)setMobilePageTop('#0a0a0b');}
 function setLikedShell(on){const main=$('main');if(main)main.classList.toggle('liked-mode',!!on);if(on)setMobilePageTop('#343436');}
-function setArtistShell(on){const main=$('main');if(main)main.classList.toggle('artist-mode',!!on);setMobilePageTop(on?'rgb(29,112,48)':'#0c0c0c');}
+function setArtistShell(on){const main=$('main');if(main)main.classList.toggle('artist-mode',!!on);setMobilePageTop('#0c0c0c');}
 function route(v){
   // Do not carry a bright album/artist dominant colour into the next page's
   // mobile safe-area chrome while that page is still loading its own artwork.
