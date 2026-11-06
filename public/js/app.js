@@ -220,7 +220,7 @@ function rebuildPlayerAudio(){
   if(playerFxContext){playerFxContext.onstatechange=null;playerFxContext.close().catch(function(){});}
   playerFxContext=null;playerFxGain=null;cancelPlayerFade();
   if(window.ymmEqualizer)window.ymmEqualizer.detach();
-  if(src){audio.addEventListener('loadedmetadata',function(){if(position>0)try{audio.currentTime=Math.min(position,audio.duration||position);}catch(_){}},{once:true});audio.src=src;}
+  if(src){var rebuilt=audio;audio.addEventListener('loadedmetadata',function(){if(audio===rebuilt&&rebuilt.src===src&&position>0)try{rebuilt.currentTime=Math.min(position,rebuilt.duration||position);}catch(_){}},{once:true});audio.src=src;}
 }
 function playerFadeDuration(){return Math.max(100,Math.min(5000,Number(getSetting('audioFadeMs'))||800))/1000;}
 function ensurePlayerAudioFx(){
@@ -1995,7 +1995,7 @@ async function loadLikes(){try{const d=await jget('/api/likes');_likes=new Set((
 function attachAudio(a){
   if(!a._dom){a._dom=1;try{a.setAttribute('playsinline','');a.setAttribute('webkit-playsinline','');a.setAttribute('x-webkit-airplay','allow');a.preload='auto';if(document.body)document.body.appendChild(a);}catch(e){}}
   a.addEventListener('play',function(){if(a!==audio)return;keepAlive();setPP(true);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(true);if('mediaSession'in navigator)navigator.mediaSession.playbackState='playing';});
-  a.addEventListener('playing',function(){if(a!==audio)return;playerAudioStarted();clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);audioRecoverCount=0;audioSkipPendingId='';var current=cur_track();if(current)preloadFailedTrackIds.delete(String(current.id));lastAudioProgress=a.currentTime||0;lastAudioProgressAt=Date.now();setupMS();});
+  a.addEventListener('playing',function(){if(a!==audio)return;if(playerFxContext&&playerFxContext.state!=='running'){a.pause();setPP(false);ensurePlayerAudioFx();return;}playerAudioStarted();clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);audioRecoverCount=0;audioSkipPendingId='';var current=cur_track();if(current)preloadFailedTrackIds.delete(String(current.id));lastAudioProgress=a.currentTime||0;lastAudioProgressAt=Date.now();setupMS();});
   a.addEventListener('seeking',function(){if(a===audio)cancelPlayerFade();});
   a.addEventListener('pause',function(){if(a!==audio)return;setPP(false);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(false);if('mediaSession'in navigator)navigator.mediaSession.playbackState='paused';
     // A hardware pause (headphones, lock screen, Control Center) is a real user

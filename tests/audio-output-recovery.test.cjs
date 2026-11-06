@@ -48,6 +48,8 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
   assert.equal(c.audio.currentTime, 37); assert.equal(c.audio.volume, .8);
   assert.equal(c.playerFxContext, null); assert.equal(detached, 1);
   assert.equal(c.ensurePlayerAudioFx(), false, 'bypass uses native media output');
+  c.rebuildPlayerAudio(); c.audio.src = '/api/stream/2'; c.audio.currentTime = 0; c.audio.restore();
+  assert.equal(c.audio.currentTime, 0, 'late metadata cannot seek the next track to the previous position');
 
   // Use the actual play handler with an unresponsive native bridge.
   let activationReply;
