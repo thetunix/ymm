@@ -23,3 +23,5 @@ bundle = pathlib.Path('build/WebKitPlaybackTest.app/Contents')
     'NSAppTransportSecurity': {'NSAllowsArbitraryLoadsInWebContent': True},
 }))
 
+
+(root / 'album-cover.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="400" height="400" fill="#eee"/><circle cx="200" cy="190" r="125" fill="#76523b"/><text x="200" y="235" text-anchor="middle" fill="#fff" font-size="90">YMM</text></svg>')

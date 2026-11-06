@@ -22,6 +22,8 @@ window.fetch=function(input,options){
   if(!path.startsWith('/api/'))return originalFetch(input,options);
   let body={ok:true,items:[],ids:[],blocks:[],albums:[],artists:[],playlists:[],pins:[]};
   if(path==='/api/me')body={ok:true,me:{uid:'webkit-fixture',name:'Fixture',admin:false},stats:{},pending:0};
+  if(path==='/api/album')body={ok:true,album:{id:'12',title:'МРАЗЬ, ГНИДА',artist:'дмитрий уткин',artistId:'55',year:2026,cover:location.origin+'/album-cover.svg',artistCover:location.origin+'/album-cover.svg'},items:[{id:'900001',title:'МРАЗЬ',artist:'дмитрий уткин',durationMs:20000},{id:'900002',title:'ГНИДА',artist:'дмитрий уткин, dmtboy',durationMs:20000}]};
+  if(path==='/api/artist/albums')body={ok:true,items:[{id:'13',title:'TEXTCORE',year:2026,cover:location.origin+'/album-cover.svg'}]};
   if(path==='/api/chart')body.chart={items:[]};
   if(path==='/api/vibe-shader')return originalFetch('/js/vibe-shader.json');
   return Promise.resolve(new Response(JSON.stringify(body),{status:200,headers:{'Content-Type':'application/json'}}));
@@ -40,7 +42,7 @@ let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
     ticks += 1
     if ticks > 90 { fail("timed out at stage \(stage)") }
     busy = true
-    web.evaluateJavaScript("({ready:typeof me!=='undefined'&&!!me&&!!window.ymmEqualizer,position:typeof audio==='undefined'?0:audio.currentTime,paused:typeof audio==='undefined'?true:audio.paused,wanted:typeof playbackWanted==='undefined'?false:playbackWanted,error:typeof audio==='undefined'||!audio.error?0:audio.error.code,errors:window.__pageErrors||[],href:location.href,title:document.title,activations:window.__nativeActivations||0,fx:typeof playerFxContext==='undefined'||!playerFxContext?'none':playerFxContext.state,energy:window.__audioEnergy?window.__audioEnergy():0})") { value, error in
+    web.evaluateJavaScript("({ready:typeof me!=='undefined'&&!!me&&!!window.ymmEqualizer,position:typeof audio==='undefined'?0:audio.currentTime,paused:typeof audio==='undefined'?true:audio.paused,wanted:typeof playbackWanted==='undefined'?false:playbackWanted,error:typeof audio==='undefined'||!audio.error?0:audio.error.code,errors:window.__pageErrors||[],href:location.href,title:document.title,activations:window.__nativeActivations||0,fx:typeof playerFxContext==='undefined'||!playerFxContext?'none':playerFxContext.state,energy:window.__audioEnergy?window.__audioEnergy():0,albumReady:!!document.querySelector('.album-page .album-title')})") { value, error in
         busy = false
         guard error == nil, let state = value as? [String: Any] else { if ticks % 10 == 0 { print("WebKit probe evaluation: \(String(describing: error))") }; return }
         if ticks % 10 == 0 { print("WebKit stage \(stage): \(state)") }
@@ -95,8 +97,17 @@ let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             playQueue([{id:'900002',title:'CDN without CORS',durationMs:20000}],0);
             """, completionHandler: nil)
         } else if stage == 7 && position > 1 && state["fx"] as? String == "none" && state["paused"] as? Bool == false {
-            print("PASS: WebKit EQ signal, context recovery, native bypass and automatic playback fallback for CDN rejecting CORS")
-            exit(0)
+            stage = 8
+            web.evaluateJavaScript("closeFull();history.pushState(null,'','#album/12');renderAlbum('12');", completionHandler: nil)
+        } else if stage == 8 && state["albumReady"] as? Bool == true {
+            stage = 9
+            web.takeSnapshot(with: nil) { image, _ in
+                if let tiff = image?.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff), let png = bitmap.representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: "build/album-preview.png"))
+                }
+                print("PASS: playback, CORS fallback and rendered album interface")
+                exit(0)
+            }
         }
     }
 }
