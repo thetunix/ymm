@@ -197,8 +197,10 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
             audioInterrupted = false
             let flags = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
             let shouldResume = AVAudioSession.InterruptionOptions(rawValue: flags).contains(.shouldResume)
-            let active = shouldResume && activateAudio()
-            emitAudio(["type": "interruption", "began": false, "shouldResume": active])
+            if shouldResume { _ = activateAudio() }
+            // A temporary activation failure is not a user pause. Preserve the
+            // system's resume recommendation so the player can retry activation.
+            emitAudio(["type": "interruption", "began": false, "shouldResume": shouldResume])
         }
     }
 
@@ -323,3 +325,4 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         showFailure(error)
     }
 }
+

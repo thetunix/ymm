@@ -325,7 +325,27 @@ function signFileInfo(ts, trackId, quality, codecs, transports) {
 }
 // opts.compat=true — для iPhone/iPad: просим AAC/MP3 (Safari не тянет потоковый FLAC),
 // для остальных — сначала FLAC (lossless). Каждая попытка подписывается отдельно.
+// iOS makes several Range requests for the same resource. Reuse the signed
+// URL briefly instead of spawning curl/get-file-info for each byte range.
+const streamInfoCache = new Map();
 async function getStreamInfo(token, trackId, opts = {}) {
+  const key = JSON.stringify([crypto.createHash('sha256').update(String(token)).digest('hex'), String(trackId), !!opts.compat, !!opts.download]);
+  const hit = streamInfoCache.get(key);
+  if (!opts.fresh && hit && (hit.pending || hit.expires > Date.now())) return hit.pending || { ...hit.value };
+  const entry = { pending: null, value: null, expires: 0 };
+  entry.pending = resolveStreamInfo(token, trackId, opts).then(value => {
+    entry.value = value; entry.expires = Date.now() + 30000; entry.pending = null;
+    return { ...value };
+  }, error => {
+    if (streamInfoCache.get(key) === entry) streamInfoCache.delete(key);
+    throw error;
+  });
+  streamInfoCache.delete(key);
+  streamInfoCache.set(key, entry);
+  while (streamInfoCache.size > 128) streamInfoCache.delete(streamInfoCache.keys().next().value);
+  return entry.pending;
+}
+async function resolveStreamInfo(token, trackId, opts = {}) {
   const transports = "raw";
   const flacOnly = ["lossless", "flac"];
   const mp3Hi = ["lossless", "mp3"];
@@ -712,3 +732,4 @@ module.exports = {
   accountStatus, search, searchAll, searchLanding, chartTracks, feedBlocks, rotorStations, getTracks, trackCredits, likedTracks, likedTrackIds, likeTracks, unlikeTracks, userPlaylists, playlistTracks,
   signFileInfo, getStreamInfo, artistInfo, artistTracks, artistAlbums, albumWithTracks, waveTracks, waveFeedback, musicHistoryTracks, musicHistoryPage,
 };
+
