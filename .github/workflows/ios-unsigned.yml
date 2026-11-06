@@ -31,6 +31,7 @@ jobs:
           node tests/ios-local-audio-regression.cjs
           node tests/ios-playback-guard.cjs
           node tests/ios-session-owner.cjs
+          node tests/audio-output-recovery.test.cjs
       - name: Install static UI dependencies
         run: node scripts/install-ios-ui-asset.cjs
       - name: Package static IPA shell
@@ -50,9 +51,9 @@ jobs:
         run: |
           python3 scripts/build-webkit-playback-fixture.py
           swiftc tests/webkit-playback/main.swift -framework AppKit -framework WebKit -o build/WebKitPlaybackTest.app/Contents/MacOS/WebKitPlaybackTest
-          python3 -m http.server 18740 --bind 127.0.0.1 --directory build/webkit-fixture > build/webkit-http.log 2>&1 &
+          python3 scripts/serve-webkit-fixture.py 18740 build/webkit-fixture > build/webkit-http.log 2>&1 &
           fixture_pid=$!
-          python3 -m http.server 18741 --bind 127.0.0.1 --directory build/webkit-fixture > build/webkit-media-http.log 2>&1 &
+          python3 scripts/serve-webkit-fixture.py 18741 build/webkit-fixture > build/webkit-media-http.log 2>&1 &
           media_fixture_pid=$!
           trap 'kill "$fixture_pid" "$media_fixture_pid" 2>/dev/null || true' EXIT
           build/WebKitPlaybackTest.app/Contents/MacOS/WebKitPlaybackTest
@@ -100,4 +101,5 @@ jobs:
             build/YMM-IPA-static-shell.zip
           retention-days: 7
           if-no-files-found: error
+
 

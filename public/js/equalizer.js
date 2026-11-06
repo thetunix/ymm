@@ -62,7 +62,14 @@
       '<label class="eq-enable">Включить эквалайзер<span class="eq-switch"><input id="eqEnabled" type="checkbox" '+(p.enabled?'checked':'')+'><i aria-hidden="true"></i></span></label><label class="eq-preset" for="eqPreset">Пресет<select id="eqPreset">'+Object.keys(presets).map(function(key){return '<option value="'+key+'" '+(p.preset===key?'selected':'')+'>'+presets[key].name+'</option>';}).join('')+'<option value="custom" '+(p.preset==='custom'?'selected':'')+'>Свои настройки</option></select></label><div class="eq-bands">'+frequencies.map(function(hz,i){var text=hz>=1000?(hz/1000)+' кГц':hz+' Гц';return '<label class="eq-band" for="eqBand'+i+'"><span>'+text+'</span><input id="eqBand'+i+'" data-band="'+i+'" type="range" min="-12" max="12" step="1" value="'+p.bands[i]+'" aria-label="'+text+'" aria-valuetext="'+p.bands[i]+' дБ"><output for="eqBand'+i+'">'+db(p.bands[i])+'</output></label>';}).join('')+'</div><p class="eq-hint">Настройки сохраняются автоматически для этого выхода. При подключении других наушников включится их профиль. Усиление компенсируется запасом громкости.</p><button type="button" class="eq-reset" id="eqReset">Сбросить этот профиль</button><p id="eqStatus" role="status" aria-live="polite"></p></section>';
   }
   function db(value){return (value>0?'+':'')+value+' дБ';}
-  function changed(){save();ensurePlayerAudioFx();apply();}
+  function changed(){
+    save();
+    // Bypass must restore the native media output, not leave a flat but still
+    // interruptible Web Audio graph attached to the element.
+    if(!profile().enabled&&!getSetting('audioFade')&&playerFxContext)rebuildPlayerAudio();
+    ensurePlayerAudioFx();apply();
+    if(playbackWanted&&!audioInterrupted)requestAudioPlay();
+  }
   function render(){
     var sheet=document.getElementById('sheet');sheet.innerHTML=markup();
     document.getElementById('eqEnabled').onchange=function(){profile().enabled=this.checked;changed();};
@@ -78,8 +85,9 @@
   var originalClose=window.closeSheet;
   window.closeSheet=function(){var sheet=document.getElementById('sheet'),was=sheet.classList.contains('eq-sheet');originalClose();sheet.classList.remove('eq-sheet');if(was){sheet.removeAttribute('role');sheet.removeAttribute('aria-modal');sheet.removeAttribute('aria-label');if(previousFocus&&previousFocus.isConnected)previousFocus.focus();}};
   document.addEventListener('keydown',function(event){var sheet=document.querySelector('#sheet.eq-sheet.on');if(!sheet)return;if(event.key==='Escape'){event.preventDefault();closeSheet();}else if(event.key==='Tab'){var buttons=Array.from(sheet.querySelectorAll('button,input,select')).filter(function(e){return !e.disabled;});var first=buttons[0],last=buttons[buttons.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}});
-  window.ymmEqualizer={enabled:function(){return profile().enabled;},attach:attach,apply:apply,activate:activate,setRoute:setRoute,profile:profile};
+  window.ymmEqualizer={enabled:function(){return profile().enabled;},attach:attach,detach:function(){graph=null;},apply:apply,activate:activate,setRoute:setRoute,profile:profile};
   function requestNativeRoute(){try{if(window.ymmIOS&&window.ymmIOS.audioRoute)window.ymmIOS.audioRoute();}catch(_){}}
   if(window.ymmIOS&&window.ymmIOS.audioRoute){requestNativeRoute();setTimeout(requestNativeRoute,250);setTimeout(requestNativeRoute,1200);window.addEventListener('pageshow',requestNativeRoute);document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')requestNativeRoute();});}
   else if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',function(){if(typeof refreshDesktopAudioRoute==='function')refreshDesktopAudioRoute();});
 })();
+
