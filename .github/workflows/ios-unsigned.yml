@@ -56,7 +56,8 @@ jobs:
           python3 scripts/serve-webkit-fixture.py 18741 build/webkit-fixture > build/webkit-media-http.log 2>&1 &
           media_fixture_pid=$!
           trap 'kill "$fixture_pid" "$media_fixture_pid" 2>/dev/null || true' EXIT
-          build/WebKitPlaybackTest.app/Contents/MacOS/WebKitPlaybackTest
+          python3 -c "import urllib.request,time; time.sleep(1); urllib.request.urlopen('http://127.0.0.1:18740/app.html'); urllib.request.urlopen('http://127.0.0.1:18741/fixture.wav')"
+          build/WebKitPlaybackTest.app/Contents/MacOS/WebKitPlaybackTest || { cat build/webkit-http.log build/webkit-media-http.log; exit 1; }
       - name: Generate complete app icon catalog
         run: swift scripts/generate-ios-icons.swift ios/Resources/Assets.xcassets
       - name: Generate Xcode project
