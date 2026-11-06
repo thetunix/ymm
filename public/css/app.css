@@ -4026,10 +4026,12 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
 #eqPanel :focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 #eqPanel button:active{opacity:.65}
 @media(max-width:899px){
-  #full .f-top{grid-template-columns:44px minmax(0,1fr) 44px 44px!important}
-  #full .f-top .f-context{grid-area:1 / 2!important;min-width:0;height:44px}
-  #full .f-top .f-context .ti{position:static!important;display:block!important;width:100%!important;height:auto!important;min-height:0!important;line-height:19px!important;padding:0 8px!important;overflow:hidden;text-overflow:ellipsis;font-size:13px!important}
-  #full .f-top .f-device,#full.lyon:not(.lyhide) .f-top .f-lytoggle-btn{grid-area:1 / 3!important}
-  #full .f-top .f-qbtn{grid-area:1 / 4!important}
+  #full .f-top{grid-template-columns:44px 44px minmax(0,1fr) 44px 44px!important}
+  #full .f-top .f-context{grid-area:1 / 3!important;min-width:0;height:44px;gap:0;text-align:center}
+  #full .f-top .f-context .ti{position:static!important;display:block!important;width:100%!important;height:auto!important;min-height:0!important;line-height:19px!important;padding:0!important;overflow:hidden;text-overflow:ellipsis;font-size:14px!important}
+  #full .f-top .f-device,#full.lyon:not(.lyhide) .f-top .f-lytoggle-btn{grid-area:1 / 4!important}
+  #full .f-top .f-qbtn{grid-area:1 / 5!important}
 }
+@media(max-width:899px){#full .f-context #froute{font-size:14px;line-height:19px;font-weight:600}#full .f-device.connected .ic{width:26px!important;height:26px!important}}
 @media(prefers-reduced-motion:reduce){#sheet.eq-sheet{animation:none}}
+

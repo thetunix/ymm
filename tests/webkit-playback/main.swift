@@ -51,9 +51,17 @@ let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             window.ymmDirect={};
             window.ymmDirectStream=()=>Promise.resolve('http://127.0.0.1:18741/fixture.wav');
             playQueue([{id:'900001',title:'WebKit fixture',artist:'Local test',durationMs:20000}],0);
+            openFull(false);
+            window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'route',id:'fixture-bt',name:'EW75',kind:'BluetoothA2DPOutput'}}));
             """#, completionHandler: nil)
         } else if stage == 1 && position >= 0.5 && !traceInjected {
             traceInjected = true
+            web.takeSnapshot(with: nil) { image, _ in
+                if let tiff = image?.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+                   let png = bitmap.representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: "build/toolbar-preview.png"))
+                }
+            }
             web.evaluateJavaScript("""
             [true,false,true,false,false].forEach(began=>window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'interruption',began,shouldResume:false}})));
             """, completionHandler: nil)
