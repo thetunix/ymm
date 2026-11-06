@@ -4035,3 +4035,14 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
 @media(max-width:899px){#full .f-context #froute{font-size:14px;line-height:19px;font-weight:600}#full .f-device.connected .ic{width:26px!important;height:26px!important}}
 @media(prefers-reduced-motion:reduce){#sheet.eq-sheet{animation:none}}
 
+
+
+/* Keep toolbar labels on fixed baselines; the context title must not grow as
+   a flex child and push the output label toward the artwork. */
+@media(max-width:899px){
+  #full .f-top .f-context{justify-content:flex-start;padding-top:3px;gap:0}
+  #full .f-top .f-context .ti{flex:0 0 19px!important;height:19px!important;line-height:19px!important}
+  #full .f-context #froute{flex:0 0 19px;line-height:19px;color:#fff500!important}
+  #full .f-top .f-device.connected{color:#fff500!important;transform:translateY(-3px)}
+  #full .f-top .f-device.connected .ic{width:24px!important;height:24px!important}
+}
