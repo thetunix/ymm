@@ -26,7 +26,7 @@
   function labelRoute(){
     var label=document.getElementById('froute'),button=document.querySelector('.f-device');
     if(label){label.textContent=route.kind==='built-inSpeaker'||route.kind==='Speaker'?'играет iPhone':'играет '+route.name;label.hidden=!route.id.startsWith('ios:');}
-    if(button){button.classList.toggle('connected',route.id.startsWith('ios:')&&!/Speaker|Receiver|unknown/i.test(route.kind));button.setAttribute('aria-label','Устройство: '+route.name+'. Эквалайзер');var holder=button.querySelector('.ic');if(holder){holder.innerHTML=route.kind.toLowerCase().indexOf('bluetooth')>=0?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2v20l8-6-12-10m0 12L18 8 10 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>':svg('cast');}}
+    if(button){button.classList.toggle('connected',route.id.startsWith('ios:')&&!/Speaker|Receiver|unknown/i.test(route.kind));button.setAttribute('aria-label','Устройство: '+route.name+'. Эквалайзер');var holder=button.querySelector('.ic');if(holder){holder.innerHTML=route.kind.toLowerCase().indexOf('bluetooth')>=0?'<svg viewBox="0 0 24 24" aria-hidden="true" data-icon="bluetooth-device"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7M16 3v14l5-3.5-9-7m0 7 9-7L16 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>':svg('cast');}}
   }
   function setRoute(value){
     if(!value.id)return;
@@ -90,4 +90,5 @@
   if(window.ymmIOS&&window.ymmIOS.audioRoute){requestNativeRoute();setTimeout(requestNativeRoute,250);setTimeout(requestNativeRoute,1200);window.addEventListener('pageshow',requestNativeRoute);document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')requestNativeRoute();});}
   else if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',function(){if(typeof refreshDesktopAudioRoute==='function')refreshDesktopAudioRoute();});
 })();
+
 

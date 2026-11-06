@@ -99,6 +99,7 @@ jobs:
           path: |
             build/package/*.ipa
             build/package/BUILD.txt
+            build/toolbar-preview.png
             build/YMM-IPA-static-shell.zip
           retention-days: 7
           if-no-files-found: error
