@@ -1,0 +1,27 @@
+// Regression checks for the production functions; no browser/session data.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const root=path.join(__dirname,'..');
+const source=fs.readFileSync(path.join(root,'public/js/app.js'),'utf8');
+const css=fs.readFileSync(path.join(root,'public/css/app.css'),'utf8');
+const context={esc:s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),svg:()=>'<svg></svg>'};
+vm.createContext(context);
+vm.runInContext(source.slice(source.indexOf('function getMobilePlayerColor('),source.indexOf('function artColor(')),context);
+vm.runInContext(source.slice(source.indexOf('function fmobConcertsHtml('),source.indexOf('function fmobArtistHtml(')),context);
+assert.equal(context.getMobilePlayerColor([255,255,255]),'rgb(222,222,222)');
+assert.equal(context.getMobilePlayerColor([0,0,0]),'rgb(0,0,0)');
+assert.equal(context.getMobilePlayerColor([8,14,24]),'rgb(25,25,37)');
+assert.equal(context.getMobileWaveAccent([8,14,24]),'rgb(170,180,245)');
+assert.notEqual(context.getMobilePlayerColor([20,90,180]),'rgb(25,25,37)');
+assert.match(context.fmobConcertsHtml({name:'Artist'},[]),/Ближайших концертов пока нет/);
+const html=context.fmobConcertsHtml({name:'Artist'},[{title:'<unsafe>',date:'2026-12-18',city:'Москва',minPrice:2600,url:'javascript:alert(1)'},{title:'Artist',date:'2026-10-31',minPrice:2600,url:'https://example.com/tickets'}]);
+assert.match(html,/&lt;unsafe&gt;/);
+assert.doesNotMatch(html,/javascript:/);
+assert.match(html,/https:\/\/example.com\/tickets/);
+assert.match(html,/от 2/);
+assert.match(css,/#full\.on:not\(\.fs-glow-mode\) #fullbg/);
+assert.match(css,/#full\.on\.fs-glow-mode\.lyhide #fullbg/);
+assert.match(source,/!fmobIsMobile\(\)\|\|lyricsShown\(\)/);
+console.log('Mobile player regression checks passed');
