@@ -39,7 +39,7 @@ let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
     ticks += 1
     if ticks > 90 { fail("timed out at stage \(stage)") }
     busy = true
-    web.evaluateJavaScript("({ready:typeof me!=='undefined'&&!!me&&!!window.ymmEqualizer,position:typeof audio==='undefined'?0:audio.currentTime,paused:typeof audio==='undefined'?true:audio.paused,wanted:typeof playbackWanted==='undefined'?false:playbackWanted,error:typeof audio==='undefined'||!audio.error?0:audio.error.code,activations:window.__nativeActivations||0})") { value, error in
+    web.evaluateJavaScript("({ready:typeof me!=='undefined'&&!!me&&!!window.ymmEqualizer,position:typeof audio==='undefined'?0:audio.currentTime,paused:typeof audio==='undefined'?true:audio.paused,wanted:typeof playbackWanted==='undefined'?false:playbackWanted,error:typeof audio==='undefined'||!audio.error?0:audio.error.code,activations:window.__nativeActivations||0,fx:typeof playerFxContext==='undefined'||!playerFxContext?'none':playerFxContext.state,energy:window.__audioEnergy?window.__audioEnergy():0})") { value, error in
         busy = false
         guard error == nil, let state = value as? [String: Any] else { return }
         let position = state["position"] as? Double ?? 0
@@ -65,9 +65,23 @@ let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
         } else if stage == 3 && position > pausedPosition + 4 {
             guard state["paused"] as? Bool == false, state["error"] as? Int == 0,
                   (state["activations"] as? Int ?? 100) == 0 else { fail("play/activation loop: \(state)") }
-            print("PASS: real WebKit packaged-UI audio advances >5 seconds, user pause holds, resume succeeds and host interruption replay cannot pause playback and native activation stays at zero (WebKit bridge fixture)")
+            stage = 4; pausedPosition = position
+            web.evaluateJavaScript("""
+            ymmEqualizer.profile().enabled=true;ensurePlayerAudioFx();requestAudioPlay();
+            window.__analyser=playerFxContext.createAnalyser();playerFxGain.connect(__analyser);
+            window.__audioEnergy=()=>{const samples=new Float32Array(__analyser.fftSize);__analyser.getFloatTimeDomainData(samples);return Math.sqrt(samples.reduce((n,v)=>n+v*v,0)/samples.length);};
+            """, completionHandler: nil)
+        } else if stage == 4 && position > pausedPosition + 0.5 && state["fx"] as? String == "running" && (state["energy"] as? Double ?? 0) > 0.01 {
+            stage = 5; pausedPosition = position
+            web.evaluateJavaScript("playerFxContext.suspend()", completionHandler: nil)
+        } else if stage == 5 && position > pausedPosition + 0.5 && state["fx"] as? String == "running" && (state["energy"] as? Double ?? 0) > 0.01 {
+            stage = 6; pausedPosition = position
+            web.evaluateJavaScript("openEqualizer();const toggle=document.getElementById('eqEnabled');toggle.checked=false;toggle.onchange();closeSheet();", completionHandler: nil)
+        } else if stage == 6 && position > pausedPosition + 0.5 && state["fx"] as? String == "none" && state["paused"] as? Bool == false {
+            print("PASS: packaged WebKit playback, user pause, host session isolation, cross-origin EQ audio energy, suspended context recovery and native bypass")
             exit(0)
         }
     }
 }
 app.run()
+
