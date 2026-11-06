@@ -210,6 +210,7 @@ function getSetting(key){
 function setSetting(key,value){localStorage.setItem(SET_PREFIX+key,String(value));applySettings();window.dispatchEvent(new Event('ymm-settings-changed'));}
 
 /* Player feedback: one audio element, cancellable gain envelopes. */
+var playerFxUnavailable=false;
 var playerFxContext=null,playerFxGain=null,playerFadeTimer=0,playerFadePending=null,playerFadeIn=false,playerEndFade=false,playerFxRecoveryTimer=0,playerFxRecoveryUsed=false;
 function rebuildPlayerAudio(useCors){
   clearTimeout(playerFxRecoveryTimer);playerFxRecoveryTimer=0;
@@ -224,6 +225,7 @@ function rebuildPlayerAudio(useCors){
 }
 function playerFadeDuration(){return Math.max(100,Math.min(5000,Number(getSetting('audioFadeMs'))||800))/1000;}
 function ensurePlayerAudioFx(){
+  if(playerFxUnavailable)return false;
   if(playerFxContext&&playerFxContext.state==='closed')rebuildPlayerAudio(true);
   if(!playerFxContext&&!getSetting('audioFade')&&!(window.ymmEqualizer&&window.ymmEqualizer.enabled()))return false;
   try{
@@ -1924,6 +1926,7 @@ var audioPlayPending=null,audioPlayEpoch=0,audioStablePosition=0,audioDiagnostic
 function recordAudioEvent(type,detail){
   if(!window.ymmDirect)return;
   var track=cur_track(),entry={at:Date.now(),event:type,trackId:track?String(track.id):'',position:Number(audio.currentTime)||0,paused:!!audio.paused,wanted:!!playbackWanted,interrupted:!!audioInterrupted,readyState:audio.readyState||0,networkState:audio.networkState||0,error:audio.error?audio.error.code:0,retries:audioRecoverCount,detail:detail||''};
+  entry.crossOrigin=audio.crossOrigin||'';entry.fxState=playerFxContext?playerFxContext.state:'none';
   entry.sessionOwner=window.ymmIOS&&window.ymmIOS.audioSessionOwner||'legacy';
   try{entry.webSession=navigator.audioSession?navigator.audioSession.state:'unsupported';}catch(_){}
   audioDiagnosticEvents.push(entry);if(audioDiagnosticEvents.length>100)audioDiagnosticEvents.shift();
@@ -1989,6 +1992,16 @@ function scheduleAudioRecovery(reason){
   recordAudioEvent('recovery',reason);
   if(!playbackWanted||!cur_track()||audioInterrupted)return;
   var local=!!(window.ymmLocalAudio&&window.ymmLocalAudio.has(cur_track().id));
+  // A CDN may permit native media playback but reject anonymous CORS loads.
+  // Retry through the plain media output before treating the track as broken.
+  if(window.ymmDirect&&!local&&audio.crossOrigin==='anonymous'&&audio.error&&audio.error.code===4){
+    recordAudioEvent('fx-native-fallback');playerFxUnavailable=true;
+    clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);audioRecoverCount=0;
+    if(window.ymmEqualizer&&window.ymmEqualizer.disableForStream)window.ymmEqualizer.disableForStream();
+    rebuildPlayerAudio();
+    toast('Звук повторно запускается без эквалайзера: поток не загрузился с обработкой.');
+    requestAudioPlay();return;
+  }
   if(window.ymmDirect&&audioRecoverCount>=AUDIO_RECOVERY_LIMIT){var code=audio.error&&audio.error.code||0;pausePlayback();toast('Воспроизведение остановлено после двух неудачных попыток. Код '+code+'. Диагностика доступна в настройках.','error');return;}
   if(local&&audio.error&&[3,4].includes(audio.error.code)){pausePlayback();toast('Не удалось декодировать локальный файл (ошибка '+audio.error.code+'). Файл сохранён.','error');return;}
   if(!local&&!navigator.onLine){setPP(false);return;}

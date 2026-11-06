@@ -80,7 +80,14 @@ let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             stage = 6; pausedPosition = position
             web.evaluateJavaScript("openEqualizer();const toggle=document.getElementById('eqEnabled');toggle.checked=false;toggle.onchange();closeSheet();", completionHandler: nil)
         } else if stage == 6 && position > pausedPosition + 0.5 && state["fx"] as? String == "none" && state["paused"] as? Bool == false {
-            print("PASS: packaged WebKit playback, user pause, host session isolation, cross-origin EQ audio energy, suspended context recovery and native bypass")
+            stage = 7
+            web.evaluateJavaScript("""
+            ymmEqualizer.profile().enabled=true;
+            window.ymmDirectStream=()=>Promise.resolve('http://127.0.0.1:18741/no-cors.wav');
+            playQueue([{id:'900002',title:'CDN without CORS',durationMs:20000}],0);
+            """, completionHandler: nil)
+        } else if stage == 7 && position > 1 && state["fx"] as? String == "none" && state["paused"] as? Bool == false {
+            print("PASS: WebKit EQ signal, context recovery, native bypass and automatic playback fallback for CDN rejecting CORS")
             exit(0)
         }
     }

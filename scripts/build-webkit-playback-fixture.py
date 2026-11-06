@@ -13,6 +13,7 @@ with wave.open(str(root / 'fixture.wav'), 'wb') as audio:
     audio.setsampwidth(2)
     audio.setframerate(24000)
     audio.writeframes(b''.join(struct.pack('<h', round(math.sin(i * 2 * math.pi * 220 / 24000) * 3000)) for i in range(24000 * 20)))
+shutil.copyfile(root / 'fixture.wav', root / 'no-cors.wav')
 bundle = pathlib.Path('build/WebKitPlaybackTest.app/Contents')
 (bundle / 'MacOS').mkdir(parents=True, exist_ok=True)
 (bundle / 'Info.plist').write_bytes(plistlib.dumps({
@@ -21,3 +22,4 @@ bundle = pathlib.Path('build/WebKitPlaybackTest.app/Contents')
     'CFBundlePackageType': 'APPL',
     'NSAppTransportSecurity': {'NSAllowsArbitraryLoadsInWebContent': True},
 }))
+
