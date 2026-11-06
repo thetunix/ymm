@@ -28,10 +28,14 @@
     var track=typeof cur_track==='function'?cur_track():null;
     var state={visible:visible,navigation:!full,title:track&&track.title||title&&title.textContent||'Нет трека',artist:track&&track.artist||artist&&artist.textContent||'',cover:artwork(img)||img&&img.src||'',selected:selected&&selected.dataset.v||'home',liked:!!(like&&like.classList.contains('on')),playing:typeof audio!=='undefined'&&!audio.paused};
     var album=document.querySelector('.album-page'),albumTitle=album&&album.querySelector('.album-title');
+    var artistPage=document.querySelector('.artist-mobile-page'),artistHead=artistPage&&artistPage.querySelector('.artist-mobile-head');
+    var artistCapable=!!(bridge.albumHeader&&window.innerWidth<900&&artistHead);
+    if(document.documentElement.classList.contains('native-artist-header')!==artistCapable)document.documentElement.classList.toggle('native-artist-header',artistCapable);
     var albumCapable=!!(bridge.albumHeader&&window.innerWidth<900&&album);
     if(document.documentElement.classList.contains('native-album-header')!==albumCapable)document.documentElement.classList.toggle('native-album-header',albumCapable);
     var collapsed=!!(albumTitle&&albumTitle.getBoundingClientRect().bottom<110);
-    state.albumHeader={visible:albumCapable&&!full&&!keyboard&&!blocked,collapsed:collapsed,title:collapsed&&window._albumPageMeta?window._albumPageMeta.title||'Альбом':''};
+    var artistCollapsed=!!(artistPage&&artistPage.classList.contains('head-solid'));
+    state.albumHeader={visible:(albumCapable||artistCapable)&&!full&&!keyboard&&!blocked,collapsed:artistCapable?artistCollapsed:collapsed,title:artistCapable?(artistCollapsed&&artistHead.querySelector('b')?artistHead.querySelector('b').textContent:''):(collapsed&&window._albumPageMeta?window._albumPageMeta.title||'Альбом':'')};
     var serialized=JSON.stringify(state);
     try{
       if(serialized!==last){bridge.chrome(state);last=serialized;}
@@ -44,8 +48,8 @@
   window.addEventListener('ymm-native-action',function(event){
     var command=event.detail;
     if(command==='albumBack'){if(history.length>1)history.back();else go('home');}
-    else if(command==='albumSearch'&&typeof searchCurrentAlbum==='function')searchCurrentAlbum();
-    else if(command==='albumMore'&&window._albumPageMeta)openAlbumSheet(window._albumPageMeta.id);
+    else if(command==='albumSearch'){if(document.querySelector('.artist-mobile-page'))go('search');else if(typeof searchCurrentAlbum==='function')searchCurrentAlbum();}
+    else if(command==='albumMore'){var more=document.querySelector('.artist-mobile-head span button:last-child');if(more)more.click();else if(window._albumPageMeta)openAlbumSheet(window._albumPageMeta.id);}
     else if(command==='like'&&typeof toggleLike==='function')toggleLike();
     else if(command==='play'&&typeof togglePlay==='function')togglePlay();
     else if(command==='openPlayer'&&typeof openFull==='function')openFull(false);
