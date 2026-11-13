@@ -33,6 +33,7 @@ jobs:
           node tests/ios-session-owner.cjs
           node tests/audio-output-recovery.test.cjs
           node tests/album-native-header.cjs
+          node tests/background-next-track.cjs
       - name: Install static UI dependencies
         run: node scripts/install-ios-ui-asset.cjs
       - name: Package static IPA shell

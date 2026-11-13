@@ -1153,7 +1153,7 @@ async function openHomeHistory(date){
 }
 async function showHome(){
   setActive('home');const token=++homeViewToken,c=$('content');
-  c.innerHTML='<div class="home-page"><section class="home-stage" id="homeStage" data-feed="personal"><canvas id="homeShader" aria-hidden="true"></canvas><div class="home-shade"></div><div class="home-version">YMM 5.40.4</div><div class="home-wave-main"><button class="home-wave-title" onclick="startHomeWave()"><span class="ic" data-i="play"></span><strong>Моя волна</strong></button><button class="home-tune" onclick="openWaveSettings()"><span class="ic" data-i="settings"></span>Настроить</button></div>'+waveSettingsMarkup()+'</section></div>';paintIcons(c);startHomeShader();c.scrollTop=0;
+  c.innerHTML='<div class="home-page"><section class="home-stage" id="homeStage" data-feed="personal"><canvas id="homeShader" aria-hidden="true"></canvas><div class="home-shade"></div><div class="home-version">' + esc(appVersionLabel()) + '</div><div class="home-wave-main"><button class="home-wave-title" onclick="startHomeWave()"><span class="ic" data-i="play"></span><strong>Моя волна</strong></button><button class="home-tune" onclick="openWaveSettings()"><span class="ic" data-i="settings"></span>Настроить</button></div>'+waveSettingsMarkup()+'</section></div>';paintIcons(c);startHomeShader();c.scrollTop=0;
   const preloadChoice=currentWaveChoice();fetchHomeWave(preloadChoice.id).then(function(d){if(token===homeViewToken&&currentWaveChoice().id===preloadChoice.id){window._homeWave=(d&&d.items)||[];window._homeWaveStation=preloadChoice.id;}}).catch(function(){});
   const loaded=await Promise.allSettled([jget('/api/playlists?offset=0&limit=8'),jget('/api/library?offset=0&limit=3'),jget('/api/history?offset=0&limit=3')]);if(token!==homeViewToken)return;const keepWavePicker=!!($('waveSettings')&&$('waveSettings').classList.contains('on'));
   const pls=loaded[0].status==='fulfilled'?(loaded[0].value.items||[]):[],liked=loaded[1].status==='fulfilled'?(loaded[1].value.items||[]):[];
@@ -1164,7 +1164,7 @@ async function showHome(){
   const recArtists=[...new Set(recent.map(t=>t.artist).filter(Boolean))].slice(0,2).join(', ')||'Недавние треки';
   const trendCovers=pls.map(p=>({cover:p.cover})).filter(p=>p.cover).slice(0,3);
   let h='<div class="home-page"><section class="home-stage" id="homeStage" data-feed="personal"><canvas id="homeShader" aria-hidden="true"></canvas><div class="home-shade"></div>'+ 
-    '<div class="home-version">YMM 5.40.4</div>'+ 
+    '<div class="home-version">' + esc(appVersionLabel()) + '</div>'+ 
     '<div class="home-wave-main"><button class="home-wave-title" onclick="startHomeWave()"><span class="ic" data-i="play"></span><strong>Моя волна</strong></button><button class="home-tune" onclick="openWaveSettings()"><span class="ic" data-i="settings"></span>Настроить</button></div>'+waveSettingsMarkup()+ 
     '<div class="home-bottom"><div class="home-feeds"><button class="home-feed-chip active" data-mode="personal" onclick="homeSelectFeed(\'personal\')">'+homeCoverStack(liked,2)+'<span><b>Для вас</b><small>'+esc((liked.slice(0,2).map(t=>t.artist).filter(Boolean).join(', '))||'Персональные рекомендации')+'</small></span></button>'+ 
       '<button class="home-feed-chip" data-mode="trends" onclick="homeSelectFeed(\'trends\')">'+homeCoverStack(trendCovers,3)+'<span><b>Тренды</b><small>'+esc((pls.slice(0,2).map(p=>p.title).filter(Boolean).join(', '))||'Сейчас слушают')+'</small></span></button></div></div></section>'+ 
@@ -1718,6 +1718,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
+function appVersionLabel(){return 'YMM '+(window.ymmIOS&&window.ymmIOS.appVersion||'5.40.4');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
@@ -1772,7 +1773,7 @@ function playQueue(list,i,isWave,pager){
   if(queue.length)playAt(shuffle?0:i);
   if(shuffle&&queueAllLoader)loadFullShuffleQueue(queueLoadToken);
 }
-const directStreamCache=new Map(),directStreamPending=new Map();async function ensureDirectStream(id){id=String(id);if(directStreamCache.has(id)&&Date.now()-(directStreamCache.get(id+'@time')||0)<60000)return directStreamCache.get(id);if(directStreamPending.has(id))return directStreamPending.get(id);const p=window.ymmDirectStream(id).then(function(url){if(!url)throw new Error('Яндекс не выдал ссылку на аудио');directStreamCache.set(id,url);directStreamCache.set(id+'@time',Date.now());return url;}).finally(function(){directStreamPending.delete(id);});directStreamPending.set(id,p);return p;}function streamUrl(id){const local=window.ymmLocalAudio;return local&&local.has(id)?local.cached(id)||'':(window.ymmDirectStream?(directStreamCache.get(String(id))||''):'/api/stream/'+encodeURIComponent(id));}
+const directStreamCache=new Map(),directStreamPending=new Map();async function ensureDirectStream(id){id=String(id);if(directStreamCache.has(id)&&Date.now()-(directStreamCache.get(id+'@time')||0)<60000)return directStreamCache.get(id);if(directStreamPending.has(id))return directStreamPending.get(id);const p=window.ymmDirectStream(id).then(function(url){if(!url)throw new Error('Яндекс не выдал ссылку на аудио');directStreamCache.set(id,url);directStreamCache.set(id+'@time',Date.now());if(directStreamCache.size>128){const oldest=directStreamCache.keys().next().value;directStreamCache.delete(oldest);directStreamCache.delete(oldest+'@time');}return url;}).finally(function(){directStreamPending.delete(id);});directStreamPending.set(id,p);return p;}function streamUrl(id){const local=window.ymmLocalAudio;return local&&local.has(id)?local.cached(id)||'':(window.ymmDirectStream?(directStreamCache.get(String(id))||''):'/api/stream/'+encodeURIComponent(id));}
 let sourceAssignment=0;function assignPlayerSource(id,suffix){
   const assignment=++sourceAssignment;
   if(window.ymmDirect&&suffix){directStreamCache.delete(String(id));directStreamCache.delete(String(id)+'@time');}
@@ -1790,7 +1791,7 @@ let sourceAssignment=0;function assignPlayerSource(id,suffix){
 }
 function upcomingId(){if(repeat===2)return null;const n=qi+1;return (n>=0&&n<queue.length)?queue[n].id:null;}
 function preloadNext(){try{
-  if(IS_IOS){nextA=null;nextId=null;const upcoming=upcomingId();if(window.ymmDirectStream&&upcoming&&!(window.ymmLocalAudio&&window.ymmLocalAudio.has(upcoming)))ensureDirectStream(upcoming).catch(function(){});return;}
+  if(IS_IOS){nextA=null;nextId=null;const upcoming=upcomingId();if(upcoming&&window.ymmLocalAudio&&window.ymmLocalAudio.has(upcoming)){window.ymmLocalAudio.resolve(upcoming).catch(function(){});}else if(window.ymmDirectStream&&upcoming)ensureDirectStream(upcoming).catch(function(){});return;}
   const id=upcomingId();if(!id||(window.ymmLocalAudio&&window.ymmLocalAudio.has(id))){nextA=null;nextId=null;return;}if(nextId===id&&nextA)return;
   nextId=id;const candidate=new Audio();nextA=candidate;candidate.preload='metadata';candidate.src=streamUrl(id);
   candidate.addEventListener('error',function(){if(nextA!==candidate)return;preloadFailedTrackIds.add(String(id));if(preloadFailedTrackIds.size>200)preloadFailedTrackIds.delete(preloadFailedTrackIds.values().next().value);},{once:true});
@@ -1807,7 +1808,7 @@ async function prefetchQueuePage(){
   }catch(e){return [];}finally{queuePageBusy=false;}
 }
 function playAt(i){if(i<0||i>=queue.length)return;var requested=queue[i];transitionPlayerTrack(function(){if(queue[i]!==requested){cancelPlayerFade();return;}playAtNow(i);});}
-async function playAtNow(i){if(i<0||i>=queue.length)return;clearTimeout(waveEndTimer);waveEndAttempts=0;audioSkipPendingId='';qi=i;const t=queue[i];if(window.ymmDirect){audio.pause();if(window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id)){await window.ymmLocalAudio.resolve(t.id);if(queue[qi]!==t)return;}}if(window.ymmDirectStream&&!(window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id))){try{await ensureDirectStream(t.id);if(queue[qi]!==t)return;}catch(e){toast(e.message||'Не удалось загрузить аудио');return;}}
+async function playAtNow(i){if(i<0||i>=queue.length)return;clearTimeout(waveEndTimer);waveEndAttempts=0;audioSkipPendingId='';qi=i;const t=queue[i];if(window.ymmDirect){audio.pause();if(window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id)&&!window.ymmLocalAudio.cached(t.id)){await window.ymmLocalAudio.resolve(t.id);if(queue[qi]!==t)return;}}if(window.ymmDirectStream&&!(window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id))&&!directStreamCache.has(String(t.id))){try{await ensureDirectStream(t.id);if(queue[qi]!==t)return;}catch(e){toast(e.message||'Не удалось загрузить аудио');return;}}
   updateHomeShaderColor(t);
   applyLySourceForTrack(t.id);
   try{fillFullMobile();}catch(_e){}
