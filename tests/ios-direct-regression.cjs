@@ -36,5 +36,13 @@ assert.equal((await w.ymmDirectApi('/api/lyrics?id=2&source=lrclib')).status,409
 assert(!calls.some(c=>c.url.includes('lrclib')||c.url.includes('lrcmux')));
 assert.equal((await w.fetch('/api/not-implemented')).status,501);
 assert.equal(serverCalls,0);
+const originalRequest=w.ymmDirect.request;
+w.ymmDirect.request=async(url,o)=>url.includes('/feedback')?{ok:false,status:401,body:'{}'}:originalRequest(url,o);
+const feedback=await w.ymmDirectApi('/api/wave/feedback?station=user:onyourwave&type=trackFinished&track=1&seconds=20',{method:'POST'});
+assert.equal(feedback.status,502,'feedback 401 must not log out a valid account');
+w.ymmDirect.request=async()=>({ok:false,status:401,body:'{}'});
+const revoked=await w.ymmDirectApi('/api/wave/feedback?station=user:onyourwave&type=trackFinished&track=1',{method:'POST'});
+assert.equal(revoked.status,401);assert.equal((await revoked.json()).authRequired,true,'confirmed account rejection requires login');
 console.log('PASS: direct API regressions (mock upstream; no live account required)');
 })().catch(error=>{console.error(error);process.exit(1)});
+

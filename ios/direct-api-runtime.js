@@ -42,9 +42,9 @@
     try{
       if(p==='/api/logout'){accountCache=null;await window.ymmDirect.clearToken();return response(200,{ok:true});}
       if(p==='/api/vibe-shader'){const r=await shellFetch('/js/vibe-shader.json');return response(r.status,await r.json());}
-      const token=await session();if(!token)return response(401,{ok:false,error:'auth'});
+      const token=await session();if(!token)return response(401,{ok:false,error:'auth',authRequired:true});
       const account=await currentAccount(token),uid=String(account.uid||'');
-      if(!uid)return response(401,{ok:false,error:'Яндекс не вернул аккаунт'});
+      if(!uid)return response(502,{ok:false,error:'Яндекс временно не вернул данные аккаунта'});
       const id=q.get('id')||'';
       const result=x=>response(200,Object.assign({ok:true},x));
       if(p==='/api/me'){
@@ -131,7 +131,17 @@
       }
       if(p==='/api/admin/pending')return result({items:[]});
       return response(501,{ok:false,error:'Маршрут недоступен в IPA: '+p});
-    }catch(error){return response(error.status||502,{ok:false,error:error.message||String(error)});}
+    }catch(error){
+      if(error.status===401){
+        // A track/rotor endpoint can reject a request without revoking OAuth.
+        // Only a separate account-status rejection may require signing in.
+        try{const token=await session();if(!token)return response(401,{ok:false,authRequired:true,error:'Войдите в аккаунт'});await catalog.accountStatus(token);}
+        catch(check){if(check.status===401)return response(401,{ok:false,authRequired:true,error:'Яндекс отклонил токен'});}
+        return response(502,{ok:false,error:'Яндекс временно отклонил запрос. Токен сохранён.'});
+      }
+      return response(error.status||502,{ok:false,error:error.message||String(error)});
+    }
   };
   const shellFetch=window.fetch.bind(window);
   window.fetch=function(input,opts){const u=new URL(typeof input==='string'?input:input.url,location.href);return u.origin===location.origin&&u.pathname.startsWith('/api/')?window.ymmDirectApi(u.pathname+u.search,opts||{}):shellFetch(input,opts);};
+

@@ -537,7 +537,7 @@ function toast(m,kind){
   t.classList.add('on');clearTimeout(t._t);
   t._t=setTimeout(function(){t.classList.remove('on');},duration);
 }
-async function api(path,opts){const r=window.ymmDirectApi?await window.ymmDirectApi(path,opts||{}):await fetch(path,opts||{});if(r.status===401){location.href='/login';throw new Error('401');}return r;}
+async function api(path,opts){const r=window.ymmDirectApi?await window.ymmDirectApi(path,opts||{}):await fetch(path,opts||{});if(r.status===401){if(!window.ymmDirectApi){location.href='/login';throw new Error('401');}const reason=await r.json();if(reason.authRequired){location.href='/login';throw new Error('401');}throw new Error(reason.error||'Яндекс временно недоступен');}return r;}
 function xhrUp(url,file,onp){if(window.ymmDirectApi){if(onp)onp(0);return window.ymmDirectApi(url,{method:'POST',body:file}).then(async function(r){const d=await r.json();if(!r.ok)throw new Error(d.error||('HTTP '+r.status));if(onp)onp(100);return JSON.stringify(d);});}return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',url);x.timeout=10*60*1000;x.upload.onprogress=e=>{if(e.lengthComputable&&onp)onp(Math.round(e.loaded/e.total*100));};x.onload=()=>{if(x.status===401){location.href='/login';return;}if(x.status>=200&&x.status<300){res(x.responseText);return;}let detail='HTTP '+x.status;try{const body=JSON.parse(x.responseText||'{}');if(body.error)detail=body.error;}catch(_){}rej(new Error(detail));};x.onerror=()=>rej(new Error('net'));x.ontimeout=()=>rej(new Error('timeout'));x.send(file);});}
 function prog(p,label){
   const percent=Math.max(0,Math.min(100,Math.round(Number(p)||0))),now=Date.now();
@@ -3970,5 +3970,6 @@ function fmobCtxMq(){try{var c=$('fcontext');if(!c)return;c.setAttribute('data-m
 
   window.addEventListener('scroll', onScroll, { capture: true, passive: true });
 })();
+
 
 
