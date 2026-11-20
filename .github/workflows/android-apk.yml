@@ -54,7 +54,10 @@ jobs:
           working-directory: android
           script: gradle --no-daemon :app:connectedDebugAndroidTest
       - name: Name APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk YMM-0.6.0-android.apk
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk YMM-0.6.0-android.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose YMM-0.6.0-android.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging YMM-0.6.0-android.apk | head -6
       - uses: actions/upload-artifact@v4
         with:
           name: YMM-0.6.0-Android-APK

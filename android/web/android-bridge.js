@@ -1,8 +1,9 @@
 /* Android-only transport. Loaded before the shared application and login UI. */
 (function(){
  'use strict';
+ const sessionId=Math.random().toString(36).slice(2)+Date.now().toString(36);
  const pending=new Map();let requestId=0,primary=null,generation=0,lastKey='',lastQueueIds='',syncing=false;
- function call(command,data){return new Promise((resolve,reject)=>{const id=String(++requestId),timer=setTimeout(()=>{pending.delete(id);reject(Error('Устройство не ответило. Открой приложение ещё раз.'));},120000);pending.set(id,value=>{clearTimeout(timer);resolve(value);});window.ymmNativeAndroid.postMessage(JSON.stringify({id,command,data:data||{}}));});}
+ function call(command,data){return new Promise((resolve,reject)=>{const id=sessionId+':'+String(++requestId),timer=setTimeout(()=>{pending.delete(id);reject(Error('Устройство не ответило. Открой приложение ещё раз.'));},120000);pending.set(id,value=>{clearTimeout(timer);resolve(value);});window.ymmNativeAndroid.postMessage(JSON.stringify({id,command,data:data||{}}));});}
  function resolve(id,value){const done=pending.get(String(id));if(done){pending.delete(String(id));done(value);}}
  async function bytes(url){const blob=await(await fetch(url)).blob();if(blob.size>100*1024*1024)throw Error('Локальный файл больше 100 МБ');return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('Не удалось прочитать файл'));reader.readAsDataURL(blob);});}
  const localFiles=new Map(),saving=new Map();
@@ -52,7 +53,7 @@
    if(data.ended&&!state.endedSent){state.endedSent=true;element.dispatchEvent(new Event('ended'));}else if(!data.ended)state.endedSent=false;
   }finally{syncing=false;}
  }
- window.ymmAndroid={call,resolve,event,createAudio,nativeLocal,async exportBlob(url){const r=await call('saveExport',{base64:await bytes(url)});if(typeof toast==='function')toast(r.ok?'Экспорт сохранён в загрузках':r.error);}};
+ window.ymmAndroid={call,resolve,event,createAudio,nativeLocal,async exportBlob(url){const r=await call('saveExport',{base64:await bytes(url),mime:(await(await fetch(url)).blob()).type});if(typeof toast==='function')toast(r.ok?'Экспорт сохранён в загрузках':r.error);}};
  window.ymmDirect=Object.freeze({
   getToken:async()=>{const r=await call('getToken');if(!r.ok)throw Error(r.error);return r;},setToken:token=>call('setToken',{token}),clearToken:()=>call('clearToken'),request:(url,options)=>call('request',{url,options:options||{}}),streamInfo:trackId=>call('streamInfo',{trackId:String(trackId)}),lyricsSignature:trackId=>call('lyricsSignature',{trackId:String(trackId)})
  });
