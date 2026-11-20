@@ -40,6 +40,7 @@ jobs:
           node --check android/web/android-player.js
           node tests/ios-direct-regression.cjs
           node tests/ios-local-audio-regression.cjs
+          node tests/android-player-bridge.cjs
       - name: Assemble installable APK and Android tests
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug

@@ -48,6 +48,7 @@ public final class PlaybackService extends MediaSessionService {
      player.setMediaItems(items,index,Math.max(0,data.optLong("position")));fingerprint=key;player.prepare();
     }else if(player.getCurrentMediaItemIndex()!=index)player.seekTo(index,0);
     else if(player.getPlaybackState()==Player.STATE_ENDED)player.seekTo(index,0);
+    if(player.getPlaybackState()==Player.STATE_IDLE)player.prepare();
     player.setRepeatMode(data.optInt("repeat")==2?Player.REPEAT_MODE_ONE:data.optInt("repeat")==1?Player.REPEAT_MODE_ALL:Player.REPEAT_MODE_OFF);player.play();break;
    case "pause":player.pause();break;
    case "seek":player.seekTo(Math.max(0,data.optLong("position")));break;
