@@ -19,7 +19,9 @@
     if(!dock||!bar)return;
     var wanted=typeof getSetting==='function'&&!!getSetting('liquidGlass');
     var full=document.body.classList.contains('full-open'),compact=document.body.classList.contains('fmob-dock');
-    var keyboard=document.documentElement.classList.contains('keyboard-focus');
+    var focused=document.activeElement;
+    var keyboard=document.documentElement.classList.contains('keyboard-focus')||
+      !!(focused&&focused.matches&&focused.matches('input:not([type="checkbox"]):not([type="radio"]),textarea,[contenteditable="true"]'));
     var blocked=!!document.querySelector('#sheet.on,dialog[open],.confirm-layer.on,#profileMenu.open');
     var visible=wanted&&window.innerWidth<900&&(!full||compact)&&!keyboard&&!blocked;
     var selected=document.querySelector('#nav .nb.act');
@@ -41,7 +43,8 @@
     if(command==='like'&&typeof toggleLike==='function')toggleLike();
     else if(command==='play'&&typeof togglePlay==='function')togglePlay();
     else if(command==='openPlayer'&&typeof openFull==='function')openFull(false);
-    else if(['home','search','mytracks','library','settings'].indexOf(command)>=0&&typeof go==='function')go(command);
+    else if(command==='search'){if(typeof openSearch==='function')openSearch();else if(typeof go==='function')go('search');}
+    else if(['home','mytracks','library','settings'].indexOf(command)>=0&&typeof go==='function')go(command);
     if(typeof getSetting==='function'&&getSetting('playerHaptics')&&bridge.haptic)bridge.haptic();
     schedule();
   });
