@@ -1,0 +1,58 @@
+/* Android-only transport. Loaded before the shared application and login UI. */
+(function(){
+ 'use strict';
+ const pending=new Map();let requestId=0,primary=null,generation=0,lastKey='',syncing=false;
+ function call(command,data){return new Promise((resolve,reject)=>{const id=String(++requestId),timer=setTimeout(()=>{pending.delete(id);reject(Error('Устройство не ответило. Открой приложение ещё раз.'));},120000);pending.set(id,value=>{clearTimeout(timer);resolve(value);});window.ymmNativeAndroid.postMessage(JSON.stringify({id,command,data:data||{}}));});}
+ function resolve(id,value){const done=pending.get(String(id));if(done){pending.delete(String(id));done(value);}}
+ async function bytes(url){const blob=await(await fetch(url)).blob();if(blob.size>100*1024*1024)throw Error('Локальный файл больше 100 МБ');return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('Не удалось прочитать файл'));reader.readAsDataURL(blob);});}
+ const localFiles=new Map(),saving=new Map();
+ async function nativeLocal(id){if(localFiles.has(String(id)))return localFiles.get(String(id));if(saving.has(String(id)))return saving.get(String(id));const p=(async()=>{const local=window.ymmLocalAudio;if(!local||!local.has(id))return '';const url=local.cached(id)||await local.resolve(id);if(!url)throw Error('Локальный файл не найден');const saved=await call('saveAudio',{trackId:String(id),base64:await bytes(url)});if(!saved.ok)throw Error(saved.error);localFiles.set(String(id),saved.uri);return saved.uri;})().finally(()=>saving.delete(String(id)));saving.set(String(id),p);return p;}
+ async function playNative(state,intent){
+  const gen=++generation;state.gen=gen;
+  const list=typeof queue!=='undefined'&&queue.length?queue:[];if(!list.length)return;
+  const tracks=await Promise.all(list.map(async t=>({id:String(t.id),title:t.title||'',artist:t.artist||'',cover:t.cover||'',localUri:window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id)?await nativeLocal(t.id):''})));
+  if(state.intent!==intent)return;
+  const index=typeof qi==='number'?qi:0,key=tracks.map(t=>t.id+'@'+t.localUri).join('|');lastKey=key;
+  const r=await call('player:play',{tracks,index,key,generation:gen,repeat:typeof repeat==='number'?repeat:0,position:Math.round(state.time*1000)});if(!r.ok)throw Error(r.error||'Не удалось запустить плеер');
+ }
+ function createAudio(){
+  // A real DOM node keeps all existing player event handlers and selectors.
+  const element=document.createElement('audio'),state={src:'',time:0,duration:0,paused:true,ended:false,volume:1,rate:1,error:null,gen:0,intent:0,ready:0};primary={element,state};
+  const prop=(name,get,set)=>Object.defineProperty(element,name,{configurable:true,get,set});
+  prop('src',()=>state.src,value=>{if(state.src!==String(value)){state.src=String(value);state.time=0;state.duration=0;state.ended=false;state.error=null;state.ready=0;}element.setAttribute('data-native-source','prepared');});
+  prop('currentSrc',()=>state.src);
+  prop('currentTime',()=>state.time,value=>{state.time=Math.max(0,Number(value)||0);if(!syncing)call('player:seek',{position:Math.round(state.time*1000)});element.dispatchEvent(new Event('seeking'));});
+  prop('duration',()=>state.duration);prop('paused',()=>state.paused);prop('ended',()=>state.ended);prop('error',()=>state.error);prop('readyState',()=>state.ready);prop('networkState',()=>state.src?1:0);
+  prop('volume',()=>state.volume,value=>{state.volume=Math.max(0,Math.min(1,Number(value)));call('player:volume',{volume:state.volume});});
+  prop('playbackRate',()=>state.rate,value=>{state.rate=Number(value)||1;call('player:rate',{rate:state.rate});});
+  const originalGet=element.getAttribute.bind(element),originalRemove=element.removeAttribute.bind(element);
+  element.getAttribute=name=>name==='src'?(state.src||null):originalGet(name);
+  element.removeAttribute=name=>{if(name==='src'){state.src='';state.ready=0;}else originalRemove(name);};
+  element.load=()=>{state.error=null;state.ended=false;element.dispatchEvent(new Event('emptied'));};
+  element.pause=()=>{state.intent++;state.paused=true;call('player:pause',{});element.dispatchEvent(new Event('pause'));};
+  element.play=()=>playNative(state,++state.intent);
+  return element;
+ }
+ function event(type,data,error){
+  if(!primary)return;const {element,state}=primary;
+  if(type==='player-error'){state.error={code:2,message:error||'Ошибка плеера'};element.dispatchEvent(new Event('error'));return;}
+  if(type!=='player-state'||data.generation!==state.gen||data.key!==lastKey)return;
+  syncing=true;
+  try{
+   if(typeof queue!=='undefined'&&queue[data.index]&&String(queue[data.index].id)===data.id&&typeof qi==='number'&&qi!==data.index){qi=data.index;if(typeof applyLySourceForTrack==='function')applyLySourceForTrack(data.id);if(typeof updateNow==='function')updateNow();if(typeof saveLast==='function')saveLast();if(typeof waveMode!=='undefined'&&waveMode&&queue.length-qi<=8&&typeof feedWave==='function')feedWave();}
+   const wasPaused=state.paused,wasReady=state.ready,oldDuration=state.duration;state.time=data.position||0;state.duration=data.duration||0;state.paused=!data.wanted;state.ended=!!data.ended;state.ready=data.ready?4:1;state.error=null;
+   if(typeof playbackWanted!=='undefined')playbackWanted=!!data.wanted;
+   if(oldDuration!==state.duration){element.dispatchEvent(new Event('loadedmetadata'));element.dispatchEvent(new Event('durationchange'));}
+   if(data.playing&&(wasPaused||wasReady<4)){element.dispatchEvent(new Event('play'));element.dispatchEvent(new Event('playing'));}
+   if(!data.wanted&&!wasPaused)element.dispatchEvent(new Event('pause'));
+   element.dispatchEvent(new Event('timeupdate'));
+   if(data.ended&&!state.endedSent){state.endedSent=true;element.dispatchEvent(new Event('ended'));}else if(!data.ended)state.endedSent=false;
+  }finally{syncing=false;}
+ }
+ window.ymmAndroid={call,resolve,event,createAudio,nativeLocal,async exportBlob(url){const r=await call('saveExport',{base64:await bytes(url)});if(typeof toast==='function')toast(r.ok?'Экспорт сохранён в загрузках':r.error);}};
+ window.ymmDirect=Object.freeze({
+  getToken:async()=>{const r=await call('getToken');if(!r.ok)throw Error(r.error);return r;},setToken:token=>call('setToken',{token}),clearToken:()=>call('clearToken'),request:(url,options)=>call('request',{url,options:options||{}}),streamInfo:trackId=>call('streamInfo',{trackId:String(trackId)}),lyricsSignature:trackId=>call('lyricsSignature',{trackId:String(trackId)})
+ });
+ // Compatibility properties used by the shared device labels and version badge.
+ window.ymmIOS=Object.freeze({nativeGlass:false,albumHeader:false,audioRoutes:true,audioSessionOwner:'webkit',appVersion:'0.6.0 (Android)',audioRoute:()=>call('route'),haptic:()=>{if(navigator.vibrate)navigator.vibrate(12);}});
+})();
