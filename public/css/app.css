@@ -344,7 +344,7 @@ svg{display:block;width:100%;height:100%;fill:currentColor}
 .rnd:hover{background:#2a2a33;color:#fff}
 .rnd .ic{width:18px;height:18px}
 #searchbox{flex:1;max-width:520px;display:flex;align-items:center;gap:9px;background:#1c1c22;border-radius:11px;padding:9px 14px}
-#searchbox .ic{width:19px;height:19px;color:var(--mut);flex:0 0 19px}
+#search-trigger{display:flex;flex:0 0 24px;align-items:center;justify-content:center;width:24px;height:32px;padding:0;border:0;background:transparent;color:var(--mut);cursor:pointer}\n#search-trigger .ic{width:19px;height:19px;color:inherit;flex:0 0 19px}
 #searchbox input{flex:1;background:none;border:0;outline:none;color:#fff;font-size:15px}
 #content{flex:1;overflow-y:auto;padding:60px 18px 160px}
 
@@ -3978,8 +3978,25 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
   #top #backb{background:transparent;border:0;box-shadow:none;color:#f2f2f4}
   #top #fwdb,#top #impbtn{display:none!important}
   #top #searchbox{flex:0 0 44px;width:44px;height:44px;max-width:44px;margin-left:auto;padding:0;border:0;border-radius:50%;background:transparent}
-  #top #searchbox .ic{width:25px;height:25px;color:#f2f2f4}
+  #top #search-trigger{width:44px;height:44px;flex:0 0 44px;color:#f2f2f4}
+  #top #search-trigger .ic{width:25px;height:25px;color:inherit}
   #top #searchbox input{display:none}
+  /* On the search screen the compact magnifier becomes an actual input field. */
+  #main.search-mode #top #searchbox{
+    flex:1 1 auto;width:auto;max-width:none;min-width:0;
+    height:44px;margin-left:0;padding:0 14px;gap:10px;
+    border:1px solid rgba(255,255,255,.24);border-radius:24px;
+    background:#111113
+  }
+  #main.search-mode #top #searchbox:focus-within{
+    border-color:rgba(255,255,255,.52);background:#151517
+  }
+  #main.search-mode #top #search-trigger{width:24px;height:40px;flex:0 0 24px}
+  #main.search-mode #top #search-trigger .ic{width:20px;height:20px}
+  #main.search-mode #top #searchbox input{
+    display:block;flex:1 1 auto;width:100%;min-width:0;
+    font-size:16px;-webkit-appearance:none;appearance:none
+  }
   #top .top-more{display:flex;background:transparent;border:0;box-shadow:none;color:#f2f2f4}
   #main:not(.home-mode):not(.search-mode):not(.liked-mode):not(.artist-mode) #content{padding-top:76px}
 
