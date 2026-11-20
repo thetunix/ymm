@@ -1,7 +1,7 @@
 /* Android-only transport. Loaded before the shared application and login UI. */
 (function(){
  'use strict';
- const pending=new Map();let requestId=0,primary=null,generation=0,lastKey='',syncing=false;
+ const pending=new Map();let requestId=0,primary=null,generation=0,lastKey='',lastQueueIds='',syncing=false;
  function call(command,data){return new Promise((resolve,reject)=>{const id=String(++requestId),timer=setTimeout(()=>{pending.delete(id);reject(Error('Устройство не ответило. Открой приложение ещё раз.'));},120000);pending.set(id,value=>{clearTimeout(timer);resolve(value);});window.ymmNativeAndroid.postMessage(JSON.stringify({id,command,data:data||{}}));});}
  function resolve(id,value){const done=pending.get(String(id));if(done){pending.delete(String(id));done(value);}}
  async function bytes(url){const blob=await(await fetch(url)).blob();if(blob.size>100*1024*1024)throw Error('Локальный файл больше 100 МБ');return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('Не удалось прочитать файл'));reader.readAsDataURL(blob);});}
@@ -12,7 +12,7 @@
   const list=typeof queue!=='undefined'&&queue.length?queue:[];if(!list.length)return;
   const tracks=await Promise.all(list.map(async t=>({id:String(t.id),title:t.title||'',artist:t.artist||'',cover:t.cover||'',localUri:window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id)?await nativeLocal(t.id):''})));
   if(state.intent!==intent)return;
-  const index=typeof qi==='number'?qi:0,key=tracks.map(t=>t.id+'@'+t.localUri).join('|');lastKey=key;
+  const index=typeof qi==='number'?qi:0,key=tracks.map(t=>t.id+'@'+t.localUri).join('|');lastKey=key;lastQueueIds=list.map(t=>String(t.id)).join('|');
   const r=await call('player:play',{tracks,index,key,generation:gen,repeat:typeof repeat==='number'?repeat:0,position:Math.round(state.time*1000)});if(!r.ok)throw Error(r.error||'Не удалось запустить плеер');
  }
  function createAudio(){
@@ -46,6 +46,9 @@
    if(data.playing&&(wasPaused||wasReady<4)){element.dispatchEvent(new Event('play'));element.dispatchEvent(new Event('playing'));}
    if(!data.wanted&&!wasPaused)element.dispatchEvent(new Event('pause'));
    element.dispatchEvent(new Event('timeupdate'));
+   if(!data.ended&&data.wanted&&!state.syncPending&&typeof queue!=='undefined'&&queue.map(t=>String(t.id)).join('|')!==lastQueueIds){
+    state.syncPending=true;Promise.resolve().then(()=>element.play()).catch(e=>{if(typeof toast==='function')toast(e.message);}).finally(()=>{state.syncPending=false;});
+   }
    if(data.ended&&!state.endedSent){state.endedSent=true;element.dispatchEvent(new Event('ended'));}else if(!data.ended)state.endedSent=false;
   }finally{syncing=false;}
  }

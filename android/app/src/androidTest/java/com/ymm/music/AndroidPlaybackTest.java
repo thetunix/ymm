@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.*;
 @RunWith(AndroidJUnit4.class)
 @androidx.media3.common.util.UnstableApi
 public class AndroidPlaybackTest {
+ @org.junit.Rule public androidx.test.rule.GrantPermissionRule notifications=androidx.test.rule.GrantPermissionRule.grant(android.Manifest.permission.POST_NOTIFICATIONS);
  private static void main(Runnable r){InstrumentationRegistry.getInstrumentation().runOnMainSync(r);}
  private static File wave(Context c,String name,int seconds)throws Exception{
   int samples=24000*seconds;ByteBuffer b=ByteBuffer.allocate(44+samples*2).order(ByteOrder.LITTLE_ENDIAN);
