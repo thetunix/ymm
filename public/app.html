@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Музыка">
 <title>Музыка</title>
 <link rel="stylesheet" href="/css/fonts.css">
-<link rel="stylesheet" href="/css/app.css?v=20261025-mobile-header1">
+<link rel="stylesheet" href="/css/app.css?v=20261121-ios-search1">
 </head>
 <body>
 <div id="app">
@@ -45,7 +45,7 @@
     <div id="top">
       <button class="rnd" id="backb" title="Назад" aria-label="Назад"><span class="ic" data-i="back"></span></button>
       <button class="rnd" id="fwdb" title="Вперёд" aria-label="Вперёд"><span class="ic" data-i="arrowRight"></span></button>
-      <div id="searchbox"><span class="ic" data-i="search"></span><input id="q" placeholder="Треки, исполнители, альбомы"></div>
+      <div id="searchbox"><button type="button" id="search-trigger" aria-label="Открыть поиск" title="Поиск"><span class="ic" data-i="search"></span></button><input id="q" type="search" placeholder="Треки, исполнители, альбомы" aria-label="Поиск музыки" autocomplete="off" enterkeyhint="search"></div>
       <button class="rnd" id="impbtn" title="Импорт бэкапа"><span class="ic" data-i="download"></span></button>
       <button class="rnd top-more" id="topmore" title="Ещё" aria-label="Ещё"><span class="ic" data-i="more"></span></button>
     </div>
@@ -248,9 +248,9 @@
 <script src="/js/original-icons.js?v=20260808-ui37"></script>
 <script src="/js/device-backup.js?v=20261007-device-backup1"></script>
 <script src="/js/local-audio.js?v=20261024-device-switch1"></script>
-<script src="/js/app.js?v=20261025-mobile-header1"></script>
+<script src="/js/app.js?v=20261121-ios-search1"></script>
 <script src="/js/equalizer.js?v=20261024-audio2"></script>
-<script src="/js/native-chrome.js?v=20261007-native-glass1"></script>
+<script src="/js/native-chrome.js?v=20261121-ios-search1"></script>
 <script src="/js/np-report.js?v=1"></script>
 </body>
 </html>
