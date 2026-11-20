@@ -759,7 +759,17 @@ const plusLink=$('sidepl');if(plusLink)plusLink.addEventListener('click',e=>e.st
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#profileWrap'))setProfileMenu(false);});
 
 /* ============ NAV ============ */
-document.querySelectorAll('[data-v]').forEach(el=>el.addEventListener('click',()=>go(el.dataset.v)));
+// The mobile magnifier and both navigation bars open a real, focused search field.
+function focusSearchField(){
+  const input=$('q');if(!input)return;
+  try{input.focus({preventScroll:true});}catch(_){input.focus();}
+}
+function openSearch(){
+  if(location.hash!=='#search'||!$('main').classList.contains('search-mode'))go('search');
+  focusSearchField();
+}
+document.querySelectorAll('[data-v]').forEach(el=>el.addEventListener('click',()=>el.dataset.v==='search'?openSearch():go(el.dataset.v)));
+const searchTrigger=$('search-trigger');if(searchTrigger)searchTrigger.addEventListener('click',openSearch);
 function setActive(v){document.querySelectorAll('#side [data-v],#nav .nb').forEach(e=>e.classList.toggle('act',e.dataset.v===v));}
 function setMobilePageTop(col){const main=$('main');if(main)main.style.setProperty('--mobile-page-top',col||'#0c0c0c');}
 function setSearchShell(on){const main=$('main');if(main)main.classList.toggle('search-mode',!!on);if(on)setMobilePageTop('#0a0a0b');}
