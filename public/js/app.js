@@ -178,7 +178,7 @@ try{var storedAudioSink=localStorage.getItem('ymm.audioSink');if(storedAudioSink
 const SET_PREFIX='ymm.setting.';
 const SET_DEFAULTS={
   fblur:18,fbright:82,fopacity:86,fdim:36,fsat:150,fmove:18,fzoom:118,fradius:10,fanim:1,
-  flygap:80,fplayerscale:100,lyvertical:-4,lyfont:48,lyfontscale:100,lyactivescale:115,lywrap:100,lylinegap:18,lylinespacing:100,lyinactive:10,lysmooth:450,desktopLyrics:1,desktopMaterial:1,desktopFullTranslucent:1,
+  flygap:80,fplayerscale:100,lyvertical:-4,lyfont:48,lyfontscale:100,lyactivescale:115,lywrap:100,lylinegap:18,lylinespacing:100,lyinactive:10,lysmooth:450,desktopLyrics:1,desktopBarStyle:1,desktopMaterial:1,desktopFullTranslucent:1,
   dockBlur:28,dockOpacity:64,mobileCover:92,mobileBgBlur:48,mobileBgOpacity:68,mobileBgBrightness:62,mobileBgDim:18,mobileFsMode:0,liquidGlass:0,showBadges:1,showExplicit:1,explicitStyle:1,restorePlayback:1,tabNavigation:1,
   waveScale:90,waveEnergy:60,waveReaction:70,waveCoverColor:1,waveMotion:1,waveLite:0,
   playerHaptics:1,audioFade:0,audioFadeMs:800
@@ -928,6 +928,10 @@ function showSettings(){
         settingRange('audioFadeMs','Длительность перехода','Общее время затухания и нарастания громкости. Загрузка трека может добавить паузу',100,5000,100,' мс')+
       '</section>'+
       '<section class="settings-section"><header><span class="ic" data-i="settings"></span><div><h2>Интерфейс и запуск</h2><p>Метки и состояние проигрывателя</p></div></header>'+ 
+        (desktopPlayer?settingSelect('desktopBarStyle','Вид мини-плеера','Расположение полоски перемотки и оформление нижней панели',[
+          {value:1,label:'Новый · цвет обложки и полоска сверху'},
+          {value:0,label:'Классический · полоска под кнопками'}
+        ]):'')+
         settingSelect('desktopMaterial','Оформление окон Windows 11','Полупрозрачный фон вокруг блоков приложения и в заголовке',[
           {value:1, label:'Acrylic (полупрозрачный фон, как в Проводнике Windows 11)'},
           {value:2, label:'Mica (размытие обоев рабочего стола)'},
@@ -2135,7 +2139,7 @@ function attachAudio(a){
     if(waveMode)waveFeedback('trackStarted',cur_track(),0);
   }
   samplePlayback(a);
-  playerAudioStarted();clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);audioRecoverCount=0;audioSkipPendingId='';var current=cur_track();if(current)preloadFailedTrackIds.delete(String(current.id));lastAudioProgress=a.currentTime||0;lastAudioProgressAt=Date.now();setupMS();});
+  playerAudioStarted();clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);audioRecoverCount=0;audioSkipPendingId='';var current=cur_track();if(current)preloadFailedTrackIds.delete(String(current.id));lastAudioProgress=a.currentTime||0;lastAudioProgressAt=Date.now();startDesktopProgress();setupMS();});
   a.addEventListener('seeking',function(){if(a===audio){if(playbackEvent)playbackEvent.sample=null;cancelPlayerFade();}});
   a.addEventListener('pause',function(){if(a!==audio||!a.paused)return;if(playbackEvent){samplePlayback(a);playbackEvent.sample=null;}setPP(false);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(false);if('mediaSession'in navigator)navigator.mediaSession.playbackState='paused';
     // A hardware pause (headphones, lock screen, Control Center) is a real user
@@ -2156,7 +2160,7 @@ function attachAudio(a){
   });
 }
 /* setPositionState задаёт iOS реальную длительность трека в Dynamic Island (иначе показывает длину тихого keep-alive лупа) */
-if(desktopPlayer)$('bar').classList.add('desktop-bar');
+if(desktopPlayer)$('bar').classList.toggle('desktop-bar',getSetting('desktopBarStyle')===1);
 attachAudio(audio);
 function fmtS(s){s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
 function setPP(p){const ic=p?svg('pause'):svg('play');$('bpp').innerHTML=ic;$('fpp').innerHTML=ic;$('mpp').innerHTML=ic;var fm=$('fmpp');if(fm)fm.innerHTML=p?svgBigPause():svgBigPlay();var playButton=$('fmplay');if(playButton)playButton.setAttribute('aria-label',p?'Пауза':'Воспроизвести');var full=$('full');if(full)full.classList.toggle('is-paused',!p);scheduleMobileAura(true);document.querySelectorAll('.qplaying').forEach(el=>el.classList.toggle('paused',!p));markPlaying();}
@@ -2165,6 +2169,24 @@ function svgBigPlay(){return '<svg viewBox="0 0 76 76" width="100%" height="100%
 setPP(false);
 /* seek */
 var seekInteraction=null;
+let desktopProgressFrame=0;
+function paintDesktopProgress(fraction){
+  const bar=$('bar');
+  if(bar&&bar.classList.contains('desktop-bar')){
+    bar.style.setProperty('--bar-progress-offset',((fraction-1)*100)+'%');
+  }
+}
+function startDesktopProgress(){
+  if(!desktopPlayer||desktopProgressFrame||getSetting('desktopBarStyle')!==1)return;
+  function frame(){
+    desktopProgressFrame=0;
+    const duration=seekDuration();
+    if(!seekInteraction)paintDesktopProgress(duration?Math.min(1,Math.max(0,audio.currentTime/duration)):0);
+    // Media time stops advancing during buffering and follows the actual playback rate.
+    if(!audio.paused&&!audio.ended&&getSetting('desktopBarStyle')===1)desktopProgressFrame=requestAnimationFrame(frame);
+  }
+  desktopProgressFrame=requestAnimationFrame(frame);
+}
 function seekDuration(){const d=audio.duration;if(Number.isFinite(d)&&d>0)return d;const t=cur_track();return t&&t.durationMs?Number(t.durationMs)/1000:0;}
 function refreshPlaybackProgress(){
   var d=seekDuration(),ct=Number.isFinite(audio.currentTime)?audio.currentTime:0,pc=d?Math.max(0,Math.min(100,ct/d*100)):0;
@@ -2175,7 +2197,7 @@ function refreshPlaybackProgress(){
   const bar=$('bar');
   const barSeek=$('barSeek');
   if(bar&&barSeek){
-    bar.style.setProperty('--bar-progress',pc+'%');
+    if(desktopPlayer)paintDesktopProgress(pc/100);
     $('barElapsed').textContent=fmtS(ct);
     $('barDuration').textContent=fmtS(d);
     barSeek.setAttribute('aria-valuenow',String(Math.round(pc)));
@@ -2336,6 +2358,11 @@ function closeFull(){$('full').classList.remove('on');invalidateMobileGlass();}
 function showSoon(title,sub){setActive('');const c=$('content');c.innerHTML='<h1 class="pt">'+esc(title)+'</h1><div class="empty">'+esc(sub||'Раздел в разработке')+'</div>';}
 function applySettings(){
   syncPlayerAudioFx();
+  if(desktopPlayer){
+    $('bar').classList.toggle('desktop-bar',getSetting('desktopBarStyle')===1);
+    refreshPlaybackProgress();
+    if(!audio.paused)startDesktopProgress();
+  }
   var de=document.documentElement.style;
   var zoom=getSetting('fzoom'),move=getSetting('fmove'),playerScale=getSetting('fplayerscale')/100,activeLineScale=getSetting('lyactivescale')/100,lyricWrap=getSetting('lywrap'),mobileBgDim=getSetting('mobileBgDim')/100;
   de.setProperty('--fblur',getSetting('fblur')+'px');
