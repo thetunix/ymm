@@ -4051,7 +4051,7 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
 }
 @media(prefers-reduced-motion:reduce){#sheet.eq-sheet{animation:none}}
 
-.desktop-bar-seek{display:none}
+.desktop-bar-seek,.desktop-bar-progress{display:none}
 #bar .bar-artist-link{padding:0;color:inherit;font:inherit;vertical-align:baseline}
 #bar .bar-artist-link:hover,#bar .bar-artist-link:focus-visible{text-decoration:underline}
 .recommendations-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -4061,15 +4061,15 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
 
 @media(min-width:900px){
   html #mobile-dock #bar.desktop-bar{
-    --bar-progress:0%;
+    --bar-progress-offset:-100%;
     --bar-fg:#fff;
     --bar-quiet:#e7e7e7;
     --bar-seek-accent:#f6d66c;
-    background:linear-gradient(90deg,rgba(255,255,255,.12) var(--bar-progress),transparent var(--bar-progress)),var(--desktop-bar-color,#18181e)!important;
+    background:var(--desktop-bar-color,#18181e)!important;
     border-color:rgba(255,255,255,.13)!important;
     color:var(--bar-fg);
   }
-  html #mobile-dock #bar.light-desktop-bar{
+  html #mobile-dock #bar.desktop-bar.light-desktop-bar{
     --bar-fg:#050506;
     --bar-quiet:#151516;
     --bar-seek-accent:#14141b;
@@ -4092,14 +4092,39 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
     touch-action:none;
     user-select:none;
   }
-  .desktop-bar-seek::before{
-    content:"";
+  #bar.desktop-bar .desktop-bar-progress{
     position:absolute;
-    inset:0 0 auto;
-    height:3px;
+    display:block;
+    inset:0;
+    overflow:hidden;
     border-radius:inherit;
-    background:linear-gradient(90deg,var(--bar-seek-accent) var(--bar-progress),rgba(128,128,128,.36) var(--bar-progress));
+    pointer-events:none;
   }
+  .desktop-bar-wash,.desktop-bar-track,.desktop-bar-fill{
+    position:absolute;
+    inset:0;
+  }
+  .desktop-bar-wash,.desktop-bar-fill,.desktop-bar-thumb{
+    transform:translateX(var(--bar-progress-offset));
+  }
+  .desktop-bar-wash{background:rgba(255,255,255,.12)}
+  .desktop-bar-track{bottom:auto;height:4px;background:rgba(255,255,255,.19)}
+  .desktop-bar-fill{background:#fff}
+  .desktop-bar-thumb{position:absolute;inset:0 6px auto;height:12px}
+  .desktop-bar-thumb i{
+    position:absolute;
+    top:0;
+    right:-6px;
+    width:12px;
+    height:12px;
+    border-radius:50%;
+    background:#fff;
+    opacity:0;
+  }
+  #bar.desktop-bar:has(.desktop-bar-seek:is(:hover,:focus-visible,.seeking)) .desktop-bar-thumb i{opacity:1}
+  #bar.desktop-bar :is(.binfo,.bctr,.bright){position:relative}
+  #bar.desktop-bar .desktop-bar-progress{z-index:1}
+  #bar.desktop-bar :is(.binfo,.bctr,.bright){z-index:2}
   .desktop-bar-seek span{
     align-self:flex-start;
     transform:translateY(calc(-100% - 6px));
