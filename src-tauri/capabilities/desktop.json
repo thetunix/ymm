@@ -1,0 +1,15 @@
+{
+  "identifier": "desktop",
+  "description": "Only the owned local YMM server",
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:18770/*"
+    ]
+  },
+  "permissions": [
+    "core:default"
+  ]
+}

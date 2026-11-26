@@ -150,6 +150,35 @@ let me=null, queue=[], qi=-1, audio=new Audio();
 audio.preload='auto';
 let nextA=null, nextId=null, _saveT=0;
 const desktopPlayer=Boolean(window.ymmDesktop);
+const rustDesktop=Boolean(window.ymmDesktop&&window.ymmDesktop.isTauri);
+let desktopUiSleeping=false,desktopSleepTimer=0;
+function scheduleDesktopSleep(){
+  if(!rustDesktop)return;
+  clearTimeout(desktopSleepTimer);
+  if(document.hidden){
+    if(!desktopUiSleeping)desktopSleepTimer=setTimeout(()=>{
+      if(!document.hidden)return;
+      desktopUiSleeping=true;
+      document.documentElement.classList.add('ymm-ui-sleeping');
+      stopHomeShader();
+      cancelAnimationFrame(desktopProgressFrame);desktopProgressFrame=0;
+    },30000);
+  }else if(desktopUiSleeping){
+    desktopUiSleeping=false;
+    document.documentElement.classList.remove('ymm-ui-sleeping');
+    refreshPlaybackProgress();lyLastTarget=null;syncLyrics(audio.currentTime||0,true);
+    if(!audio.paused&&!audio.ended)startDesktopProgress();
+    if($('homeShader'))startHomeShader();
+  }
+}
+if(rustDesktop){
+  document.addEventListener('visibilitychange',scheduleDesktopSleep);
+  window.addEventListener('focus',scheduleDesktopSleep);
+  const backgroundStyle=document.createElement('style');
+  backgroundStyle.textContent='html.ymm-ui-sleeping #app,html.ymm-ui-sleeping #full {content-visibility:hidden!important}html.ymm-ui-sleeping *,html.ymm-ui-sleeping *::before,html.ymm-ui-sleeping *::after {animation-play-state:paused!important;transition:none!important}';
+  document.head.appendChild(backgroundStyle);
+  scheduleDesktopSleep();
+}
 let playbackEvent=null, replacementRequest=0;
 const IS_IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 let queuePager=null,queuePageBusy=false;
@@ -1107,6 +1136,7 @@ function homeShaderOptions(){return {scale:getSetting('waveScale')/100,energy:ge
 function applyHomeShaderSettings(){if(homeShaderGL&&homeShaderGL.configure)homeShaderGL.configure(homeShaderOptions());}
 function updateHomeShaderColor(track){if(!homeShaderGL||!track||!track.cover)return;const active=homeShaderGL;artColor(plCoverUrl(track.cover),function(col){if(homeShaderGL===active)active.setColor(col);});}
 async function startHomeShader(){
+  if(desktopUiSleeping)return;
   stopHomeShader();const canvas=$('homeShader');if(!canvas)return;homeShaderCanvas=canvas;
   try{const source=await loadHomeShaderSource();if(homeShaderCanvas!==canvas||!canvas.isConnected)return;homeShaderGL=initHomeShader(canvas,source);if(!homeShaderGL)throw new Error('WebGL недоступен');applyHomeShaderSettings();homeShaderGL.setPlaying(qi<0||!audio.paused);
     const colorTrack=(window._homeWave&&window._homeWave[0])||(window._homeRecent&&window._homeRecent[0]);updateHomeShaderColor(colorTrack);
@@ -2177,9 +2207,10 @@ function paintDesktopProgress(fraction){
   }
 }
 function startDesktopProgress(){
-  if(!desktopPlayer||desktopProgressFrame||getSetting('desktopBarStyle')!==1)return;
+  if(!desktopPlayer||desktopUiSleeping||desktopProgressFrame||getSetting('desktopBarStyle')!==1)return;
   function frame(){
     desktopProgressFrame=0;
+    if(desktopUiSleeping)return;
     const duration=seekDuration();
     if(!seekInteraction)paintDesktopProgress(duration?Math.min(1,Math.max(0,audio.currentTime/duration)):0);
     // Media time stops advancing during buffering and follows the actual playback rate.
@@ -2189,6 +2220,7 @@ function startDesktopProgress(){
 }
 function seekDuration(){const d=audio.duration;if(Number.isFinite(d)&&d>0)return d;const t=cur_track();return t&&t.durationMs?Number(t.durationMs)/1000:0;}
 function refreshPlaybackProgress(){
+  if(desktopUiSleeping)return;
   var d=seekDuration(),ct=Number.isFinite(audio.currentTime)?audio.currentTime:0,pc=d?Math.max(0,Math.min(100,ct/d*100)):0;
   if(seekInteraction&&d){ct=seekInteraction.fraction*d;pc=seekInteraction.fraction*100;}
   ['fill','ffill','mobileProgressFill'].forEach(function(id){var el=$(id);if(el)el.style.width=pc+'%';});
@@ -2566,6 +2598,7 @@ function lyricsWheelDelta(e){
 }
 $('lyscroll').addEventListener('wheel',e=>{if(!$('lywrap'))return;e.preventDefault();const delta=lyricsWheelDelta(e);if(delta)moveLyricsManual(-delta);},{passive:false});
 function syncLyrics(ct,force){
+  if(desktopUiSleeping)return;
   if(!lyricsShown()||!lyTimedLines.length||!$('lyroot'))return;
   const time=ct+lyOffset/1000,r=resolveLyrics(time),manual=performance.now()<lyManualUntil,root=$('lyroot'),wrap=$('lywrap');
   root.className='lyrics-scroller'+(r.state?' '+r.state:'')+(manual?' withVisibleScrolledLyrics':'');
