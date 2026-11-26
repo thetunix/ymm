@@ -233,7 +233,7 @@ async function searchLanding(token) {
   };
   const chartBlock = landingBlocks.find(block => block.type === "chart");
   await Promise.all([refreshEditorialArtwork(token, missed.items[0]), refreshEditorialArtwork(token, moreNew.items[0])]);
-  const personalBlock = landingBlocks.find(block => block.type === "personal-playlists");
+  const personalBlock = landingBlocks.find(block => ["personal-playlists", "personalplaylists"].includes(block.type));
   const editorial = personalBlock && {
     id: "editorial-algorithms", type: "editorial-algorithms",
     title: "Редакция x Алгоритмы", description: "Плейлисты для любого настроения",
