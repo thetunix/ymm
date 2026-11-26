@@ -17,6 +17,7 @@ let state = { maximized: false, fullscreen: false, zoom: 1, zoomInfo: null };
 contextBridge.exposeInMainWorld("ymmDesktop", Object.freeze({
   isElectron: false,
   isTauri: true,
+  setUiSleep: asleep => invoke('ymm-ui-sleep',Boolean(asleep)),
   getWindowMaterial: () => ipcRenderer.invoke("ymm-material-get"),
   setWindowMaterial: mode => ipcRenderer.invoke("ymm-material-set", mode),
   getZoomInfo: () => ipcRenderer.invoke("ymm-zoom-get"),

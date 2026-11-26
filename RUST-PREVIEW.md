@@ -6,7 +6,7 @@ The Electron, web and mobile applications are unchanged except for guarded Tauri
 - Rust/Tauri controls the desktop window, Mica/Acrylic, preferences and local API lifecycle.
 - The system WebView2 displays the existing frontend.
 - **Transitional:** the existing Node.js API is bundled as a compatibility process. No Electron runtime is shipped. Full Rust API/audio migration is a later stage.
-- After 30 seconds with the document hidden, the Wave WebGL renderer is destroyed, CSS animations are paused, layout/paint of the main interface is skipped and visual progress/lyrics updates stop. Audio, queue advancement, media session and recovery continue. Showing the document restarts the UI.
+- After 30 seconds with the document hidden, the Wave WebGL renderer is destroyed, CSS animations are paused, layout/paint of the main interface is skipped and visual progress/lyrics updates stop. Audio, queue advancement, media session and recovery continue. Showing the document restarts the UI. On supported WebView2 runtimes the Rust host also requests the Low memory usage target while sleeping, then Normal on restore (best effort, not a hard RAM limit).
 - Data is isolated by default. Import backups or select an existing data folder; close Electron before using the same data directory. WebView2 browser storage/cookies are separate; login and device-local backup import may be required.
 - The experimental build does not yet register the ymm:// protocol.
 - The preview artifact is built on GitHub Actions, not published as the stable release.

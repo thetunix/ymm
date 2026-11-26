@@ -22,11 +22,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-      - name: Test existing API
-        run: node --test tests/*.test.cjs
       - name: Stage compatibility API and icon
         shell: pwsh
         run: ./scripts/prepare-tauri.ps1
+      - name: Test existing API and JavaScript syntax
+        shell: pwsh
+        run: |
+          node --check public/js/app.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check src-tauri/desktop-bridge.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/*.test.cjs
       - name: Build Windows Rust preview
         run: npx --yes @tauri-apps/cli@2 build --bundles nsis
       - name: Upload preview installer

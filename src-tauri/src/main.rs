@@ -55,11 +55,31 @@ fn sync(win: &WebviewWindow,pref:&Value) -> Result<Value,String>{
     win.set_zoom(z["applied"].as_f64().unwrap_or(1.0)).map_err(err)?;
     Ok(json!({"maximized":win.is_maximized().map_err(err)?,"fullscreen":win.is_fullscreen().map_err(err)?,"zoom":z["applied"],"zoomInfo":z}))
 }
+fn set_memory_target(window:&WebviewWindow,low:bool) -> Result<(),String>{
+    #[cfg(windows)]
+    window.with_webview(move |webview| {
+        use windows_core::Interface;
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2_19,COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+        };
+        // Unsupported WebView2 runtimes simply keep the normal target.
+        unsafe {
+            if let Ok(core)=webview.controller().CoreWebView2(){
+                if let Ok(memory)=core.cast::<ICoreWebView2_19>(){
+                    let _=memory.SetMemoryUsageTargetLevel(if low {COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW}else{COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL});
+                }
+            }
+        }
+    }).map_err(err)?;
+    Ok(())
+}
 fn owned(url:&tauri::Url)->bool { url.scheme()=="http" && url.host_str()==Some("127.0.0.1") && url.port()==Some(18770) }
 #[tauri::command]
 async fn desktop(window:WebviewWindow, state:State<'_,Desktop>, action:String, payload:Option<Value>)->Result<Value,String>{
     if !owned(&window.url().map_err(err)?) {return Err("Untrusted origin".into());}
     let payload=payload.unwrap_or(Value::Null);
+    if action=="ymm-ui-sleep" {set_memory_target(&window,payload.as_bool().unwrap_or(false))?;return Ok(Value::Null);}
+
     // Folder dialog runs outside the event loop; changing the location is applied on the next launch.
     if action=="ymm-data-select" {
         let start=state.data.clone();

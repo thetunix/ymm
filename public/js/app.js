@@ -159,12 +159,14 @@ function scheduleDesktopSleep(){
     if(!desktopUiSleeping)desktopSleepTimer=setTimeout(()=>{
       if(!document.hidden)return;
       desktopUiSleeping=true;
+      window.ymmDesktop.setUiSleep(true).catch(console.warn);
       document.documentElement.classList.add('ymm-ui-sleeping');
       stopHomeShader();
       cancelAnimationFrame(desktopProgressFrame);desktopProgressFrame=0;
     },30000);
   }else if(desktopUiSleeping){
     desktopUiSleeping=false;
+    window.ymmDesktop.setUiSleep(false).catch(console.warn);
     document.documentElement.classList.remove('ymm-ui-sleeping');
     refreshPlaybackProgress();lyLastTarget=null;syncLyrics(audio.currentTime||0,true);
     if(!audio.paused&&!audio.ended)startDesktopProgress();
