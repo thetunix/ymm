@@ -18,3 +18,5 @@ Installer: `src-tauri/target/release/bundle/nsis/`.
 
 ## Acceptance tests
 Verify device login, playing FLAC/MP3, next track after 30 seconds minimized, WebGL resumes when restored, switching materials, resizing/zoom, backups, and no server remains after exit. Measure the sum of private working sets of the app, WebView2 children and node.exe (same tracks and views in both clients).
+
+The Rust desktop disables the optional WebGL Liquid Glass effect and excludes its package from the installer. Windows Mica, Acrylic and solid backgrounds are independent. Web and mobile keep their existing settings.

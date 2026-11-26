@@ -5,6 +5,7 @@ const path=require("node:path");
 const ready=process.env.YMM_READY_FILE;
 const parent=Number(process.env.YMM_PARENT_PID);
 if(!ready||!parent)throw new Error("Missing desktop parent");
+process.env.YMM_RUST_DESKTOP="1";
 process.env.YMM_HOST="127.0.0.1";
 process.env.YMM_PORT="18770";
 const {server}=require("../src/router");

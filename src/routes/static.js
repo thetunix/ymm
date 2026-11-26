@@ -36,6 +36,7 @@ function serveOriginalIcons(res) {
 }
 
 function serveLiquidGlass(res) {
+  if (process.env.YMM_RUST_DESKTOP === "1") return send(res, 404, "Liquid Glass is disabled in Rust desktop", { "Content-Type": "text/plain; charset=utf-8" });
   if (liquidGlassScript === null) {
     liquidGlassScript = fs.readFileSync(
       path.join(cfg.ROOT, "node_modules", "@ybouane", "liquidglass", "dist", "index.js"),

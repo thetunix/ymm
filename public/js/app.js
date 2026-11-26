@@ -347,7 +347,7 @@ try{
   localStorage.removeItem(SET_PREFIX+'mobileLiquidGlass');
 }catch(_){ }
 let mobileGlassInstance=null,mobileGlassStarting=null,mobileGlassGeneration=0,mobileGlassObserver=null,mobileGlassRaf=0,mobileGlassMode='';
-function mobileGlassWanted(){return !!getSetting('liquidGlass');}
+function mobileGlassWanted(){return !rustDesktop&&!!getSetting('liquidGlass');}
 function invalidateMobileGlass(){
   if(!mobileGlassInstance||mobileGlassRaf)return;
   mobileGlassRaf=requestAnimationFrame(function(){mobileGlassRaf=0;try{mobileGlassInstance.markChanged();}catch(_){ }});
@@ -969,7 +969,7 @@ function showSettings(){
           {value:0, label:'Сплошной чёрный фон (без прозрачности)'}
         ])+
         settingSwitch('desktopFullTranslucent','Прозрачность всего фона (включая блоки)','Делает полупрозрачным весь фон приложения (поиск, страницы, боковое меню и плеер), а не только рамку вокруг')+
-        settingSwitch('liquidGlass','Liquid Glass',window.ymmIOS&&window.ymmIOS.nativeGlass?'Системное стекло Apple для нативной нижней панели и уведомлений. Размытие обложки не меняется':'WebGL-преломление нижней панели. Для системного стекла Apple нужна новая IPA на iOS 26 или новее')+
+        (rustDesktop?'':settingSwitch('liquidGlass','Liquid Glass',window.ymmIOS&&window.ymmIOS.nativeGlass?'Системное стекло Apple для нативной нижней панели и уведомлений. Размытие обложки не меняется':'WebGL-преломление нижней панели. Для системного стекла Apple нужна новая IPA на iOS 26 или новее'))+
         zoomSettingsMarkup()+
         dataDirectorySettingsMarkup()+
         settingSwitch('showBadges','Плашки ЗАМЕНА, ИМЯ и ОБЛ','Показывать служебные метки рядом с названием')+
