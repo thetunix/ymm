@@ -123,7 +123,7 @@ function normLandingEntity(entity) {
   }
 
   if (entity.type === "personal-playlist") {
-    const playlist = normPlaylistCard(raw.data);
+    const playlist = normPlaylistCard(raw.data || raw.playlist || raw);
     if (playlist) playlist.subtitle = raw.previewDescription || playlist.subtitle;
     return playlist;
   }
@@ -162,8 +162,13 @@ function normLandingEntity(entity) {
     };
   }
 
+  if (entity.type === "track") {
+    const track = normTrack(raw.track || raw);
+    return track && track.id ? Object.assign(track, { entityType: "track" }) : null;
+  }
+
   if (entity.type === "album" || entity.type === "single" || raw.coverUri) {
-    const album = normAlbum(raw);
+    const album = normAlbum(raw.album || raw);
     return album && Object.assign(album, {
       entityType: "album",
       subtitle: album.artist,
@@ -174,7 +179,7 @@ function normLandingEntity(entity) {
 }
 
 async function searchLanding(token) {
-  const blocks = ["personal-playlists", "chart"];
+  const blocks = ["personalplaylists", "chart"];
   const r = await api(token, "/landing3", { params: { blocks: blocks.join(",") } });
   const musicSelections = {
     id: "music-selections",
@@ -515,8 +520,35 @@ function historyContext(group, fallbackTrack) {
   return meta;
 }
 
+function musicHistoryTokenKey(token) {
+  return crypto.createHash("sha1").update(String(token || "")).digest("hex");
+}
+
+async function reportPlayback(token, uid, event) {
+  const result = await api(token, "/play-audio", {
+    method: "POST",
+    timeout: 10000,
+    form: {
+      uid: String(uid),
+      from: event.fromWave ? "web-radio-user" : "web-album",
+      "from-cache": String(event.local),
+      "track-id": event.trackId,
+      "album-id": event.albumId,
+      "play-id": event.playId,
+      timestamp: event.timestamp,
+      "client-now": new Date().toISOString(),
+      "track-length-seconds": String(event.duration),
+      "total-played-seconds": String(event.played),
+      "end-position-seconds": String(event.position),
+    },
+  });
+  if (result !== "ok" && result !== true) return false;
+  musicHistoryCache.delete(musicHistoryTokenKey(token));
+  return true;
+}
+
 async function rawMusicHistory(token) {
-  const key = crypto.createHash("sha1").update(String(token || "")).digest("hex");
+  const key = musicHistoryTokenKey(token);
   const hit = musicHistoryCache.get(key);
   if (hit && Date.now() - hit.at < MUSIC_HISTORY_TTL) return hit.data;
   const data = await api(token, "/music-history", { params: { fullModelsCount: "20" } });
@@ -577,16 +609,34 @@ async function musicHistoryTracks(token, limit = 80) {
 
 /* ---------- Фид «Для вас и Тренды» ---------- */
 async function feedBlocks(token) {
-  const wanted = ["personal-playlists", "new-releases", "new-playlists", "promotions", "chart"];
-  let r = null;
-  try { r = await api(token, "/landing3", { params: { blocks: wanted.join(",") } }); } catch (e) { r = null; }
-  return ((r && r.blocks) || []).map(block => ({
+  const wanted = ["personalplaylists", "new-releases", "new-playlists", "chart"];
+  const result = await api(token, "/landing3", {
+    params: { blocks: wanted.join(",") },
+    timeout: 6500,
+  });
+  const blocks = ((result && result.blocks) || []).map(block => ({
     id: String(block.id || ""),
-    type: block.type || "",
+    type: block.type === "personalplaylists" ? "personal-playlists" : block.type || "",
     title: block.title || "",
-    description: block.description || "",
-    items: (block.entities || []).map(normLandingEntity).filter(Boolean),
+    items: (block.entities || []).map(normLandingEntity).filter(item => item && item.id !== "undefined"),
   })).filter(block => block.items.length);
+
+  if (!blocks.some(block => block.type === "new-releases" && block.items.some(item => item.entityType === "album"))) {
+    try {
+      const releases = await api(token, "/landing3/new-releases", { timeout: 4000 });
+      const ids = ((releases && releases.newReleases) || []).filter(id => /^\d+$/.test(String(id))).slice(0, 16);
+      if (ids.length) {
+        const albums = await api(token, "/albums", {
+          method: "POST", form: { "album-ids": ids.join(",") }, timeout: 4000,
+        });
+        const items = (Array.isArray(albums) ? albums : []).map(album => normLandingEntity({ type: "album", data: album })).filter(item => item && item.id !== "undefined");
+        if (items.length) blocks.unshift({ type: "new-releases", title: releases.title || "Новые релизы", items });
+      }
+    } catch (error) {
+      if (error.status === 401) throw error;
+    }
+  }
+  return blocks;
 }
 
 function stationImage(url) {
@@ -730,6 +780,6 @@ module.exports = {
   similarTracks, addToPlaylist, createPlaylist, renamePlaylist, deletePlaylist,
   likedEntityIds, setEntityLike, setEntityDislike, pins, setPin,
   accountStatus, search, searchAll, searchLanding, chartTracks, feedBlocks, rotorStations, getTracks, trackCredits, likedTracks, likedTrackIds, likeTracks, unlikeTracks, userPlaylists, playlistTracks,
-  signFileInfo, getStreamInfo, artistInfo, artistTracks, artistAlbums, albumWithTracks, waveTracks, waveFeedback, musicHistoryTracks, musicHistoryPage,
+  signFileInfo, getStreamInfo, artistInfo, artistTracks, artistAlbums, albumWithTracks, waveTracks, waveFeedback, reportPlayback, musicHistoryTracks, musicHistoryPage,
 };
 

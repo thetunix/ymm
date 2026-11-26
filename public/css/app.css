@@ -4050,3 +4050,66 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
   #full .f-top .f-qbtn{grid-area:1 / 4!important}
 }
 @media(prefers-reduced-motion:reduce){#sheet.eq-sheet{animation:none}}
+
+.desktop-bar-seek{display:none}
+#bar .bar-artist-link{padding:0;color:inherit;font:inherit;vertical-align:baseline}
+#bar .bar-artist-link:hover,#bar .bar-artist-link:focus-visible{text-decoration:underline}
+.recommendations-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.feed-tab{display:inline-flex;align-items:center;gap:8px;text-align:left}
+.feed-tab>span:last-child{display:flex;flex-direction:column;min-width:0}
+.feed-tab small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+@media(min-width:900px){
+  html #app #bar.desktop-bar{
+    --bar-progress:0%;
+    --bar-fg:#fff;
+    --bar-quiet:#e7e7e7;
+    --bar-seek-accent:#f6d66c;
+    background:linear-gradient(90deg,rgba(255,255,255,.12) var(--bar-progress),transparent var(--bar-progress)),var(--desktop-bar-color,#18181e)!important;
+    border-color:rgba(255,255,255,.13)!important;
+    color:var(--bar-fg);
+  }
+  html #app #bar.light-desktop-bar{
+    --bar-fg:#050506;
+    --bar-quiet:#151516;
+    --bar-seek-accent:#14141b;
+  }
+  #bar.desktop-bar .prog{display:none}
+  #bar.desktop-bar .binfo .bt,#bar.desktop-bar .pbtn:hover{color:var(--bar-fg)}
+  #bar.desktop-bar .binfo .ba,#bar.desktop-bar .pbtn{color:var(--bar-quiet)}
+  #bar.desktop-bar .pbtn.on{color:var(--bar-seek-accent)}
+  #bar.desktop-bar #bplay{color:var(--desktop-bar-color,#18181e);background:var(--bar-fg)}
+  #bar.desktop-bar .desktop-bar-seek{
+    position:absolute;
+    z-index:3;
+    display:flex;
+    justify-content:space-between;
+    inset:0 0 auto;
+    height:13px;
+    color:#fff;
+    cursor:pointer;
+    border-radius:inherit;
+    touch-action:none;
+    user-select:none;
+  }
+  .desktop-bar-seek::before{
+    content:"";
+    position:absolute;
+    inset:0 0 auto;
+    height:3px;
+    border-radius:inherit;
+    background:linear-gradient(90deg,var(--bar-seek-accent) var(--bar-progress),rgba(128,128,128,.36) var(--bar-progress));
+  }
+  .desktop-bar-seek span{
+    align-self:flex-start;
+    transform:translateY(calc(-100% - 6px));
+    padding:3px 7px;
+    border-radius:7px;
+    background:#202026;
+    font-size:11px;
+    font-variant-numeric:tabular-nums;
+    opacity:0;
+    pointer-events:none;
+  }
+  .desktop-bar-seek:hover span,.desktop-bar-seek:focus-visible span,.desktop-bar-seek.seeking span{opacity:1}
+}

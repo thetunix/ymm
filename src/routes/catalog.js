@@ -275,6 +275,33 @@ async function handle(ctx) {
     let ok = false; try { ok = await ya.waveFeedback(s.token, station, type, track, batch, seconds); } catch (e) { ok = false; }
     send(res, 200, { ok }); return true;
   }
+  if (p === "/api/history/playback" && req.method === "POST") {
+    if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] || "")) {
+      send(res, 415, { ok: false, error: "expected JSON" });
+      return true;
+    }
+    const body = await jsonBody(req, 4096) || {};
+    const trackId = String(body.trackId || "");
+    const albumId = String(body.albumId || "");
+    const playId = String(body.playId || "");
+    const timestamp = Date.parse(body.timestamp);
+    const { duration, played, position } = body;
+    if (!s.uid || !/^\d{1,20}$/.test(trackId) || !/^\d{1,20}$/.test(albumId) ||
+        !/^[a-f0-9-]{36}$/i.test(playId) || !Number.isFinite(timestamp) ||
+        ![duration, played, position].every(n => Number.isInteger(n) && n >= 0 && n <= 86400) ||
+        duration === 0 || played === 0 || position > duration) {
+      send(res, 400, { ok: false, error: "invalid playback event" });
+      return true;
+    }
+    const ok = await ya.reportPlayback(s.token, s.uid, {
+      trackId, albumId, playId, duration, played, position,
+      timestamp: new Date(timestamp).toISOString(),
+      fromWave: body.fromWave === true, local: body.local === true,
+    });
+    if (ok) historyPageCache.delete(cacheKey(s, "history"));
+    send(res, ok ? 200 : 502, { ok });
+    return true;
+  }
   if (p === "/api/history") {
     const { offset, limit } = pageParams(u);
     const result = await ya.musicHistoryPage(s.token, u.searchParams.get("date") || "", offset, limit);

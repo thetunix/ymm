@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Музыка">
 <title>Музыка</title>
 <link rel="stylesheet" href="/css/fonts.css">
-<link rel="stylesheet" href="/css/app.css?v=20261121-ios-search1">
+<link rel="stylesheet" href="/css/app.css?v=desktop-0.1.13">
 </head>
 <body>
 <div id="app">
@@ -56,10 +56,14 @@
 <div id="mobile-dock">
 <!-- PLAYER BAR -->
 <div id="bar">
+  <div class="desktop-bar-seek" id="barSeek" role="slider" tabindex="0" aria-label="Позиция в треке" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+    <span id="barElapsed" aria-hidden="true">0:00</span>
+    <span id="barDuration" aria-hidden="true">0:00</span>
+  </div>
   <div class="mobile-progress" aria-hidden="true"><div class="mobile-progress-fill" id="mobileProgressFill"></div></div>
   <div class="binfo">
     <div class="bcover"><img id="bcov" onclick="openFull(false)"><button class="bfs" onclick="openFull()" title="На весь экран"><span class="ic" data-i="fullscreen"></span></button></div>
-    <div class="bmeta" onclick="openBarMeta(event)"><button class="bt now-track-title" type="button" onclick="openBarTrack(event)"><span id="bt">—</span><span class="ic explicit-ic now-explicit" id="bexplicit" data-i="explicit" title="Ненормативная лексика" aria-hidden="true"></span></button><button class="ba artist-link" id="ba" type="button" onclick="openBarArtist(event)"></button></div>
+    <div class="bmeta" onclick="openBarMeta(event)"><button class="bt now-track-title" type="button" onclick="openBarTrack(event)"><span id="bt">—</span><span class="ic explicit-ic now-explicit" id="bexplicit" data-i="explicit" title="Ненормативная лексика" aria-hidden="true"></span></button><div class="ba" id="ba"></div></div>
     <button class="mobilelike" id="mblike" onclick="event.stopPropagation();toggleLike()" title="Мне нравится"><span class="ic" data-i="heart"></span></button>
     <button class="miniplay" onclick="togglePlay(event)"><span class="ic" id="mpp"></span></button>
   </div>
@@ -248,9 +252,9 @@
 <script src="/js/original-icons.js?v=20260808-ui37"></script>
 <script src="/js/device-backup.js?v=20261007-device-backup1"></script>
 <script src="/js/local-audio.js?v=20261024-device-switch1"></script>
-<script src="/js/app.js?v=20261121-ios-search1"></script>
+<script src="/js/app.js?v=desktop-0.1.13"></script>
 <script src="/js/equalizer.js?v=20261024-audio2"></script>
-<script src="/js/native-chrome.js?v=20261121-ios-search1"></script>
+<script src="/js/native-chrome.js?v=desktop-0.1.13"></script>
 <script src="/js/np-report.js?v=1"></script>
 </body>
 </html>
