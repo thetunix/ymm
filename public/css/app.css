@@ -4060,7 +4060,7 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
 .feed-tab small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 @media(min-width:900px){
-  html #app #bar.desktop-bar{
+  html #mobile-dock #bar.desktop-bar{
     --bar-progress:0%;
     --bar-fg:#fff;
     --bar-quiet:#e7e7e7;
@@ -4069,7 +4069,7 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
     border-color:rgba(255,255,255,.13)!important;
     color:var(--bar-fg);
   }
-  html #app #bar.light-desktop-bar{
+  html #mobile-dock #bar.light-desktop-bar{
     --bar-fg:#050506;
     --bar-quiet:#151516;
     --bar-seek-accent:#14141b;
