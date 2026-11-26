@@ -19,7 +19,7 @@ const playlistListCache = new Map();
 const musicHistoryCache = new Map();
 const trackMetaCache = new Map();
 const feedBlocksCache = new Map();
-const searchLandingCache = new Map();
+
 const chartTracksCache = new Map();
 const rotorStationsCache = new Map();
 
@@ -212,7 +212,7 @@ function normLandingEntity(entity) {
   return null;
 }
 
-async function loadSearchLanding(token) {
+async function searchLanding(token) {
   const blocks = ["personalplaylists", "chart"];
   const r = await api(token, "/landing3", { params: { blocks: blocks.join(",") } });
   const musicSelections = {
@@ -296,9 +296,6 @@ async function loadChartTracks(token, chartId = "russia") {
   };
 }
 
-async function searchLanding(token) {
-  return cachedValue(searchLandingCache, tokenCacheKey(token), FEED_TTL, () => loadSearchLanding(token));
-}
 async function chartTracks(token, chartId = "russia") {
   const safeId = String(chartId || "russia").replace(/[^a-z0-9_-]/gi, "") || "russia";
   return cachedValue(chartTracksCache, tokenCacheKey(token) + ":" + safeId, CHART_TTL, () => loadChartTracks(token, safeId));
