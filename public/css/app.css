@@ -4062,6 +4062,8 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
 @media(min-width:900px){
   html #mobile-dock #bar.desktop-bar{
     --bar-progress-offset:-100%;
+    --bar-track-height:4px;
+    --bar-track-top:-1px;
     --bar-fg:#fff;
     --bar-quiet:#e7e7e7;
     --bar-seek-accent:#f6d66c;
@@ -4095,7 +4097,7 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
   #bar.desktop-bar .desktop-bar-progress{
     position:absolute;
     display:block;
-    inset:0;
+    inset:var(--bar-track-top) 0 0;
     overflow:hidden;
     border-radius:inherit;
     pointer-events:none;
@@ -4108,13 +4110,14 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
     transform:translateX(var(--bar-progress-offset));
   }
   .desktop-bar-wash{background:rgba(255,255,255,.12)}
-  .desktop-bar-track{bottom:auto;height:4px;background:rgba(255,255,255,.19)}
+  .desktop-bar-track{bottom:auto;height:var(--bar-track-height);background:rgba(255,255,255,.19)}
   .desktop-bar-fill{background:#fff}
-  .desktop-bar-thumb{position:absolute;inset:0 6px auto;height:12px}
+  .desktop-bar-thumb{position:absolute;inset:calc(var(--bar-track-top) + var(--bar-track-height) / 2) 0 auto;pointer-events:none}
   .desktop-bar-thumb i{
     position:absolute;
     top:0;
-    right:-6px;
+    right:0;
+    transform:translate(50%,-50%);
     width:12px;
     height:12px;
     border-radius:50%;
