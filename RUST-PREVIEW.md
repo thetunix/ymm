@@ -22,3 +22,5 @@ Verify device login, playing FLAC/MP3, next track after 30 seconds minimized, We
 The Rust desktop disables the optional WebGL Liquid Glass effect and excludes its package from the installer. Windows Mica, Acrylic and solid backgrounds are independent. Web and mobile keep their existing settings.
 
 0.2.1: the installer must pass a Windows install-and-launch smoke test before publication. Startup log: `%LOCALAPPDATA%/YMM-Rust-Preview/startup.log`; API log: `%APPDATA%/su.ymm.rustpreview/api-error.log`. The window initially uses a black background and applies the saved material once the frontend has loaded.
+
+Startup fix: normalize Windows extended-length paths before passing them to Node and use a relative JavaScript entry point. This addresses the reported Node `EISDIR ... lstat 'C:'` during module resolution. The installer smoke test uses an installation directory with spaces.

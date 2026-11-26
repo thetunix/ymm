@@ -135,27 +135,32 @@ fn run()->Result<(),Box<dyn std::error::Error>>{
         .invoke_handler(tauri::generate_handler![desktop])
         .setup(|app|{
             startup("Tauri setup entered");
-            let root=app.path().app_data_dir()?;
+            let root=dunce::simplified(&app.path().app_data_dir()?).to_path_buf();
             startup(format!("Data root: {}",root.display()));
             fs::create_dir_all(&root)?;
             let prefs=root.join("desktop.json");
             let mut values=read(&prefs);if !values.is_object(){values=json!({});}
             let data=std::env::var_os("YMM_DATA_DIR").map(PathBuf::from).or_else(||values["dataDir"].as_str().map(PathBuf::from)).unwrap_or_else(||root.join("data"));
+            let data=dunce::simplified(&data).to_path_buf();
             fs::create_dir_all(&data)?;
-            let resource=app.path().resource_dir()?;
+            let resource=dunce::simplified(&app.path().resource_dir()?).to_path_buf();
             let exe_dir=std::env::current_exe()?.parent().unwrap_or(&resource).to_path_buf();
             let candidates=[resource.join("runtime"),exe_dir.join("runtime"),resource.join("resources/runtime"),exe_dir.join("resources/runtime")];
             let runtime=candidates.iter().find(|p|p.join("node.exe").is_file()&&p.join("scripts/tauri-server.cjs").is_file()&&p.join("src/router.js").is_file()).cloned()
                 .ok_or_else(||std::io::Error::other(format!("Bundled API files not found in {:?}",candidates)))?;
+            let runtime=dunce::simplified(&runtime).to_path_buf();
             startup(format!("API runtime: {}",runtime.display()));
             let nonce=SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
             let ready=root.join(format!("ready-{}-{nonce}",std::process::id()));
             let mut cmd=Command::new(runtime.join("node.exe"));
-            cmd.arg(runtime.join("scripts/tauri-server.cjs")).current_dir(&runtime)
-                .env("YMM_DATA_DIR",&data).env("YMM_READY_FILE",&ready).env("YMM_PARENT_PID",std::process::id().to_string())
+            // Node's Windows module resolver may reject extended-length (\\?\) drive paths.
+            // Use an ordinary working directory and a relative entry point so Node never receives
+            // an extended-length absolute script path on the command line.
+            cmd.arg("scripts/tauri-server.cjs").current_dir(&runtime)
+                .env("YMM_DATA_DIR",dunce::simplified(&data)).env("YMM_READY_FILE",dunce::simplified(&ready)).env("YMM_PARENT_PID",std::process::id().to_string())
                 .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::from(fs::File::create(root.join("api-error.log"))?));
             #[cfg(windows)] cmd.creation_flags(0x08000000);
-            startup("Starting bundled API");
+            startup(format!("Starting bundled API: cwd={}, entry=scripts/tauri-server.cjs",runtime.display()));
             let mut child=cmd.spawn()?;
             startup(format!("API PID: {}",child.id()));
             let start=Instant::now();
