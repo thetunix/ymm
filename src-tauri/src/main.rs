@@ -158,7 +158,9 @@ fn run()->Result<(),Box<dyn std::error::Error>>{
             // an extended-length absolute script path on the command line.
             cmd.arg("scripts/tauri-server.cjs").current_dir(&runtime)
                 .env("YMM_DATA_DIR",dunce::simplified(&data)).env("YMM_READY_FILE",dunce::simplified(&ready)).env("YMM_PARENT_PID",std::process::id().to_string())
-                .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::from(fs::File::create(root.join("api-error.log"))?));
+                .stdin(Stdio::null())
+                .stdout(Stdio::from(fs::OpenOptions::new().create(true).append(true).open(root.join("api.log"))?))
+                .stderr(Stdio::from(fs::OpenOptions::new().create(true).append(true).open(root.join("api-error.log"))?));
             #[cfg(windows)] cmd.creation_flags(0x08000000);
             startup(format!("Starting bundled API: cwd={}, entry=scripts/tauri-server.cjs",runtime.display()));
             let mut child=cmd.spawn()?;

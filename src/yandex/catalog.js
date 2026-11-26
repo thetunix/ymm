@@ -7,12 +7,46 @@ const { cover, normTrack, normAlbum } = require("./normalize");
 // Several views are mounted in quick succession on startup. Coalesce the
 // identical lightweight account requests so they do not compete with the
 // first visible page for the same upstream connection.
-const LIKED_IDS_TTL = 15 * 1000;
-const PLAYLIST_LIST_TTL = 30 * 1000;
-const MUSIC_HISTORY_TTL = 30 * 1000;
+const LIKED_IDS_TTL = 60 * 1000;
+const PLAYLIST_LIST_TTL = 60 * 1000;
+const MUSIC_HISTORY_TTL = 90 * 1000;
+const TRACK_META_TTL = 5 * 60 * 1000;
+const FEED_TTL = 90 * 1000;
+const CHART_TTL = 90 * 1000;
+const STATIONS_TTL = 10 * 60 * 1000;
 const likedIdsCache = new Map();
 const playlistListCache = new Map();
 const musicHistoryCache = new Map();
+const trackMetaCache = new Map();
+const feedBlocksCache = new Map();
+const searchLandingCache = new Map();
+const chartTracksCache = new Map();
+const rotorStationsCache = new Map();
+
+function cloneJson(value) {
+  return value == null ? value : JSON.parse(JSON.stringify(value));
+}
+function tokenCacheKey(token) {
+  return crypto.createHash("sha256").update(String(token || "")).digest("hex");
+}
+function cachedValue(cache, key, ttl, loader) {
+  const hit = cache.get(key), now = Date.now();
+  if (hit && hit.value !== undefined && hit.expires > now) return Promise.resolve(cloneJson(hit.value));
+  if (hit && hit.pending) return hit.pending.then(cloneJson);
+  const entry = { value: undefined, expires: 0, pending: null };
+  entry.pending = Promise.resolve().then(loader).then(value => {
+    entry.value = cloneJson(value);
+    entry.expires = Date.now() + ttl;
+    entry.pending = null;
+    return cloneJson(entry.value);
+  }, error => {
+    if (cache.get(key) === entry) cache.delete(key);
+    throw error;
+  });
+  cache.set(key, entry);
+  while (cache.size > 64) cache.delete(cache.keys().next().value);
+  return entry.pending;
+}
 
 function accountCacheKey(uid) { return String(uid == null ? "" : uid); }
 function clearLikedIdsCache(uid) { likedIdsCache.delete(accountCacheKey(uid)); }
@@ -178,7 +212,7 @@ function normLandingEntity(entity) {
   return null;
 }
 
-async function searchLanding(token) {
+async function loadSearchLanding(token) {
   const blocks = ["personalplaylists", "chart"];
   const r = await api(token, "/landing3", { params: { blocks: blocks.join(",") } });
   const musicSelections = {
@@ -242,9 +276,9 @@ async function searchLanding(token) {
   return [musicSelections, missed, moreNew, chartBlock, editorial].filter(Boolean);
 }
 
-async function chartTracks(token, chartId = "russia") {
+async function loadChartTracks(token, chartId = "russia") {
   const safeId = String(chartId || "russia").replace(/[^a-z0-9_-]/gi, "") || "russia";
-  const r = await api(token, "/landing3/chart/" + safeId);
+  const r = await api(token, "/landing3/chart/" + safeId, { timeout: 12000 });
   const chart = (r && r.chart) || {};
   const items = (chart.tracks || []).map(item => {
     const track = normTrack(item.track || item);
@@ -262,11 +296,61 @@ async function chartTracks(token, chartId = "russia") {
   };
 }
 
+async function searchLanding(token) {
+  return cachedValue(searchLandingCache, tokenCacheKey(token), FEED_TTL, () => loadSearchLanding(token));
+}
+async function chartTracks(token, chartId = "russia") {
+  const safeId = String(chartId || "russia").replace(/[^a-z0-9_-]/gi, "") || "russia";
+  return cachedValue(chartTracksCache, tokenCacheKey(token) + ":" + safeId, CHART_TTL, () => loadChartTracks(token, safeId));
+}
+async function feedBlocks(token) {
+  return cachedValue(feedBlocksCache, tokenCacheKey(token), FEED_TTL, () => loadFeedBlocks(token));
+}
+async function rotorStations(token) {
+  return cachedValue(rotorStationsCache, tokenCacheKey(token), STATIONS_TTL, () => loadRotorStations(token));
+}
+
 /* ---------- треки ---------- */
+// Reuse normalized metadata between home, liked library, history and playlists.
+// Per-track pending entries also coalesce overlapping pages into one upstream call.
 async function getTracks(token, ids) {
-  if (!ids || !ids.length) return [];
-  const r = await api(token, "/tracks", { method: "POST", form: { "track-ids": ids.join(","), "with-positions": "true" } });
-  return (r || []).map(normTrack).filter(Boolean);
+  const wanted = [...new Set((ids || []).map(String).filter(Boolean))];
+  if (!wanted.length) return [];
+  const account = tokenCacheKey(token), result = new Map(), waiting = [], missing = [];
+  const now = Date.now();
+  for (const id of wanted) {
+    const key = account + ":" + id, hit = trackMetaCache.get(key);
+    if (hit && hit.value && hit.expires > now) result.set(id, cloneJson(hit.value));
+    else if (hit && hit.pending) waiting.push(hit.pending.then(track => { if (track) result.set(id, track); }));
+    else missing.push(id);
+  }
+  if (missing.length) {
+    const batch = api(token, "/tracks", {
+      method: "POST", timeout: 18000,
+      form: { "track-ids": missing.join(","), "with-positions": "true" },
+    }).then(raw => {
+      const byId = new Map((raw || []).map(normTrack).filter(Boolean).map(track => [String(track.id), track]));
+      for (const id of missing) {
+        const key = account + ":" + id, track = byId.get(id);
+        if (track) trackMetaCache.set(key, { value: track, expires: Date.now() + TRACK_META_TTL });
+        else trackMetaCache.delete(key);
+      }
+      return byId;
+    });
+    for (const id of missing) {
+      const key = account + ":" + id;
+      const pending = batch.then(byId => byId.get(id) || null, error => {
+        const hit = trackMetaCache.get(key);
+        if (hit && hit.pending === pending) trackMetaCache.delete(key);
+        throw error;
+      });
+      trackMetaCache.set(key, { pending, expires: 0 });
+      waiting.push(pending.then(track => { if (track) result.set(id, track); }));
+    }
+  }
+  await Promise.all(waiting);
+  while (trackMetaCache.size > 2500) trackMetaCache.delete(trackMetaCache.keys().next().value);
+  return wanted.map(id => result.get(id)).filter(Boolean).map(cloneJson);
 }
 
 async function trackCredits(token, id) {
@@ -371,11 +455,11 @@ async function resolveStreamInfo(token, trackId, opts = {}) {
     try {
       const ts = Math.floor(Date.now() / 1000);
       const sign = signFileInfo(ts, trackId, quality, codecs, transports);
-      const r = await api(token, "/get-file-info", { params: { ts, trackId, quality, codecs, transports, sign } });
+      const r = await api(token, "/get-file-info", { params: { ts, trackId, quality, codecs, transports, sign }, timeout: 12000, retry: false });
       const di = (r && r.downloadInfo) || {};
       const url = di.url || (di.urls && di.urls[0]);
       if (url) return { url, codec: di.codec, quality: di.quality, bitrate: di.bitrate };
-    } catch (e) { lastErr = e; }
+    } catch (e) { lastErr = e; if (!e.status || e.status === 401 || e.status === 429 || e.status >= 500) throw e; }
   }
   if (lastErr) throw lastErr;
   const e = new Error("Нет ссылки на поток (нужен Плюс?)"); e.status = 403; throw e;
@@ -550,15 +634,19 @@ async function reportPlayback(token, uid, event) {
 async function rawMusicHistory(token) {
   const key = musicHistoryTokenKey(token);
   const hit = musicHistoryCache.get(key);
-  if (hit && Date.now() - hit.at < MUSIC_HISTORY_TTL) return hit.data;
-  const data = await api(token, "/music-history", { params: { fullModelsCount: "20" } });
-  musicHistoryCache.set(key, { at: Date.now(), data });
-  if (musicHistoryCache.size > 20) {
-    for (const [cacheKey, item] of musicHistoryCache) {
-      if (Date.now() - item.at >= MUSIC_HISTORY_TTL) musicHistoryCache.delete(cacheKey);
-    }
-  }
-  return data;
+  if (hit && hit.pending) return hit.pending;
+  if (hit && hit.data !== undefined && Date.now() - hit.at < MUSIC_HISTORY_TTL) return hit.data;
+  const entry = { at: 0, data: undefined, pending: null };
+  entry.pending = api(token, "/music-history", { params: { fullModelsCount: "20" }, timeout: 15000 })
+    .then(data => {
+      entry.at = Date.now(); entry.data = data; entry.pending = null;
+      return data;
+    }, error => {
+      if (musicHistoryCache.get(key) === entry) musicHistoryCache.delete(key);
+      throw error;
+    });
+  musicHistoryCache.set(key, entry);
+  return entry.pending;
 }
 
 async function musicHistoryPage(token, date, offset = 0, limit = 20) {
@@ -608,11 +696,11 @@ async function musicHistoryTracks(token, limit = 80) {
 }
 
 /* ---------- Фид «Для вас и Тренды» ---------- */
-async function feedBlocks(token) {
+async function loadFeedBlocks(token) {
   const wanted = ["personalplaylists", "new-releases", "new-playlists", "chart"];
   const result = await api(token, "/landing3", {
     params: { blocks: wanted.join(",") },
-    timeout: 6500,
+    timeout: 4500,
   });
   const blocks = ((result && result.blocks) || []).map(block => ({
     id: String(block.id || ""),
@@ -623,11 +711,11 @@ async function feedBlocks(token) {
 
   if (!blocks.some(block => block.type === "new-releases" && block.items.some(item => item.entityType === "album"))) {
     try {
-      const releases = await api(token, "/landing3/new-releases", { timeout: 4000 });
+      const releases = await api(token, "/landing3/new-releases", { timeout: 2000, retry: false });
       const ids = ((releases && releases.newReleases) || []).filter(id => /^\d+$/.test(String(id))).slice(0, 16);
       if (ids.length) {
         const albums = await api(token, "/albums", {
-          method: "POST", form: { "album-ids": ids.join(",") }, timeout: 4000,
+          method: "POST", form: { "album-ids": ids.join(",") }, timeout: 2000,
         });
         const items = (Array.isArray(albums) ? albums : []).map(album => normLandingEntity({ type: "album", data: album })).filter(item => item && item.id !== "undefined");
         if (items.length) blocks.unshift({ type: "new-releases", title: releases.title || "Новые релизы", items });
@@ -646,9 +734,9 @@ function stationImage(url) {
   return /^https?:/.test(withSize) ? withSize : "https://" + withSize.replace(/^\/+/, "");
 }
 
-async function rotorStations(token) {
+async function loadRotorStations(token) {
   let r = null;
-  try { r = await api(token, "/rotor/stations/list", { params: { language: "ru" } }); } catch (e) { r = null; }
+  r = await api(token, "/rotor/stations/list", { params: { language: "ru" }, timeout: 12000 });
   const list = Array.isArray(r) ? r : ((r && r.stations) || []);
   const seen = new Set();
   const out = [];

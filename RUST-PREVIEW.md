@@ -24,3 +24,5 @@ The Rust desktop disables the optional WebGL Liquid Glass effect and excludes it
 0.2.1: the installer must pass a Windows install-and-launch smoke test before publication. Startup log: `%LOCALAPPDATA%/YMM-Rust-Preview/startup.log`; API log: `%APPDATA%/su.ymm.rustpreview/api-error.log`. The window initially uses a black background and applies the saved material once the frontend has loaded.
 
 Startup fix: normalize Windows extended-length paths before passing them to Node and use a relative JavaScript entry point. This addresses the reported Node `EISDIR ... lstat 'C:'` during module resolution. The installer smoke test uses an installation directory with spaces.
+
+0.2.2 performance changes: short-lived in-memory read cache in the frontend, per-track metadata cache and in-flight coalescing in the Node compatibility API, feed/chart/stations caching, 15–18s catalog limits, faster feed fallback, one retry for transient GET failures, CDN stream timeout, and API timing logs in `%APPDATA%/su.ymm.rustpreview/api.log`.

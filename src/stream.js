@@ -50,7 +50,7 @@ async function fetchRemoteWithRetry(url, headers) {
   let lastError = null;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const upstream = await fetch(url, { headers });
+      const upstream = await fetch(url, { headers, signal: AbortSignal.timeout(20000) });
       if (upstream.status < 500 || attempt === 2) return upstream;
       lastError = new Error("Audio CDN returned HTTP " + upstream.status);
       if (upstream.body) await upstream.body.cancel().catch(() => {});

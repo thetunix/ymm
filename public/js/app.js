@@ -570,7 +570,7 @@ function toast(m,kind){
   t._t=setTimeout(function(){t.classList.remove('on');},duration);
 }
 async function api(path,opts){const r=await fetch(path,opts||{});if(r.status===401){location.href='/login';throw new Error('401');}return r;}
-function xhrUp(url,file,onp){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',url);x.timeout=10*60*1000;x.upload.onprogress=e=>{if(e.lengthComputable&&onp)onp(Math.round(e.loaded/e.total*100));};x.onload=()=>{if(x.status===401){location.href='/login';return;}if(x.status>=200&&x.status<300){res(x.responseText);return;}let detail='HTTP '+x.status;try{const body=JSON.parse(x.responseText||'{}');if(body.error)detail=body.error;}catch(_){}rej(new Error(detail));};x.onerror=()=>rej(new Error('net'));x.ontimeout=()=>rej(new Error('timeout'));x.send(file);});}
+function xhrUp(url,file,onp){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',url);x.timeout=10*60*1000;x.upload.onprogress=e=>{if(e.lengthComputable&&onp)onp(Math.round(e.loaded/e.total*100));};x.onload=()=>{if(x.status===401){location.href='/login';return;}if(x.status>=200&&x.status<300){clearApiReadCache();res(x.responseText);return;}let detail='HTTP '+x.status;try{const body=JSON.parse(x.responseText||'{}');if(body.error)detail=body.error;}catch(_){}rej(new Error(detail));};x.onerror=()=>rej(new Error('net'));x.ontimeout=()=>rej(new Error('timeout'));x.send(file);});}
 function prog(p,label){
   const percent=Math.max(0,Math.min(100,Math.round(Number(p)||0))),now=Date.now();
   // Upload events can arrive dozens of times per second. Avoid flashing and
@@ -579,7 +579,34 @@ function prog(p,label){
   prog._label=label;prog._time=now;
   toast((label||'Загрузка')+' · '+percent+'%',percent>=100?'success':'progress');
 }
-async function jget(path){const r=await api(path),d=await r.json();return window.ymmLocalAudio?window.ymmLocalAudio.decorate(d):d;}
+const apiReadCache=new Map();
+function apiReadTtl(path){
+  if(/^\/api\/(?:library|playlists|history)(?:\?|$)/.test(path))return 20000;
+  if(/^\/api\/(?:feed|chart|stations)(?:\?|$)/.test(path))return 60000;
+  if(/^\/api\/(?:playlist|artist|album|track|tracks|mytracks|uploaded)(?:\?|$)/.test(path))return 30000;
+  if(/^\/api\/search\/landing(?:\?|$)/.test(path))return 30000;
+  return 0;
+}
+function clearApiReadCache(){apiReadCache.clear();}
+function cloneApiData(value){try{return JSON.parse(JSON.stringify(value));}catch(_){return value;}}
+function decorateApiData(value){var data=cloneApiData(value);return window.ymmLocalAudio?window.ymmLocalAudio.decorate(data):data;}
+async function jget(path){
+  var ttl=apiReadTtl(path);
+  if(!ttl){const r=await api(path),d=await r.json();return decorateApiData(d);}
+  var hit=apiReadCache.get(path),now=Date.now();
+  if(hit&&hit.value!==undefined&&hit.expires>now)return decorateApiData(hit.value);
+  if(hit&&hit.pending)return decorateApiData(await hit.pending);
+  var entry={value:undefined,expires:0,pending:null};
+  entry.pending=(async function(){
+    const r=await api(path),d=await r.json();
+    if(r.ok&&!(d&&d.ok===false)){entry.value=cloneApiData(d);entry.expires=Date.now()+ttl;}
+    entry.pending=null;
+    return d;
+  })().catch(function(error){if(apiReadCache.get(path)===entry)apiReadCache.delete(path);throw error;});
+  apiReadCache.set(path,entry);
+  while(apiReadCache.size>100)apiReadCache.delete(apiReadCache.keys().next().value);
+  return decorateApiData(await entry.pending);
+}
 async function jgetTimed(path,ms,raw){
   const controller=typeof AbortController==='function'?new AbortController():null;
   const timer=controller?setTimeout(function(){controller.abort();},Math.max(1000,Number(ms)||10000)):0;
@@ -594,6 +621,7 @@ async function jaction(path,method,body){
   if(body!==undefined){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(body);}
   const r=await api(path,opts),d=await r.json().catch(()=>({}));
   if(!r.ok||!d.ok)throw new Error(d.error||('HTTP '+r.status));
+  clearApiReadCache();
   return d;
 }
 // Electron does not implement window.prompt. Keep editing in an accessible
@@ -1202,7 +1230,7 @@ async function showHome(){
   setActive('home');const token=++homeViewToken,c=$('content');
   c.innerHTML='<div class="home-page"><section class="home-stage" id="homeStage" data-feed="personal"><canvas id="homeShader" aria-hidden="true"></canvas><div class="home-shade"></div><div class="home-version">YMM 5.40.4</div><div class="home-wave-main"><button class="home-wave-title" onclick="startHomeWave()"><span class="ic" data-i="play"></span><strong>Моя волна</strong></button><button class="home-tune" onclick="openWaveSettings()"><span class="ic" data-i="settings"></span>Настроить</button></div>'+waveSettingsMarkup()+'</section></div>';paintIcons(c);startHomeShader();c.scrollTop=0;
   const preloadChoice=currentWaveChoice();fetchHomeWave(preloadChoice.id).then(function(d){if(token===homeViewToken&&currentWaveChoice().id===preloadChoice.id){window._homeWave=(d&&d.items)||[];window._homeWaveStation=preloadChoice.id;}}).catch(function(){});
-  const loaded=await Promise.allSettled([jget('/api/playlists?offset=0&limit=8'),jget('/api/library?offset=0&limit=3'),jget('/api/history?offset=0&limit=3')]);if(token!==homeViewToken)return;const keepWavePicker=!!($('waveSettings')&&$('waveSettings').classList.contains('on'));
+  const loaded=await Promise.allSettled([feedSoft(jget('/api/playlists?offset=0&limit=8'),7000),feedSoft(jget('/api/library?offset=0&limit=3'),7000),feedSoft(jget('/api/history?offset=0&limit=3'),7000)]);if(token!==homeViewToken)return;const keepWavePicker=!!($('waveSettings')&&$('waveSettings').classList.contains('on'));
   const pls=loaded[0].status==='fulfilled'?(loaded[0].value.items||[]):[],liked=loaded[1].status==='fulfilled'?(loaded[1].value.items||[]):[];
   let recent=loaded[2].status==='fulfilled'?(loaded[2].value.items||[]):[];
   const likedTotal=loaded[1].status==='fulfilled'?(Number(loaded[1].value.total)||liked.length):liked.length;
@@ -3329,12 +3357,12 @@ async function showForYou(){
   var token=++feedViewToken,c=$('content');c.innerHTML='<div class="spin"></div>';window.scrollTo(0,0);c.scrollTop=0;
   var fresh=_feedAll&&(Date.now()-_feedAllAt<180000);
   var loaded=fresh?_feedAll:await Promise.allSettled([
-    feedSoft(jget('/api/feed'),15500),
-    feedSoft(_stationsCache?Promise.resolve({items:_stationsCache}):jget('/api/stations')),
-    feedSoft(jget('/api/library?offset=0&limit=4')),
-    feedSoft(jget('/api/history?offset=0&limit=4')),
-    feedSoft(jget('/api/chart?id=russia')),
-    feedSoft(jget('/api/wave'))
+    feedSoft(jget('/api/feed'),10000),
+    feedSoft(_stationsCache?Promise.resolve({items:_stationsCache}):jget('/api/stations'),6000),
+    feedSoft(jget('/api/library?offset=0&limit=4'),6000),
+    feedSoft(jget('/api/history?offset=0&limit=4'),6000),
+    feedSoft(jget('/api/chart?id=russia'),6000),
+    feedSoft(jget('/api/wave'),6000)
   ]);
   if(token!==feedViewToken||location.hash!=='#foryou')return;
   if(!fresh){_feedAll=loaded;_feedAllAt=Date.now();}
