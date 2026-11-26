@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "YMM Music Rust Preview",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "identifier": "su.ymm.rustpreview",
   "build": {
     "frontendDist": "../desktop-static"
@@ -23,9 +23,9 @@
     "icon": [
       "icons/icon.ico"
     ],
-    "resources": {
-      "runtime/": "runtime/"
-    },
+    "resources": [
+      "runtime/**/*"
+    ],
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper",

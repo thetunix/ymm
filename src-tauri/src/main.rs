@@ -1,11 +1,22 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::{fs, path::{Path, PathBuf}, process::{Child, Command, Stdio}, sync::Mutex, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
+use std::{fs, io::Write, path::{Path, PathBuf}, process::{Child, Command, Stdio}, sync::Mutex, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use serde_json::{json, Value};
 use tauri::{Manager, State, WebviewWindow, WebviewWindowBuilder, WebviewUrl, RunEvent, window::{Color, Effect, EffectsBuilder}};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
+fn log_path()->PathBuf {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("YMM-Rust-Preview").join("startup.log")
+}
+fn startup(message: impl std::fmt::Display) {
+    let path=log_path();
+    if let Some(dir)=path.parent(){let _=fs::create_dir_all(dir);}
+    if let Ok(mut file)=fs::OpenOptions::new().create(true).append(true).open(path){
+        let now=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        let _=writeln!(file,"[{now}] {message}");
+    }
+}
 struct Desktop {
     child: Mutex<Option<Child>>,
     data: PathBuf,
@@ -78,6 +89,12 @@ fn owned(url:&tauri::Url)->bool { url.scheme()=="http" && url.host_str()==Some("
 async fn desktop(window:WebviewWindow, state:State<'_,Desktop>, action:String, payload:Option<Value>)->Result<Value,String>{
     if !owned(&window.url().map_err(err)?) {return Err("Untrusted origin".into());}
     let payload=payload.unwrap_or(Value::Null);
+    if action=="ymm-ready" {
+        startup("Frontend DOM ready; Rust IPC connected");
+        let mode=state.values.lock().map_err(err)?["material"].as_u64().unwrap_or(1);
+        if let Err(e)=material(&window,mode){startup(format!("Window material unavailable: {e}"));}
+        return Ok(Value::Null);
+    }
     if action=="ymm-ui-sleep" {set_memory_target(&window,payload.as_bool().unwrap_or(false))?;return Ok(Value::Null);}
 
     // Folder dialog runs outside the event loop; changing the location is applied on the next launch.
@@ -117,13 +134,20 @@ fn run()->Result<(),Box<dyn std::error::Error>>{
         .plugin(tauri_plugin_single_instance::init(|app,_,_|{if let Some(w)=app.get_webview_window("main"){let _=w.unminimize();let _=w.show();let _=w.set_focus();}}))
         .invoke_handler(tauri::generate_handler![desktop])
         .setup(|app|{
+            startup("Tauri setup entered");
             let root=app.path().app_data_dir()?;
+            startup(format!("Data root: {}",root.display()));
             fs::create_dir_all(&root)?;
             let prefs=root.join("desktop.json");
             let mut values=read(&prefs);if !values.is_object(){values=json!({});}
             let data=std::env::var_os("YMM_DATA_DIR").map(PathBuf::from).or_else(||values["dataDir"].as_str().map(PathBuf::from)).unwrap_or_else(||root.join("data"));
             fs::create_dir_all(&data)?;
-            let runtime=app.path().resource_dir()?.join("runtime");
+            let resource=app.path().resource_dir()?;
+            let exe_dir=std::env::current_exe()?.parent().unwrap_or(&resource).to_path_buf();
+            let candidates=[resource.join("runtime"),exe_dir.join("runtime"),resource.join("resources/runtime"),exe_dir.join("resources/runtime")];
+            let runtime=candidates.iter().find(|p|p.join("node.exe").is_file()&&p.join("scripts/tauri-server.cjs").is_file()&&p.join("src/router.js").is_file()).cloned()
+                .ok_or_else(||std::io::Error::other(format!("Bundled API files not found in {:?}",candidates)))?;
+            startup(format!("API runtime: {}",runtime.display()));
             let nonce=SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
             let ready=root.join(format!("ready-{}-{nonce}",std::process::id()));
             let mut cmd=Command::new(runtime.join("node.exe"));
@@ -131,7 +155,9 @@ fn run()->Result<(),Box<dyn std::error::Error>>{
                 .env("YMM_DATA_DIR",&data).env("YMM_READY_FILE",&ready).env("YMM_PARENT_PID",std::process::id().to_string())
                 .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::from(fs::File::create(root.join("api-error.log"))?));
             #[cfg(windows)] cmd.creation_flags(0x08000000);
+            startup("Starting bundled API");
             let mut child=cmd.spawn()?;
+            startup(format!("API PID: {}",child.id()));
             let start=Instant::now();
             let result=loop {
                 if child.try_wait()?.is_some(){break Err("YMM API exited; see api-error.log (port 18770 must be free)");}
@@ -140,23 +166,36 @@ fn run()->Result<(),Box<dyn std::error::Error>>{
                 thread::sleep(Duration::from_millis(50));
             };
             let _=fs::remove_file(ready);
-            if let Err(message)=result {let _=child.kill();let _=child.wait();return Err(std::io::Error::other(message).into());}
-            let mode=values["material"].as_u64().unwrap_or(1);
+            if let Err(message)=result {
+                let _=child.kill();let _=child.wait();
+                let details=fs::read_to_string(root.join("api-error.log")).unwrap_or_default();
+                startup(format!("{message}: {}",details.chars().take(4000).collect::<String>()));
+                return Err(std::io::Error::other(format!("{message}. See {}",log_path().display())).into());
+            }
+            startup("API ready");
             app.manage(Desktop{child:Mutex::new(Some(child)),data,prefs,values:Mutex::new(values)});
             let url="http://127.0.0.1:18770/".parse()?;
             let win=WebviewWindowBuilder::new(app,"main",WebviewUrl::External(url))
                 .title("YMM Music — Rust Preview").inner_size(1280.0,800.0).min_inner_size(900.0,560.0)
-                .decorations(false).transparent(true).center().visible(false)
+                .decorations(false).transparent(true).background_color(Color(0,0,0,255)).center().visible(true)
                 .initialization_script(include_str!("../desktop-bridge.js"))
                 .on_navigation(|url|{if owned(url){true}else{if matches!(url.scheme(),"http"|"https"){let _=open::that(url.as_str());}false}})
                 .on_new_window(|url,_|{if matches!(url.scheme(),"http"|"https"){let _=open::that(url.as_str());}tauri::webview::NewWindowResponse::Deny})
                 .build()?;
-            let _=material(&win,mode);
+            startup("WebView window created");
             win.show()?;
+            startup("Window shown");
             Ok(())
         })
         .build(tauri::generate_context!())?;
     app.run(|handle,event|{if matches!(event,RunEvent::Exit){if let Some(state)=handle.try_state::<Desktop>(){state.stop();}}});
     Ok(())
 }
-fn main(){if let Err(e)=run(){rfd::MessageDialog::new().set_title("YMM startup error").set_description(e.to_string()).show();}}
+fn main(){
+    std::panic::set_hook(Box::new(|info|startup(format!("PANIC: {info}"))));
+    startup("YMM Rust Preview 0.2.1 launch");
+    if let Err(e)=run(){
+        startup(format!("Startup failed: {e:#}"));
+        rfd::MessageDialog::new().set_title("YMM startup error").set_description(format!("{e}\n\nLog: {}",log_path().display())).show();
+    }
+}

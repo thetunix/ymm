@@ -20,3 +20,5 @@ Installer: `src-tauri/target/release/bundle/nsis/`.
 Verify device login, playing FLAC/MP3, next track after 30 seconds minimized, WebGL resumes when restored, switching materials, resizing/zoom, backups, and no server remains after exit. Measure the sum of private working sets of the app, WebView2 children and node.exe (same tracks and views in both clients).
 
 The Rust desktop disables the optional WebGL Liquid Glass effect and excludes its package from the installer. Windows Mica, Acrylic and solid backgrounds are independent. Web and mobile keep their existing settings.
+
+0.2.1: the installer must pass a Windows install-and-launch smoke test before publication. Startup log: `%LOCALAPPDATA%/YMM-Rust-Preview/startup.log`; API log: `%APPDATA%/su.ymm.rustpreview/api-error.log`. The window initially uses a black background and applies the saved material once the frontend has loaded.

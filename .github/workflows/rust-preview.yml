@@ -35,10 +35,21 @@ jobs:
           node --test tests/*.test.cjs
       - name: Build Windows Rust preview
         run: npx --yes @tauri-apps/cli@2 build --bundles nsis
+      - name: Smoke test installed EXE
+        shell: pwsh
+        run: ./scripts/smoke-tauri.ps1
+      - name: Upload startup diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: YMM-Rust-startup-diagnostics
+          path: |
+            ${{ runner.temp }}/ymm-startup-diagnostics/
+          if-no-files-found: ignore
       - name: Upload preview installer
         uses: actions/upload-artifact@v4
         with:
-          name: YMM-Rust-0.2.0-windows-preview
+          name: YMM-Rust-0.2.1-windows-preview
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
       - name: Publish experimental EXE to GitHub Releases
@@ -49,13 +60,13 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $setup = @(Get-ChildItem src-tauri/target/release/bundle/nsis -Filter '*.exe')
           if ($setup.Count -ne 1) { throw 'Expected one installer' }
-          $name = 'YMM-Music-0.2.0-Rust-Preview-win-x64-Setup.exe'
+          $name = 'YMM-Music-0.2.1-Rust-Preview-win-x64-Setup.exe'
           Copy-Item $setup[0].FullName $name
-          $tag = "rust-preview-0.2.0-$env:GITHUB_RUN_ID"
+          $tag = "rust-preview-0.2.1-$env:GITHUB_RUN_ID"
           gh release view $tag --json tagName 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $name --clobber
           } else {
-            gh release create $tag $name --target $env:GITHUB_SHA --prerelease --title 'YMM 0.2.0 — Rust Preview' --notes 'Experimental Tauri desktop with 30-second background UI sleep. Node.js compatibility API; playback and RAM savings require Windows testing. Separate from the stable Electron release.'
+            gh release create $tag $name --target $env:GITHUB_SHA --prerelease --title 'YMM 0.2.1 — Rust Preview' --notes 'Experimental Tauri desktop with 30-second background UI sleep. Node.js compatibility API; playback and RAM savings require Windows testing. Separate from the stable Electron release.'
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

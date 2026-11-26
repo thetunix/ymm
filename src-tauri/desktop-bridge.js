@@ -135,7 +135,14 @@ ipcRenderer.on("ymm-window-state", (_event, next) => applyState(next));
 let resizeTimer;
 function syncWindow(){invoke("ymm-window-sync").then(next=>emit("ymm-window-state",next)).catch(console.warn);}
 window.addEventListener("resize",()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(syncWindow,100);});
-window.addEventListener("DOMContentLoaded",syncWindow,{once:true});
+window.addEventListener("DOMContentLoaded",()=>{
+  syncWindow();
+  let attempts=0;
+  function ready(){Promise.resolve().then(()=>invoke("ymm-ready")).catch(error=>{
+    if(++attempts<20)setTimeout(ready,250);else console.error("YMM startup IPC",error);
+  });}
+  ready();
+},{once:true});
 window.addEventListener("focus",syncWindow);
 }
 
