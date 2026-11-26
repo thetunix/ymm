@@ -128,7 +128,9 @@ Object.assign(P,{
   album:oi('album_xxs',P.library),
   artist:oi('artist_xxs',P.mic),
   trackLyrics:oi('lyrics_xxs',P.lyrics),
-  reset:oi('reset_xxs',P.trash)
+  reset:oi('reset_xxs',P.trash),
+  refresh:{v:'0 0 24 24',p:'<path d="M20 10a8 8 0 1 0-.9 6M20 4v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'},
+  history:{v:'0 0 24 24',p:'<path d="M3 10a9 9 0 1 1 1.6 7M3 5v5h5m4-3v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'}
 });
 
 
@@ -3290,13 +3292,13 @@ async function showForYou(){
   var featured=suggestions.filter((item,index)=>suggestions.findIndex(other=>other.artist===item.artist)===index).slice(0,2);
   var recommendedArtists=feedUniq(featured.map(function(t){return t.artist;}),2);
   var chartArtists=feedUniq((chart.items||[]).map(function(t){return t.artist;}),2);
-  var h='<div class="feed-page"><div class="recommendations-heading"><h1 class="pt feed-title">Для вас и Тренды</h1><button class="rnd" type="button" onclick="refreshRecommendations()" aria-label="Обновить рекомендации" title="Обновить рекомендации">'+svg('reset')+'</button></div>';
+  var h='<div class="feed-page"><div class="recommendations-heading"><h1 class="pt feed-title">Для вас и Тренды</h1><button class="rnd" type="button" onclick="refreshRecommendations()" aria-label="Обновить рекомендации" title="Обновить рекомендации">'+svg('refresh')+'</button></div>';
   h+='<div class="feed-tabs"><button class="feed-tab'+(trends?'':' on')+'" onclick="feedSetTab(\'personal\')">'+homeCoverStack(featured,2)+'<span><b>Для вас</b><small>'+esc(recommendedArtists||'Персонально для вас')+'</small></span></button>';
   h+='<button class="feed-tab'+(trends?' on':'')+'" onclick="feedSetTab(\'trends\')">'+homeCoverStack(chart.items||[],2)+'<span><b>Тренды</b><small>'+esc(chartArtists||'Сейчас слушают')+'</small></span></button></div>';
   var styleArtists=[];
   if(!trends){
     h+='<div class="home-quicks feed-quicks"><button class="home-quick" onclick="go(\'library\')"><img class="home-quick-icon" src="/img/heart.png" alt=""><span class="home-quick-copy"><b>Мне нравится <i>›</i></b><small>'+likedTotal+' '+ruPlural(likedTotal,'трек','трека','треков')+'</small></span>'+homeCoverStack(liked.slice(0,2),2)+'</button>';
-    h+='<button class="home-quick" onclick="openHomeHistory()"><span class="home-history-icon">'+svg('reset')+'</span><span class="home-quick-copy"><b>История <i>›</i></b><small>'+esc(recArtists||'Недавние треки')+'</small></span>'+homeCoverStack(recent.slice(0,2),2)+'</button></div>';
+    h+='<button class="home-quick" onclick="openHomeHistory()"><span class="home-history-icon">'+svg('history')+'</span><span class="home-quick-copy"><b>История <i>›</i></b><small>'+esc(recArtists||'Недавние треки')+'</small></span>'+homeCoverStack(recent.slice(0,2),2)+'</button></div>';
     h+=feedSetsHtml(stations);
     if(newAlbums.length){h+='<h2 class="sh">'+esc(releases.title||'Новые релизы')+'</h2><div class="row feed-releases">'+newAlbums.map(feedReleaseCard).join('')+'</div>';}
     var personal=feedBlockByType(blocks,['personal-playlist','personalplaylists']);
