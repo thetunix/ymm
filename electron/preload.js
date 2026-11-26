@@ -66,9 +66,7 @@ function addDesktopChrome() {
     html.ymm-electron #top{padding-right:calc(var(--ymm-titlebar-button)*3 + 16px)!important}
     html.ymm-electron #full{inset:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}
     #ymm-electron-titlebar{position:fixed;z-index:10000;left:0;right:0;top:0;height:var(--ymm-titlebar-height);display:flex;align-items:stretch;overflow:hidden;box-sizing:border-box;box-shadow:none;user-select:none;-webkit-user-select:none;pointer-events:none}
-    html.ymm-electron:not(.ymm-solid-mode) #ymm-electron-titlebar{background:transparent!important}
-    html.ymm-electron.ymm-solid-mode #ymm-electron-titlebar{background:#000!important}
-    body.full-open #ymm-electron-titlebar{background:transparent!important}
+    html.ymm-electron.ymm-solid-mode body:not(.full-open) #ymm-electron-titlebar{background:#000}
     .ymm-electron-drag{flex:1;height:100%;-webkit-app-region:drag;pointer-events:auto}
     .ymm-electron-controls{display:flex;height:100%;align-self:stretch;-webkit-app-region:no-drag;pointer-events:auto}
     .ymm-electron-control,

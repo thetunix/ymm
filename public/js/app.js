@@ -2171,12 +2171,14 @@ function refreshPlaybackProgress(){
   ['cur','fcur'].forEach(function(id){var el=$(id);if(el)el.textContent=fmtS(ct);});
   ['dur','fdur'].forEach(function(id){var el=$(id);if(el)el.textContent=fmtS(d);});
   const bar=$('bar');
-  bar.style.setProperty('--bar-progress',pc+'%');
-  $('barElapsed').textContent=fmtS(ct);
-  $('barDuration').textContent=fmtS(d);
   const barSeek=$('barSeek');
-  barSeek.setAttribute('aria-valuenow',String(Math.round(pc)));
-  barSeek.setAttribute('aria-valuetext',fmtS(ct)+' из '+fmtS(d));
+  if(bar&&barSeek){
+    bar.style.setProperty('--bar-progress',pc+'%');
+    $('barElapsed').textContent=fmtS(ct);
+    $('barDuration').textContent=fmtS(d);
+    barSeek.setAttribute('aria-valuenow',String(Math.round(pc)));
+    barSeek.setAttribute('aria-valuetext',fmtS(ct)+' из '+fmtS(d));
+  }
   ['seek','fseek'].forEach(function(id){var seek=$(id);if(seek){seek.setAttribute('aria-valuenow',String(Math.round(pc)));seek.setAttribute('aria-valuetext',fmtS(ct)+' из '+fmtS(d));}});
 }
 function bindSeek(el,cb){
