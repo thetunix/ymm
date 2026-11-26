@@ -44,6 +44,8 @@ module.exports = {
   passportInfo: client.passportInfo,
   avatarUrl: client.avatarUrl,
   waveTracks: catalog.waveTracks,
+  waveFeedback: catalog.waveFeedback,
+  reportPlayback: catalog.reportPlayback,
   feedBlocks: catalog.feedBlocks,
   rotorStations: catalog.rotorStations,
   musicHistoryTracks: catalog.musicHistoryTracks,
