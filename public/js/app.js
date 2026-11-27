@@ -538,8 +538,37 @@ function toast(m,kind){
   t.classList.add('on');clearTimeout(t._t);
   t._t=setTimeout(function(){t.classList.remove('on');},duration);
 }
-async function api(path,opts){const r=await fetch(path,opts||{});if(r.status===401){location.href='/login';throw new Error('401');}return r;}
-function xhrUp(url,file,onp){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',url);x.timeout=10*60*1000;x.upload.onprogress=e=>{if(e.lengthComputable&&onp)onp(Math.round(e.loaded/e.total*100));};x.onload=()=>{if(x.status===401){location.href='/login';return;}if(x.status>=200&&x.status<300){res(x.responseText);return;}let detail='HTTP '+x.status;try{const body=JSON.parse(x.responseText||'{}');if(body.error)detail=body.error;}catch(_){}rej(new Error(detail));};x.onerror=()=>rej(new Error('net'));x.ontimeout=()=>rej(new Error('timeout'));x.send(file);});}
+// A 401 from an upstream music endpoint is NOT proof that the YMM cookie is gone.
+// Never navigate away from the player on a background/transient API failure.
+let authCheckPending=null,authCheckOnVisible=false;
+function checkSessionAfter401(){
+  if(document.visibilityState==='hidden'){authCheckOnVisible=true;return Promise.resolve(false);}
+  if(authCheckPending)return authCheckPending;
+  authCheckOnVisible=false;
+  authCheckPending=(async function(){
+    try{
+      for(let attempt=0;attempt<2;attempt++){
+        if(document.visibilityState==='hidden'){authCheckOnVisible=true;return false;}
+        const response=await fetch('/api/me',{cache:'no-store',credentials:'same-origin'});
+        if(response.status!==401)return false;
+        const body=await response.json().catch(function(){return null;});
+        if(!body||body.ok!==false||body.upstream)return false;
+      }
+      if(document.visibilityState==='hidden'){authCheckOnVisible=true;return false;}
+      location.replace('/login');return true;
+    }catch(_){return false;}
+  })().finally(function(){authCheckPending=null;});
+  return authCheckPending;
+}
+document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState==='visible'&&authCheckOnVisible)checkSessionAfter401();
+});
+async function api(path,opts){
+  const r=await fetch(path,opts||{});
+  if(r.status===401){checkSessionAfter401();throw new Error('401');}
+  return r;
+}
+function xhrUp(url,file,onp){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',url);x.timeout=10*60*1000;x.upload.onprogress=e=>{if(e.lengthComputable&&onp)onp(Math.round(e.loaded/e.total*100));};x.onload=()=>{if(x.status===401){checkSessionAfter401();rej(new Error('401'));return;}if(x.status>=200&&x.status<300){res(x.responseText);return;}let detail='HTTP '+x.status;try{const body=JSON.parse(x.responseText||'{}');if(body.error)detail=body.error;}catch(_){}rej(new Error(detail));};x.onerror=()=>rej(new Error('net'));x.ontimeout=()=>rej(new Error('timeout'));x.send(file);});}
 function prog(p,label){
   const percent=Math.max(0,Math.min(100,Math.round(Number(p)||0))),now=Date.now();
   // Upload events can arrive dozens of times per second. Avoid flashing and
@@ -1860,9 +1889,7 @@ async function prefetchQueuePage(){
 }
 function playAt(i){if(i<0||i>=queue.length)return;var requested=queue[i];transitionPlayerTrack(function(){if(queue[i]!==requested){cancelPlayerFade();return;}playAtNow(i);});}
 function playAtNow(i){if(i<0||i>=queue.length)return;finishPlaybackEvent();replacementRequest++;clearTimeout(waveEndTimer);waveEndAttempts=0;audioSkipPendingId='';qi=i;const t=queue[i];
-  updateHomeShaderColor(t);
-  applyLySourceForTrack(t.id);
-  try{fillFullMobile();}catch(_e){}
+  const iosHandoff=IS_IOS&&audio.ended;
   /* Один постоянный аудио-элемент в DOM: iOS не глушит звук в фоне и корректно переключает треки (как music.yandex.ru). Новый Audio() в фоне не запустит��, поэтому НЕ подменяем элемент. */
   playbackWanted=true;audioRecoverCount=preloadFailedTrackIds.has(String(t.id))?AUDIO_RECOVERY_LIMIT:0;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);
   // Stop and detach the previous resource before assigning the next one. On iOS
@@ -1877,13 +1904,23 @@ function playAtNow(i){if(i<0||i>=queue.length)return;finishPlaybackEvent();repla
     try{activateBufferedAudio(candidate);buffered=true;}catch(_){releaseAudio(candidate);}
   }
   if(!buffered){
-    audio.autoplay=false;
-    audio.pause();
-    assignPlayerSource(t.id);
-    audio.load();
+    // At natural EOF keep the existing WebKit media element and its activation.
+    // Setting src already begins resource selection; an extra load() cancels it.
+    if(iosHandoff){
+      audio.autoplay=true;
+      assignPlayerSource(t.id);
+    }else{
+      audio.autoplay=false;
+      audio.pause();
+      assignPlayerSource(t.id);
+      audio.load();
+    }
   }
   requestAudioPlay();
-  updateNow();markPlaying();saveLast();
+  saveLast();
+  // Artwork, lyrics and rendering are not prerequisites for starting audio.
+  try{updateHomeShaderColor(t);applyLySourceForTrack(t.id);fillFullMobile();}catch(_e){}
+  updateNow();markPlaying();
   if(waveMode&&queue.length-qi<=8)feedWave();
   else if(!waveMode&&queuePager&&queue.length-qi<=8)prefetchQueuePage();
   preloadNext();
@@ -2062,7 +2099,7 @@ function requestAudioPlay(nativeReady){
   ensurePlayerAudioFx();
   keepAlive();
   var playingAudio=audio,playingSource=audio.src;
-  try{var p=audio.play();if(p&&p.catch)return p.catch(function(error){if(audio!==playingAudio||audio.src!==playingSource||!cur_track()||String(cur_track().id)!==id||!playbackWanted||audioInterrupted)return;if(error&&error.name==='AbortError')return;if(error&&error.name==='NotAllowedError'){pausePlayback();toast('Нажми воспроизведение ещё раз: iOS не разрешила запуск звука.','error');}else scheduleAudioRecovery('play');});return Promise.resolve();}
+  try{var p=audio.play();if(p&&p.catch)return p.catch(function(error){if(audio!==playingAudio||audio.src!==playingSource||!cur_track()||String(cur_track().id)!==id||!playbackWanted||audioInterrupted)return;if(error&&error.name==='AbortError')return;if(error&&error.name==='NotAllowedError'){if(IS_IOS&&document.visibilityState==='hidden'){if(audioRecoverCount<AUDIO_RECOVERY_LIMIT)scheduleAudioRecovery('play');return;}pausePlayback();toast('Нажми воспроизведение ещё раз: iOS не разрешила запуск звука.','error');}else scheduleAudioRecovery('play');});return Promise.resolve();}
   catch(e){scheduleAudioRecovery('play');return Promise.resolve();}
 }
 function pausePlayback(){cancelPlayerFade();playbackWanted=false;audio.autoplay=false;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);try{audio.pause();}catch(e){}keepStop();}
@@ -2146,7 +2183,7 @@ function attachAudio(a){
     // pause, not a failed stream. Retrying here made the timer advance silently.
     // Network stalls are handled by waiting/stalled/error handlers instead.
   });
-  a.addEventListener('ended',function(){if(a!==audio)return;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);if(waveMode)waveFeedback('trackFinished',cur_track(),a.duration||a.currentTime||0);finishPlaybackEvent();next(true);});
+  a.addEventListener('ended',function(){if(a!==audio||!a.ended||!playbackWanted)return;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);if(waveMode)waveFeedback('trackFinished',cur_track(),a.duration||a.currentTime||0);finishPlaybackEvent();next(true);});
   a.addEventListener('error',function(){if(a===audio)scheduleAudioRecovery('error');});
   ['waiting','stalled'].forEach(function(type){a.addEventListener(type,function(){if(a!==audio||!playbackWanted)return;clearTimeout(audioWaitTimer);var at=a.currentTime||0;audioWaitTimer=setTimeout(function(){if(playbackWanted&&!audio.ended&&(audio.currentTime||0)<=at+.05)scheduleAudioRecovery(type);},7000);});});
   a.addEventListener('loadedmetadata',function(){if(a!==audio)return;refreshPlaybackProgress();updatePos();});
@@ -2334,9 +2371,9 @@ ensureIOSAudioSession();setupMS();
    плеер и отдельный preload-аудио приводили к остановке после блокировки. */
 function keepAlive(){ensureIOSAudioSession();setupMS();}
 function keepStop(){}
-document.addEventListener('visibilitychange',function(){ensureIOSAudioSession();if(!playbackWanted||document.visibilityState!=='visible'||audio.ended)return;ensurePlayerAudioFx();audioRecoverCount=0;var nowPos=audio.currentTime||0;if(audio.paused)requestAudioPlay();else if(Date.now()-lastAudioProgressAt>12000&&nowPos<=lastAudioProgress+.1)recoverAudioStream('visible');else{lastAudioProgress=nowPos;lastAudioProgressAt=Date.now();}});
-window.addEventListener('online',function(){if(playbackWanted&&!audioInterrupted){audioRecoverCount=0;if(window.ymmLocalAudio&&cur_track()&&window.ymmLocalAudio.has(cur_track().id))requestAudioPlay();else recoverAudioStream('online');if(waveMode)feedWave(5);}});
-window.addEventListener('pageshow',function(){ensureIOSAudioSession();if(playbackWanted&&audio.paused&&!audio.ended){audioRecoverCount=0;requestAudioPlay();}});
+document.addEventListener('visibilitychange',function(){ensureIOSAudioSession();if(!playbackWanted||document.visibilityState!=='visible'||audioInterrupted)return;if(audio.ended){next(true);return;}ensurePlayerAudioFx();audioRecoverCount=0;var nowPos=audio.currentTime||0;if(audio.paused)requestAudioPlay();else if(Date.now()-lastAudioProgressAt>12000&&nowPos<=lastAudioProgress+.1)recoverAudioStream('visible');else{lastAudioProgress=nowPos;lastAudioProgressAt=Date.now();}});
+window.addEventListener('online',function(){if(playbackWanted&&!audioInterrupted){audioRecoverCount=0;if(audio.ended){next(true);return;}if(window.ymmLocalAudio&&cur_track()&&window.ymmLocalAudio.has(cur_track().id))requestAudioPlay();else recoverAudioStream('online');if(waveMode)feedWave(5);}});
+window.addEventListener('pageshow',function(){ensureIOSAudioSession();if(playbackWanted&&!audioInterrupted){if(audio.ended){next(true);return;}if(audio.paused){audioRecoverCount=0;requestAudioPlay();}}});
 
 /* ============ FULLSCREEN + LYRICS ============ */
 function openFull(withLy){
