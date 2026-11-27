@@ -71,3 +71,47 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
   assert(c.playbackWanted, 'old media element failure cannot pause its replacement');
   console.log('PASS: interrupted output, resume, user pause, native bypass, position, delayed activation and stale play failures');
 })().catch(error => { console.error(error); process.exitCode = 1; });
+
+
+// Background login and natural iOS track handoff regressions.
+(async () => {
+  const cases = [
+    ['upstream 401, valid YMM session', [[401,{upstream:401}],[200,{ok:true}]], 'visible', 0],
+    ['locked screen', [[401,{upstream:401}]], 'hidden', 0],
+    ['confirmed missing session', [[401,{ok:false}],[401,{ok:false}],[401,{ok:false}]], 'visible', 1],
+    ['transient session error', [[401,{ok:false}],[401,{ok:false}],[200,{ok:true}]], 'visible', 0],
+    ['upstream gateway error', [[401,{ok:false}],[401,{upstream:401,ok:false}]], 'visible', 0],
+  ];
+  for (const [name, replies, visibilityState, expected] of cases) {
+    let redirects=0, requests=0;
+    const c={
+      fetch:async()=>{requests++;const reply=replies.shift();assert(reply,name+' unexpected request');return {status:reply[0],json:async()=>reply[1]};},
+      document:{visibilityState,addEventListener(){}},
+      location:{replace(path){assert.equal(path,'/login');redirects++;}}
+    };
+    vm.createContext(c);
+    vm.runInContext(cut('// A 401 from an upstream','function xhrUp('),c);
+    await assert.rejects(c.api('/api/wave'),/401/);
+    if(visibilityState==='visible')await c.checkSessionAfter401();
+    assert.equal(redirects,expected,name);
+    if(visibilityState==='hidden')assert.equal(requests,1,'no session probes during locked playback');
+  }
+  const calls=[];
+  const c={
+    queue:[{id:'1'},{id:'2'}],qi:0,finishPlaybackEvent(){},replacementRequest:0,clearTimeout(){},
+    waveEndTimer:0,waveEndAttempts:0,audioSkipPendingId:'',IS_IOS:true,
+    audio:{ended:true,autoplay:false,pause(){calls.push('pause');},load(){calls.push('load');}},
+    playbackWanted:false,audioRecoverCount:0,preloadFailedTrackIds:new Set(),AUDIO_RECOVERY_LIMIT:2,
+    audioRecoverTimer:0,audioWaitTimer:0,desktopPlayer:false,nextA:null,
+    assignPlayerSource(id){calls.push('src:'+id);c.audio.ended=false;},
+    requestAudioPlay(){calls.push('play');},saveLast(){calls.push('save');},
+    updateHomeShaderColor(){throw Error('artwork rendering failed');},applyLySourceForTrack(){},fillFullMobile(){},
+    updateNow(){},markPlaying(){},waveMode:false,queuePager:null,prefetchQueuePage(){},preloadNext(){},
+    $(){return {classList:{contains:()=>false}};},renderQueuePanel(){}
+  };
+  vm.createContext(c);vm.runInContext(cut('function playAtNow(i)','let queueDragIndex='),c);
+  c.playAtNow(1);
+  assert.deepEqual(calls,['src:2','play','save'],'iOS EOF starts audio before rendering and avoids extra pause/load');
+  assert.equal(c.audio.autoplay,true);assert.equal(c.qi,1);
+  console.log('PASS: confirmed session invalidation, background auth protection and iOS EOF handoff');
+})().catch(error=>{console.error(error);process.exitCode=1;});
