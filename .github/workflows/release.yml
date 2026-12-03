@@ -60,6 +60,16 @@ jobs:
           node tests/album-native-header.cjs
           node tests/background-next-track.cjs
           node tests/android-player-bridge.cjs
+      - name: Install Chromium test runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ymm-browser" --no-package-lock playwright
+          "$RUNNER_TEMP/ymm-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Test equalizer and background audio in browser
+        env:
+          YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
+        run: |
+          node tests/equalizer.browser.cjs
+          node tests/audio-session-integration.browser.cjs
 
   windows-rust:
     needs: verify
