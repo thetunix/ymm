@@ -1,41 +1,82 @@
+<div align="center">
+
 # YMM Music
 
-Клиент Яндекс Музыки с общим серверным каталогом замен и отдельными нативными сборками.
+Неофициальный клиент Яндекс Музыки для Windows, Android, iOS и Web.
 
-## Платформы
+[![Version](https://img.shields.io/badge/version-0.6.0-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
 
-- **Windows:** настольная оболочка на Rust + Tauri. Локальный Node.js runtime запускает API, интерфейс открывается в WebView2.
-- **Android:** нативный Media3 playback service, фоновое воспроизведение и уведомления. APK подписан debug-ключом CI и подходит для ручной установки; это не Play Store release.
-- **iOS:** Swift + WKWebView, интерфейс и direct API упакованы внутрь приложения. IPA собирается без подписи — подпиши его своим сертификатом через ESign/Feather.
-- **Web:** серверный клиент, запускается отдельно через Node.js.
+**[Скачать приложение](https://github.com/thetunix/ymm/releases) · [Сообщить об ошибке](https://github.com/thetunix/ymm/issues) · [Состояние сборок](https://github.com/thetunix/ymm/actions)**
+
+</div>
+
+## Возможности
+
+- Воспроизведение музыки, управление очередью и переключение треков.
+- Общий каталог альтернативных версий треков.
+- Эквалайзер с визуальным графиком.
+- Настраиваемый интерфейс и предпросмотр оформления.
+- Категории настроек и быстрый поиск по ним.
+- Фоновое воспроизведение и системное управление музыкой на мобильных устройствах.
+
+## Скачать и установить
+
+Готовые сборки публикуются в разделе **[Releases](https://github.com/thetunix/ymm/releases)**. Если нужная версия ещё не опубликована, проверьте состояние сборки в [Actions](https://github.com/thetunix/ymm/actions).
+
+| Платформа | Формат | Установка |
+| --- | --- | --- |
+| Windows x64 | EXE | Запустить установщик NSIS |
+| Android | APK | Разрешить установку из выбранного источника и открыть APK |
+| iOS arm64 | IPA | Подписать своим сертификатом через Feather, ESign или аналогичный инструмент |
+| Web | Node.js | Запустить сервер из исходного кода |
+
+Android-сборка CI подписывается debug-ключом и предназначена для ручной установки. При несовпадении подписи с установленной версией Android может потребовать её удалить; предварительно сохраните необходимые данные. IPA распространяется без подписи.
+
+## Что нового в 0.6.0
+
+- Единая кодовая база для Windows, Android и iOS.
+- Windows: оболочка Rust + Tauri вместо прежней настольной оболочки.
+- iOS: нативные элементы интерфейса, управление аудиосессией и встроенный direct API.
+- Улучшено переключение треков и добавлена защита от устаревших и повторяющихся запросов воспроизведения.
+- Переработаны настройки: категории, поиск, визуальные предпросмотры и мобильная адаптация.
+- Единый процесс сборки и публикации EXE, APK и IPA с контрольными суммами SHA-256.
+
+## Архитектура
+
+| Платформа | Технологии |
+| --- | --- |
+| Windows | Rust, Tauri, WebView2, локальный Node.js API |
+| Android | Нативный сервис воспроизведения Media3 |
+| iOS | Swift, WKWebView, встроенный direct API |
+| Web | Node.js, общий веб-интерфейс |
 
 ## Разработка
 
-Требуется Node.js 20+.
+Требуется Node.js 20+. Получите исходники и установите зависимости:
 
 ```sh
+git clone https://github.com/thetunix/ymm.git
+cd ymm
 npm ci
 npm start
 ```
 
-Сайт откроется на `http://localhost:8770`.
+Веб-интерфейс доступен по адресу `http://localhost:8770`.
 
-### Windows / Rust
+### Windows
 
-В Windows PowerShell:
+Требования: Rust stable, Microsoft C++ Build Tools, WebView2, Python 3 и Node.js 20+.
 
 ```powershell
 npm run desktop:rust:prepare
 npm run desktop:rust:dev
-# Установщик NSIS:
+# Сборка установщика NSIS
 npm run desktop:rust:build
 ```
 
-Нужны Rust stable, Microsoft C++ Build Tools, WebView2 и Python 3.
-
 ### Android
 
-Нужны Java 17, Android SDK 35 и Gradle 8.11.1:
+Требования: Java 17, Android SDK 35, Gradle 8.11.1.
 
 ```sh
 npm run build:android-shell
@@ -43,11 +84,11 @@ cd android
 gradle :app:assembleDebug
 ```
 
-APK: `android/app/build/outputs/apk/debug/app-debug.apk`.
+Результат: `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ### iOS
 
-Нужен macOS с Xcode 26.3+ и XcodeGen:
+Требования: macOS, Xcode 26.3+ и XcodeGen.
 
 ```sh
 npm run build:ios-shell
@@ -58,40 +99,52 @@ xcodegen generate
 xcodebuild -project YMMMusic.xcodeproj -scheme YMMMusic -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath ../build/ios CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build
 ```
 
-Упакуй собранный `.app` в `Payload/` внутри ZIP и переименуй архив в `.ipa`. CI выполняет эту упаковку автоматически.
+Для создания IPA поместите собранный `.app` в каталог `Payload/`, упакуйте его в ZIP и измените расширение архива на `.ipa`. CI выполняет эту упаковку автоматически.
 
-## Релизы
+## Развёртывание сервера
 
-При обновлении `main` workflow собирает все три платформы и публикует единый GitHub Release:
-
-- `YMM-Music-v0.6.0-Rust-Windows-x64-Setup.exe`
-- `YMM-Music-v0.6.0-Android.apk`
-- `YMM-Music-v0.6.0-iOS-arm64-unsigned.ipa`
-
-Также публикуется `SHA256SUMS.txt`. Android APK подписан debug-ключом, iOS IPA — unsigned.
-
-## Сервер (Ubuntu / VDS)
-
-Node.js 20+:
+Для Ubuntu/VDS с Node.js 20+:
 
 ```sh
 npm ci --omit=dev
 npm start
 ```
 
-Для systemd используй `ymm-app.service`. По умолчанию сервер слушает порт 8770.
+Для запуска через systemd используйте `ymm-app.service`. Порт по умолчанию — `8770`.
 
-## Переменные окружения
+| Переменная | Назначение |
+| --- | --- |
+| `YMM_PORT` | Порт сервера (8770) |
+| `YMM_HOST` | Адрес привязки (0.0.0.0) |
+| `YMM_DATA_DIR` | Каталог данных |
+| `YMM_MAX_UPLOAD_MB` | Ограничение размера загрузки |
+| `YMM_DEBUG` | Подробное логирование |
+| `YMM_SIGN_KEY` | Ключ подписи get-file-info |
 
-- `YMM_PORT` — порт (8770)
-- `YMM_HOST` — адрес привязки (0.0.0.0)
-- `YMM_DATA_DIR` — каталог данных
-- `YMM_MAX_UPLOAD_MB` — лимит загрузки
-- `YMM_DEBUG` — подробные логи
-- `YMM_SIGN_KEY` — ключ подписи get-file-info
+Не публикуйте `.env`, пользовательские токены и каталог `data/`.
 
-Не коммить `.env`, пользовательские токены и каталог `data/`.
+## Сборки и релизы
 
-## Важные ресурсы
+GitHub Actions проверяет код и собирает Windows, Android и iOS. Публикация выполняется из `main` по условиям release workflow.
 
-`icons.json` и `vibe-shader.html` — исходные ресурсы интерфейса; они копируются в мобильные и Windows-сборки. `public/` содержит веб-интерфейс и обязательные статические файлы.
+Файлы релиза 0.6.0:
+
+- `YMM-Music-v0.6.0-Rust-Windows-x64-Setup.exe`
+- `YMM-Music-v0.6.0-Android.apk`
+- `YMM-Music-v0.6.0-iOS-arm64-unsigned.ipa`
+- `SHA256SUMS.txt`
+
+## Ресурсы проекта
+
+- `public/` — общий веб-интерфейс и статические ресурсы.
+- `icons.json` — исходные иконки.
+- `vibe-shader.html` — ресурс визуализации интерфейса.
+- `android/` и `ios/` — исходники мобильных оболочек.
+
+## Обратная связь
+
+При обнаружении ошибки создайте [Issue](https://github.com/thetunix/ymm/issues/new), укажите платформу, версию приложения, шаги воспроизведения и, по возможности, приложите логи без токенов и личных данных.
+
+---
+
+YMM Music — независимый неофициальный проект, не связанный с Яндексом. Для использования сервиса могут требоваться аккаунт и соответствующая подписка. Соблюдайте условия сервиса и права правообладателей.
