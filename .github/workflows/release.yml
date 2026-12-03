@@ -2,7 +2,8 @@ name: Multi-platform release
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
       - 'public/**'
       - 'src/**'
@@ -18,7 +19,8 @@ on:
       - 'README.md'
       - '.github/workflows/release.yml'
   pull_request:
-    branches: [main]
+    branches:
+      - main
     paths:
       - 'public/**'
       - 'src/**'
@@ -287,4 +289,20 @@ jobs:
             gh release upload "$tag" out/release/* --clobber
           else
             gh release create "$tag" out/release/* --target "$GITHUB_SHA" --title "YMM Music ${version}" --notes-file out/release-notes.md
+          fi
+
+  cleanup-history:
+    needs: [verify, windows-rust, android, ios, publish]
+    if: "github.ref == 'refs/heads/main' && github.event_name == 'push'"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install history rewrite tool
+        run: python3 -m pip install git-filter-repo==2.47.0
+      - name: Remove obsolete paths while preserving source history and release tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$(node -p "require('./package.json').version")" = "0.6.0" ]; then
+            bash scripts/cleanup-history.sh
           fi
