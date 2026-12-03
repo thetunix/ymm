@@ -2019,7 +2019,7 @@ async function prefetchQueuePage(){
 }
 function playAt(i){if(i<0||i>=queue.length)return;var requested=queue[i];transitionPlayerTrack(function(){if(queue[i]!==requested){cancelPlayerFade();return;}playAtNow(i);});}
 async function playAtNow(i){if(i<0||i>=queue.length)return;finishPlaybackEvent();replacementRequest++;clearTimeout(waveEndTimer);waveEndAttempts=0;audioSkipPendingId='';qi=i;const t=queue[i];playbackWanted=true;
-  if(window.ymmDirectStream&&!(window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id))&&!directStreamCache.has(String(t.id))){try{await ensureDirectStream(t.id);if(queue[qi]!==t||!playbackWanted)return;}catch(e){toast(e.message||'Не удалось загрузить аудио');return;}}
+  if(window.ymmDirectStream&&!(window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id))&&(!directStreamCache.has(String(t.id))||(typeof directStreamCacheTime!=='undefined'&&directStreamCacheTime.has(String(t.id))&&Date.now()-directStreamCacheTime.get(String(t.id))>=60000))){try{await ensureDirectStream(t.id);if(queue[qi]!==t)return;}catch(e){toast(e.message||'Не удалось загрузить аудио');return;}}if(!playbackWanted)return;
   const iosHandoff=IS_IOS&&audio.ended;
   /* Один постоянный аудио-элемент в DOM: iOS не глушит звук в фоне и корректно переключает треки (как music.yandex.ru). Новый Audio() в фоне не запустит��, поэтому НЕ подменяем элемент. */
   audioRecoverCount=preloadFailedTrackIds.has(String(t.id))?AUDIO_RECOVERY_LIMIT:0;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);
