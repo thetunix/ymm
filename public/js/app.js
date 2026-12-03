@@ -2337,7 +2337,9 @@ function requestAudioPlay(nativeReady){
   }
   var local=window.ymmLocalAudio;
   if(local&&local.has(id)&&!local.cached(id)){
-    ticket.promise=Promise.resolve().then(function(){return local.resolve(id);}).then(function(url){
+    var localRead;
+    try{localRead=local.resolve(id);}catch(error){localRead=Promise.reject(error);}
+    ticket.promise=Promise.resolve(localRead).then(function(url){
       if(!current())return;
       if(!url)throw Error('missing file');
       audio.src=url;
