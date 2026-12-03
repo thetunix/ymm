@@ -24,6 +24,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
     close() { this.state = 'closed'; return Promise.resolve(); }
   }
   const c = {
+    audioPlayPending:null,audioPlayEpoch:0,sourceAssignment:0,
     window: { AudioContext: FakeContext, ymmEqualizer: { enabled: () => eqEnabled, attach() {}, detach() { detached++; } } },
     Audio: FakeAudio, audio: new FakeAudio(), playbackWanted: true, audioInterrupted: false,
     getSetting: () => 0, attachAudio() {}, document: { addEventListener() {} }, setPP() {},
