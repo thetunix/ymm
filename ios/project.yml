@@ -10,18 +10,26 @@ targets:
   YMMMusic:
     type: application
     platform: iOS
-    sources: Sources
+    sources:
+      - path: Sources
+      - path: Resources/Assets.xcassets
+      - path: Resources/WebUI
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ymm.music
         PRODUCT_NAME: YMM Music
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: '1,2'
     info:
       path: Info.plist
       properties:
         CFBundleDisplayName: YMM Music
-        CFBundleShortVersionString: '0.3.0'
+        CFBundleShortVersionString: '0.5.12'
         CFBundleVersion: '2'
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoadsInWebContent: true
         UILaunchScreen: {}
         UIBackgroundModes: [audio]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
@@ -34,3 +42,9 @@ schemes:
         YMMMusic: all
     archive:
       config: Release
+
+
+
+
+
+

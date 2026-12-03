@@ -6,6 +6,7 @@
    ========================================================================== */
 (function () {
   'use strict';
+  if(window.ymmDirect)return; // Wallpaper server reporter is desktop-only.
 
   var LAST = { id: null, sent: 0 };
   var LYRICS = { id: null, lines: [], source: '', synced: false, busy: false, tries: 0, at: 0 };

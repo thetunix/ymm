@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {chromium}=require(process.env.YMM_PLAYWRIGHT || 'playwright');
+const {chromium}=require('C:/Users/Tunix/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
 const root=path.join(__dirname,'..'),moduleCode=fs.readFileSync(path.join(root,'public/js/equalizer.js'),'utf8'),css=fs.readFileSync(path.join(root,'public/css/app.css'),'utf8');
 const app=fs.readFileSync(path.join(root,'public/js/app.js'),'utf8'),html=fs.readFileSync(path.join(root,'public/app.html'),'utf8');
 const header=html.slice(html.indexOf('  <div class="f-top">'),html.indexOf('  <div class="f-body">'));
-(async()=>{const browser=await chromium.launch({headless:true});try{
+(async()=>{const browser=await chromium.launch({channel:'chrome',headless:true});try{
  const context=await browser.newContext({hasTouch:true,isMobile:true,reducedMotion:'reduce'}),page=await context.newPage();
  await page.route('https://ymm.test/**',r=>r.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1">'}));await page.goto('https://ymm.test');
  await page.setContent('<style>'+css+'</style><div id="full" class="on lyhide">'+header+'</div><button id="eqAnchor">Настроить</button><div id="veil"></div><div id="sheet"></div>');
@@ -11,7 +11,7 @@ const header=html.slice(html.indexOf('  <div class="f-top">'),html.indexOf('  <d
  window.calls=[];window.playbackWanted=true;window.audioInterrupted=false;window.audioRecoverTimer=0;window.audioWaitTimer=0;window.audioRecoverCount=0;
  window.audio={sinkId:'',pause(){calls.push('pause')},paused:false};window.requestAudioPlay=()=>calls.push('play');window.cancelPlayerFade=()=>{};
  window.pausePlayback=()=>{playbackWanted=false;calls.push('userpause')};window.rebuildPlayerAudio=()=>calls.push('rebuild');
- window.playerFxContext=null;window.getSetting=()=>0;window.ensurePlayerAudioFx=()=>true;window.toast=()=>{};window.svg=()=>'<svg viewBox="0 0 24 24"></svg>';window.esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;');
+ window.ensurePlayerAudioFx=()=>true;window.toast=()=>{};window.svg=()=>'<svg viewBox="0 0 24 24"></svg>';window.esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;');
  window.closeSheet=()=>{document.getElementById('sheet').classList.remove('on');document.getElementById('veil').classList.remove('on')};
  window.ymmIOS={audioRoutes:true,audioRoute(){},activateAudio(id){setTimeout(()=>window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'activated',id,ok:true}})),0)},routePicker(){calls.push('picker')}};
  `+moduleCode});
@@ -47,4 +47,3 @@ const header=html.slice(html.indexOf('  <div class="f-top">'),html.indexOf('  <d
  const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('ymm.equalizer.v1')));assert.equal(persisted['ios:jbl-uid'].preset,'bass');assert.equal(persisted['ios:airpods-uid'].preset,'vocal');
  console.log('PASS: equalizer real DSP/bypass, per-device persistence, native interruption intent, route labels, touch targets, portrait/landscape, Escape; Chrome simulation, not iPhone.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
-
