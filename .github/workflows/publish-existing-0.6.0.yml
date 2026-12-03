@@ -1,0 +1,50 @@
+name: Publish existing YMM 0.6.0 artifacts
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-existing-0.6.0.yml'
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download verified artifacts and publish without rebuilding
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p archives out
+          fetch() {
+            local id="$1" digest="$2" asset="$3"
+            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > "archives/${id}.zip"
+            printf '%s  %s\n' "$digest" "archives/${id}.zip" | sha256sum -c -
+            unzip -j "archives/${id}.zip" "*${asset}" -d out
+            test -s "out/${asset}"
+          }
+          fetch 15750483023 e9889eb3ae98901ce4c9a6f8632df729ebef590e0c1fd9e8120b37fb9f4f8c0b YMM-Music-v0.6.0-Rust-Windows-x64-Setup.exe
+          fetch 15749534813 0cd8a268437b418659426adea182d57b5b89f28b3dc5acfd8c0ce885af60d991 YMM-Music-v0.6.0-Android.apk
+          fetch 15755972654 be2a8288630e125580e9648c5afe2dfc17f3730729361d4bbf9fe8340329c1a7 YMM-Music-v0.6.0-iOS-arm64-unsigned.ipa
+          (cd out && sha256sum *.exe *.apk *.ipa > SHA256SUMS.txt)
+          cat > notes.md <<'EOF'
+          ## YMM Music 0.6.0
+          - Windows: Rust/Tauri x64 NSIS installer.
+          - Android: debug-signed APK for manual installation.
+          - iOS: unsigned arm64 IPA; sign using your own certificate.
+          - Redesigned settings with categories, search and equalizer visualization.
+          - Playback and track switching fixes.
+
+          All three assets are from the successful [integration CI run](https://github.com/thetunix/ymm/actions/runs/47151985919).
+          Verify downloads against `SHA256SUMS.txt`.
+          EOF
+          if gh release view v0.6.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload v0.6.0 out/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create v0.6.0 out/* --repo "$GITHUB_REPOSITORY" --target 788744077749cd2e94af5d02da26658b6d10f852 --title 'YMM Music 0.6.0' --notes-file notes.md
+          fi
+          gh release view v0.6.0 --repo "$GITHUB_REPOSITORY" --json url,assets
