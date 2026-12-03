@@ -2101,7 +2101,7 @@ async function prefetchQueuePage(){
   }catch(e){return [];}finally{queuePageBusy=false;}
 }
 function playAt(i){if(i<0||i>=queue.length)return;var requested=queue[i];transitionPlayerTrack(function(){if(queue[i]!==requested){cancelPlayerFade();return;}playAtNow(i);});}
-async function playAtNow(i){if(i<0||i>=queue.length)return;finishPlaybackEvent();replacementRequest++;clearTimeout(waveEndTimer);waveEndAttempts=0;audioSkipPendingId='';qi=i;const t=queue[i];playbackWanted=true;
+async function playAtNow(i){if(i<0||i>=queue.length)return;audioPlayEpoch++;finishPlaybackEvent();replacementRequest++;clearTimeout(waveEndTimer);waveEndAttempts=0;audioSkipPendingId='';qi=i;const t=queue[i];playbackWanted=true;
   if(window.ymmDirectStream&&!(window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id))&&(!directStreamCache.has(String(t.id))||(typeof directStreamCacheTime!=='undefined'&&directStreamCacheTime.has(String(t.id))&&Date.now()-directStreamCacheTime.get(String(t.id))>=60000))){try{await ensureDirectStream(t.id);if(queue[qi]!==t)return;}catch(e){toast(e.message||'Не удалось загрузить аудио');return;}}if(!playbackWanted)return;
   const iosHandoff=IS_IOS&&audio.ended;
   /* Один постоянный аудио-элемент в DOM: iOS не глушит звук в фоне и корректно переключает треки (как music.yandex.ru). Новый Audio() в фоне не запустит��, поэтому НЕ подменяем элемент. */
@@ -2291,37 +2291,57 @@ function updateNow(){const t=cur_track();if(!t)return;if(window.ymmLocalAudio)wi
   if(lyricsShown())loadLyrics();
 }
 function markPlaying(){var c=cur_track();document.querySelectorAll('.tr').forEach(function(r){var on=!!(c&&r.dataset.id===String(c.id));r.classList.toggle('playing',on);r.classList.toggle('paused',on&&audio.paused);var tp=r.querySelector('.track-play');if(tp){var want=(on&&!audio.paused)?'pause':'play';if(tp.dataset.icon!==want){tp.dataset.icon=want;tp.innerHTML=svg(want);}}});}
-var audioStablePosition=0,audioDiagnosticEvents=[];
-function recordAudioEvent(type,detail){if(!window.ymmDirect)return;var track=cur_track(),entry={at:Date.now(),event:type,trackId:track?String(track.id):'',position:Number(audio.currentTime)||0,paused:!!audio.paused,wanted:!!playbackWanted,interrupted:!!audioInterrupted,readyState:audio.readyState||0,networkState:audio.networkState||0,error:audio.error?audio.error.code:0,retries:audioRecoverCount,detail:detail||'',crossOrigin:audio.crossOrigin||'',fxState:playerFxContext?playerFxContext.state:'none',sessionOwner:window.ymmIOS&&window.ymmIOS.audioSessionOwner||'legacy'};try{entry.webSession=navigator.audioSession?navigator.audioSession.state:'unsupported';}catch(_){}audioDiagnosticEvents.push(entry);if(audioDiagnosticEvents.length>100)audioDiagnosticEvents.shift();}
+var audioPlayPending=null,audioPlayEpoch=0,audioStablePosition=0,audioDiagnosticEvents=[];
+function recordAudioEvent(type,detail){
+  if(!window.ymmDirect)return;
+  var track=cur_track(),entry={at:Date.now(),event:type,trackId:track?String(track.id):'',position:Number(audio.currentTime)||0,paused:!!audio.paused,wanted:!!playbackWanted,interrupted:!!audioInterrupted,readyState:audio.readyState||0,networkState:audio.networkState||0,error:audio.error?audio.error.code:0,retries:audioRecoverCount,detail:detail||'',crossOrigin:audio.crossOrigin||'',fxState:playerFxContext?playerFxContext.state:'none',sessionOwner:window.ymmIOS&&window.ymmIOS.audioSessionOwner||'legacy'};
+  try{entry.webSession=navigator.audioSession?navigator.audioSession.state:'unsupported';}catch(_){}
+  audioDiagnosticEvents.push(entry);if(audioDiagnosticEvents.length>100)audioDiagnosticEvents.shift();
+}
 window.ymmPlaybackDiagnostics=function(){return {version:window.ymmIOS&&window.ymmIOS.appVersion||'',events:audioDiagnosticEvents.slice()};};
-function exportPlaybackDiagnostics(){var blob=new Blob([JSON.stringify(window.ymmPlaybackDiagnostics(),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='YMM-playback-diagnostics.json';document.body.appendChild(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(url);},60000);}
+function exportPlaybackDiagnostics(){
+  var blob=new Blob([JSON.stringify(window.ymmPlaybackDiagnostics(),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download='YMM-playback-diagnostics.json';document.body.appendChild(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(url);},60000);
+}
 function requestAudioPlay(nativeReady){
   if(!playbackWanted||!cur_track()||audioInterrupted)return Promise.resolve();
-  if(typeof recordAudioEvent==='function')recordAudioEvent('request-play');
-  if(!nativeReady&&window.ymmEqualizer&&window.ymmIOS&&window.ymmIOS.activateAudio){
-    var requestedAudio=audio,requestedId=String(cur_track().id);
-    // Send activation without delaying play() beyond the user's tap. JS replies
-    // can be throttled when the screen is locked; they must not gate playback.
-    window.ymmEqualizer.activate().then(function(ok){if(ok&&playbackWanted&&!audioInterrupted&&audio===requestedAudio&&cur_track()&&String(cur_track().id)===requestedId)ensurePlayerAudioFx();});
-  }
-  // Resume during the tap, before an asynchronous IndexedDB read loses activation.
   ensurePlayerAudioFx();
-  var local=window.ymmLocalAudio,id=String(cur_track().id),source=audio.src;
-  if(local&&local.has(id)&&!local.cached(id))return local.resolve(id).then(function(url){
-    if(!playbackWanted||!cur_track()||String(cur_track().id)!==id||audio.src!==source)return;
-    if(!url)throw new Error('Файл отсутствует в хранилище');
-    var position=audio.currentTime||0;audio.src=url;if(position)audio.addEventListener('loadedmetadata',function(){try{audio.currentTime=Math.min(position,audio.duration||position);}catch(_){}},{once:true});
-    return requestAudioPlay(nativeReady);
-  }).catch(function(){pausePlayback();toast('Не удалось прочитать локальную замену. Импортируйте файл ещё раз.');});
-  if(local&&local.has(id)&&audio.src!==local.cached(id))audio.src=local.cached(id);
-  if(local)local.releaseExcept(id);
-  ensurePlayerAudioFx();
-  keepAlive();
-  var playingAudio=audio,playingSource=audio.src;
-  try{var p=audio.play();if(p&&p.catch)return p.catch(function(error){if(audio!==playingAudio||audio.src!==playingSource||!cur_track()||String(cur_track().id)!==id||!playbackWanted||audioInterrupted)return;if(error&&error.name==='AbortError')return;if(typeof recordAudioEvent==='function')recordAudioEvent('play-rejected',error&&error.name||'unknown');if(error&&error.name==='NotAllowedError'){if(IS_IOS&&document.visibilityState==='hidden'){if(audioRecoverCount<AUDIO_RECOVERY_LIMIT)scheduleAudioRecovery('play');return;}pausePlayback();toast('Нажми воспроизведение ещё раз: iOS не разрешила запуск звука.','error');}else scheduleAudioRecovery('play');});return Promise.resolve();}
-  catch(e){scheduleAudioRecovery('play');return Promise.resolve();}
+  var id=String(cur_track().id),epoch=audioPlayEpoch,assignment=sourceAssignment;
+  if(audioPlayPending&&audioPlayPending.id===id&&audioPlayPending.epoch===epoch&&audioPlayPending.assignment===assignment&&audioPlayPending.audio===audio)return audioPlayPending.promise;
+  var ticket={id:id,epoch:epoch,assignment:assignment,audio:audio,promise:null};audioPlayPending=ticket;
+  function current(){return audio===ticket.audio&&playbackWanted&&!audioInterrupted&&cur_track()&&String(cur_track().id)===id&&audioPlayEpoch===epoch&&sourceAssignment===assignment;}
+  ticket.promise=Promise.resolve().then(async function(){
+    if(!current())return;
+    if(typeof recordAudioEvent==='function')recordAudioEvent('request-play');
+    if(!nativeReady&&window.ymmEqualizer&&window.ymmIOS&&window.ymmIOS.activateAudio&&window.ymmIOS.audioSessionOwner!=='webkit'){
+      window.ymmEqualizer.activate().then(function(ok){if(ok&&current())ensurePlayerAudioFx();});
+    }
+    if(!current())return;
+    var local=window.ymmLocalAudio;
+    if(local&&local.has(id)&&!local.cached(id)){
+      try{var url=await local.resolve(id);if(!current())return;if(!url)throw Error('missing file');audio.src=url;}
+      catch(error){if(current()){pausePlayback();toast('Не удалось прочитать локальную замену. Импортируйте файл ещё раз.');}return;}
+    }
+    if(!current())return;
+    if(local&&local.has(id)&&audio.src!==local.cached(id))audio.src=local.cached(id);
+    // Direct streaming assigns its URL asynchronously and calls us again when ready.
+    if(!audio.getAttribute('src'))return;
+    if(local)local.releaseExcept(id);
+    ensurePlayerAudioFx();keepAlive();
+    try{await audio.play();}
+    catch(error){
+      if(!current())return;
+      if(typeof recordAudioEvent==='function')recordAudioEvent('play-rejected',error&&error.name||'unknown');
+      if(error&&error.name==='AbortError')return;
+      if(error&&error.name==='NotAllowedError'){
+        if(IS_IOS&&document.visibilityState==='hidden'){if(audioRecoverCount<AUDIO_RECOVERY_LIMIT)scheduleAudioRecovery('play');return;}
+        pausePlayback();toast('Нажми воспроизведение ещё раз: iOS не разрешила запуск звука.','error');
+      }else scheduleAudioRecovery('play');
+    }
+  }).finally(function(){if(audioPlayPending===ticket)audioPlayPending=null;});
+  return ticket.promise;
 }
-function pausePlayback(){if(typeof recordAudioEvent==='function')recordAudioEvent('pause-request');cancelPlayerFade();playbackWanted=false;audio.autoplay=false;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);try{audio.pause();}catch(e){}keepStop();}
+function pausePlayback(){audioPlayEpoch++;if(typeof recordAudioEvent==='function')recordAudioEvent('pause-request');cancelPlayerFade();playbackWanted=false;audio.autoplay=false;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);try{audio.pause();}catch(e){}keepStop();}
 function rememberFailedTrack(id){
   id=String(id||'');if(!id)return;preloadFailedTrackIds.delete(id);failedTrackIds.add(id);
   if(failedTrackIds.size>200)failedTrackIds.delete(failedTrackIds.values().next().value);
