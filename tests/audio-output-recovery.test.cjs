@@ -99,7 +99,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
   }
   const calls=[];
   const c={
-    window:{},queue:[{id:'1'},{id:'2'}],qi:0,finishPlaybackEvent(){},replacementRequest:0,clearTimeout(){},
+    window:{},audioPlayEpoch:0,queue:[{id:'1'},{id:'2'}],qi:0,finishPlaybackEvent(){},replacementRequest:0,clearTimeout(){},
     waveEndTimer:0,waveEndAttempts:0,audioSkipPendingId:'',IS_IOS:true,
     audio:{ended:true,autoplay:false,pause(){calls.push('pause');},load(){calls.push('load');}},
     playbackWanted:false,audioRecoverCount:0,preloadFailedTrackIds:new Set(),AUDIO_RECOVERY_LIMIT:2,
