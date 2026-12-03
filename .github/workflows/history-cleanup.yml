@@ -1,0 +1,28 @@
+name: Repository history cleanup
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/history-cleanup.yml'
+permissions:
+  contents: write
+concurrency:
+  group: ymm-history-cleanup
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install history rewrite tool
+        run: python3 -m pip install git-filter-repo==2.47.0
+      - name: Validate cleanup script
+        run: bash -n scripts/cleanup-history.sh
+      - name: Rewrite obsolete paths across branches and tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/cleanup-history.sh

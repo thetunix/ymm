@@ -48,3 +48,6 @@ scripts/inspect-ymnight.py
 start-cloudflare.bat
 start-cloudflare.ps1
 tunnel-settings.bat
+
+regex:(?i)(^|/)[^/]*\.ps1$
+regex:(?i)(^|/)vibe-shader\.html$
