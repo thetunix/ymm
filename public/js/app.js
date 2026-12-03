@@ -1910,17 +1910,17 @@ function playQueue(list,i,isWave,pager){
   if(queue.length)playAt(shuffle?0:i);
   if(shuffle&&queueAllLoader)loadFullShuffleQueue(queueLoadToken);
 }
-const directStreamCache=new Map(),directStreamPending=new Map();
+const directStreamCache=new Map(),directStreamCacheTime=new Map(),directStreamPending=new Map();
 async function ensureDirectStream(id){
-  id=String(id);const hit=directStreamCache.get(id);if(hit&&hit.expires>Date.now())return hit.url;
+  id=String(id);const hit=directStreamCache.get(id),hitAt=directStreamCacheTime.get(id)||0;if(hit&&(!hitAt||Date.now()-hitAt<60000))return hit;
   if(directStreamPending.has(id))return directStreamPending.get(id);
-  const pending=window.ymmDirectStream(id).then(function(url){if(!url)throw new Error('Яндекс не выдал ссылку на аудио');directStreamCache.set(id,{url,expires:Date.now()+60000});while(directStreamCache.size>128)directStreamCache.delete(directStreamCache.keys().next().value);return url;}).finally(function(){directStreamPending.delete(id);});
+  const pending=window.ymmDirectStream(id).then(function(url){if(!url)throw new Error('Яндекс не выдал ссылку на аудио');directStreamCache.set(id,url);directStreamCacheTime.set(id,Date.now());while(directStreamCache.size>128){const oldest=directStreamCache.keys().next().value;directStreamCache.delete(oldest);directStreamCacheTime.delete(oldest);}return url;}).finally(function(){directStreamPending.delete(id);});
   directStreamPending.set(id,pending);return pending;
 }
-function streamUrl(id){const local=window.ymmLocalAudio;if(local&&local.has(id))return local.cached(id)||'';if(window.ymmDirectStream){const hit=directStreamCache.get(String(id));return hit&&hit.expires>Date.now()?hit.url:'';}const url='/api/stream/'+encodeURIComponent(id);return getSetting('uncensoredTracks')?url+'?uncensored=1':url;}
+function streamUrl(id){const local=window.ymmLocalAudio;if(local&&local.has(id))return local.cached(id)||'';if(window.ymmDirectStream){const key=String(id),hit=directStreamCache.get(key),at=directStreamCacheTime.get(key)||0;return hit&&(!at||Date.now()-at<60000)?hit:'';}const url='/api/stream/'+encodeURIComponent(id);return getSetting('uncensoredTracks')?url+'?uncensored=1':url;}
 let sourceAssignment=0;
 function assignPlayerSource(id,suffix){
-  const assignment=++sourceAssignment;if(window.ymmDirect&&suffix)directStreamCache.delete(String(id));
+  const assignment=++sourceAssignment;if(window.ymmDirect&&suffix){directStreamCache.delete(String(id));directStreamCacheTime.delete(String(id));}
   const source=streamUrl(id);if(source){const extra=suffix||'',joined=source.includes('?')&&extra.startsWith('?')?'&'+extra.slice(1):extra;audio.src=source+((window.ymmDirect||source.startsWith('blob:'))?'':joined);return source;}
   audio.removeAttribute('src');audio.load();
   if(window.ymmDirect){const local=window.ymmLocalAudio,own=local&&local.has(id);Promise.resolve(own?local.resolve(id):ensureDirectStream(id)).then(function(url){if(!url||sourceAssignment!==assignment||!cur_track()||String(cur_track().id)!==String(id))return;audio.src=url;audio.load();if(playbackWanted)requestAudioPlay();}).catch(function(error){if(sourceAssignment===assignment)toast(error.message||'Аудио недоступно');});}
@@ -2018,10 +2018,11 @@ async function prefetchQueuePage(){
   }catch(e){return [];}finally{queuePageBusy=false;}
 }
 function playAt(i){if(i<0||i>=queue.length)return;var requested=queue[i];transitionPlayerTrack(function(){if(queue[i]!==requested){cancelPlayerFade();return;}playAtNow(i);});}
-function playAtNow(i){if(i<0||i>=queue.length)return;finishPlaybackEvent();replacementRequest++;clearTimeout(waveEndTimer);waveEndAttempts=0;audioSkipPendingId='';qi=i;const t=queue[i];
+async function playAtNow(i){if(i<0||i>=queue.length)return;finishPlaybackEvent();replacementRequest++;clearTimeout(waveEndTimer);waveEndAttempts=0;audioSkipPendingId='';qi=i;const t=queue[i];playbackWanted=true;
+  if(window.ymmDirectStream&&!(window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id))&&!directStreamCache.has(String(t.id))){try{await ensureDirectStream(t.id);if(queue[qi]!==t||!playbackWanted)return;}catch(e){toast(e.message||'Не удалось загрузить аудио');return;}}
   const iosHandoff=IS_IOS&&audio.ended;
   /* Один постоянный аудио-элемент в DOM: iOS не глушит звук в фоне и корректно переключает треки (как music.yandex.ru). Новый Audio() в фоне не запустит��, поэтому НЕ подменяем элемент. */
-  playbackWanted=true;audioRecoverCount=preloadFailedTrackIds.has(String(t.id))?AUDIO_RECOVERY_LIMIT:0;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);
+  audioRecoverCount=preloadFailedTrackIds.has(String(t.id))?AUDIO_RECOVERY_LIMIT:0;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);
   // Stop and detach the previous resource before assigning the next one. On iOS
   // WebKit can otherwise keep the old decoded tail audible for a couple seconds.
   // Keep autoplay off while detaching: otherwise load() can restart the old
