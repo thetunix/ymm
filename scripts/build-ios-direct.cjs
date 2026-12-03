@@ -8,7 +8,9 @@ function bundle(){
   const a=catalog.indexOf('function signFileInfo('),b=catalog.indexOf('/* ---------- артисты / альбомы',a);
   if(a<0||b<0)throw Error('Catalog audio boundary changed; review the IPA generator.');
   catalog=catalog.slice(0,a)+catalog.slice(b);
-  catalog=catalog.replace(/const key = crypto\.createHash[^;]+;/,'const key = String(token || "");');
+  // These cache keys are process-local only. The standalone client does not bundle Node's crypto module.
+  catalog=catalog.replace(/crypto\.createHash\(["']sha256["']\)\.update\(String\(token \|\| ""\)\)\.digest\(["']hex["']\)/g,'String(token || "")');
+  catalog=catalog.replace(/crypto\.createHash\(["']sha1["']\)\.update\(String\(token \|\| ""\)\)\.digest\(["']hex["']\)/g,'String(token || "")');
   catalog=catalog.replace('module.exports = {','return {').replace('  signFileInfo, getStreamInfo,',' ');
   if(/require\(|crypto\.|SIGN_KEY/.test(catalog))throw Error('Unported Node dependency in IPA catalog');
   const lyrics=read('src/yandex/lyrics.js');

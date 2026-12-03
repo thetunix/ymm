@@ -41,8 +41,6 @@
   window.addEventListener('ymm-audio-session',function(event){
     var value=event.detail||{};
     if(typeof recordAudioEvent==='function')recordAudioEvent('native-'+(value.type||'unknown'),value.began===undefined?(value.shouldResume===undefined?'':String(value.shouldResume)):String(value.began));
-    if(window.ymmIOS&&window.ymmIOS.audioSessionOwner==='webkit'&&['interruption','reset','foreground'].includes(value.type))return;
-    if(typeof recordAudioEvent==='function')recordAudioEvent('native-'+(value.type||'unknown'),value.began===undefined?(value.shouldResume===undefined?'':String(value.shouldResume)):String(value.began));
     // WKWebView owns media focus; app-process AVAudioSession notifications
     // describe a different session and must not pause the HTML audio element.
     if(window.ymmIOS&&window.ymmIOS.audioSessionOwner==='webkit'&&['interruption','reset','foreground'].includes(value.type))return;
