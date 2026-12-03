@@ -2310,35 +2310,45 @@ function requestAudioPlay(nativeReady){
   if(audioPlayPending&&audioPlayPending.id===id&&audioPlayPending.epoch===epoch&&audioPlayPending.assignment===assignment&&audioPlayPending.audio===audio)return audioPlayPending.promise;
   var ticket={id:id,epoch:epoch,assignment:assignment,audio:audio,promise:null};audioPlayPending=ticket;
   function current(){return audio===ticket.audio&&playbackWanted&&!audioInterrupted&&cur_track()&&String(cur_track().id)===id&&audioPlayEpoch===epoch&&sourceAssignment===assignment;}
-  ticket.promise=Promise.resolve().then(async function(){
+  function failed(error){
     if(!current())return;
-    if(typeof recordAudioEvent==='function')recordAudioEvent('request-play');
-    if(!nativeReady&&window.ymmEqualizer&&window.ymmIOS&&window.ymmIOS.activateAudio&&window.ymmIOS.audioSessionOwner!=='webkit'){
-      window.ymmEqualizer.activate().then(function(ok){if(ok&&current())ensurePlayerAudioFx();});
-    }
-    if(!current())return;
-    var local=window.ymmLocalAudio;
-    if(local&&local.has(id)&&!local.cached(id)){
-      try{var url=await local.resolve(id);if(!current())return;if(!url)throw Error('missing file');audio.src=url;}
-      catch(error){if(current()){pausePlayback();toast('Не удалось прочитать локальную замену. Импортируйте файл ещё раз.');}return;}
-    }
-    if(!current())return;
+    if(typeof recordAudioEvent==='function')recordAudioEvent('play-rejected',error&&error.name||'unknown');
+    if(error&&error.name==='AbortError')return;
+    if(error&&error.name==='NotAllowedError'){
+      if(IS_IOS&&document.visibilityState==='hidden'){if(audioRecoverCount<AUDIO_RECOVERY_LIMIT)scheduleAudioRecovery('play');return;}
+      pausePlayback();toast('Нажми воспроизведение ещё раз: iOS не разрешила запуск звука.','error');
+    }else scheduleAudioRecovery('play');
+  }
+  function start(){
+    if(!current())return Promise.resolve();
     if(local&&local.has(id)&&audio.src!==local.cached(id))audio.src=local.cached(id);
     // Direct streaming assigns its URL asynchronously and calls us again when ready.
-    if(!audio.getAttribute('src'))return;
+    if(!audio.src)return Promise.resolve();
     if(local)local.releaseExcept(id);
     ensurePlayerAudioFx();keepAlive();
-    try{await audio.play();}
-    catch(error){
+    try{
+      var playing=audio.play();
+      return playing&&typeof playing.then==='function'?Promise.resolve(playing).catch(failed):Promise.resolve();
+    }catch(error){failed(error);return Promise.resolve();}
+  }
+  if(typeof recordAudioEvent==='function')recordAudioEvent('request-play');
+  if(!nativeReady&&window.ymmEqualizer&&window.ymmIOS&&window.ymmIOS.activateAudio&&window.ymmIOS.audioSessionOwner!=='webkit'){
+    window.ymmEqualizer.activate().then(function(ok){if(ok&&current())ensurePlayerAudioFx();});
+  }
+  var local=window.ymmLocalAudio;
+  if(local&&local.has(id)&&!local.cached(id)){
+    ticket.promise=Promise.resolve().then(function(){return local.resolve(id);}).then(function(url){
       if(!current())return;
-      if(typeof recordAudioEvent==='function')recordAudioEvent('play-rejected',error&&error.name||'unknown');
-      if(error&&error.name==='AbortError')return;
-      if(error&&error.name==='NotAllowedError'){
-        if(IS_IOS&&document.visibilityState==='hidden'){if(audioRecoverCount<AUDIO_RECOVERY_LIMIT)scheduleAudioRecovery('play');return;}
-        pausePlayback();toast('Нажми воспроизведение ещё раз: iOS не разрешила запуск звука.','error');
-      }else scheduleAudioRecovery('play');
-    }
-  }).finally(function(){if(audioPlayPending===ticket)audioPlayPending=null;});
+      if(!url)throw Error('missing file');
+      audio.src=url;
+      return start();
+    }).catch(function(error){
+      if(current()){pausePlayback();toast('Не удалось прочитать локальную замену. Импортируйте файл ещё раз.');}
+    });
+  }else{
+    ticket.promise=start();
+  }
+  ticket.promise=Promise.resolve(ticket.promise).finally(function(){if(audioPlayPending===ticket)audioPlayPending=null;});
   return ticket.promise;
 }
 function pausePlayback(){audioPlayEpoch++;if(typeof recordAudioEvent==='function')recordAudioEvent('pause-request');cancelPlayerFade();playbackWanted=false;audio.autoplay=false;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);try{audio.pause();}catch(e){}keepStop();}
