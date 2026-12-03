@@ -183,7 +183,7 @@ fn run()->Result<(),Box<dyn std::error::Error>>{
             app.manage(Desktop{child:Mutex::new(Some(child)),data,prefs,values:Mutex::new(values)});
             let url="http://127.0.0.1:18770/".parse()?;
             let win=WebviewWindowBuilder::new(app,"main",WebviewUrl::External(url))
-                .title("YMM Music — Rust Preview").inner_size(1280.0,800.0).min_inner_size(900.0,560.0)
+                .title("YMM Music").inner_size(1280.0,800.0).min_inner_size(900.0,560.0)
                 .decorations(false).transparent(true).background_color(Color(0,0,0,255)).center().visible(true)
                 .initialization_script(include_str!("../desktop-bridge.js"))
                 .on_navigation(|url|{if owned(url){true}else{if matches!(url.scheme(),"http"|"https"){let _=open::that(url.as_str());}false}})
@@ -200,7 +200,7 @@ fn run()->Result<(),Box<dyn std::error::Error>>{
 }
 fn main(){
     std::panic::set_hook(Box::new(|info|startup(format!("PANIC: {info}"))));
-    startup("YMM Rust Preview 0.2.1 launch");
+    startup("YMM Music 0.6.0 launch");
     if let Err(e)=run(){
         startup(format!("Startup failed: {e:#}"));
         rfd::MessageDialog::new().set_title("YMM startup error").set_description(format!("{e}\n\nLog: {}",log_path().display())).show();

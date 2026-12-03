@@ -1,4 +1,4 @@
-# YMM Music 0.5 — standalone iPhone client
+# YMM Music 0.6 — standalone iPhone client
 
 Unsigned arm64 IPA, iOS 16+. Sign the IPA with your certificate/profile in ESign.
 Open the app and enter a Yandex Music token. No server address, domain, TLS
