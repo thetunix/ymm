@@ -7,7 +7,7 @@ const nodes=new Map();
 function node(id){
   if(!nodes.has(id)){
     const classes=new Set();
-    nodes.set(id,{style:{setProperty(){}},classList:{
+    nodes.set(id,{style:{setProperty(){},removeProperty(){}},classList:{
       toggle(name,on){if(on)classes.add(name);else classes.delete(name);},
       remove(...names){names.forEach(name=>classes.delete(name));},
       contains:name=>classes.has(name)
