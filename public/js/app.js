@@ -597,9 +597,10 @@ document.addEventListener('visibilitychange',function(){
   if(document.visibilityState==='visible'&&authCheckOnVisible)checkSessionAfter401();
 });
 async function api(path,opts){
-  const r=window.ymmDirectApi?await window.ymmDirectApi(path,opts||{}):await fetch(path,opts||{});
+  const directApi=typeof window!=='undefined'&&window.ymmDirectApi;
+  const r=directApi?await directApi(path,opts||{}):await fetch(path,opts||{});
   if(r.status===401){
-    if(window.ymmDirectApi){const reason=await (r.clone?r.clone():r).json().catch(function(){return {};});if(reason.authRequired){location.href='/login';throw new Error('401');}throw new Error(reason.error||'Яндекс временно недоступен');}
+    if(directApi){const reason=await (r.clone?r.clone():r).json().catch(function(){return {};});if(reason.authRequired){location.href='/login';throw new Error('401');}throw new Error(reason.error||'Яндекс временно недоступен');}
     checkSessionAfter401();throw new Error('401');
   }
   return r;
