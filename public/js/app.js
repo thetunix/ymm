@@ -212,7 +212,7 @@ const SET_DEFAULTS={
   flygap:80,fplayerscale:100,lyvertical:-4,lyfont:48,lyfontscale:100,lyactivescale:115,lywrap:100,lylinegap:18,lylinespacing:100,lyinactive:10,lysmooth:450,desktopLyrics:1,desktopBarStyle:1,desktopMaterial:1,desktopFullTranslucent:1,
   dockBlur:28,dockOpacity:64,mobileCover:92,mobileBgBlur:48,mobileBgOpacity:68,mobileBgBrightness:62,mobileBgDim:18,mobileFsMode:0,liquidGlass:0,showBadges:1,showExplicit:1,explicitStyle:1,restorePlayback:1,tabNavigation:1,
   waveScale:90,waveEnergy:60,waveReaction:70,waveCoverColor:1,waveMotion:1,waveLite:0,
-  playerHaptics:1,audioFade:0,audioFadeMs:800
+  playerHaptics:1,audioFade:0,audioFadeMs:800,uncensoredTracks:0
 };
 try{
   const lyricFontMigration='ymm.migration.lyfont48final';
@@ -926,7 +926,30 @@ function settingSelect(key,label,help,options){
   return '<label class="setting-row"><span class="setting-copy"><b>'+esc(label)+'</b><small>'+esc(help||'')+'</small></span>'+ 
     '<span class="setting-control" style="display:block"><select class="setting-select" onchange="setSetting(\''+key+'\',+this.value)">'+opts+'</select></span></label>';
 }
-function settingToggle(key,on){setSetting(key,on?1:0);}
+function settingToggle(key,on){if(key==='uncensoredTracks'){setUncensoredTracks(on);return;}setSetting(key,on?1:0);}
+function setUncensoredTracks(enabled){
+  var on=!!enabled,was=!!getSetting('uncensoredTracks');
+  if(was===on)return;
+  setSetting('uncensoredTracks',on?1:0);
+  var track=cur_track(),local=window.ymmLocalAudio;
+  if(track&&!(local&&local.has(track.id))){
+    clearPreload();
+    var id=String(track.id),position=audio.currentTime||0,resume=playbackWanted&&!audio.paused,restored=false;
+    audio.pause();
+    assignPlayerSource(id);
+    audio.load();
+    function restorePosition(){
+      if(restored||!cur_track()||String(cur_track().id)!==id)return;
+      restored=true;
+      if(position>0)try{audio.currentTime=Math.min(position,Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:position);}catch(_){}
+      if(resume)requestAudioPlay();
+    }
+    audio.addEventListener('loadedmetadata',restorePosition,{once:true});
+    if(audio.readyState>=1)restorePosition();
+    preloadNext();
+  }
+  toast(on?'База треков без цензуры включена':'База треков без цензуры выключена');
+}
 function resetSettings(){
   Object.keys(SET_DEFAULTS).forEach(function(key){localStorage.removeItem(SET_PREFIX+key);localStorage.removeItem(key);});
   resetUiZoomProfile();
@@ -985,6 +1008,7 @@ function showSettings(){
         '<button type="button" class="eq-open" onclick="openEqualizer(this)"><span class="ic" data-i="eq"></span>Эквалайзер для устройства<span>Настроить ›</span></button>'+
         settingSwitch('audioFade','Плавный переход между треками','Затухание старого трека и плавное появление нового — без наложения. По умолчанию выключено')+
         settingRange('audioFadeMs','Длительность перехода','Общее время затухания и нарастания громкости. Загрузка трека может добавить паузу',100,5000,100,' мс')+
+        (rustDesktop?settingSwitch('uncensoredTracks','База треков без цензуры','Для совпавших ID используется альтернативная MP3-запись. Если файл не найден или недоступен, YMM вернётся к обычному потоку Яндекса. Ваши локальные замены имеют приоритет.'):'')+
       '</section>'+
       '<section class="settings-section"><header><span class="ic" data-i="settings"></span><div><h2>Интерфейс и запуск</h2><p>Метки и состояние проигрывателя</p></div></header>'+ 
         (desktopPlayer?settingSelect('desktopBarStyle','Вид мини-плеера','Расположение полоски перемотки и оформление нижней панели',[
@@ -1825,7 +1849,7 @@ function playQueue(list,i,isWave,pager){
   if(queue.length)playAt(shuffle?0:i);
   if(shuffle&&queueAllLoader)loadFullShuffleQueue(queueLoadToken);
 }
-function streamUrl(id){const local=window.ymmLocalAudio;return local&&local.has(id)?local.cached(id)||'':'/api/stream/'+encodeURIComponent(id);}
+function streamUrl(id){const local=window.ymmLocalAudio;if(local&&local.has(id))return local.cached(id)||'';const url='/api/stream/'+encodeURIComponent(id);return getSetting('uncensoredTracks')?url+'?uncensored=1':url;}
 function assignPlayerSource(id,suffix){const source=streamUrl(id);if(source)audio.src=source+(source.startsWith('blob:')?'':suffix||'');else{audio.removeAttribute('src');audio.load();}return source;}
 function upcomingId(){if(repeat===2)return null;const n=qi+1;return (n>=0&&n<queue.length)?queue[n].id:null;}
 function releaseAudio(element){

@@ -63,9 +63,13 @@ async function fetchRemoteWithRetry(url, headers) {
   throw lastError || new Error("Audio CDN request failed");
 }
 
-async function streamRemote(req, res, url, codec) {
+async function streamRemote(req, res, url, codec, options = {}) {
   const fwd = {}; if (req.headers.range) fwd["Range"] = req.headers.range;
   const up = await fetchRemoteWithRetry(url, fwd);
+  if (options.fallbackOnError && !up.ok) {
+    if (up.body) await up.body.cancel().catch(() => {});
+    return false;
+  }
   const byCodec = audioTypeForCodec(codec);
   const upType = up.headers.get("content-type");
   const type = byCodec || (upType && !/octet-stream/i.test(upType) ? upType : "audio/mpeg");
@@ -74,6 +78,7 @@ async function streamRemote(req, res, url, codec) {
   const cl = up.headers.get("content-length"); if (cl) h["Content-Length"] = cl;
   res.writeHead(up.status, h);
   if (up.body) pipeSafely(Readable.fromWeb(up.body), res); else res.end();
+  return up.ok;
 }
 
 module.exports = { streamLocal, streamRemote };
