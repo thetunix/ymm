@@ -1,6 +1,7 @@
 "use strict";
 // Главный диспетчер: собирает контекст запроса и передаёт его группам роутов по порядку.
 const http = require("http");
+const { log } = require("./log");
 const { sessionOf, send, err } = require("./http");
 
 const publicRoutes = require("./routes/public");
@@ -15,6 +16,13 @@ const admin = require("./routes/admin");
 const staticRoute = require("./routes/static");
 
 const server = http.createServer(async (req, res) => {
+  const started = Date.now();
+  const requestUrl = req.url || "/";
+  res.once("finish", () => {
+    if (requestUrl.startsWith("/api/") && Date.now() - started >= 400) {
+      log("HTTP API", req.method, requestUrl.split("?")[0], "status=" + res.statusCode, (Date.now() - started) + "ms");
+    }
+  });
   try {
     const u = new URL(req.url, "http://x");
     const p = u.pathname;

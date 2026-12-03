@@ -94,8 +94,28 @@ async function handle(ctx) {
     const real = ids.filter(id => !db.uploads[id]);
     let resolved = [];
     try { for (let i = 0; i < real.length; i += 200) resolved = resolved.concat(await ya.getTracks(s.token, real.slice(i, i + 200))); } catch (e) { log("mytracks resolve fail", e.message); }
+    // Never hide saved replacements just because Yandex no longer returns track metadata.
+    // The local replacement is still playable by ID, and rename/cover overrides remain useful.
+    const byId = new Map((resolved || []).filter(Boolean).map(track => [String(track.id), track]));
+    for (const id of real) {
+      if (byId.has(String(id))) continue;
+      const replacement = db.replacements[id];
+      const cover = db.covers[id] ? "/api/cover/" + encodeURIComponent(id) : null;
+      byId.set(String(id), {
+        id: String(id),
+        title: db.renames[id] || (replacement && replacement.title) || id,
+        artist: "",
+        artistList: [],
+        album: "",
+        albumId: null,
+        durationMs: 0,
+        cover,
+        coverHd: cover,
+        available: true
+      });
+    }
     const upl = Object.keys(db.uploads).map(uplItem);
-    const items = applyOverrides(resolved).concat(upl);
+    const items = applyOverrides(Array.from(byId.values())).concat(upl);
     send(res, 200, { ok: true, items, counts: { replacements: Object.keys(db.replacements).length, renames: Object.keys(db.renames).length, covers: Object.keys(db.covers).length, uploads: Object.keys(db.uploads).length } });
     return true;
   }

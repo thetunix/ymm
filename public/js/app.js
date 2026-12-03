@@ -150,6 +150,37 @@ let me=null, queue=[], qi=-1, audio=new Audio();
 audio.preload='auto';
 let nextA=null, nextId=null, _saveT=0;
 const desktopPlayer=Boolean(window.ymmDesktop);
+const rustDesktop=Boolean(window.ymmDesktop&&window.ymmDesktop.isTauri);
+let desktopUiSleeping=false,desktopSleepTimer=0;
+function scheduleDesktopSleep(){
+  if(!rustDesktop)return;
+  clearTimeout(desktopSleepTimer);
+  if(document.hidden){
+    if(!desktopUiSleeping)desktopSleepTimer=setTimeout(()=>{
+      if(!document.hidden)return;
+      desktopUiSleeping=true;
+      window.ymmDesktop.setUiSleep(true).catch(console.warn);
+      document.documentElement.classList.add('ymm-ui-sleeping');
+      stopHomeShader();
+      cancelAnimationFrame(desktopProgressFrame);desktopProgressFrame=0;
+    },30000);
+  }else if(desktopUiSleeping){
+    desktopUiSleeping=false;
+    window.ymmDesktop.setUiSleep(false).catch(console.warn);
+    document.documentElement.classList.remove('ymm-ui-sleeping');
+    refreshPlaybackProgress();lyLastTarget=null;syncLyrics(audio.currentTime||0,true);
+    if(!audio.paused&&!audio.ended)startDesktopProgress();
+    if($('homeShader'))startHomeShader();
+  }
+}
+if(rustDesktop){
+  document.addEventListener('visibilitychange',scheduleDesktopSleep);
+  window.addEventListener('focus',scheduleDesktopSleep);
+  const backgroundStyle=document.createElement('style');
+  backgroundStyle.textContent='html.ymm-ui-sleeping #app,html.ymm-ui-sleeping #full {content-visibility:hidden!important}html.ymm-ui-sleeping *,html.ymm-ui-sleeping *::before,html.ymm-ui-sleeping *::after {animation-play-state:paused!important;transition:none!important}';
+  document.head.appendChild(backgroundStyle);
+  scheduleDesktopSleep();
+}
 let playbackEvent=null, replacementRequest=0;
 const IS_IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 let queuePager=null,queuePageBusy=false;
@@ -181,7 +212,7 @@ const SET_DEFAULTS={
   flygap:80,fplayerscale:100,lyvertical:-4,lyfont:48,lyfontscale:100,lyactivescale:115,lywrap:100,lylinegap:18,lylinespacing:100,lyinactive:10,lysmooth:450,desktopLyrics:1,desktopBarStyle:1,desktopMaterial:1,desktopFullTranslucent:1,
   dockBlur:28,dockOpacity:64,mobileCover:92,mobileBgBlur:48,mobileBgOpacity:68,mobileBgBrightness:62,mobileBgDim:18,mobileFsMode:0,liquidGlass:0,showBadges:1,showExplicit:1,explicitStyle:1,restorePlayback:1,tabNavigation:1,
   waveScale:90,waveEnergy:60,waveReaction:70,waveCoverColor:1,waveMotion:1,waveLite:0,
-  playerHaptics:1,audioFade:0,audioFadeMs:800
+  playerHaptics:1,audioFade:0,audioFadeMs:800,uncensoredTracks:0
 };
 try{
   const lyricFontMigration='ymm.migration.lyfont48final';
@@ -318,7 +349,7 @@ try{
   localStorage.removeItem(SET_PREFIX+'mobileLiquidGlass');
 }catch(_){ }
 let mobileGlassInstance=null,mobileGlassStarting=null,mobileGlassGeneration=0,mobileGlassObserver=null,mobileGlassRaf=0,mobileGlassMode='';
-function mobileGlassWanted(){return !!getSetting('liquidGlass');}
+function mobileGlassWanted(){return !rustDesktop&&!!getSetting('liquidGlass');}
 function invalidateMobileGlass(){
   if(!mobileGlassInstance||mobileGlassRaf)return;
   mobileGlassRaf=requestAnimationFrame(function(){mobileGlassRaf=0;try{mobileGlassInstance.markChanged();}catch(_){ }});
@@ -574,8 +605,8 @@ async function api(path,opts){
   return r;
 }
 function xhrUp(url,file,onp){
-  if(window.ymmDirectApi){if(onp)onp(0);return window.ymmDirectApi(url,{method:'POST',body:file}).then(async function(r){const d=await r.json();if(!r.ok)throw new Error(d.error||('HTTP '+r.status));if(onp)onp(100);return JSON.stringify(d);});}
-  return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',url);x.timeout=10*60*1000;x.upload.onprogress=e=>{if(e.lengthComputable&&onp)onp(Math.round(e.loaded/e.total*100));};x.onload=()=>{if(x.status===401){location.href='/login';return;}if(x.status>=200&&x.status<300){res(x.responseText);return;}let detail='HTTP '+x.status;try{const body=JSON.parse(x.responseText||'{}');if(body.error)detail=body.error;}catch(_){}rej(new Error(detail));};x.onerror=()=>rej(new Error('net'));x.ontimeout=()=>rej(new Error('timeout'));x.send(file);});
+  if(window.ymmDirectApi){if(onp)onp(0);return window.ymmDirectApi(url,{method:'POST',body:file}).then(async function(r){const d=await r.json();if(!r.ok)throw new Error(d.error||('HTTP '+r.status));if(typeof clearApiReadCache==='function')clearApiReadCache();if(onp)onp(100);return JSON.stringify(d);});}
+  return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',url);x.timeout=10*60*1000;x.upload.onprogress=e=>{if(e.lengthComputable&&onp)onp(Math.round(e.loaded/e.total*100));};x.onload=()=>{if(x.status===401){location.href='/login';return;}if(x.status>=200&&x.status<300){clearApiReadCache();res(x.responseText);return;}let detail='HTTP '+x.status;try{const body=JSON.parse(x.responseText||'{}');if(body.error)detail=body.error;}catch(_){}rej(new Error(detail));};x.onerror=()=>rej(new Error('net'));x.ontimeout=()=>rej(new Error('timeout'));x.send(file);});
 }
 function xhrUp(url,file,onp){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',url);x.timeout=10*60*1000;x.upload.onprogress=e=>{if(e.lengthComputable&&onp)onp(Math.round(e.loaded/e.total*100));};x.onload=()=>{if(x.status===401){checkSessionAfter401();rej(new Error('401'));return;}if(x.status>=200&&x.status<300){res(x.responseText);return;}let detail='HTTP '+x.status;try{const body=JSON.parse(x.responseText||'{}');if(body.error)detail=body.error;}catch(_){}rej(new Error(detail));};x.onerror=()=>rej(new Error('net'));x.ontimeout=()=>rej(new Error('timeout'));x.send(file);});}
 function prog(p,label){
@@ -586,7 +617,34 @@ function prog(p,label){
   prog._label=label;prog._time=now;
   toast((label||'Загрузка')+' · '+percent+'%',percent>=100?'success':'progress');
 }
-async function jget(path){const r=await api(path),d=await r.json();return window.ymmLocalAudio?window.ymmLocalAudio.decorate(d):d;}
+const apiReadCache=new Map();
+function apiReadTtl(path){
+  if(/^\/api\/(?:library|playlists|history)(?:\?|$)/.test(path))return 20000;
+  if(/^\/api\/(?:feed|chart|stations)(?:\?|$)/.test(path))return 60000;
+  if(/^\/api\/(?:playlist|artist|album|track|tracks|mytracks|uploaded)(?:\?|$)/.test(path))return 30000;
+  if(/^\/api\/search\/landing(?:\?|$)/.test(path))return 30000;
+  return 0;
+}
+function clearApiReadCache(){apiReadCache.clear();}
+function cloneApiData(value){try{return JSON.parse(JSON.stringify(value));}catch(_){return value;}}
+function decorateApiData(value){var data=cloneApiData(value);return window.ymmLocalAudio?window.ymmLocalAudio.decorate(data):data;}
+async function jget(path){
+  var ttl=apiReadTtl(path);
+  if(!ttl){const r=await api(path),d=await r.json();return decorateApiData(d);}
+  var hit=apiReadCache.get(path),now=Date.now();
+  if(hit&&hit.value!==undefined&&hit.expires>now)return decorateApiData(hit.value);
+  if(hit&&hit.pending)return decorateApiData(await hit.pending);
+  var entry={value:undefined,expires:0,pending:null};
+  entry.pending=(async function(){
+    const r=await api(path),d=await r.json();
+    if(r.ok&&!(d&&d.ok===false)){entry.value=cloneApiData(d);entry.expires=Date.now()+ttl;}
+    entry.pending=null;
+    return d;
+  })().catch(function(error){if(apiReadCache.get(path)===entry)apiReadCache.delete(path);throw error;});
+  apiReadCache.set(path,entry);
+  while(apiReadCache.size>100)apiReadCache.delete(apiReadCache.keys().next().value);
+  return decorateApiData(await entry.pending);
+}
 async function jgetTimed(path,ms,raw){
   const controller=typeof AbortController==='function'?new AbortController():null;
   const timer=controller?setTimeout(function(){controller.abort();},Math.max(1000,Number(ms)||10000)):0;
@@ -601,6 +659,7 @@ async function jaction(path,method,body){
   if(body!==undefined){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(body);}
   const r=await api(path,opts),d=await r.json().catch(()=>({}));
   if(!r.ok||!d.ok)throw new Error(d.error||('HTTP '+r.status));
+  clearApiReadCache();
   return d;
 }
 // Electron does not implement window.prompt. Keep editing in an accessible
@@ -905,7 +964,30 @@ function settingSelect(key,label,help,options){
   return '<label class="setting-row"><span class="setting-copy"><b>'+esc(label)+'</b><small>'+esc(help||'')+'</small></span>'+ 
     '<span class="setting-control" style="display:block"><select class="setting-select" onchange="setSetting(\''+key+'\',+this.value)">'+opts+'</select></span></label>';
 }
-function settingToggle(key,on){setSetting(key,on?1:0);}
+function settingToggle(key,on){if(key==='uncensoredTracks'){setUncensoredTracks(on);return;}setSetting(key,on?1:0);}
+function setUncensoredTracks(enabled){
+  var on=!!enabled,was=!!getSetting('uncensoredTracks');
+  if(was===on)return;
+  setSetting('uncensoredTracks',on?1:0);
+  clearPreload();
+  var track=cur_track(),local=window.ymmLocalAudio;
+  if(track&&!(local&&local.has(track.id))){
+    var id=String(track.id),position=audio.currentTime||0,resume=playbackWanted&&!audio.paused,restored=false;
+    audio.pause();
+    assignPlayerSource(id);
+    audio.load();
+    function restorePosition(){
+      if(restored||!cur_track()||String(cur_track().id)!==id)return;
+      restored=true;
+      if(position>0)try{audio.currentTime=Math.min(position,Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:position);}catch(_){}
+      if(resume)requestAudioPlay();
+    }
+    audio.addEventListener('loadedmetadata',restorePosition,{once:true});
+    if(audio.readyState>=1)restorePosition();
+  }
+  preloadNext();
+  toast(on?'База треков без цензуры включена':'База треков без цензуры выключена');
+}
 function resetSettings(){
   Object.keys(SET_DEFAULTS).forEach(function(key){localStorage.removeItem(SET_PREFIX+key);localStorage.removeItem(key);});
   resetUiZoomProfile();
@@ -964,6 +1046,7 @@ function showSettings(){
         '<button type="button" class="eq-open" onclick="openEqualizer(this)"><span class="ic" data-i="eq"></span>Эквалайзер для устройства<span>Настроить ›</span></button>'+
         settingSwitch('audioFade','Плавный переход между треками','Затухание старого трека и плавное появление нового — без наложения. По умолчанию выключено')+
         settingRange('audioFadeMs','Длительность перехода','Общее время затухания и нарастания громкости. Загрузка трека может добавить паузу',100,5000,100,' мс')+
+        (rustDesktop?settingSwitch('uncensoredTracks','База треков без цензуры','Для совпавших ID используется альтернативная MP3-запись. Если файл не найден или недоступен, YMM вернётся к обычному потоку Яндекса. Ваши локальные замены имеют приоритет.'):'')+
       '</section>'+
       '<section class="settings-section"><header><span class="ic" data-i="settings"></span><div><h2>Интерфейс и запуск</h2><p>Метки и состояние проигрывателя</p></div></header>'+ 
         (desktopPlayer?settingSelect('desktopBarStyle','Вид мини-плеера','Расположение полоски перемотки и оформление нижней панели',[
@@ -976,7 +1059,7 @@ function showSettings(){
           {value:0, label:'Сплошной чёрный фон (без прозрачности)'}
         ])+
         settingSwitch('desktopFullTranslucent','Прозрачность всего фона (включая блоки)','Делает полупрозрачным весь фон приложения (поиск, страницы, боковое меню и плеер), а не только рамку вокруг')+
-        settingSwitch('liquidGlass','Liquid Glass',window.ymmIOS&&window.ymmIOS.nativeGlass?'Системное стекло Apple для нативной нижней панели и уведомлений. Размытие обложки не меняется':'WebGL-преломление нижней панели. Для системного стекла Apple нужна новая IPA на iOS 26 или новее')+
+        (rustDesktop?'':settingSwitch('liquidGlass','Liquid Glass',window.ymmIOS&&window.ymmIOS.nativeGlass?'Системное стекло Apple для нативной нижней панели и уведомлений. Размытие обложки не меняется':'WebGL-преломление нижней панели. Для системного стекла Apple нужна новая IPA на iOS 26 или новее'))+
         zoomSettingsMarkup()+
         dataDirectorySettingsMarkup()+
         settingSwitch('showBadges','Плашки ЗАМЕНА, ИМЯ и ОБЛ','Показывать служебные метки рядом с названием')+
@@ -1146,6 +1229,7 @@ function homeShaderOptions(){return {scale:getSetting('waveScale')/100,energy:ge
 function applyHomeShaderSettings(){if(homeShaderGL&&homeShaderGL.configure)homeShaderGL.configure(homeShaderOptions());}
 function updateHomeShaderColor(track){if(!homeShaderGL||!track||!track.cover)return;const active=homeShaderGL;artColor(plCoverUrl(track.cover),function(col){if(homeShaderGL===active)active.setColor(col);});}
 async function startHomeShader(){
+  if(desktopUiSleeping)return;
   stopHomeShader();const canvas=$('homeShader');if(!canvas)return;homeShaderCanvas=canvas;
   try{const source=await loadHomeShaderSource();if(homeShaderCanvas!==canvas||!canvas.isConnected)return;homeShaderGL=initHomeShader(canvas,source);if(!homeShaderGL)throw new Error('WebGL недоступен');applyHomeShaderSettings();homeShaderGL.setPlaying(qi<0||!audio.paused);
     const colorTrack=(window._homeWave&&window._homeWave[0])||(window._homeRecent&&window._homeRecent[0]);updateHomeShaderColor(colorTrack);
@@ -1209,7 +1293,7 @@ async function showHome(){
   setActive('home');const token=++homeViewToken,c=$('content');
   c.innerHTML='<div class="home-page"><section class="home-stage" id="homeStage" data-feed="personal"><canvas id="homeShader" aria-hidden="true"></canvas><div class="home-shade"></div><div class="home-version">' + esc(appVersionLabel()) + '</div><div class="home-wave-main"><button class="home-wave-title" onclick="startHomeWave()"><span class="ic" data-i="play"></span><strong>Моя волна</strong></button><button class="home-tune" onclick="openWaveSettings()"><span class="ic" data-i="settings"></span>Настроить</button></div>'+waveSettingsMarkup()+'</section></div>';paintIcons(c);startHomeShader();c.scrollTop=0;
   const preloadChoice=currentWaveChoice();fetchHomeWave(preloadChoice.id).then(function(d){if(token===homeViewToken&&currentWaveChoice().id===preloadChoice.id){window._homeWave=(d&&d.items)||[];window._homeWaveStation=preloadChoice.id;}}).catch(function(){});
-  const loaded=await Promise.allSettled([jget('/api/playlists?offset=0&limit=8'),jget('/api/library?offset=0&limit=3'),jget('/api/history?offset=0&limit=3')]);if(token!==homeViewToken)return;const keepWavePicker=!!($('waveSettings')&&$('waveSettings').classList.contains('on'));
+  const loaded=await Promise.allSettled([feedSoft(jget('/api/playlists?offset=0&limit=8'),7000),feedSoft(jget('/api/library?offset=0&limit=3'),7000),feedSoft(jget('/api/history?offset=0&limit=3'),7000)]);if(token!==homeViewToken)return;const keepWavePicker=!!($('waveSettings')&&$('waveSettings').classList.contains('on'));
   const pls=loaded[0].status==='fulfilled'?(loaded[0].value.items||[]):[],liked=loaded[1].status==='fulfilled'?(loaded[1].value.items||[]):[];
   let recent=loaded[2].status==='fulfilled'?(loaded[2].value.items||[]):[];
   const likedTotal=loaded[1].status==='fulfilled'?(Number(loaded[1].value.total)||liked.length):liked.length;
@@ -1285,9 +1369,9 @@ async function showMyTracks(){
     const local=window.ymmLocalAudio;
     if(local&&local.hydrate)try{await local.hydrate(async function(ids){const data=await jgetTimed('/api/tracks?ids='+encodeURIComponent(ids.join(',')),15000,true);return data.items||[];});}catch(e){toast('Данные каталога пока не загрузились. Локальные файлы сохранены.','error');}
     const localItems=local?local.list():[],localCounts=local?local.counts():{},localIds=new Set(localItems.map(function(t){return String(t.id);}));
-    const replacements=(d.items||[]).filter(function(t){return !t.uploaded&&!localIds.has(String(t.id));}).concat(localItems.filter(t=>!t.uploaded)),uploads=(up.items||[]).filter(t=>t&&!localIds.has(String(t.id))).concat(localItems.filter(t=>t.uploaded));
+    const replacements=(d.items||[]).filter(function(t){return !t.uploaded&&!localIds.has(String(t.id));}).concat(localItems.filter(t=>!t.uploaded)),replacementCount=replacements.filter(function(t){return !!(t&&t.replaced);}).length,uploads=(up.items||[]).filter(t=>t&&!localIds.has(String(t.id))).concat(localItems.filter(t=>t.uploaded));
     let h='<div class="mytracks-page"><h1 class="pt">Мои замены</h1>';
-    h+='<p class="mytracks-stats">Замен: '+replacements.length+' · переименований: '+((ct.renames||0)+(localCounts.renames||0))+' · обложек: '+((ct.covers||0)+(localCounts.covers||0))+(localItems.length?' · на устройстве: '+localItems.length:'')+'</p>';
+    h+='<p class="mytracks-stats">Замен: '+replacementCount+' · переименований: '+((ct.renames||0)+(localCounts.renames||0))+' · обложек: '+((ct.covers||0)+(localCounts.covers||0))+(localItems.length?' · на устройстве: '+localItems.length:'')+'</p>';
     h+='<div class="mtbtns">'+
       '<button class="mtbtn primary" onclick="$(\'fileImp\').click()"><span class="ic" data-i="download"></span>Импорт бэкапа</button>'+
       '<button class="mtbtn" onclick="exportMyBackup()"><span class="ic" data-i="upload"></span>Экспорт</button>'+
@@ -1833,11 +1917,11 @@ async function ensureDirectStream(id){
   const pending=window.ymmDirectStream(id).then(function(url){if(!url)throw new Error('Яндекс не выдал ссылку на аудио');directStreamCache.set(id,{url,expires:Date.now()+60000});while(directStreamCache.size>128)directStreamCache.delete(directStreamCache.keys().next().value);return url;}).finally(function(){directStreamPending.delete(id);});
   directStreamPending.set(id,pending);return pending;
 }
-function streamUrl(id){const local=window.ymmLocalAudio;if(local&&local.has(id))return local.cached(id)||'';if(window.ymmDirectStream){const hit=directStreamCache.get(String(id));return hit&&hit.expires>Date.now()?hit.url:'';}return '/api/stream/'+encodeURIComponent(id);}
+function streamUrl(id){const local=window.ymmLocalAudio;if(local&&local.has(id))return local.cached(id)||'';if(window.ymmDirectStream){const hit=directStreamCache.get(String(id));return hit&&hit.expires>Date.now()?hit.url:'';}const url='/api/stream/'+encodeURIComponent(id);return getSetting('uncensoredTracks')?url+'?uncensored=1':url;}
 let sourceAssignment=0;
 function assignPlayerSource(id,suffix){
   const assignment=++sourceAssignment;if(window.ymmDirect&&suffix)directStreamCache.delete(String(id));
-  const source=streamUrl(id);if(source){audio.src=source+((window.ymmDirect||source.startsWith('blob:'))?'':suffix||'');return source;}
+  const source=streamUrl(id);if(source){const extra=suffix||'',joined=source.includes('?')&&extra.startsWith('?')?'&'+extra.slice(1):extra;audio.src=source+((window.ymmDirect||source.startsWith('blob:'))?'':joined);return source;}
   audio.removeAttribute('src');audio.load();
   if(window.ymmDirect){const local=window.ymmLocalAudio,own=local&&local.has(id);Promise.resolve(own?local.resolve(id):ensureDirectStream(id)).then(function(url){if(!url||sourceAssignment!==assignment||!cur_track()||String(cur_track().id)!==String(id))return;audio.src=url;audio.load();if(playbackWanted)requestAudioPlay();}).catch(function(error){if(sourceAssignment===assignment)toast(error.message||'Аудио недоступно');});}
   return '';
@@ -2278,9 +2362,10 @@ function paintDesktopProgress(fraction){
   }
 }
 function startDesktopProgress(){
-  if(!desktopPlayer||desktopProgressFrame||getSetting('desktopBarStyle')!==1)return;
+  if(!desktopPlayer||desktopUiSleeping||desktopProgressFrame||getSetting('desktopBarStyle')!==1)return;
   function frame(){
     desktopProgressFrame=0;
+    if(desktopUiSleeping)return;
     const duration=seekDuration();
     if(!seekInteraction)paintDesktopProgress(duration?Math.min(1,Math.max(0,audio.currentTime/duration)):0);
     // Media time stops advancing during buffering and follows the actual playback rate.
@@ -2290,6 +2375,7 @@ function startDesktopProgress(){
 }
 function seekDuration(){const d=audio.duration;if(Number.isFinite(d)&&d>0)return d;const t=cur_track();return t&&t.durationMs?Number(t.durationMs)/1000:0;}
 function refreshPlaybackProgress(){
+  if(desktopUiSleeping)return;
   var d=seekDuration(),ct=Number.isFinite(audio.currentTime)?audio.currentTime:0,pc=d?Math.max(0,Math.min(100,ct/d*100)):0;
   if(seekInteraction&&d){ct=seekInteraction.fraction*d;pc=seekInteraction.fraction*100;}
   ['fill','ffill','mobileProgressFill'].forEach(function(id){var el=$(id);if(el)el.style.width=pc+'%';});
@@ -2674,6 +2760,7 @@ function lyricsWheelDelta(e){
 }
 $('lyscroll').addEventListener('wheel',e=>{if(!$('lywrap'))return;e.preventDefault();const delta=lyricsWheelDelta(e);if(delta)moveLyricsManual(-delta);},{passive:false});
 function syncLyrics(ct,force){
+  if(desktopUiSleeping)return;
   if(!lyricsShown()||!lyTimedLines.length||!$('lyroot'))return;
   const time=ct+lyOffset/1000,r=resolveLyrics(time),manual=performance.now()<lyManualUntil,root=$('lyroot'),wrap=$('lywrap');
   root.className='lyrics-scroller'+(r.state?' '+r.state:'')+(manual?' withVisibleScrolledLyrics':'');
@@ -3411,12 +3498,12 @@ async function showForYou(){
   var token=++feedViewToken,c=$('content');c.innerHTML='<div class="spin"></div>';window.scrollTo(0,0);c.scrollTop=0;
   var fresh=_feedAll&&(Date.now()-_feedAllAt<180000);
   var loaded=fresh?_feedAll:await Promise.allSettled([
-    feedSoft(jget('/api/feed'),15500),
-    feedSoft(_stationsCache?Promise.resolve({items:_stationsCache}):jget('/api/stations')),
-    feedSoft(jget('/api/library?offset=0&limit=4')),
-    feedSoft(jget('/api/history?offset=0&limit=4')),
-    feedSoft(jget('/api/chart?id=russia')),
-    feedSoft(jget('/api/wave'))
+    feedSoft(jget('/api/feed'),10000),
+    feedSoft(_stationsCache?Promise.resolve({items:_stationsCache}):jget('/api/stations'),6000),
+    feedSoft(jget('/api/library?offset=0&limit=4'),6000),
+    feedSoft(jget('/api/history?offset=0&limit=4'),6000),
+    feedSoft(jget('/api/chart?id=russia'),6000),
+    feedSoft(jget('/api/wave'),6000)
   ]);
   if(token!==feedViewToken||location.hash!=='#foryou')return;
   if(!fresh){_feedAll=loaded;_feedAllAt=Date.now();}

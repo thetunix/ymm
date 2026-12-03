@@ -1,4 +1,12 @@
 /* Device-only replacements. Nothing in this module uploads files. */
+function ymmCollectLocalCatalogIds(backup, legacyIds, includeUploads) {
+  backup = backup || {};
+  var all = new Set(Object.keys(backup.tracks || {})
+    .concat(Object.keys(backup.renames || {}), Object.keys(backup.covers || {}), Object.keys(backup.uploads || {})));
+  Array.from(legacyIds || []).forEach(function (id) { if (id != null && String(id)) all.add(String(id)); });
+  return Array.from(all).filter(function (id) { return includeUploads || /^\d+$/.test(id); });
+}
+if (typeof module === 'object' && module.exports) module.exports = { collectCatalogIds: ymmCollectLocalCatalogIds };
 (function () {
   'use strict';
   var db, account = '', generation = 0, ids = new Set(), urls = new Map(), pending = new Map(), coverUrls = new Map();
@@ -110,7 +118,7 @@
       return decorate(Object.assign({},catalog,{id:id,title:catalog.title||(upload&&upload.title)||record.title||id,artist:catalog.artist||(upload&&(upload.artistName||upload.artist))||artists.map(function(a){return a.name;}).join(', '),artistList:catalog.artistList||artists,durationMs:Number(catalog.durationMs)||Number(upload&&upload.durationMs)||0,cover:catalog.cover||(upload&&upload.cover)||'',uploaded:!!upload,localMetadataPlaceholder:!upload&&!catalog.title}));
     });
   }
-  function catalogIds(includeUploads){return Array.from(new Set(Array.from(ids).concat(Object.keys(backup.tracks),Object.keys(backup.renames),Object.keys(backup.covers),Object.keys(backup.uploads)))).filter(function(id){return includeUploads||/^\d+$/.test(id);});}
+  function catalogIds(includeUploads){return ymmCollectLocalCatalogIds(backup,ids,includeUploads);}
   async function hydrate(fetchTracks){
     var version=generation,uid=account,wanted=catalogIds(false).filter(function(id){return !own(backup.catalog,id);}),changed=0;
     for(var i=0;i<wanted.length;i+=50){
@@ -236,7 +244,7 @@
     link.href=url;link.download='ymm-device-backup-'+new Date().toISOString().slice(0,10)+'.zip';document.body.appendChild(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(url);},60000);
     return blob;
   }
-  window.ymmLocalAudio = { init: init, put: put, resolve: resolve, remove: remove, download: download, importBackup:importBackup, exportBackup:exportBackup, decorate:decorate, list:list,hydrate:hydrate,setEnabled:setEnabled,putUpload:putUpload,deleteTrack:deleteTrack,setRename:setRename,removeRename:removeRename,setCover:setCover,removeCover:removeCover,contains:function(id){return !!own(backup.tracks,String(id));},
+  if (typeof window !== 'undefined') window.ymmLocalAudio = { init: init, put: put, resolve: resolve, remove: remove, download: download, importBackup:importBackup, exportBackup:exportBackup, decorate:decorate, list:list,hydrate:hydrate,setEnabled:setEnabled,putUpload:putUpload,deleteTrack:deleteTrack,setRename:setRename,removeRename:removeRename,setCover:setCover,removeCover:removeCover,contains:function(id){return !!own(backup.tracks,String(id));},
     counts:function(){return {replacements:new Set(Object.keys(backup.tracks).concat(Array.from(ids))).size,covers:Object.keys(backup.covers).length,renames:Object.keys(backup.renames).length};},
     has: function (id) { return ids.has(String(id)); }, cached: function (id) { return urls.get(String(id)); }, releaseExcept: releaseExcept };
 })();

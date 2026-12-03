@@ -8,9 +8,10 @@ const { send } = require("../http");
 const { db } = require("../store");
 const { log } = require("../log");
 const { streamLocal, streamRemote } = require("../stream");
+const uncensored = require("../uncensored");
 
 async function handle(ctx) {
-  const { req, res, p, s } = ctx;
+  const { req, res, p, s, u } = ctx;
   const mStream = p.match(/^\/api\/stream\/(.+)$/);
   if (!mStream) return false;
 
@@ -18,6 +19,25 @@ async function handle(ctx) {
   const rep = db.replacements[id];
   if (rep && rep.enabled !== false) { const f = path.join(cfg.AUDIO_DIR, rep.file); if (fs.existsSync(f)) { log("stream REPLACED", id); streamLocal(req, res, f, rep.ext || path.extname(rep.file)); return true; } }
   if (!s) { send(res, 401, { ok: false, error: "auth" }); return true; }
+
+  // Optional external catalog. Local user replacements above always have priority.
+  // If an alternative file is missing or unavailable, continue with the normal Yandex stream.
+  if (u && u.searchParams.get("uncensored") === "1" && /^\d{1,20}$/.test(id)) {
+    try {
+      const alternative = await uncensored.findTrack(id);
+      if (alternative) {
+        const served = await streamRemote(req, res, alternative.url, "mp3", { fallbackOnError: true });
+        if (served) {
+          log("stream UNCENSORED", id, alternative.source);
+          return true;
+        }
+        log("stream UNCENSORED unavailable; fallback to Yandex", id, alternative.source);
+      }
+    } catch (error) {
+      log("uncensored lookup failed; fallback to Yandex", id, error && error.message);
+    }
+  }
+
   const ua = req.headers["user-agent"] || "";
   const isIOS = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && /Mobile/.test(ua));
   const fresh = new URL(req.url, 'http://localhost').searchParams.has('retry');

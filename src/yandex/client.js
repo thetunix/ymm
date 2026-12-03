@@ -2,6 +2,7 @@
 // Низкоуровневый клиент API Яндекс.Музыки.
 // ЗАПРОСЫ ИДУТ ЧЕРЕЗ СИСТЕМНЫЙ curl — undici/fetch ловит антибот Яндекса (403 HTML).
 const { execFile } = require("child_process");
+const { log } = require("../log");
 
 const API = "https://api.music.yandex.net";
 const CLIENT = "YandexMusicDesktopAppWindows/5.13.2";
@@ -16,7 +17,7 @@ const LRCLIB_UA = "YandexMusicWeb (https://github.com/tunix/ymm-app)";
 function curlRaw(args, timeout = 45000) {
   return new Promise((resolve, reject) => {
     execFile(CURL, args, { maxBuffer: 128 * 1024 * 1024, timeout }, (e, stdout, stderr) => {
-      if (e && !stdout) return reject(new Error("curl: " + (stderr || e.message)));
+      if (e) { const error = new Error("curl: " + (stderr || e.message)); error.code = e.code; error.cause = e; return reject(error); }
       resolve(stdout);
     });
   });
@@ -39,7 +40,7 @@ async function nativeRequest(url, options = {}, timeout = 45000) {
 }
 
 // универсальный JSON-запрос через curl
-async function api(token, path, { method = "GET", params, form, json: jsonBody, client = CLIENT, userAgent, timeout = 45000 } = {}) {
+async function apiOnce(token, path, { method = "GET", params, form, json: jsonBody, client = CLIENT, userAgent, timeout = 20000 } = {}) {
   let url = API + path;
   if (params) { const qs = new URLSearchParams(params).toString(); url += (url.indexOf("?") >= 0 ? "&" : "?") + qs; }
   if (NATIVE_FETCH) {
@@ -55,7 +56,7 @@ async function api(token, path, { method = "GET", params, form, json: jsonBody, 
     }
     return r.json ? r.json.result : null;
   }
-  const args = ["-sS", "--compressed", "--max-time", String(Math.max(1, Math.ceil(timeout / 1000))), "-X", method,
+  const args = ["-sS", "--compressed", "--connect-timeout", String(Math.min(8, Math.max(3, Math.ceil(timeout / 1000)))), "--max-time", String(Math.max(1, Math.ceil(timeout / 1000))), "-X", method,
     "-H", "Authorization: OAuth " + token,
     "-H", "X-Yandex-Music-Client: " + client,
     "-H", "Accept: */*",
@@ -74,6 +75,31 @@ async function api(token, path, { method = "GET", params, form, json: jsonBody, 
     const e = new Error(msg); e.status = status; e.body = text.slice(0, 400); throw e;
   }
   return json ? json.result : null;
+}
+
+async function api(token, path, options = {}) {
+  const method = options.method || "GET";
+  const retryable = options.retry !== false && method === "GET" && (options.timeout == null || options.timeout >= 10000);
+  const attempts = retryable ? 2 : 1;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const started = Date.now();
+    try {
+      const result = await apiOnce(token, path, options);
+      const elapsed = Date.now() - started;
+      if (elapsed >= 700) log("Yandex API", method, path, elapsed + "ms");
+      return result;
+    } catch (error) {
+      const elapsed = Date.now() - started;
+      log("Yandex API ERROR", method, path, "status=" + (error.status || error.code || 0), elapsed + "ms", error.message);
+      const transient = !error.status || error.status === 429 || error.status >= 500;
+      if (attempt + 1 < attempts && transient) {
+        await new Promise(resolve => setTimeout(resolve, 300));
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw new Error("Yandex API request failed");
 }
 
 // скачать текстовый ресурс (LRC и т.п.) через curl
