@@ -31,7 +31,7 @@
   function setRoute(value){
     if(!value.id)return;
     var changed=route.id!==value.id;route={id:String(value.id),name:String(value.name||'Устройство вывода'),kind:String(value.kind||'default')};
-    profile();apply();labelRoute();if(changed&&document.querySelector('#eqPanel'))render();
+    profile();apply();labelRoute();window.dispatchEvent(new Event('ymm-equalizer-changed'));if(changed&&document.querySelector('#eqPanel'))render();
   }
   function activate(){
     if(!window.ymmIOS||!window.ymmIOS.activateAudio||window.ymmIOS.audioSessionOwner==='webkit')return Promise.resolve(true);
@@ -67,7 +67,7 @@
     // Bypass must restore the native media output, not leave a flat but still
     // interruptible Web Audio graph attached to the element.
     if(!profile().enabled&&!getSetting('audioFade')&&playerFxContext)rebuildPlayerAudio();
-    ensurePlayerAudioFx();apply();
+    ensurePlayerAudioFx();apply();window.dispatchEvent(new Event('ymm-equalizer-changed'));
     if(playbackWanted&&!audioInterrupted)requestAudioPlay();
   }
   function render(){

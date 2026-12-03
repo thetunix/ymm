@@ -1036,6 +1036,8 @@ function initSettingsExperience(root){
     search.addEventListener('keydown',function(event){if(event.key==='Escape'){search.value='';apply();search.blur();}});
   }
   root.addEventListener('keydown',function(event){if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'&&search){event.preventDefault();search.focus();}});
+  window.addEventListener('ymm-equalizer-changed',function(){drawSettingsVisualizers(root);});
+  window.addEventListener('resize',function(){drawSettingsVisualizers(root);},{passive:true});
   apply();
 }
 function settingToggle(key,on){if(key==='uncensoredTracks'){setUncensoredTracks(on);return;}setSetting(key,on?1:0);}
