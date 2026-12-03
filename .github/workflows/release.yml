@@ -16,7 +16,6 @@ on:
       - 'package-lock.json'
       - 'icons.json'
       - 'vibe-shader.html'
-      - 'README.md'
       - '.github/workflows/release.yml'
   pull_request:
     branches:
@@ -283,7 +282,7 @@ jobs:
           - **Android:** debug-signed APK for direct installation (not Play Store signed).
           - **iOS:** unsigned arm64 IPA; sign with ESign/Feather and your certificate.
 
-          See `SHA256SUMS.txt` for asset checksums.
+          See \`SHA256SUMS.txt\` for asset checksums.
           EOF
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" out/release/* --clobber
