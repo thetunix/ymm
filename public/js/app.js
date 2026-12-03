@@ -1330,9 +1330,9 @@ async function showMyTracks(){
     const local=window.ymmLocalAudio;
     if(local&&local.hydrate)try{await local.hydrate(async function(ids){const data=await jgetTimed('/api/tracks?ids='+encodeURIComponent(ids.join(',')),15000,true);return data.items||[];});}catch(e){toast('Данные каталога пока не загрузились. Локальные файлы сохранены.','error');}
     const localItems=local?local.list():[],localCounts=local?local.counts():{},localIds=new Set(localItems.map(function(t){return String(t.id);}));
-    const replacements=(d.items||[]).filter(function(t){return !t.uploaded&&!localIds.has(String(t.id));}).concat(localItems.filter(t=>!t.uploaded)),uploads=(up.items||[]).filter(t=>t&&!localIds.has(String(t.id))).concat(localItems.filter(t=>t.uploaded));
+    const replacements=(d.items||[]).filter(function(t){return !t.uploaded&&!localIds.has(String(t.id));}).concat(localItems.filter(t=>!t.uploaded)),replacementCount=replacements.filter(function(t){return !!(t&&t.replaced);}).length,uploads=(up.items||[]).filter(t=>t&&!localIds.has(String(t.id))).concat(localItems.filter(t=>t.uploaded));
     let h='<div class="mytracks-page"><h1 class="pt">Мои замены</h1>';
-    h+='<p class="mytracks-stats">Замен: '+replacements.length+' · переименований: '+((ct.renames||0)+(localCounts.renames||0))+' · обложек: '+((ct.covers||0)+(localCounts.covers||0))+(localItems.length?' · на устройстве: '+localItems.length:'')+'</p>';
+    h+='<p class="mytracks-stats">Замен: '+replacementCount+' · переименований: '+((ct.renames||0)+(localCounts.renames||0))+' · обложек: '+((ct.covers||0)+(localCounts.covers||0))+(localItems.length?' · на устройстве: '+localItems.length:'')+'</p>';
     h+='<div class="mtbtns">'+
       '<button class="mtbtn primary" onclick="$(\'fileImp\').click()"><span class="ic" data-i="download"></span>Импорт бэкапа</button>'+
       '<button class="mtbtn" onclick="exportMyBackup()"><span class="ic" data-i="upload"></span>Экспорт</button>'+
