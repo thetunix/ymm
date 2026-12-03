@@ -17,7 +17,7 @@ function node(id){
 }
 let mode=0,track={id:1,cover:'first',title:'First'},callbacks=[],auraUpdates=0;
 const noop=()=>{};
-const context={$:node,window:{},document:{getElementById:node},getSetting:()=>mode,
+const context={$:node,window:{},document:{getElementById:node},desktopPlayer:false,getSetting:()=>mode,
   cur_track:()=>track,fullCover:t=>t.cover,plCoverUrl:u=>u,
   artColor:(u,cb)=>callbacks.push(cb),scheduleMobileAura:()=>auraUpdates++,
   getMutedPlayerColor:()=>[100,100,100],getMobilePlayerColor:()=> 'rgb(100,100,100)',
