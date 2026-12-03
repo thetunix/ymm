@@ -19,7 +19,7 @@ async function flush(){for(let i=0;i<8;i++)await Promise.resolve();}
   vm.runInContext(between('function attachAudio(a){','/* setPositionState'),ctx);
   const p1=ctx.requestAudioPlay(),p2=ctx.requestAudioPlay();assert.equal(p1,p2);await flush();assert.equal(activations,1);
   activationResolve(true);await p1;assert.equal(audio.calls,1,'parallel play calls must coalesce');
-  const p3=ctx.requestAudioPlay();await flush();ctx.pausePlayback();activationResolve(true);await p3;assert.equal(audio.calls,1,'late activation cannot undo a user pause');
+  const p3=ctx.requestAudioPlay();assert.equal(audio.calls,2,'play starts in the original user gesture without waiting for native acknowledgement');await flush();ctx.pausePlayback();activationResolve(true);await p3;assert.equal(audio.calls,2,'late activation cannot restart after a user pause');assert.equal(audio.paused,true);
   ctx.playbackWanted=true;audio.reject=Object.assign(Error('source changed'),{name:'AbortError'});const p4=ctx.requestAudioPlay();await flush();activationResolve(true);await p4;assert.equal(timers.size,0,'AbortError is not a broken stream');delete audio.reject;
   ctx.attachAudio(audio);ctx.audioRecoverCount=0;
   for(let i=0;i<2;i++){
