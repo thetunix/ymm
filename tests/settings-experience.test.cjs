@@ -11,6 +11,8 @@ assert.match(app,/data-settings-filter="audio"/);
 assert.match(app,/data-settings-filter="app"/);
 assert.match(app,/function initSettingsExperience\(root\)/);
 assert.match(app,/function drawSettingsVisualizers\(root\)/);
+assert.match(app,/window\._ymmSettingsVisualizersBound/);
+assert.match(app,/function appVersionLabel\(\).*0\.6\.0/);
 assert.match(app,/id="settingsLookPreview"/);
 assert.match(app,/id="settingsEqCurve"/);
 assert.match(app,/data-setting-key=/);

@@ -1036,8 +1036,7 @@ function initSettingsExperience(root){
     search.addEventListener('keydown',function(event){if(event.key==='Escape'){search.value='';apply();search.blur();}});
   }
   root.addEventListener('keydown',function(event){if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'&&search){event.preventDefault();search.focus();}});
-  window.addEventListener('ymm-equalizer-changed',function(){drawSettingsVisualizers(root);});
-  window.addEventListener('resize',function(){drawSettingsVisualizers(root);},{passive:true});
+  if(!window._ymmSettingsVisualizersBound){window._ymmSettingsVisualizersBound=true;window.addEventListener('ymm-equalizer-changed',refreshSettingsVisuals);window.addEventListener('resize',refreshSettingsVisuals,{passive:true});}
   apply();
 }
 function settingToggle(key,on){if(key==='uncensoredTracks'){setUncensoredTracks(on);return;}setSetting(key,on?1:0);}
@@ -1940,7 +1939,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmIOS&&window.ymmIOS.appVersion||'5.40.4');}
+function appVersionLabel(){return 'YMM '+(window.ymmIOS&&window.ymmIOS.appVersion||'0.6.0');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
