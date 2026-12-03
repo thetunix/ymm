@@ -35,7 +35,20 @@ const wav=Buffer.alloc(44+48000*2*20);wav.write('RIFF');wav.writeUInt32LE(wav.le
  await page.evaluate(async()=>{window.testBlob=URL.createObjectURL(await(await fetch('/api/stream/1')).blob());window.ymmLocalAudio=Object.assign({},window.ymmLocalAudio,{has:()=>true,cached:()=>testBlob,releaseExcept(){}});document.getElementById('testStart').onclick=()=>playQueue([{id:'local-test',title:'Local'}],0);});await context.setOffline(true);await page.locator('#testStart').click();await page.waitForFunction(()=>audio.currentTime>.2&&audio.src.startsWith('blob:'));
  const localPosition=await page.evaluate(()=>audio.currentTime);await page.evaluate(()=>{window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'interruption',began:true}}));window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'interruption',began:false,shouldResume:true}}));});await page.waitForFunction(pos=>audio.currentTime>pos+.2,localPosition);
  await page.evaluate(async()=>{await playerFxContext.close();requestAudioPlay();});await page.waitForFunction(()=>playerFxContext&&playerFxContext.state==='running'&&!audio.paused);assert(await page.evaluate(()=>audio.src.startsWith('blob:')),'context rebuild preserves local source');
- assert.deepEqual(errors,[]);console.log('PASS: full-app Wave playback, native activation, call resume, user pause, offline local resume and closed-context rebuild (Chrome/native bridge fixture, not physical iPhone).');
+ // The settings workspace must remain usable on a phone-sized viewport.
+ await page.evaluate(()=>showSettings());
+ await page.waitForSelector('.settings-page');
+ assert.equal(await page.locator('[data-settings-filter]').count(),5,'all settings categories are available');
+ await page.locator('[data-settings-filter="audio"]').click();
+ assert.equal(await page.locator('.settings-section[data-settings-category="audio"]:visible').count(),1,'category filter shows only audio settings');
+ await page.locator('#settingsSearch').fill('эквалайзер');
+ assert.equal(await page.locator('.eq-open:visible').count(),1,'search narrows settings to the matching control');
+ assert(await page.locator('#settingsEqCurve').evaluate(c=>c.width>0&&c.height>0),'EQ response visualizer is rendered');
+ await page.locator('#settingsSearch').fill('definitely-not-a-setting');
+ assert(await page.locator('#settingsEmpty').isVisible(),'empty search state is clear');
+ await page.locator('#settingsSearch').press('Escape');
+ assert(await page.locator('#settingsEmpty').isHidden(),'Escape clears the settings search');
+ assert.deepEqual(errors,[]);console.log('PASS: playback integration and mobile settings navigation/search/visualizers (Chrome fixture, not physical iPhone).');
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1});
 

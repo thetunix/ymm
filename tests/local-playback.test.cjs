@@ -6,7 +6,7 @@ const requests = [];
 let current = { id: '1' }, cached = null, resolveFile, played = 0, released = 0;
 const audio = { src: 'server/1', currentTime: 0, play() { played++; return Promise.resolve(); }, addEventListener() {} };
 const local = { has: () => true, cached: () => cached, releaseExcept: () => released++, resolve: () => new Promise(resolve => { resolveFile = resolve; }) };
-const context = { window: { ymmLocalAudio: local }, audio, audioInterrupted: false, playbackWanted: true, cur_track: () => current,
+const context = { audioPlayPending:null,audioPlayEpoch:0,sourceAssignment:0,window: { ymmLocalAudio: local }, audio, audioInterrupted: false, playbackWanted: true, cur_track: () => current,
   ensurePlayerAudioFx() {}, keepAlive() {}, scheduleAudioRecovery() {}, pausePlayback() { context.playbackWanted = false; }, toast: value => requests.push(value) };
 vm.createContext(context);
 vm.runInContext(source.slice(source.indexOf('function requestAudioPlay(nativeReady){'), source.indexOf('function pausePlayback(){')), context);

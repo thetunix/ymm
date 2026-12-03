@@ -1,58 +1,97 @@
-# YMM app — Яндекс.Музыка + замены (веб, v0.1)
+# YMM Music
 
-Приложение можно запускать и как обычный сайт, и как настольное приложение для Windows.
+Клиент Яндекс Музыки с общим серверным каталогом замен и отдельными нативными сборками.
 
-## Запуск
+## Платформы
+
+- **Windows:** настольная оболочка на Rust + Tauri. Локальный Node.js runtime запускает API, интерфейс открывается в WebView2.
+- **Android:** нативный Media3 playback service, фоновое воспроизведение и уведомления. APK подписан debug-ключом CI и подходит для ручной установки; это не Play Store release.
+- **iOS:** Swift + WKWebView, интерфейс и direct API упакованы внутрь приложения. IPA собирается без подписи — подпиши его своим сертификатом через ESign/Feather.
+- **Web:** серверный клиент, запускается отдельно через Node.js.
+
+## Разработка
+
+Требуется Node.js 20+.
+
+```sh
+npm ci
+npm start
+```
+
+Сайт откроется на `http://localhost:8770`.
+
+### Windows / Rust
+
+В Windows PowerShell:
 
 ```powershell
-# Сайт: http://localhost:8770
+npm run desktop:rust:prepare
+npm run desktop:rust:dev
+# Установщик NSIS:
+npm run desktop:rust:build
+```
+
+Нужны Rust stable, Microsoft C++ Build Tools, WebView2 и Python 3.
+
+### Android
+
+Нужны Java 17, Android SDK 35 и Gradle 8.11.1:
+
+```sh
+npm run build:android-shell
+cd android
+gradle :app:assembleDebug
+```
+
+APK: `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+### iOS
+
+Нужен macOS с Xcode 26.3+ и XcodeGen:
+
+```sh
+npm run build:ios-shell
+mkdir -p ios/Resources
+ditto build/ios-shell ios/Resources/WebUI
+cd ios
+xcodegen generate
+xcodebuild -project YMMMusic.xcodeproj -scheme YMMMusic -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath ../build/ios CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build
+```
+
+Упакуй собранный `.app` в `Payload/` внутри ZIP и переименуй архив в `.ipa`. CI выполняет эту упаковку автоматически.
+
+## Релизы
+
+При обновлении `main` workflow собирает все три платформы и публикует единый GitHub Release:
+
+- `YMM-Music-v0.6.0-Rust-Windows-x64-Setup.exe`
+- `YMM-Music-v0.6.0-Android.apk`
+- `YMM-Music-v0.6.0-iOS-arm64-unsigned.ipa`
+
+Также публикуется `SHA256SUMS.txt`. Android APK подписан debug-ключом, iOS IPA — unsigned.
+
+## Сервер (Ubuntu / VDS)
+
+Node.js 20+:
+
+```sh
+npm ci --omit=dev
 npm start
-
-# Настольное Electron-приложение
-npm run desktop
-
-# Готовая папка приложения и установщик/zip
-npm run desktop:package
-npm run desktop:make
 ```
 
-Electron сам запускает локальный сервер, если на порту `8770` ещё ничего нет. Окно открывается по центру размером `1280×800`, свободно изменяет размер, а кнопки окна встроены поверх интерфейса без отдельной верхней рамки. В стартовом окне масштаб равен `110%`, при увеличении окна он плавно растёт и на 2K-экране достигает `175%`.
-
-Для подключения оболочки к уже опубликованному сайту укажи `YMM_ELECTRON_URL=https://адрес-сайта/` в `.env`.
-
-Настоящий каталог Яндекс.Музыки через API + твои замены. Открывается в Safari на айфоне.
-
-## Как работает
-- Каждый входит по своему OAuth-токену Яндекса (свой каталог/подписка).
-- Замены ОБЩИЕ — лежат на сервере, применяются для всех.
-- Заменённый трек отдаётся с сервера; остальные — напрямую с Яндекса (get-file-info).
-
-## Установка на VDS (Ubuntu)
-```bash
-# 1. нужен node >= 18
-node -v || (curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash - && sudo apt-get install -y nodejs)
-# 2. распаковать в /opt/ymm-app
-sudo mkdir -p /opt/ymm-app && sudo unzip -o ~/ymm-app.zip -d /opt/ymm-app
-# (если unzip нет: sudo apt-get install -y unzip)
-# 3. служба
-sudo cp /opt/ymm-app/ymm-app.service /etc/systemd/system/ymm-app.service
-sudo systemctl daemon-reload && sudo systemctl enable --now ymm-app
-sudo systemctl status ymm-app --no-pager
-# 4. открыть порт
-sudo ufw allow 8770/tcp 2>/dev/null || true
-```
-Открой в Safari: `http://144.31.77.84:8770`
-
-## Логи / отладка
-```bash
-journalctl -u ymm-app -f
-curl http://127.0.0.1:8770/api/health
-```
+Для systemd используй `ymm-app.service`. По умолчанию сервер слушает порт 8770.
 
 ## Переменные окружения
-- `YMM_PORT` (8770), `YMM_HOST` (0.0.0.0), `YMM_DATA_DIR` (./data)
-- `YMM_MAX_UPLOAD_MB` (512), `YMM_DEBUG` (вкл, `0`=выкл)
-- `YMM_SIGN_KEY` — ключ подписи get-file-info (можно переопределить, если Яндекс сменит)
 
-## Где взять токен
-Официальная OAuth-страница Яндекса или десктоп-клиент. Токен хранится только на твоём сервере (data/sessions.json).
+- `YMM_PORT` — порт (8770)
+- `YMM_HOST` — адрес привязки (0.0.0.0)
+- `YMM_DATA_DIR` — каталог данных
+- `YMM_MAX_UPLOAD_MB` — лимит загрузки
+- `YMM_DEBUG` — подробные логи
+- `YMM_SIGN_KEY` — ключ подписи get-file-info
+
+Не коммить `.env`, пользовательские токены и каталог `data/`.
+
+## Важные ресурсы
+
+`icons.json` и `vibe-shader.html` — исходные ресурсы интерфейса; они копируются в мобильные и Windows-сборки. `public/` содержит веб-интерфейс и обязательные статические файлы.

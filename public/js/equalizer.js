@@ -26,20 +26,24 @@
   function labelRoute(){
     var label=document.getElementById('froute'),button=document.querySelector('.f-device');
     if(label){label.textContent=route.kind==='built-inSpeaker'||route.kind==='Speaker'?'играет iPhone':'играет '+route.name;label.hidden=!route.id.startsWith('ios:');}
-    if(button){button.classList.toggle('connected',route.id.startsWith('ios:')&&!/Speaker|Receiver|unknown/i.test(route.kind));button.setAttribute('aria-label','Устройство: '+route.name+'. Эквалайзер');var holder=button.querySelector('.ic');if(holder){holder.innerHTML=route.kind.toLowerCase().indexOf('bluetooth')>=0?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2v20l8-6-12-10m0 12L18 8 10 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>':svg('cast');}}
+    if(button){button.classList.toggle('connected',route.id.startsWith('ios:')&&!/Speaker|Receiver|unknown/i.test(route.kind));button.setAttribute('aria-label','Устройство: '+route.name+'. Эквалайзер');var holder=button.querySelector('.ic');if(holder){holder.innerHTML=route.kind.toLowerCase().indexOf('bluetooth')>=0?'<svg viewBox="0 0 24 24" aria-hidden="true" data-icon="bluetooth-device"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7M16 3v14l5-3.5-9-7m0 7 9-7L16 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>':svg('cast');}}
   }
   function setRoute(value){
     if(!value.id)return;
     var changed=route.id!==value.id;route={id:String(value.id),name:String(value.name||'Устройство вывода'),kind:String(value.kind||'default')};
-    profile();apply();labelRoute();if(changed&&document.querySelector('#eqPanel'))render();
+    profile();apply();labelRoute();window.dispatchEvent(new Event('ymm-equalizer-changed'));if(changed&&document.querySelector('#eqPanel'))render();
   }
   function activate(){
-    if(!window.ymmIOS||!window.ymmIOS.activateAudio)return Promise.resolve(true);
+    if(!window.ymmIOS||!window.ymmIOS.activateAudio||window.ymmIOS.audioSessionOwner==='webkit')return Promise.resolve(true);
     var id=String(++requestId);
     return new Promise(function(resolve){var timer=setTimeout(function(){pending.delete(id);resolve(false);},1800);pending.set(id,function(ok){clearTimeout(timer);resolve(ok);});window.ymmIOS.activateAudio(id);});
   }
   window.addEventListener('ymm-audio-session',function(event){
     var value=event.detail||{};
+    if(typeof recordAudioEvent==='function')recordAudioEvent('native-'+(value.type||'unknown'),value.began===undefined?(value.shouldResume===undefined?'':String(value.shouldResume)):String(value.began));
+    // WKWebView owns media focus; app-process AVAudioSession notifications
+    // describe a different session and must not pause the HTML audio element.
+    if(window.ymmIOS&&window.ymmIOS.audioSessionOwner==='webkit'&&['interruption','reset','foreground'].includes(value.type))return;
     if(value.type==='route'){setRoute({id:'ios:'+(value.id||'default'),name:value.name||'iPhone',kind:value.kind||'built-inSpeaker'});return;}
     if(value.type==='activated'){var done=pending.get(String(value.id));if(done){pending.delete(String(value.id));done(!!value.ok);}return;}
     if(value.type==='interruption'){
@@ -63,7 +67,7 @@
     // Bypass must restore the native media output, not leave a flat but still
     // interruptible Web Audio graph attached to the element.
     if(!profile().enabled&&!getSetting('audioFade')&&playerFxContext)rebuildPlayerAudio();
-    ensurePlayerAudioFx();apply();
+    ensurePlayerAudioFx();apply();window.dispatchEvent(new Event('ymm-equalizer-changed'));
     if(playbackWanted&&!audioInterrupted)requestAudioPlay();
   }
   function render(){
@@ -81,7 +85,7 @@
   var originalClose=window.closeSheet;
   window.closeSheet=function(){var sheet=document.getElementById('sheet'),was=sheet.classList.contains('eq-sheet');originalClose();sheet.classList.remove('eq-sheet');if(was){sheet.removeAttribute('role');sheet.removeAttribute('aria-modal');sheet.removeAttribute('aria-label');if(previousFocus&&previousFocus.isConnected)previousFocus.focus();}};
   document.addEventListener('keydown',function(event){var sheet=document.querySelector('#sheet.eq-sheet.on');if(!sheet)return;if(event.key==='Escape'){event.preventDefault();closeSheet();}else if(event.key==='Tab'){var buttons=Array.from(sheet.querySelectorAll('button,input,select')).filter(function(e){return !e.disabled;});var first=buttons[0],last=buttons[buttons.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}});
-  window.ymmEqualizer={enabled:function(){return profile().enabled;},attach:attach,detach:function(){graph=null;},apply:apply,activate:activate,setRoute:setRoute,profile:profile};
+  window.ymmEqualizer={enabled:function(){return profile().enabled;},disableForStream:function(){profile().enabled=false;save();apply();if(document.querySelector('#eqPanel'))render();},attach:attach,detach:function(){graph=null;},apply:apply,activate:activate,setRoute:setRoute,profile:profile};
   function requestNativeRoute(){try{if(window.ymmIOS&&window.ymmIOS.audioRoute)window.ymmIOS.audioRoute();}catch(_){}}
   if(window.ymmIOS&&window.ymmIOS.audioRoute){requestNativeRoute();setTimeout(requestNativeRoute,250);setTimeout(requestNativeRoute,1200);window.addEventListener('pageshow',requestNativeRoute);document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')requestNativeRoute();});}
   else if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',function(){if(typeof refreshDesktopAudioRoute==='function')refreshDesktopAudioRoute();});

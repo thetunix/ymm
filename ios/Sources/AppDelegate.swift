@@ -9,7 +9,6 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
-            try AVAudioSession.sharedInstance().setActive(true)
         } catch { NSLog("Audio session: %@", error.localizedDescription) }
         let window = UIWindow(frame: UIScreen.main.bounds)
         window.rootViewController = PlayerController()
@@ -30,11 +29,12 @@ final class WeakBridge: NSObject, WKScriptMessageHandler {
 final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private var web: WKWebView!
     private var server: URL?
+    private var bundledUI: BundledUI?
     private let feedback = UIImpactFeedbackGenerator(style: .light)
     private var lastHaptic: TimeInterval = 0
     private var downloadFiles: [ObjectIdentifier: URL] = [:]
     private var nativeChrome: NativeChrome!
-    private var audioInterrupted = false
+    private var directAPI: DirectAPI!
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
     override func viewDidLoad() {
@@ -45,22 +45,53 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(WeakBridge(self), name: "ymmNative")
+        directAPI = DirectAPI()
+        config.userContentController.add(directAPI, name: "ymmDirectAPI")
+        NotificationCenter.default.addObserver(self, selector: #selector(directAPIReply(_:)), name: .directAPIReply, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(directDownloadReady(_:)), name: .directDownloadReady, object: nil)
         let supportsGlass: Bool
         if #available(iOS 26.0, *) { supportsGlass = true } else { supportsGlass = false }
+        let directBridge = """
+        (function(){
+          const pending = new Map();
+          function call(command, payload){
+            return new Promise(function(resolve,reject){
+              const id = Math.random().toString(36).slice(2) + Date.now();
+              const timeout = setTimeout(function(){pending.delete(id);reject(new Error('Превышено время ожидания устройства'));}, command==='downloadFile'?600000:120000);
+              pending.set(id,function(value){clearTimeout(timeout);resolve(value);});
+              window.webkit.messageHandlers.ymmDirectAPI.postMessage(Object.assign({id:id,command:command}, payload||{}));
+            });
+          }
+          window.ymmDirect = Object.freeze({
+            request: function(url, options){ return call('request',{url:url,method:(options&&options.method)||'GET',headers:(options&&options.headers)||{},body:(options&&options.body)||null}); },
+            streamInfo: function(trackId){ return call('streamInfo',{trackId:String(trackId)}); },
+            lyricsSignature: function(trackId){ return call('lyricsSignature',{trackId:String(trackId)}); },
+            downloadFile: function(url,title,codec){ return call('downloadFile',{url:url,title:title,codec:codec}); },
+            getToken: function(){ return call('getToken'); },
+            setToken: function(token){ return call('setToken',{token:token}); },
+            clearToken: function(){ return call('clearToken'); },
+            _resolve: function(id,value){ var fn=pending.get(id); if(fn){ pending.delete(id); fn(value); } }
+          });
+        })();
+        """
         let bridge = """
         Object.defineProperty(window, 'ymmIOS', {value: Object.freeze({
           nativeGlass: \(supportsGlass ? "true" : "false"),
           audioRoutes: true,
+          albumHeader: true,
+          audioSessionOwner: 'webkit',
+          appVersion: '\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))',
           audioRoute: function(){window.webkit.messageHandlers.ymmNative.postMessage('audioRoute');},
           activateAudio: function(id){window.webkit.messageHandlers.ymmNative.postMessage({type:'activateAudio',payload:{id:id}});},
           routePicker: function(){window.webkit.messageHandlers.ymmNative.postMessage('routePicker');},
           notify: function(value){window.webkit.messageHandlers.ymmNative.postMessage({type:'notice',payload:value});},
           chrome: function(value){window.webkit.messageHandlers.ymmNative.postMessage({type:'chrome',payload:value});},
           haptic: function(){window.webkit.messageHandlers.ymmNative.postMessage('haptic');},
-          configureServer: function(){window.webkit.messageHandlers.ymmNative.postMessage('configureServer');}
+          bundledUI: true
         })});
         """
         config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        config.userContentController.addUserScript(WKUserScript(source: directBridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -88,51 +119,55 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         notifications.addObserver(self, selector: #selector(audioRouteChanged(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
         notifications.addObserver(self, selector: #selector(audioServicesReset), name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
         notifications.addObserver(self, selector: #selector(audioForeground), name: UIApplication.didBecomeActiveNotification, object: nil)
-        if let text = UserDefaults.standard.string(forKey: "YMMServer"), let url = validated(text) {
-            connect(url)
-        } else { DispatchQueue.main.async { self.configureServer() } }
-    }
-
-    private func validated(_ text: String) -> URL? {
-        guard let components = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
-              components.scheme?.lowercased() == "https", components.host != nil,
-              components.user == nil, components.password == nil,
-              components.query == nil, components.fragment == nil,
-              components.path.isEmpty || components.path == "/" else { return nil }
-        return components.url
+        startBundledUI()
     }
 
     private func sameOrigin(_ url: URL?) -> Bool {
         guard let url = url, let server = server else { return false }
-        return url.scheme == server.scheme && url.host == server.host && (url.port ?? 443) == (server.port ?? 443)
+        return url.scheme == server.scheme && url.host == server.host && url.port == server.port
     }
 
-    private func connect(_ url: URL) {
-        server = url
-        UserDefaults.standard.set(url.absoluteString, forKey: "YMMServer")
-        web.load(URLRequest(url: url))
-    }
-
-    private func configureServer(error: String? = nil) {
-        guard presentedViewController == nil else { return }
-        let alert = UIAlertController(title: "Подключение к YMM", message: error ?? "Введите HTTPS-адрес своего сервера. Он сохранится; замены остаются только на этом iPhone.", preferredStyle: .alert)
-        alert.addTextField { field in
-            field.placeholder = "https://music.example.com"
-            field.accessibilityLabel = "HTTPS-адрес сервера"
-            field.keyboardType = .URL
-            field.autocorrectionType = .no
-            field.autocapitalizationType = .none
-            field.text = self.server?.absoluteString
+    private func startBundledUI() {
+        guard let root = Bundle.main.resourceURL?.appendingPathComponent("WebUI", isDirectory: true),
+              FileManager.default.fileExists(atPath: root.appendingPathComponent("app.html").path) else {
+            showFailure(NSError(domain: "YMM", code: 1, userInfo: [NSLocalizedDescriptionKey: "В IPA отсутствуют файлы интерфейса. Установите полную сборку."]))
+            return
         }
-        alert.addAction(UIAlertAction(title: "Подключить", style: .default) { _ in
-            guard let url = self.validated(alert.textFields?.first?.text ?? "") else {
-                DispatchQueue.main.async { self.configureServer(error: "Нужен HTTPS-адрес без логина, пароля и пути, например https://music.example.com") }
-                return
+        let ui = BundledUI(root: root)
+        bundledUI = ui
+        ui.start { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .success(let origin):
+                self.server = origin
+                self.directAPI.allowedOrigin = origin
+                self.loadBundledUI()
+            case .failure(let error): self.showFailure(error)
             }
-            self.connect(url)
-        })
-        if server != nil { alert.addAction(UIAlertAction(title: "Отмена", style: .cancel)) }
-        present(alert, animated: true)
+        }
+    }
+
+    private func loadBundledUI() {
+        guard let origin = server else { return }
+        web.load(URLRequest(url: origin.appendingPathComponent("app.html")))
+    }
+
+    @objc private func directDownloadReady(_ notification: Notification) {
+        guard sameOrigin(web.url), let url = notification.userInfo?["url"] as? URL, presentedViewController == nil else { return }
+        let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        share.popoverPresentationController?.sourceView = view
+        share.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        present(share, animated: true)
+    }
+
+    @objc private func directAPIReply(_ notification: Notification) {
+        guard let info = notification.userInfo,
+              let id = info["id"] as? String,
+              let json = info["json"] as? String,
+              sameOrigin(web?.url) else { return }
+        guard let args = try? JSONSerialization.data(withJSONObject: [id]),
+              let encodedID = String(data: args, encoding: .utf8) else { return }
+        web.evaluateJavaScript("window.ymmDirect && window.ymmDirect._resolve(" + encodedID + "[0]," + json + ")", completionHandler: nil)
     }
 
     func receive(_ message: WKScriptMessage) {
@@ -153,7 +188,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
             lastHaptic = now
             feedback.impactOccurred()
             feedback.prepare()
-        } else if command == "configureServer" { configureServer() }
+        }
         else if command == "audioRoute" { emitRoute() }
         else if command == "routePicker" { showRoutePicker() }
     }
@@ -176,32 +211,20 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
                    "kind": ports.first?.portType.rawValue ?? "built-inSpeaker"])
     }
 
+    // Compatibility acknowledgement for older JS. WebKit alone activates the
+    // media session; activating the app process here steals focus from WebContent.
     private func activateAudio() -> Bool {
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .default)
-            try session.setActive(true)
-            audioInterrupted = false
-            emitRoute()
-            return true
-        } catch { return false }
+        emitRoute()
+        return true
     }
 
     @objc private func audioInterruption(_ notification: Notification) {
         guard let number = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: number) else { return }
-        if type == .began {
-            audioInterrupted = true
-            emitAudio(["type": "interruption", "began": true])
-        } else {
-            audioInterrupted = false
-            let flags = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
-            let shouldResume = AVAudioSession.InterruptionOptions(rawValue: flags).contains(.shouldResume)
-            if shouldResume { _ = activateAudio() }
-            // A temporary activation failure is not a user pause. Preserve the
-            // system's resume recommendation so the player can retry activation.
-            emitAudio(["type": "interruption", "began": false, "shouldResume": shouldResume])
-        }
+        let flags = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+        let shouldResume = AVAudioSession.InterruptionOptions(rawValue: flags).contains(.shouldResume)
+        // Diagnostic observation only, never playback instructions for WebKit.
+        emitAudio(["type": "session-observed", "began": type == .began, "shouldResume": shouldResume])
     }
 
     @objc private func audioRouteChanged(_ notification: Notification) {
@@ -213,15 +236,13 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
     }
 
     @objc private func audioServicesReset() {
-        audioInterrupted = false
-        // Do not steal focus from another app; the next requested play reactivates it.
-        emitAudio(["type": "reset"])
+        emitAudio(["type": "session-observed", "reset": true])
         emitRoute()
     }
 
     @objc private func audioForeground() {
         emitRoute()
-        emitAudio(["type": "foreground", "interrupted": audioInterrupted])
+        emitAudio(["type": "foreground", "interrupted": false])
     }
 
     private func showRoutePicker() {
@@ -269,6 +290,12 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
+        if sameOrigin(url) && ["/", "/index.html", "/login"].contains(url.path) {
+            let file = url.path == "/login" ? "login.html" : "app.html"
+            decisionHandler(.cancel)
+            if let origin = server { web.load(URLRequest(url: origin.appendingPathComponent(file))) }
+            return
+        }
         if action.shouldPerformDownload && (sameOrigin(url) || url.scheme == "blob") { decisionHandler(.download); return }
         if action.targetFrame?.isMainFrame == false { decisionHandler(.allow); return }
         if sameOrigin(url) { decisionHandler(.allow); return }
@@ -280,9 +307,10 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { showFailure(error) }
     private func showFailure(_ error: Error) {
         guard (error as NSError).code != NSURLErrorCancelled, presentedViewController == nil else { return }
-        let alert = UIAlertController(title: "Сервер недоступен", message: error.localizedDescription, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Повторить", style: .default) { _ in if let url = self.server { self.connect(url) } })
-        alert.addAction(UIAlertAction(title: "Изменить адрес", style: .default) { _ in DispatchQueue.main.async { self.configureServer() } })
+        let alert = UIAlertController(title: "Не удалось открыть интерфейс", message: error.localizedDescription, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Повторить", style: .default) { _ in
+            if self.server == nil { self.startBundledUI() } else { self.loadBundledUI() }
+        })
         present(alert, animated: true)
     }
 
@@ -325,4 +353,5 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         showFailure(error)
     }
 }
+
 

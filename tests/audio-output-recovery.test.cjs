@@ -24,6 +24,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
     close() { this.state = 'closed'; return Promise.resolve(); }
   }
   const c = {
+    audioPlayPending:null,audioPlayEpoch:0,sourceAssignment:0,
     window: { AudioContext: FakeContext, ymmEqualizer: { enabled: () => eqEnabled, attach() {}, detach() { detached++; } } },
     Audio: FakeAudio, audio: new FakeAudio(), playbackWanted: true, audioInterrupted: false,
     getSetting: () => 0, attachAudio() {}, document: { addEventListener() {} }, setPP() {},
@@ -98,7 +99,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
   }
   const calls=[];
   const c={
-    queue:[{id:'1'},{id:'2'}],qi:0,finishPlaybackEvent(){},replacementRequest:0,clearTimeout(){},
+    window:{},audioPlayEpoch:0,queue:[{id:'1'},{id:'2'}],qi:0,finishPlaybackEvent(){},replacementRequest:0,clearTimeout(){},
     waveEndTimer:0,waveEndAttempts:0,audioSkipPendingId:'',IS_IOS:true,
     audio:{ended:true,autoplay:false,pause(){calls.push('pause');},load(){calls.push('load');}},
     playbackWanted:false,audioRecoverCount:0,preloadFailedTrackIds:new Set(),AUDIO_RECOVERY_LIMIT:2,
@@ -109,8 +110,8 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
     updateNow(){},markPlaying(){},waveMode:false,queuePager:null,prefetchQueuePage(){},preloadNext(){},
     $(){return {classList:{contains:()=>false}};},renderQueuePanel(){}
   };
-  vm.createContext(c);vm.runInContext(cut('function playAtNow(i)','let queueDragIndex='),c);
-  c.playAtNow(1);
+  vm.createContext(c);vm.runInContext(cut('async function playAtNow(i)','let queueDragIndex='),c);
+  await c.playAtNow(1);
   assert.deepEqual(calls,['src:2','play','save'],'iOS EOF starts audio before rendering and avoids extra pause/load');
   assert.equal(c.audio.autoplay,true);assert.equal(c.qi,1);
   console.log('PASS: confirmed session invalidation, background auth protection and iOS EOF handoff');
