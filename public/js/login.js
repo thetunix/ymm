@@ -44,11 +44,24 @@ async function pollDeviceAuth(){
 devicecode.onclick=async()=>{try{await navigator.clipboard.writeText(devicecode.textContent);devicestatus.textContent='Код скопирован. Вставь его на странице Яндекса.';}catch(_){}};
 devicecancel.onclick=()=>{stopDeviceAuth();deviceauth.hidden=true;oauthbtn.style.display='';oauthbtn.disabled=false;oauthbtn.textContent='Войти через Яндекс Музыку';};
 async function login(){err.textContent='';const token=tok.value.trim();if(!token){err.textContent='Введи токен';return;}go.disabled=true;go.textContent='Проверяю...';
-try{const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})});const j=await r.json();
-if(j.ok){location.href='/';}else{err.textContent=j.error||'Не удалось войти';}}catch(e){err.textContent='Ошибка сети: '+e.message;}
+try{
+  if(window.ymmDirect){
+    const probe=await window.ymmDirect.request('https://api.music.yandex.net/account/status',{headers:{'Authorization':'OAuth '+token,'X-Yandex-Music-Client':'YandexMusicDesktopAppWindows/5.13.2','Accept':'*/*'}});
+    let status={};try{status=JSON.parse(probe.body||'{}');}catch(_){}
+    if(!probe.ok&&probe.status!==401)throw new Error(probe.error||'Яндекс временно недоступен. Токен не удалён, повтори вход позже.');
+    if(!probe.ok||!status.result||!status.result.account||!status.result.account.uid)throw new Error('Токен не дал доступ к аккаунту Яндекс Музыки');
+    const saved=await window.ymmDirect.setToken(token);
+    if(!saved.ok)throw new Error('Не удалось сохранить токен');
+    location.href='/';
+  }else{
+    const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})});const j=await r.json();
+    if(j.ok){location.href='/';}else{err.textContent=j.error||'Не удалось войти';}
+  }
+}catch(e){err.textContent='Ошибка сети: '+e.message;}
 go.disabled=false;go.textContent='Войти';}
 go.onclick=login;tok.addEventListener('keydown',e=>{if(e.key==='Enter')login();});
 // ошибка из OAuth-редиректа (?e=...)
 try{const e=new URLSearchParams(location.search).get('e');if(e)err.textContent='OAuth: '+e;}catch(_){}
-// Показать безопасный Device Flow Яндекс Музыки. Токен остаётся на сервере.
-(async()=>{try{const c=await(await fetch('/api/auth/config')).json();if(c&&c.oauth){const o=document.getElementById('orline');oauthbtn.style.display='';oauthbtn.onclick=startDeviceAuth;if(o)o.style.display='';if(new URLSearchParams(location.search).get('device')==='1')startDeviceAuth();}}catch(_){}})();
+// В IPA OAuth Device Flow отключён: токен вводится напрямую и хранится на устройстве.
+(async()=>{if(window.ymmDirect){document.querySelector('.sub').textContent='Войди по токену Яндекс Музыки. Замены и загруженные файлы хранятся на этом устройстве.';document.querySelector('details p').textContent='Токен — ключ доступа к твоему аккаунту Яндекс Музыки. Получить его можно через OAuth Яндекса или из десктоп-клиента. Введи его один раз: приложение сохранит токен в Keychain этого устройства.';oauthbtn.style.display='none';const o=document.getElementById('orline');if(o)o.style.display='none';try{const t=await window.ymmDirect.getToken();if(t&&t.token)tok.value=t.token;}catch(_){}return;}try{const c=await(await fetch('/api/auth/config')).json();if(c&&c.oauth){const o=document.getElementById('orline');oauthbtn.style.display='';oauthbtn.onclick=startDeviceAuth;if(o)o.style.display='';if(new URLSearchParams(location.search).get('device')==='1')startDeviceAuth();}}catch(_){}})();
+

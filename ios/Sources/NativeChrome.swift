@@ -21,6 +21,12 @@ func ymmMaterial(interactive: Bool = false) -> UIVisualEffectView {
 final class NativeChrome: NSObject {
     private weak var host: UIView?
     var action: ((String) -> Void)?
+    private let albumBar = UIView()
+    private let albumTitle = UILabel()
+    private let albumBack = UIButton(type: .system)
+    private let albumSearch = UIButton(type: .system)
+    private let albumMore = UIButton(type: .system)
+    private var albumVisible = false
     private let mini = ymmMaterial(interactive: true)
     private let navigation = ymmMaterial(interactive: true)
     private let title = UILabel()
@@ -40,6 +46,19 @@ final class NativeChrome: NSObject {
         self.host = host
         super.init()
         [mini, navigation].forEach { host.addSubview($0); $0.isHidden = true }
+        host.addSubview(albumBar); albumBar.isHidden = true
+        albumTitle.textAlignment = .center
+        albumTitle.textColor = .white
+        albumTitle.font = .systemFont(ofSize: 17, weight: .semibold)
+        albumTitle.lineBreakMode = .byTruncatingTail
+        [albumTitle, albumBack, albumSearch, albumMore].forEach { albumBar.addSubview($0) }
+        configure(albumBack, symbol: "chevron.left", label: "Назад", command: "albumBack")
+        configure(albumSearch, symbol: "magnifyingglass", label: "Поиск в альбоме", command: "albumSearch")
+        configure(albumMore, symbol: "ellipsis", label: "Действия с альбомом", command: "albumMore")
+        [albumBack, albumSearch, albumMore].forEach {
+            $0.tintColor = .white
+            $0.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 22, weight: .regular), forImageIn: .normal)
+        }
         title.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15, weight: .semibold), maximumPointSize: 19)
         title.adjustsFontForContentSizeCategory = true
         title.textColor = .label
@@ -79,6 +98,11 @@ final class NativeChrome: NSObject {
     }
 
     func update(_ state: [String: Any]) {
+        let album = state["albumHeader"] as? [String: Any] ?? [:]
+        albumVisible = album["visible"] as? Bool ?? false
+        albumBar.isHidden = !albumVisible
+        albumTitle.text = album["title"] as? String ?? ""
+        albumBar.backgroundColor = (album["collapsed"] as? Bool ?? false) ? UIColor(white: 0.04, alpha: 0.97) : .clear
         visible = state["visible"] as? Bool ?? false
         navVisible = state["navigation"] as? Bool ?? true
         mini.isHidden = !visible
@@ -121,6 +145,13 @@ final class NativeChrome: NSObject {
 
     func layout() {
         guard let host = host else { return }
+        let top = host.safeAreaInsets.top
+        let barWidth = host.bounds.width
+        albumBar.frame = CGRect(x: 0, y: 0, width: barWidth, height: top + 48)
+        albumBack.frame = CGRect(x: 4, y: top, width: 48, height: 44)
+        albumMore.frame = CGRect(x: barWidth - 52, y: top, width: 48, height: 44)
+        albumSearch.frame = CGRect(x: barWidth - 100, y: top, width: 48, height: 44)
+        albumTitle.frame = CGRect(x: 92, y: top, width: max(0, barWidth - 184), height: 44)
         let width = min(host.bounds.width - 32, 520)
         let x = (host.bounds.width - width) / 2
         let bottom = host.bounds.height - host.safeAreaInsets.bottom - 8
@@ -206,3 +237,4 @@ final class NativeChrome: NSObject {
         }
     }
 }
+

@@ -7,7 +7,7 @@ const nodes=new Map();
 function node(id){
   if(!nodes.has(id)){
     const classes=new Set();
-    nodes.set(id,{style:{setProperty(){},removeProperty(){}},classList:{
+    nodes.set(id,{style:{setProperty(){}},classList:{
       toggle(name,on){if(on)classes.add(name);else classes.delete(name);},
       remove(...names){names.forEach(name=>classes.delete(name));},
       contains:name=>classes.has(name)
@@ -17,7 +17,7 @@ function node(id){
 }
 let mode=0,track={id:1,cover:'first',title:'First'},callbacks=[],auraUpdates=0;
 const noop=()=>{};
-const context={$:node,window:{},desktopPlayer:false,document:{getElementById:node},getSetting:()=>mode,
+const context={$:node,window:{},document:{getElementById:node},getSetting:()=>mode,
   cur_track:()=>track,fullCover:t=>t.cover,plCoverUrl:u=>u,
   artColor:(u,cb)=>callbacks.push(cb),scheduleMobileAura:()=>auraUpdates++,
   getMutedPlayerColor:()=>[100,100,100],getMobilePlayerColor:()=> 'rgb(100,100,100)',
@@ -26,7 +26,7 @@ const context={$:node,window:{},desktopPlayer:false,document:{getElementById:nod
   setSetting:(key,value)=>{mode=value;context.syncFullBackgroundMode();}
 };
 for(const name of ['refreshPlaybackProgress','applyLySourceForTrack','setBarTitle','setFullTitle',
-  'setBarArtists','setFullArtists','updateFullArtistAvatar','updateMediaSession','reflectLike','invalidateMobileGlass'])context[name]=noop;
+  'setFullArtists','updateFullArtistAvatar','updateMediaSession','reflectLike','invalidateMobileGlass'])context[name]=noop;
 vm.createContext(context);
 vm.runInContext(source.slice(source.indexOf('var fullPlayerColorRequest='),source.indexOf('function markPlaying(')),context);
 vm.runInContext(source.slice(source.indexOf('function cycleMobileFsMode('),source.indexOf('function openSet(')),context);
