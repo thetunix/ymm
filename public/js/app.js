@@ -953,7 +953,7 @@ function settingSliderInput(key,value,unit){
 }
 function settingInput(key,value,unit){settingSliderInput(key,value,unit);}
 function settingSwitch(key,label,help){
-  return '<label class="setting-row"><span class="setting-copy"><b>'+esc(label)+'</b><small>'+esc(help||'')+'</small></span>'+ 
+  return '<label class="setting-row" data-setting-key="'+esc(key)+'"><span class="setting-copy"><b>'+esc(label)+'</b><small>'+esc(help||'')+'</small></span>'+ 
     '<input class="setting-toggle" type="checkbox" '+(getSetting(key)?'checked':'')+' onchange="settingToggle(\''+key+'\',this.checked)"></label>';
 }
 function settingSelect(key,label,help,options){
@@ -961,7 +961,7 @@ function settingSelect(key,label,help,options){
   var opts=(options||[]).map(function(o){
     return '<option value="'+o.value+'" '+(String(o.value)===String(value)?'selected':'')+'>'+esc(o.label)+'</option>';
   }).join('');
-  return '<label class="setting-row"><span class="setting-copy"><b>'+esc(label)+'</b><small>'+esc(help||'')+'</small></span>'+ 
+  return '<label class="setting-row" data-setting-key="'+esc(key)+'"><span class="setting-copy"><b>'+esc(label)+'</b><small>'+esc(help||'')+'</small></span>'+ 
     '<span class="setting-control" style="display:block"><select class="setting-select" onchange="setSetting(\''+key+'\',+this.value)">'+opts+'</select></span></label>';
 }
 function refreshSettingsVisuals(){
