@@ -26,7 +26,7 @@ const context={$:node,window:{},document:{getElementById:node},getSetting:()=>mo
   setSetting:(key,value)=>{mode=value;context.syncFullBackgroundMode();}
 };
 for(const name of ['refreshPlaybackProgress','applyLySourceForTrack','setBarTitle','setFullTitle',
-  'setFullArtists','updateFullArtistAvatar','updateMediaSession','reflectLike','invalidateMobileGlass'])context[name]=noop;
+  'setFullArtists','setBarArtists','updateFullArtistAvatar','updateMediaSession','reflectLike','invalidateMobileGlass'])context[name]=noop;
 vm.createContext(context);
 vm.runInContext(source.slice(source.indexOf('var fullPlayerColorRequest='),source.indexOf('function markPlaying(')),context);
 vm.runInContext(source.slice(source.indexOf('function cycleMobileFsMode('),source.indexOf('function openSet(')),context);
