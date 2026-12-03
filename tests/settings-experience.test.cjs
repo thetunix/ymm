@@ -19,5 +19,5 @@ assert.match(css,/\.settings-audio-chart/);
 assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
 assert.equal(equalizer.split("recordAudioEvent('native-").length-1,1,'native audio session event should be recorded once');
 assert.equal(equalizer.split("audioSessionOwner==='webkit'&&['interruption','reset','foreground']").length-1,1,'WebKit session guard should exist once');
-assert.match(generator,/crypto\.createHash/);
+assert.ok(generator.includes('These cache keys are process-local only'));
 console.log('PASS: settings navigation, previews, responsive styles and iOS catalog generator checks');

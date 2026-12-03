@@ -2296,7 +2296,7 @@ window.ymmPlaybackDiagnostics=function(){return {version:window.ymmIOS&&window.y
 function exportPlaybackDiagnostics(){var blob=new Blob([JSON.stringify(window.ymmPlaybackDiagnostics(),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='YMM-playback-diagnostics.json';document.body.appendChild(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(url);},60000);}
 function requestAudioPlay(nativeReady){
   if(!playbackWanted||!cur_track()||audioInterrupted)return Promise.resolve();
-  recordAudioEvent('request-play');
+  if(typeof recordAudioEvent==='function')recordAudioEvent('request-play');
   if(!nativeReady&&window.ymmEqualizer&&window.ymmIOS&&window.ymmIOS.activateAudio){
     var requestedAudio=audio,requestedId=String(cur_track().id);
     // Send activation without delaying play() beyond the user's tap. JS replies
@@ -2317,10 +2317,10 @@ function requestAudioPlay(nativeReady){
   ensurePlayerAudioFx();
   keepAlive();
   var playingAudio=audio,playingSource=audio.src;
-  try{var p=audio.play();if(p&&p.catch)return p.catch(function(error){if(audio!==playingAudio||audio.src!==playingSource||!cur_track()||String(cur_track().id)!==id||!playbackWanted||audioInterrupted)return;if(error&&error.name==='AbortError')return;recordAudioEvent('play-rejected',error&&error.name||'unknown');if(error&&error.name==='NotAllowedError'){if(IS_IOS&&document.visibilityState==='hidden'){if(audioRecoverCount<AUDIO_RECOVERY_LIMIT)scheduleAudioRecovery('play');return;}pausePlayback();toast('Нажми воспроизведение ещё раз: iOS не разрешила запуск звука.','error');}else scheduleAudioRecovery('play');});return Promise.resolve();}
+  try{var p=audio.play();if(p&&p.catch)return p.catch(function(error){if(audio!==playingAudio||audio.src!==playingSource||!cur_track()||String(cur_track().id)!==id||!playbackWanted||audioInterrupted)return;if(error&&error.name==='AbortError')return;if(typeof recordAudioEvent==='function')recordAudioEvent('play-rejected',error&&error.name||'unknown');if(error&&error.name==='NotAllowedError'){if(IS_IOS&&document.visibilityState==='hidden'){if(audioRecoverCount<AUDIO_RECOVERY_LIMIT)scheduleAudioRecovery('play');return;}pausePlayback();toast('Нажми воспроизведение ещё раз: iOS не разрешила запуск звука.','error');}else scheduleAudioRecovery('play');});return Promise.resolve();}
   catch(e){scheduleAudioRecovery('play');return Promise.resolve();}
 }
-function pausePlayback(){recordAudioEvent('pause-request');cancelPlayerFade();playbackWanted=false;audio.autoplay=false;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);try{audio.pause();}catch(e){}keepStop();}
+function pausePlayback(){if(typeof recordAudioEvent==='function')recordAudioEvent('pause-request');cancelPlayerFade();playbackWanted=false;audio.autoplay=false;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);try{audio.pause();}catch(e){}keepStop();}
 function rememberFailedTrack(id){
   id=String(id||'');if(!id)return;preloadFailedTrackIds.delete(id);failedTrackIds.add(id);
   if(failedTrackIds.size>200)failedTrackIds.delete(failedTrackIds.values().next().value);
@@ -2334,13 +2334,13 @@ function abandonUnavailableTrack(reason){
   return true;
 }
 function scheduleAudioRecovery(reason){
-  recordAudioEvent('recovery',reason);
+  if(typeof recordAudioEvent==='function')recordAudioEvent('recovery',reason);
   if(!playbackWanted||!cur_track()||audioInterrupted)return;
   var local=!!(window.ymmLocalAudio&&window.ymmLocalAudio.has(cur_track().id));
   // A CDN may permit native media playback but reject anonymous CORS loads.
   // Retry through the plain media output before treating the track as broken.
   if(window.ymmDirect&&!local&&audio.crossOrigin==='anonymous'&&audio.error&&audio.error.code===4){
-    recordAudioEvent('fx-native-fallback');playerFxUnavailable=true;
+    if(typeof recordAudioEvent==='function')recordAudioEvent('fx-native-fallback');playerFxUnavailable=true;
     clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);audioRecoverCount=0;
     if(window.ymmEqualizer&&window.ymmEqualizer.disableForStream)window.ymmEqualizer.disableForStream();
     rebuildPlayerAudio();
@@ -2399,7 +2399,7 @@ async function loadLikes(){try{const d=await jget('/api/likes');_likes=new Set((
 function attachAudio(a){
   if(a._playerBound)return;
   a._playerBound=true;
-  ['play','playing','pause','error','waiting','stalled','ended','abort','emptied'].forEach(function(type){a.addEventListener(type,function(){if(a===audio)recordAudioEvent(type);});});
+  ['play','playing','pause','error','waiting','stalled','ended','abort','emptied'].forEach(function(type){a.addEventListener(type,function(){if(a===audio&&typeof recordAudioEvent==='function')recordAudioEvent(type);});});
   if(!a._dom){a._dom=1;try{a.setAttribute('playsinline','');a.setAttribute('webkit-playsinline','');a.setAttribute('x-webkit-airplay','allow');a.preload='auto';if(document.body)document.body.appendChild(a);}catch(e){}}
   a.addEventListener('play',function(){if(a!==audio)return;keepAlive();setPP(true);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(true);if('mediaSession'in navigator)navigator.mediaSession.playbackState='playing';});
   a.addEventListener('playing',function(){if(a!==audio)return;if(playerFxContext&&playerFxContext.state!=='running'){a.pause();setPP(false);ensurePlayerAudioFx();return;}if(!playbackEvent&&cur_track()){
@@ -2415,7 +2415,7 @@ function attachAudio(a){
     // Network stalls are handled by waiting/stalled/error handlers instead.
   });
   a.addEventListener('ended',function(){if(a!==audio||!a.ended||!playbackWanted)return;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);if(waveMode)waveFeedback('trackFinished',cur_track(),a.duration||a.currentTime||0);finishPlaybackEvent();next(true);});
-  a.addEventListener('error',function(){if(a!==audio)return;if(window.ymmDirect&&a.crossOrigin==='anonymous'&&a.error&&a.error.code===4&&!playerFxUnavailable){recordAudioEvent('fx-native-fallback');playerFxUnavailable=true;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);audioRecoverCount=0;if(window.ymmEqualizer&&window.ymmEqualizer.disableForStream)window.ymmEqualizer.disableForStream();rebuildPlayerAudio(false);if(playbackWanted)requestAudioPlay();return;}scheduleAudioRecovery('error');});
+  a.addEventListener('error',function(){if(a!==audio)return;if(window.ymmDirect&&a.crossOrigin==='anonymous'&&a.error&&a.error.code===4&&!playerFxUnavailable){if(typeof recordAudioEvent==='function')recordAudioEvent('fx-native-fallback');playerFxUnavailable=true;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);audioRecoverCount=0;if(window.ymmEqualizer&&window.ymmEqualizer.disableForStream)window.ymmEqualizer.disableForStream();rebuildPlayerAudio(false);if(playbackWanted)requestAudioPlay();return;}scheduleAudioRecovery('error');});
   ['waiting','stalled'].forEach(function(type){a.addEventListener(type,function(){if(a!==audio||!playbackWanted)return;clearTimeout(audioWaitTimer);var at=a.currentTime||0;audioWaitTimer=setTimeout(function(){if(playbackWanted&&!audio.ended&&(audio.currentTime||0)<=at+.05)scheduleAudioRecovery(type);},7000);});});
   a.addEventListener('loadedmetadata',function(){if(a!==audio)return;refreshPlaybackProgress();updatePos();});
   a.addEventListener('durationchange',function(){if(a!==audio)return;refreshPlaybackProgress();updatePos();});
@@ -2586,7 +2586,7 @@ function ensureIOSAudioSession(){
       session.addEventListener('statechange',function(){
         if(window.ymmIOS&&window.ymmIOS.audioRoutes&&window.ymmIOS.audioSessionOwner!=='webkit')return;
         var wasInterrupted=audioInterrupted;
-        recordAudioEvent('webkit-session',session.state);
+        if(typeof recordAudioEvent==='function')recordAudioEvent('webkit-session',session.state);
         if(session.state==='interrupted'){audioInterrupted=true;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);cancelPlayerFade();audio.pause();}
         else if(session.state==='active'){
           audioInterrupted=false;
