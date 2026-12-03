@@ -931,9 +931,9 @@ function setUncensoredTracks(enabled){
   var on=!!enabled,was=!!getSetting('uncensoredTracks');
   if(was===on)return;
   setSetting('uncensoredTracks',on?1:0);
+  clearPreload();
   var track=cur_track(),local=window.ymmLocalAudio;
   if(track&&!(local&&local.has(track.id))){
-    clearPreload();
     var id=String(track.id),position=audio.currentTime||0,resume=playbackWanted&&!audio.paused,restored=false;
     audio.pause();
     assignPlayerSource(id);
@@ -946,8 +946,8 @@ function setUncensoredTracks(enabled){
     }
     audio.addEventListener('loadedmetadata',restorePosition,{once:true});
     if(audio.readyState>=1)restorePosition();
-    preloadNext();
   }
+  preloadNext();
   toast(on?'База треков без цензуры включена':'База треков без цензуры выключена');
 }
 function resetSettings(){
