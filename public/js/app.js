@@ -242,7 +242,7 @@ function getSetting(key){
   var value=raw==null?SET_DEFAULTS[key]:+raw;
   return Number.isFinite(value)?value:SET_DEFAULTS[key];
 }
-function setSetting(key,value){localStorage.setItem(SET_PREFIX+key,String(value));applySettings();window.dispatchEvent(new Event('ymm-settings-changed'));}
+function setSetting(key,value){localStorage.setItem(SET_PREFIX+key,String(value));applySettings();window.dispatchEvent(new Event('ymm-settings-changed'));refreshSettingsVisuals();}
 
 /* Player feedback: one audio element, cancellable gain envelopes. */
 var playerFxUnavailable=false,playerFxContext=null,playerFxGain=null,playerFxInput=null,playerFxSource=null,playerFadeTimer=0,playerFadePending=null,playerFadeIn=false,playerEndFade=false,playerFxRecoveryTimer=0,playerFxRecoveryUsed=false;
@@ -910,7 +910,7 @@ function settingRange(key,label,help,min,max,step,suffix){
   var value=getSetting(key),unit=suffix?String(suffix).trim():'';
   var currentMax=Math.max(+max,+value);
   var currentMin=Math.min(+min,+value);
-  return '<label class="setting-row"><span class="setting-copy"><b>'+esc(label)+'</b><small>'+esc(help||'')+'</small></span>'+ 
+  return '<label class="setting-row" data-setting-key="'+esc(key)+'"><span class="setting-copy"><b>'+esc(label)+'</b><small>'+esc(help||'')+'</small></span>'+ 
     '<span class="setting-control">'+
       '<div class="setting-value-wrap">'+
         '<input type="number" id="setval-'+key+'" class="setting-num-input" value="'+value+'" step="'+(step||1)+'" oninput="settingManualInput(\''+key+'\',this.value,\''+unit+'\')" onblur="settingManualBlur(\''+key+'\',this)">'+
@@ -931,7 +931,7 @@ function settingManualInput(key,value,unit){
     if(n<+slider.min)slider.min=String(Math.floor(n));
     slider.value=String(n);
   }
-  applySettings();
+  applySettings();refreshSettingsVisuals();
   if(key==='lyfontscale'||key==='lyactivescale'||key==='lywrap'||key==='lylinespacing')requestAnimationFrame(function(){lyLastTarget=null;syncLyrics(audio.currentTime||0,true);});
 }
 function settingManualBlur(key,input){
@@ -948,7 +948,7 @@ function settingSliderInput(key,value,unit){
   localStorage.setItem(SET_PREFIX+key,String(n));
   var num=$('setval-'+key);
   if(num&&document.activeElement!==num)num.value=String(n);
-  applySettings();
+  applySettings();refreshSettingsVisuals();
   if(key==='lyfontscale'||key==='lyactivescale'||key==='lywrap'||key==='lylinespacing')requestAnimationFrame(function(){lyLastTarget=null;syncLyrics(audio.currentTime||0,true);});
 }
 function settingInput(key,value,unit){settingSliderInput(key,value,unit);}
@@ -963,6 +963,79 @@ function settingSelect(key,label,help,options){
   }).join('');
   return '<label class="setting-row"><span class="setting-copy"><b>'+esc(label)+'</b><small>'+esc(help||'')+'</small></span>'+ 
     '<span class="setting-control" style="display:block"><select class="setting-select" onchange="setSetting(\''+key+'\',+this.value)">'+opts+'</select></span></label>';
+}
+function refreshSettingsVisuals(){
+  var root=document.querySelector('.settings-page');
+  if(root)drawSettingsVisualizers(root);
+}
+function drawSettingsVisualizers(root){
+  if(!root)return;
+  var preview=root.querySelector('#settingsLookPreview');
+  if(preview){
+    var blur=Math.max(0,Math.min(200,Number(getSetting('fblur'))||0));
+    var dim=Math.max(0,Math.min(100,Number(getSetting('fdim'))||0));
+    var opacity=Math.max(0,Math.min(150,Number(getSetting('fopacity'))||0));
+    var radius=Math.max(0,Math.min(100,Number(getSetting('fradius'))||0));
+    preview.style.setProperty('--look-blur',Math.min(18,blur/7)+'px');
+    preview.style.setProperty('--look-dim',String(dim/100));
+    preview.style.setProperty('--look-opacity',String(opacity/100));
+    preview.style.setProperty('--look-radius',Math.min(28,radius)+'px');
+  }
+  var canvas=root.querySelector('#settingsEqCurve');
+  if(!canvas)return;
+  var rect=canvas.getBoundingClientRect();
+  if(rect.width<2||rect.height<2)return;
+  var dpr=Math.min(2,window.devicePixelRatio||1),width=rect.width,height=rect.height;
+  canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+  var ctx=canvas.getContext('2d');if(!ctx)return;
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
+  ctx.strokeStyle='rgba(255,255,255,.075)';ctx.lineWidth=1;
+  for(var gy=1;gy<4;gy++){var y=height*gy/4;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(width,y);ctx.stroke();}
+  for(var gx=1;gx<6;gx++){var x=width*gx/6;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,height);ctx.stroke();}
+  var bands=[0,0,0,0,0,0],enabled=false;
+  try{var p=window.ymmEqualizer&&window.ymmEqualizer.profile?window.ymmEqualizer.profile():null;if(p){bands=p.bands||bands;enabled=!!p.enabled;}}catch(_){}
+  var centers=[60,170,350,1000,3500,10000],points=[];
+  for(var i=0;i<=120;i++){
+    var ratio=i/120,frequency=20*Math.pow(1000,ratio),gain=0;
+    for(var j=0;j<centers.length;j++){var octave=Math.log2(frequency/centers[j]);gain+=(Number(bands[j])||0)*Math.exp(-.5*Math.pow(octave/.82,2));}
+    gain=Math.max(-12,Math.min(12,gain));
+    points.push({x:ratio*width,y:height-(gain+12)/24*height});
+  }
+  var baseline=height/2;
+  ctx.beginPath();ctx.moveTo(0,baseline);ctx.lineTo(width,baseline);ctx.strokeStyle='rgba(255,255,255,.25)';ctx.setLineDash([3,5]);ctx.stroke();ctx.setLineDash([]);
+  ctx.beginPath();ctx.moveTo(points[0].x,height);points.forEach(function(point){ctx.lineTo(point.x,point.y);});ctx.lineTo(width,height);ctx.closePath();
+  var fill=ctx.createLinearGradient(0,0,0,height);fill.addColorStop(0,'rgba(255,220,72,.25)');fill.addColorStop(1,'rgba(255,220,72,0)');ctx.fillStyle=fill;ctx.fill();
+  ctx.beginPath();points.forEach(function(point,index){if(index===0)ctx.moveTo(point.x,point.y);else ctx.lineTo(point.x,point.y);});
+  var accent=getComputedStyle(root).getPropertyValue('--acc').trim()||'#ffdc48';ctx.strokeStyle=enabled?accent:'rgba(255,255,255,.68)';ctx.lineWidth=2.2;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();
+  var status=root.querySelector('#settingsEqState');if(status)status.textContent=enabled?'Активен для текущего устройства':'Эквалайзер выключен';
+}
+function initSettingsExperience(root){
+  var search=root.querySelector('#settingsSearch'),tabs=Array.from(root.querySelectorAll('[data-settings-filter]'));
+  var sections=Array.from(root.querySelectorAll('.settings-section')),empty=root.querySelector('#settingsEmpty'),active='all';
+  function apply(){
+    var query=(search&&search.value||'').trim().toLocaleLowerCase('ru');
+    var visibleCount=0;
+    sections.forEach(function(section){
+      var category=section.dataset.settingsCategory||'other',categoryMatch=active==='all'||active===category,rows=Array.from(section.querySelectorAll('.setting-row,.eq-open'));
+      var rowVisible=0;
+      rows.forEach(function(row){
+        var hay=(row.textContent+' '+(row.dataset.settingKey||'')+' '+(row.dataset.search||'')).toLocaleLowerCase('ru');
+        var matches=!query||hay.indexOf(query)>=0;
+        row.hidden=!matches;if(matches)rowVisible++;
+      });
+      var show=categoryMatch&&(!query||rowVisible>0);
+      section.hidden=!show;if(show)visibleCount++;
+    });
+    if(empty)empty.hidden=visibleCount!==0;
+    tabs.forEach(function(tab){var selected=tab.dataset.settingsFilter===active;tab.classList.toggle('active',selected);tab.setAttribute('aria-pressed',selected?'true':'false');});
+  }
+  tabs.forEach(function(tab){tab.addEventListener('click',function(){active=tab.dataset.settingsFilter||'all';apply();});});
+  if(search){
+    search.addEventListener('input',apply);
+    search.addEventListener('keydown',function(event){if(event.key==='Escape'){search.value='';apply();search.blur();}});
+  }
+  root.addEventListener('keydown',function(event){if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'&&search){event.preventDefault();search.focus();}});
+  apply();
 }
 function settingToggle(key,on){if(key==='uncensoredTracks'){setUncensoredTracks(on);return;}setSetting(key,on?1:0);}
 function setUncensoredTracks(enabled){
@@ -995,9 +1068,17 @@ function resetSettings(){
 }
 function showSettings(){
   closeFull();setActive('settings');var c=$('content');
-  c.innerHTML='<div class="settings-page"><div class="settings-intro"><div><span class="settings-kicker">ПЕРСОНАЛИЗАЦИЯ</span><h1>Настройки</h1><p>Оформление плеера, обложки и поведение приложения. Изменения сохраняются автоматически.</p></div><button class="settings-reset" onclick="resetSettings()">Сбросить</button></div>'+ 
-    '<div class="settings-grid">'+
-      '<section class="settings-section"><header><span class="ic" data-i="image"></span><div><h2>Fullscreen-обложка</h2><p>Фон и основная обложка текущего трека</p></div></header>'+ 
+  c.innerHTML='<div class="settings-page" id="settingsPage"><div class="settings-intro"><div><span class="settings-kicker">ПАНЕЛЬ УПРАВЛЕНИЯ</span><h1>Настройки</h1><p>Настрой приложение под себя. Изменения применяются сразу и сохраняются автоматически.</p></div><div class="settings-hero-actions"><span class="settings-save-state"><i></i> Всё сохранено</span><button class="settings-reset" onclick="resetSettings()">Сбросить</button></div></div>'+
+    '<div class="settings-tools"><div class="settings-filters" role="group" aria-label="Категории настроек">'+
+      '<button type="button" class="settings-filter active" data-settings-filter="all" aria-pressed="true">Все</button>'+
+      '<button type="button" class="settings-filter" data-settings-filter="appearance" aria-pressed="false">Внешний вид</button>'+
+      '<button type="button" class="settings-filter" data-settings-filter="lyrics" aria-pressed="false">Текст</button>'+
+      '<button type="button" class="settings-filter" data-settings-filter="audio" aria-pressed="false">Звук</button>'+
+      '<button type="button" class="settings-filter" data-settings-filter="app" aria-pressed="false">Приложение</button>'+
+    '</div><label class="settings-search"><span class="ic" data-i="search"></span><input id="settingsSearch" type="search" autocomplete="off" placeholder="Найти настройку..." aria-label="Поиск по настройкам"><kbd>Ctrl K</kbd></label></div>'+
+    '<div class="settings-grid" id="settingsGrid">'+
+      '<section class="settings-section" data-settings-category="appearance"><header><span class="ic" data-i="image"></span><div><h2>Fullscreen-обложка</h2><p>Фон и основная обложка текущего трека</p></div></header>'+ 
+        '<div class="settings-look-preview" id="settingsLookPreview"><div class="settings-look-art"><div class="settings-look-cover"></div></div><div class="settings-look-meta"><span>ПРЕДПРОСМОТР</span><b>Текущий трек</b><small>Как будут выглядеть обложка и фон</small><i><em></em></i></div></div>'+
         settingRange('fblur','Размытие fullscreen-обложки','Мягкость фоновой обложки',0,200,1,' px')+
         settingRange('fbright','Яркость fullscreen-обложки','Яркость изображения под интерфейсом',20,250,1,' %')+
         settingRange('fopacity','Видимость fullscreen-обложки','Прозрачность фоновой обложки',0,150,1,' %')+
@@ -1009,7 +1090,7 @@ function showSettings(){
         settingRange('fplayerscale','Масштаб блока плеера','Обложка, название трека и полоса прогресса на компьютере',50,250,1,' %')+
         settingSwitch('fanim','Движение фоновой обложки','Плавно оживляет размытый фон')+
       '</section>'+ 
-      '<section class="settings-section"><header><span class="ic" data-i="wave"></span><div><h2>Моя волна</h2><p>Размер, движение и цвета живого шейдера</p></div></header>'+ 
+      '<section class="settings-section" data-settings-category="appearance"><header><span class="ic" data-i="wave"></span><div><h2>Моя волна</h2><p>Размер, движение и цвета живого шейдера</p></div></header>'+ 
         settingRange('waveScale','Размер волны','Насколько близко находятся цветные блобы',20,250,1,' %')+
         settingRange('waveEnergy','Скорость движения','Энергия и скорость изменения формы',5,300,1,' %')+
         settingRange('waveReaction','Сила импульса','Насколько сильно волна реагирует на лайк',0,200,1,' %')+
@@ -1017,7 +1098,7 @@ function showSettings(){
         settingSwitch('waveMotion','Анимация волны','Двигать форму и цветные слои')+
         settingSwitch('waveLite','Экономичный режим','Уменьшает нагрузку на слабые телефоны')+
       '</section>'+ 
-      '<section class="settings-section"><header><span class="ic" data-i="lyrics"></span><div><h2>Текст песни</h2><p>Размер, плавность и компоновка</p></div></header>'+ 
+      '<section class="settings-section" data-settings-category="lyrics"><header><span class="ic" data-i="lyrics"></span><div><h2>Текст песни</h2><p>Размер, плавность и компоновка</p></div></header>'+ 
         settingRange('lyfontscale','Размер текста','Процент от адаптивного размера для текущего экрана',50,300,1,' %')+
         settingRange('lyactivescale','Увеличение текущей строки','Насколько активная строка крупнее соседних; строка отображается поверх блока плеера',100,200,1,' %')+
         settingRange('lywrap','Ширина строк текста','Чем больше значение, тем реже текст переносится на новую строку',50,250,1,' %')+
@@ -1028,7 +1109,7 @@ function showSettings(){
         settingRange('lyvertical','Положение текста по вертикали','Отрицательное значение поднимает текст выше',-100,100,1,' %')+
         settingSwitch('desktopLyrics','Показывать текст сразу на ПК','Открывает текст при входе в fullscreen')+
       '</section>'+ 
-      '<section class="settings-section"><header><span class="ic" data-i="fullscreen"></span><div><h2>Телефон</h2><p>Fullscreen и нижняя панель</p></div></header>'+ 
+      '<section class="settings-section" data-settings-category="appearance"><header><span class="ic" data-i="fullscreen"></span><div><h2>Телефон</h2><p>Fullscreen и нижняя панель</p></div></header>'+ 
         settingSwitch('playerHaptics','Виброотклик кнопок плеера',window.ymmIOS?'Нативный виброотклик iPhone при нажатии кнопок плеера':typeof navigator.vibrate==='function'?'Короткая вибрация при нажатии кнопок плеера':'В этом браузере вибрация сайтов не поддерживается. Safari на iPhone не предоставляет Vibration API')+
         settingSelect('mobileFsMode','Стиль полноэкранного плеера','Оформление фона на телефоне',[
           {value:0, label:'Размытая обложка на весь экран'},
@@ -1042,13 +1123,14 @@ function showSettings(){
         settingRange('dockBlur','Размытие нижней панели','Степень эффекта стекла',0,120,1,' px')+
         settingRange('dockOpacity','Плотность нижней панели','Непрозрачность общего блока',0,100,1,' %')+
       '</section>'+ 
-      '<section class="settings-section"><header><span class="ic" data-i="vol"></span><div><h2>Звук</h2><p>Переход между треками</p></div></header>'+
-        '<button type="button" class="eq-open" onclick="openEqualizer(this)"><span class="ic" data-i="eq"></span>Эквалайзер для устройства<span>Настроить ›</span></button>'+
+      '<section class="settings-section" data-settings-category="audio"><header><span class="ic" data-i="vol"></span><div><h2>Звук</h2><p>Переход между треками</p></div></header>'+
+        '<div class="settings-audio-preview"><div class="settings-audio-chart"><canvas id="settingsEqCurve" aria-label="График частотного отклика эквалайзера"></canvas><div class="settings-chart-scale"><span>20 Гц</span><span>1 кГц</span><span>20 кГц</span></div></div><div class="settings-audio-caption"><div><b>Частотный отклик</b><span id="settingsEqState">Эквалайзер выключен</span></div><span class="settings-audio-mark">EQ</span></div></div>'+
+        '<button type="button" class="eq-open" data-search="эквалайзер частоты басы высокие низкие" onclick="openEqualizer(this)"><span class="ic" data-i="eq"></span>Эквалайзер для устройства<span>Настроить ›</span></button>'+
         settingSwitch('audioFade','Плавный переход между треками','Затухание старого трека и плавное появление нового — без наложения. По умолчанию выключено')+
         settingRange('audioFadeMs','Длительность перехода','Общее время затухания и нарастания громкости. Загрузка трека может добавить паузу',100,5000,100,' мс')+
         (rustDesktop?settingSwitch('uncensoredTracks','База треков без цензуры','Для совпавших ID используется альтернативная MP3-запись. Если файл не найден или недоступен, YMM вернётся к обычному потоку Яндекса. Ваши локальные замены имеют приоритет.'):'')+
       '</section>'+
-      '<section class="settings-section"><header><span class="ic" data-i="settings"></span><div><h2>Интерфейс и запуск</h2><p>Метки и состояние проигрывателя</p></div></header>'+ 
+      '<section class="settings-section" data-settings-category="app"><header><span class="ic" data-i="settings"></span><div><h2>Интерфейс и запуск</h2><p>Метки и состояние проигрывателя</p></div></header>'+ 
         (desktopPlayer?settingSelect('desktopBarStyle','Вид мини-плеера','Расположение полоски перемотки и оформление нижней панели',[
           {value:1,label:'Новый · цвет обложки и полоска сверху'},
           {value:0,label:'Классический · полоска под кнопками'}
@@ -1068,10 +1150,10 @@ function showSettings(){
         settingSwitch('restorePlayback','Восстанавливать последний трек','Возвращать очередь и позицию после перезапуска')+
         settingSwitch('tabNavigation','Навигация клавишей Tab','Разрешает переключать фокус между кнопками клавишей Tab')+
       '</section>'+ 
-    '</div></div>';
+    '<div class="settings-empty" id="settingsEmpty" hidden><span class="ic" data-i="search"></span><b>Ничего не найдено</b><small>Измени запрос или выбери другую категорию.</small></div></div></div>';
   if(window.ymmIOS&&typeof window.ymmIOS.configureServer==='function'){var serverButton=document.createElement('button');serverButton.type='button';serverButton.className='settings-reset';serverButton.textContent='Сервер приложения';serverButton.onclick=function(){window.ymmIOS.configureServer();};c.querySelector('.settings-intro').appendChild(serverButton);}
   if(window.ymmDirect){var diagnosticsButton=document.createElement('button');diagnosticsButton.type='button';diagnosticsButton.className='settings-reset';diagnosticsButton.textContent='Сохранить диагностику воспроизведения';diagnosticsButton.onclick=exportPlaybackDiagnostics;c.querySelector('.settings-intro').appendChild(diagnosticsButton);}
-  paintIcons(c);applySettings();refreshZoomSettingsUi();initDesktopDataDirectory();window.scrollTo(0,0);c.scrollTop=0;
+  paintIcons(c);applySettings();refreshZoomSettingsUi();initDesktopDataDirectory();initSettingsExperience(c);drawSettingsVisualizers(c);window.scrollTo(0,0);c.scrollTop=0;
 }
 
 const WAVE_PICK_KEY='ymm.wave.station';
