@@ -608,7 +608,7 @@ function xhrUp(url,file,onp){
   if(window.ymmDirectApi){if(onp)onp(0);return window.ymmDirectApi(url,{method:'POST',body:file}).then(async function(r){const d=await r.json();if(!r.ok)throw new Error(d.error||('HTTP '+r.status));if(typeof clearApiReadCache==='function')clearApiReadCache();if(onp)onp(100);return JSON.stringify(d);});}
   return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',url);x.timeout=10*60*1000;x.upload.onprogress=e=>{if(e.lengthComputable&&onp)onp(Math.round(e.loaded/e.total*100));};x.onload=()=>{if(x.status===401){location.href='/login';return;}if(x.status>=200&&x.status<300){clearApiReadCache();res(x.responseText);return;}let detail='HTTP '+x.status;try{const body=JSON.parse(x.responseText||'{}');if(body.error)detail=body.error;}catch(_){}rej(new Error(detail));};x.onerror=()=>rej(new Error('net'));x.ontimeout=()=>rej(new Error('timeout'));x.send(file);});
 }
-function xhrUp(url,file,onp){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',url);x.timeout=10*60*1000;x.upload.onprogress=e=>{if(e.lengthComputable&&onp)onp(Math.round(e.loaded/e.total*100));};x.onload=()=>{if(x.status===401){checkSessionAfter401();rej(new Error('401'));return;}if(x.status>=200&&x.status<300){res(x.responseText);return;}let detail='HTTP '+x.status;try{const body=JSON.parse(x.responseText||'{}');if(body.error)detail=body.error;}catch(_){}rej(new Error(detail));};x.onerror=()=>rej(new Error('net'));x.ontimeout=()=>rej(new Error('timeout'));x.send(file);});}
+
 function prog(p,label){
   const percent=Math.max(0,Math.min(100,Math.round(Number(p)||0))),now=Date.now();
   // Upload events can arrive dozens of times per second. Avoid flashing and

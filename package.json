@@ -1,7 +1,7 @@
 {
   "name": "ymm-app",
   "productName": "YMM Music",
-  "version": "0.1.17",
+  "version": "0.6.0",
   "private": true,
   "author": "YMM",
   "description": "Яндекс.Музыка + замены — серверный клиент (вход по токену, общие замены)",
@@ -11,7 +11,13 @@
     "web": "node server.js",
     "desktop": "node node_modules/@electron-forge/cli/dist/electron-forge.js start",
     "desktop:package": "node node_modules/@electron-forge/cli/dist/electron-forge.js package",
-    "desktop:make": "node node_modules/@electron-forge/cli/dist/electron-forge.js make"
+    "desktop:make": "node node_modules/@electron-forge/cli/dist/electron-forge.js make",
+    "desktop:rust:prepare": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-tauri.ps1",
+    "desktop:rust:dev": "npx --yes @tauri-apps/cli@2 dev",
+    "desktop:rust:build": "npx --yes @tauri-apps/cli@2 build --bundles nsis",
+    "build:ios-direct": "node scripts/build-ios-direct.cjs",
+    "build:android-shell": "node scripts/build-ios-direct.cjs && node scripts/install-ios-ui-asset.cjs && node scripts/package-android.cjs",
+    "build:ios-shell": "node scripts/build-ios-direct.cjs && node scripts/install-ios-ui-asset.cjs && node scripts/package-ios-shell.cjs"
   },
   "engines": {
     "node": ">=18"
