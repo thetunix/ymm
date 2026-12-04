@@ -6,7 +6,7 @@ const origin='http://127.0.0.1:18739';
 const fetch=async(url,options)=>{
   calls.push({url,options});
   if(url.includes('list_v2.json'))return new Response(JSON.stringify({sources:[]}));
-  if(url.includes('list.json'))return new Response(JSON.stringify({tracks:{'123':'https://raw.githubusercontent.com/Hazzz895/FckCensorData/main/tracks/123','456':'https://raw.githubusercontent.com/Hazzz895/FckCensorData/main/tracks/456'}}}));
+  if(url.includes('list.json'))return new Response(JSON.stringify({tracks:{'123':'https://raw.githubusercontent.com/Hazzz895/FckCensorData/main/tracks/123','456':'https://raw.githubusercontent.com/Hazzz895/FckCensorData/main/tracks/456'}}));
   if(url.startsWith(origin+'/media/'))return new Response(new Uint8Array([0,1]),{status:blocked?502:206});
   throw Error('Unexpected request '+url);
 };
