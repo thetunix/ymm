@@ -59,6 +59,7 @@ final class BackgroundPlayer {
     private var catalogDownload: CatalogMP3Download?
     private var catalogFiles: Set<URL> = []
     private var diagnosticSequence = 0
+    private var snapshotSequence = 0
     private let effects = NativeEqualizer()
     private let cache: URL
 
@@ -155,9 +156,19 @@ final class BackgroundPlayer {
         wanted = true; interrupted = false; error = ""
         guard activate() else { wanted = false; publish(); return }
         if player.currentItem == nil {
+            if exhausted && !wave.isEmpty {
+                // A wave at EOF is waiting for new tracks, not a request to replay track zero.
+                beginTransitionTask(); refillWave(); publish(includeQueue: true); return
+            }
             if exhausted { position = 0; index = 0; exhausted = false }
             rebuild(at: index, position: position)
         } else {
+            // A resume racing with the EOF notification must not restart the old item.
+            if let item = player.currentItem, let entry = entries[ObjectIdentifier(item)],
+               item.status == .readyToPlay, player.timeControlStatus != .playing {
+                let end = seconds(item.duration), at = seconds(item.currentTime())
+                if end > 0 && at >= end - 0.02 { finished(entry); return }
+            }
             player.playImmediately(atRate: resumeRate)
             fillQueue(); publish()
         }
@@ -214,9 +225,10 @@ final class BackgroundPlayer {
     }
 
     func snapshot(includeQueue: Bool = false) -> [String: Any] {
+        snapshotSequence += 1
         let active = player.currentItem?.status == .readyToPlay && player.timeControlStatus == .playing
         var result: [String: Any] = [
-            "generation": generation, "index": index, "id": tracks.indices.contains(index) ? tracks[index].id : "",
+            "generation": generation, "revision": snapshotSequence, "index": index, "id": tracks.indices.contains(index) ? tracks[index].id : "",
             "position": position, "duration": duration(), "wanted": wanted, "playing": active,
             "ready": player.currentItem?.status == .readyToPlay, "interrupted": interrupted,
             "ended": exhausted, "error": error, "wave": wave, "batch": batch, "repeat": repeatMode,
@@ -440,13 +452,17 @@ final class BackgroundPlayer {
     }
 
     private func finished(_ entry: Entry) {
-        guard entries.removeValue(forKey: ObjectIdentifier(entry.item)) != nil,
-              tracks.indices.contains(entry.index), entry.index == index else { return }
+        // EOF is consumed exactly once, and only for the actual head item.
+        guard player.currentItem === entry.item, tracks.indices.contains(entry.index),
+              entry.index == index,
+              entries.removeValue(forKey: ObjectIdentifier(entry.item)) != nil else { return }
         startedItems.remove(ObjectIdentifier(entry.item))
+        stallTask?.cancel(); stallTask = nil
         diagnostic("ended", entry.index, source: entry.alternative ? "catalog" : "native")
         if !wave.isEmpty { sendFeedback("trackFinished", track: tracks[entry.index], seconds: seconds(entry.item.duration)) }
-        guard wanted, !interrupted else { return }
-        beginTransitionTask()
+        // Advance the logical queue even if pause/interruption races with EOF.
+        // Preserve the pause: never start the next item without playback intent.
+        if wanted && !interrupted { beginTransitionTask() }
         if let n = following(entry.index) {
             failedIndices.remove(n)
             if let next = player.items().dropFirst().first, let nextEntry = entries[ObjectIdentifier(next)],
@@ -454,10 +470,13 @@ final class BackgroundPlayer {
                 index = n; position = 0; retryCount = 0; retryNotBefore = 0; stallAttempts = 0; error = ""
                 player.advanceToNextItem()
                 pruneCatalogFiles()
-                player.playImmediately(atRate: resumeRate)
+                if wanted && !interrupted { player.playImmediately(atRate: resumeRate) }
+                else { player.pause() }
+                diagnostic("auto-next", n, code: "prefetched")
                 fillQueue(); publish(includeQueue: true)
             } else {
                 // In-flight or failed prefetch must not change the requested order.
+                diagnostic("auto-next", n, code: "resolve")
                 rebuild(at: n, position: 0)
             }
         } else if !wave.isEmpty {
@@ -532,7 +551,7 @@ final class BackgroundPlayer {
 
     private func refillWave() {
         let now = Date().timeIntervalSince1970
-        guard wanted, !waveLoading, !wave.isEmpty, now - lastWaveAttempt >= 4, !token().isEmpty else { return }
+        guard wanted, !interrupted, !waveLoading, !wave.isEmpty, now - lastWaveAttempt >= 4, !token().isEmpty else { return }
         guard wave.range(of: #"^[A-Za-z0-9:_.-]{1,160}$"#, options: .regularExpression) != nil else { return }
         waveLoading = true; lastWaveAttempt = now
         let stamp = work, station = wave
@@ -672,25 +691,27 @@ final class BackgroundPlayer {
             let incoming = (payload["tracks"] as? [[String: Any]] ?? []).prefix(10000).map { Track(data: $0) }
             let i = payload["index"] as? Int ?? 0
             guard incoming.indices.contains(i) else { return ["ok": false, "error": "Пустая очередь"] }
-            let same = tracks.indices.contains(index) && incoming[i].id == tracks[index].id
+            let same = tracks.indices.contains(index) && i == index && incoming[i].id == tracks[index].id
+            let previousRepeat = repeatMode
             let oldPosition = position
             let newPosition = payload["position"] as? Double ?? 0
             generation = payload["generation"] as? Int ?? generation
             repeatMode = min(2, max(0, payload["repeat"] as? Int ?? 0))
             wave = payload["wave"] as? String ?? ""; batch = payload["batch"] as? String ?? ""
             useAlternatives = payload["alternatives"] as? Bool ?? false
-            let unchanged = same && incoming.map(\.id) == tracks.map(\.id) && !(payload["force"] as? Bool ?? false)
+            let unchanged = same && previousRepeat == repeatMode && incoming.map(\.id) == tracks.map(\.id) && !(payload["force"] as? Bool ?? false)
             tracks = incoming
             diagnostic("user-play", i, source: useAlternatives ? "catalog-enabled" : "original-only")
             cleanup?.cancel(); cleanup = nil
             wanted = true; interrupted = false
             guard activate() else { wanted = false; publish(); return ["ok": false, "error": error] }
             if unchanged && player.currentItem != nil && abs(oldPosition-newPosition) < 3 {
-                index = i; player.playImmediately(atRate: resumeRate); fillQueue(); publish()
+                index = i; resume()
             } else {
                 originalOnly.removeAll(); failedIndices.removeAll(); stallAttempts = 0; rebuild(at: i, position: newPosition)
             }
         case "queue":
+            guard (payload["generation"] as? Int ?? generation) == generation else { return ["ok": false] }
             guard let incoming = payload["tracks"] as? [[String: Any]], let at = payload["index"] as? Int,
                   incoming.indices.contains(at), tracks.indices.contains(index),
                   incoming[at]["id"] as? String == tracks[index].id else { return ["ok": true] }

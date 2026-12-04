@@ -3,7 +3,7 @@
   'use strict';
   if(!window.ymmIOS?.nativePlayer||!window.ymmDirect?.player)return;
   const call=(action,payload={})=>window.ymmDirect.player(action,payload);
-  let primary=null,generation=0,initialized=false,nativeDiagnostics=[],localEpoch=0,catalogReady=null,eqKey='',lastQueueKey='',queueSync=0;
+  let primary=null,generation=0,initialized=false,nativeDiagnostics=[],localEpoch=0,catalogReady=null,eqKey='',lastQueueKey='',queueSync=0,lastRevision=0,queuePending=0;
   const localDone=new Set(),localPending=new Map();
   function safeCall(action,payload){return call(action,payload).catch(()=>({ok:false}));}
   function fire(action,payload){safeCall(action,payload);}
@@ -132,8 +132,20 @@
     const {element,state}=primary;
     if(!restore&&data.generation!==state.gen)return;
     if(restore&&state.pending)return;
+    const revision=Number(data.revision)||0;
+    if(revision&&revision<=lastRevision)return;
+    if(revision)lastRevision=revision;
     if(Array.isArray(data.nativeDiagnostics))nativeDiagnostics=data.nativeDiagnostics.slice(-30);
-    if(restore){generation=Math.max(generation,Number(data.generation)||0);state.gen=generation;}
+    if(restore){
+      generation=Math.max(generation,Number(data.generation)||0);state.gen=generation;
+      if(!queuePending&&Number.isInteger(data.repeat)&&data.repeat>=0&&data.repeat<=2){
+        repeat=data.repeat;
+        document.querySelectorAll?.('#brep,#frep,#fmrep').forEach(b=>{
+          const label=repeat===0?'Повтор выключен':repeat===1?'Повтор всех треков':'Повтор одного трека';
+          b.classList.toggle('on',repeat>0);b.setAttribute('aria-pressed',repeat>0?'true':'false');b.setAttribute('aria-label',label);b.setAttribute('title',label);
+        });
+      }
+    }
     const previous=typeof cur_track==='function'?cur_track():null;
     const changing=String(previous?.id||'')!==String(data.id)||qi!==data.index;
     if(changing&&previous&&typeof finishPlaybackEvent==='function')finishPlaybackEvent();
@@ -164,7 +176,7 @@
     if(state.error&&state.error.message!==state.lastError){state.lastError=state.error.message;try{toast(state.lastError,'error');}catch(_){}}
     if(!state.error)state.lastError='';
     event(element,'timeupdate');
-    if(data.tracks)lastQueueKey=key(queuePayload());
+    if(data.tracks&&!queuePending)lastQueueKey=key(queuePayload());
     if(changing&&data.wanted&&document.visibilityState==='visible')preloadLocal();
   }
   async function restore(){
@@ -179,8 +191,8 @@
     if(!initialized||!primary||primary.state.pending||!primary.state.gen||qi<0)return;
     const p=queuePayload(),k=key(p);
     if(k===lastQueueKey)return;
-    lastQueueKey=k;const stamp=++queueSync;
-    safeCall('queue',p).then(r=>{if(stamp===queueSync&&!r.ok)lastQueueKey='';});
+    lastQueueKey=k;const stamp=++queueSync;queuePending=stamp;
+    safeCall('queue',p).then(r=>{if(stamp===queueSync&&!r.ok)lastQueueKey='';}).finally(()=>{if(queuePending===stamp)queuePending=0;});
     preloadLocal();
   }
   function invalidateLocal(id){

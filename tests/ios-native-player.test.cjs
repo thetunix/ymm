@@ -15,9 +15,15 @@ vm.createContext(c);vm.runInContext(fs.readFileSync('public/js/ios-native-player
   assert.equal(play.payload.index,0);
   w.ymmNativePlayer.receive({id:'2',index:1,generation:play.payload.generation,position:1,duration:180,wanted:true,playing:true,ready:true,tracks:play.payload.tracks});
   assert.equal(c.qi,1);assert.equal(audio.currentTime,1);assert.equal(audio.paused,false);
+  // A delayed snapshot of the previous track must not undo the native handoff.
+  const current={id:'2',index:1,generation:play.payload.generation,revision:10,position:2,duration:180,wanted:true,playing:true,ready:true,tracks:play.payload.tracks};
+  w.ymmNativePlayer.receive(current);
+  w.ymmNativePlayer.receive({...current,id:'1',index:0,revision:9,position:180});
+  assert.equal(c.qi,1);assert.equal(audio.currentTime,2);
   audio.pause();assert(messages.some(x=>x.action==='pause'));
-  nativeState={id:'2',index:1,generation:play.payload.generation,position:50,duration:180,wanted:false,playing:false,ready:true,tracks:play.payload.tracks};
-  await w.ymmNativePlayer.restore();assert.equal(audio.currentTime,50);assert.equal(audio.paused,true);
+  nativeState={id:'2',index:1,generation:play.payload.generation,revision:11,repeat:2,position:50,duration:180,wanted:false,playing:false,ready:true,tracks:play.payload.tracks};
+  await w.ymmNativePlayer.restore();assert.equal(audio.currentTime,50);assert.equal(audio.paused,true);assert.equal(c.repeat,2,'native repeat-one must be visible after restore');
+  nativeState={...nativeState,revision:12,repeat:0};await w.ymmNativePlayer.restore();assert.equal(c.repeat,0,'repeat off must also be restored');
   const swift=fs.readFileSync('ios/Sources/BackgroundPlayer.swift','utf8');
   assert.match(swift,/AVQueuePlayer\(\)/);assert.match(swift,/\.now\(\) \+ 180/);
   assert.match(swift,/setActive\(false/);assert.match(swift,/refillWave\(\)/);
@@ -27,6 +33,10 @@ vm.createContext(c);vm.runInContext(fs.readFileSync('public/js/ios-native-player
   assert.match(swift,/stopped-on-selected-track/);
   assert.match(swift,/modernStart: attempt/);
   assert.match(swift,/player\.advanceToNextItem\(\)/);
+  assert.match(swift,/player\.currentItem === entry\.item/);
+  assert.match(swift,/if wanted && !interrupted \{ player\.playImmediately\(atRate: resumeRate\) \}/);
+  assert.match(swift,/diagnostic\("auto-next", n/);
+  assert.match(swift,/if exhausted && !wave\.isEmpty/);
   assert.match(swift,/nativeDiagnostics/);
   assert.match(swift,/CatalogMP3Download/);
   assert.match(swift,/catalog-mp3-ready/);
