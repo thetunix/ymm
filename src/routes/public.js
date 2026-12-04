@@ -16,17 +16,11 @@ async function handle(ctx) {
     return true;
   }
 
-  // The home screen uses the fragment shader supplied in vibe-shader.html.
-  // Extracting it here keeps the running animation identical to that source.
+  // Serve the original YMM gradient from the shared static resources.
   if (p === "/api/vibe-shader" && req.method === "GET") {
     try {
-      if (!vibeShaderSource) {
-        const html = fs.readFileSync(path.join(cfg.ROOT, "vibe-shader.html"), "utf8");
-        const match = html.match(/<script[^>]*id=["']fragsrc["'][^>]*>([\s\S]*?)<\/script>/i);
-        if (!match) throw new Error("fragsrc not found");
-        vibeShaderSource = match[1].trim();
-      }
-      send(res, 200, { ok: true, source: vibeShaderSource }, { "Cache-Control": "no-cache" });
+      if (!vibeShaderSource) vibeShaderSource = JSON.parse(fs.readFileSync(path.join(cfg.PUBLIC_DIR, "js/vibe-shader.json"), "utf8")).source;
+      send(res, 200, { ok: true, source: vibeShaderSource });
     } catch (e) { send(res, 500, { ok: false, error: e.message }); }
     return true;
   }

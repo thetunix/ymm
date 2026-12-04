@@ -46,3 +46,7 @@ authorized_keys*
 # Local Codex/agent metadata
 .codex/
 .agents/
+
+# Obsolete local scripts and legacy visualizer
+*.[pP][sS]1
+[vV][iI][bB][eE]-[sS][hH][aA][dD][eE][rR].[hH][tT][mM][lL]

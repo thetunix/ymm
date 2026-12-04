@@ -12,7 +12,7 @@
     "desktop": "node node_modules/@electron-forge/cli/dist/electron-forge.js start",
     "desktop:package": "node node_modules/@electron-forge/cli/dist/electron-forge.js package",
     "desktop:make": "node node_modules/@electron-forge/cli/dist/electron-forge.js make",
-    "desktop:rust:prepare": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-tauri.ps1",
+    "desktop:rust:prepare": "node scripts/prepare-tauri.cjs",
     "desktop:rust:dev": "npx --yes @tauri-apps/cli@2 dev",
     "desktop:rust:build": "npx --yes @tauri-apps/cli@2 build --bundles nsis",
     "build:ios-direct": "node scripts/build-ios-direct.cjs",
