@@ -49,13 +49,17 @@ final class BackgroundPlayer {
     private var lastNowPlaying: TimeInterval = 0
     private var resumeRate: Float = 1
     private var retryCount = 0
+    private var retryNotBefore: TimeInterval = 0
+    private var stallAttempts = 0
+    private var stallTask: DispatchWorkItem?
+    private var failedIndices: Set<Int> = []
     private var originalOnly: Set<Int> = []
     private let effects = NativeEqualizer()
     private let cache: URL
 
     init() {
         cache = FileManager.default.temporaryDirectory.appendingPathComponent("ymm-native-audio-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
         player.actionAtItemEnd = .advance
         player.automaticallyWaitsToMinimizeStalling = true
         currentObservation = player.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
@@ -65,8 +69,10 @@ final class BackgroundPlayer {
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 if self.player.timeControlStatus == .playing {
-                    self.endTransitionTask()
+                    self.endTransitionTask(); self.stallTask?.cancel(); self.stallTask = nil
                     if let item = self.player.currentItem, let entry = self.entries[ObjectIdentifier(item)], self.startedItems.insert(ObjectIdentifier(item)).inserted, !self.wave.isEmpty, self.tracks.indices.contains(entry.index) { self.sendFeedback("trackStarted", track: self.tracks[entry.index], seconds: 0) }
+                } else if self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate && self.wanted && !self.interrupted {
+                    self.watchStall()
                 }
                 self.publish()
             }
@@ -91,6 +97,7 @@ final class BackgroundPlayer {
 
     deinit {
         if let observer = timeObserver { player.removeTimeObserver(observer) }
+        stallTask?.cancel()
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         remoteTargets.forEach { $0.0.removeTarget($0.1) }
         localWriters.values.forEach { try? $0.close() }
@@ -151,7 +158,7 @@ final class BackgroundPlayer {
 
     func pause() {
         wanted = false; interrupted = false
-        endTransitionTask()
+        endTransitionTask(); stallTask?.cancel(); stallTask = nil
         if player.currentItem != nil { position = seconds(player.currentTime()) }
         player.pause()
         releaseAudioSession()
@@ -171,7 +178,7 @@ final class BackgroundPlayer {
     func stop() {
         pause(); cleanup?.cancel(); cleanup = nil
         clearItems(); tracks.removeAll(); index = 0; position = 0; wave = ""; batch = ""
-        alternatives.removeAll(); originalOnly.removeAll()
+        alternatives.removeAll(); originalOnly.removeAll(); failedIndices.removeAll()
         localWriters.values.forEach { try? $0.close() }
         localWriters.removeAll(); localSizes.removeAll()
         localPendingURLs.values.forEach { try? FileManager.default.removeItem(at: $0) }; localPendingURLs.removeAll()
@@ -217,7 +224,8 @@ final class BackgroundPlayer {
     }
 
     private func clearItems() {
-        work += 1; preparing = false; waveLoading = false
+        work += 1; preparing = false; waveLoading = false; retryNotBefore = 0
+        stallTask?.cancel(); stallTask = nil
         player.pause()
         entries.removeAll(); startedItems.removeAll()
         player.removeAllItems()
@@ -234,16 +242,41 @@ final class BackgroundPlayer {
 
     private func following(_ i: Int) -> Int? {
         guard tracks.indices.contains(i) else { return nil }
-        if repeatMode == 2 { return i }
-        if i + 1 < tracks.count { return i + 1 }
-        return repeatMode == 1 && !tracks.isEmpty ? 0 : nil
+        if repeatMode == 2 && !failedIndices.contains(i) { return i }
+        if i + 1 < tracks.count {
+            for n in (i+1)..<tracks.count where !failedIndices.contains(n) { return n }
+        }
+        if repeatMode == 1 {
+            for n in 0...i where !failedIndices.contains(n) { return n }
+        }
+        return nil
+    }
+
+    private func watchStall() {
+        guard stallTask == nil, wanted, !interrupted else { return }
+        let stamp = work, at = index, pos = seconds(player.currentTime())
+        beginTransitionTask()
+        let task = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.stallTask = nil
+            guard self.work == stamp, self.index == at, self.wanted, !self.interrupted,
+                  self.player.timeControlStatus != .playing, abs(self.seconds(self.player.currentTime()) - pos) < 0.5 else { return }
+            if self.stallAttempts >= 2 {
+                self.error = "Сеть недоступна: воспроизведение остановлено"
+                self.pause(); return
+            }
+            self.stallAttempts += 1
+            self.rebuild(at: at, position: pos)
+        }
+        stallTask = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: task)
     }
 
     private func fillQueue() {
         guard wanted, !interrupted else { return }
         if repeatMode == 0 && tracks.count - index < 5 && !wave.isEmpty { refillWave() }
         else if repeatMode == 0 && tracks.count - index <= 1 && wave.isEmpty { wave = "user:onyourwave"; refillWave() }
-        guard !preparing, player.items().count < 2 else { return }
+        guard !preparing, Date().timeIntervalSince1970 >= retryNotBefore, player.items().count < 2 else { return }
         if player.currentItem == nil {
             if !exhausted { prepare(index, startPosition: position) }
             return
@@ -263,7 +296,10 @@ final class BackgroundPlayer {
             else {
                 // Local replacements must never silently become remote tracks.
                 preparing = false
-                if player.currentItem == nil { error = "Локальный файл ещё не передан в нативный плеер"; wanted = false; publish() }
+                if player.currentItem == nil { resolutionFailed(i, message: "Локальный файл ещё не передан в нативный плеер") }
+                // Do not repeatedly resolve an unavailable upcoming local file.
+                // A later localEnd removes the marker and triggers prefetch.
+                else { failedIndices.insert(i); fillQueue() }
             }
             return
         }
@@ -324,8 +360,11 @@ final class BackgroundPlayer {
     private func currentChanged() {
         guard let item = player.currentItem, let entry = entries[ObjectIdentifier(item)] else { return }
         if index != entry.index || exhausted {
-            index = entry.index; position = 0; retryCount = 0; exhausted = false; error = ""
+            index = entry.index; position = 0; retryCount = 0; retryNotBefore = 0; stallAttempts = 0; exhausted = false; error = ""
             publish(includeQueue: true)
+        }
+        if player.timeControlStatus == .playing, startedItems.insert(ObjectIdentifier(item)).inserted, !wave.isEmpty, tracks.indices.contains(entry.index) {
+            sendFeedback("trackStarted", track: tracks[entry.index], seconds: 0)
         }
         fillQueue()
     }
@@ -371,15 +410,24 @@ final class BackgroundPlayer {
 
     private func resolutionFailed(_ i: Int, message: String) {
         guard wanted else { return }
+        // A bad upcoming item must not pause the current healthy track.
+        if player.currentItem != nil && i != index {
+            failedIndices.insert(i)
+            fillQueue(); return
+        }
         if retryCount < 2 {
             retryCount += 1
+            retryNotBefore = Date().timeIntervalSince1970 + Double(retryCount)
             let stamp = work
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(retryCount)) { [weak self] in
                 guard let self = self, self.work == stamp, self.wanted, !self.preparing else { return }
+                self.retryNotBefore = 0
                 self.prepare(i, startPosition: self.player.currentItem == nil ? self.position : 0)
             }
             return
         }
+        failedIndices.insert(i)
+        if let n = following(i), n != i { rebuild(at: n, position: 0); return }
         error = message; pause()
     }
 
@@ -527,7 +575,7 @@ final class BackgroundPlayer {
             if unchanged && player.currentItem != nil && abs(oldPosition-newPosition) < 3 {
                 index = i; player.playImmediately(atRate: resumeRate); fillQueue(); publish()
             } else {
-                originalOnly.removeAll(); rebuild(at: i, position: newPosition)
+                originalOnly.removeAll(); failedIndices.removeAll(); stallAttempts = 0; rebuild(at: i, position: newPosition)
             }
         case "queue":
             guard let incoming = payload["tracks"] as? [[String: Any]], let at = payload["index"] as? Int,
@@ -543,7 +591,7 @@ final class BackgroundPlayer {
                 let current = player.currentItem
                 work += 1; preparing = false; waveLoading = false
                 for item in player.items() where item !== current { entries.removeValue(forKey: ObjectIdentifier(item)); player.remove(item) }
-                tracks = new; index = at
+                tracks = new; index = at; failedIndices.removeAll(); originalOnly.removeAll(); retryNotBefore = 0
                 if let current = current, let old = entries.removeValue(forKey: ObjectIdentifier(current)) {
                     let replacement = Entry(at, current, alternative: old.alternative); replacement.status = old.status
                     entries[ObjectIdentifier(current)] = replacement
@@ -569,11 +617,11 @@ final class BackgroundPlayer {
             }
         case "localBegin":
             let id = payload["trackId"] as? String ?? ""
-            guard !id.isEmpty, id.count < 160, localWriters.count < 4 else { return ["ok": false] }
+            guard !id.isEmpty, id.count < 160, localWriters[id] == nil, localWriters.count < 4 else { return ["ok": false] }
             let ext = payload["ext"] as? String ?? "mp3"
             guard ["mp3","m4a","aac","wav"].contains(ext) else { return ["ok": false] }
             let file = cache.appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
-            guard FileManager.default.createFile(atPath: file.path, contents: nil), let handle = try? FileHandle(forWritingTo: file) else { return ["ok": false] }
+            guard FileManager.default.createFile(atPath: file.path, contents: nil, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]), let handle = try? FileHandle(forWritingTo: file) else { return ["ok": false] }
             localWriters[id] = handle; localSizes[id] = 0; localPendingURLs[id] = file
             return ["ok": true, "file": file.lastPathComponent]
         case "localChunk":
@@ -591,6 +639,7 @@ final class BackgroundPlayer {
             guard FileManager.default.fileExists(atPath: file.path) else { return ["ok": false] }
             if let old = localFiles[id], old != file { try? FileManager.default.removeItem(at: old) }
             localFiles[id] = file
+            for i in tracks.indices where tracks[i].id == id { failedIndices.remove(i) }
             fillQueue()
         case "localCancel":
             let id = payload["trackId"] as? String ?? ""

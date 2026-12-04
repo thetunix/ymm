@@ -167,6 +167,7 @@
   }
   async function restore(){
     initialized=true;
+    if(getSetting('uncensoredTracks'))ensureCatalog().catch(()=>{});
     const r=await call('state').catch(()=>null);
     if(!r?.state?.id)return false;
     receive(r.state,true);syncEq();preloadLocal();return true;

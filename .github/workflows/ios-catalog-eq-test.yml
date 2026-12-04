@@ -9,7 +9,28 @@ concurrency:
   group: ymm-ios-catalog-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node scripts/build-ios-direct.cjs
+          node --check public/js/app.js
+          node --check public/js/ios-native-player.js
+          node tests/ios-native-player.test.cjs
+          node tests/ios-direct-regression.cjs
+          node tests/ios-catalog-eq.test.cjs
+          node --test tests/uncensored-catalog.test.cjs
+          node tests/ios-local-audio-regression.cjs
+          node tests/ios-playback-guard.cjs
+          node tests/ios-session-owner.cjs
+          node tests/audio-output-recovery.test.cjs
+          node tests/background-next-track.cjs
   ios:
+    needs: verify
     runs-on: macos-26
     timeout-minutes: 40
     steps:

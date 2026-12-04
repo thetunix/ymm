@@ -22,5 +22,6 @@ vm.createContext(c);vm.runInContext(fs.readFileSync('public/js/ios-native-player
   assert.match(swift,/AVQueuePlayer\(\)/);assert.match(swift,/\.now\(\) \+ 180/);
   assert.match(swift,/setActive\(false/);assert.match(swift,/refillWave\(\)/);
   assert(!swift.includes('exit(0)'));
+  assert.match(fs.readFileSync('ios/Sources/DirectAPI.swift','utf8'),/kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly/);
   console.log('PASS: native queue handoff, paused state, WebView reload restoration and native resource lifecycle');
 })().catch(e=>{console.error(e);process.exit(1);});

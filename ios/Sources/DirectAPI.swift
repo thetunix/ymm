@@ -15,6 +15,8 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
     }
     private let service = "com.ymm.music.direct"
     private let account = "yandex-oauth-token"
+    // Kept only in this process; never expose or log it during playback.
+    private var cachedToken: String?
 
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage) {
@@ -156,33 +158,43 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
         }
     }
 
+    private var tokenQuery: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: service,
+         kSecAttrAccount as String: account]
+    }
+
     private func saveToken(_ token: String) -> Bool {
-        let data = Data(token.utf8)
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                    kSecAttrService as String: service,
-                                    kSecAttrAccount as String: account]
-        SecItemDelete(query as CFDictionary)
-        var item = query
-        item[kSecValueData as String] = data
-        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+        let changes: [String: Any] = [
+            kSecValueData as String: Data(token.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ]
+        var status = SecItemUpdate(tokenQuery as CFDictionary, changes as CFDictionary)
+        if status == errSecItemNotFound {
+            status = SecItemAdd(tokenQuery.merging(changes) { _, value in value } as CFDictionary, nil)
+        }
+        if status == errSecSuccess { cachedToken = token; return true }
+        return false
     }
 
     private func readToken() -> String? {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                    kSecAttrService as String: service,
-                                    kSecAttrAccount as String: account,
-                                    kSecReturnData as String: true]
+        if let token = cachedToken { return token }
+        var query = tokenQuery
+        query[kSecReturnData as String] = true
         var result: AnyObject?
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+              let data = result as? Data, let token = String(data: data, encoding: .utf8) else { return nil }
+        cachedToken = token
+        // Migrate old WhenUnlocked items without deleting credentials. The
+        // existing session can continue after the first device unlock.
+        SecItemUpdate(tokenQuery as CFDictionary,
+                      [kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly] as CFDictionary)
+        return token
     }
 
     private func deleteToken() -> Bool {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                    kSecAttrService as String: service,
-                                    kSecAttrAccount as String: account]
-        let status = SecItemDelete(query as CFDictionary)
+        cachedToken = nil
+        let status = SecItemDelete(tokenQuery as CFDictionary)
         return status == errSecSuccess || status == errSecItemNotFound
     }
 }
