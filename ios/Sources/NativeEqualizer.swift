@@ -51,11 +51,11 @@ final class NativeEqualizer {
                 let state = Unmanaged<EqualizerTap>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
                 state.process(buffers, frames: Int(framesOut.pointee))
             })
-        var tap: Unmanaged<MTAudioProcessingTap>?
+        var tap: MTAudioProcessingTap?
         let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap)
         guard status == noErr, let value = tap else { retained.release(); return }
         let params = AVMutableAudioMixInputParameters(track: track)
-        params.audioTapProcessor = value.takeRetainedValue()
+        params.audioTapProcessor = value
         let mix = AVMutableAudioMix()
         mix.inputParameters = [params]
         item.audioMix = mix
