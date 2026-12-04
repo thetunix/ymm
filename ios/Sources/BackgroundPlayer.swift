@@ -457,10 +457,23 @@ final class BackgroundPlayer {
                     let raw = row["track"] as? [String: Any] ?? row
                     let id = String(describing: raw["id"] ?? "")
                     guard id.range(of: #"^[0-9]{1,20}$"#, options: .regularExpression) != nil, seen.insert(id).inserted else { return nil }
-                    let artists = (raw["artists"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
-                    let cover = (raw["coverUri"] as? String ?? "").replacingOccurrences(of: "%%", with: "400x400")
-                    return Track(data: ["id": id, "title": raw["title"] as? String ?? "", "artist": artists.joined(separator: ", "),
-                                        "cover": cover.isEmpty ? "" : "https://" + cover, "durationMs": raw["durationMs"] as? Int ?? 0,
+                    func coverURL(_ value: Any?) -> String {
+                        let uri = (value as? String ?? "").replacingOccurrences(of: "%%", with: "400x400")
+                        guard !uri.isEmpty else { return "" }
+                        return uri.hasPrefix("https://") ? uri : "https://" + uri
+                    }
+                    let artists: [[String: Any]] = (raw["artists"] as? [[String: Any]] ?? []).map { artist in
+                        ["id": String(describing: artist["id"] ?? ""),
+                         "name": artist["name"] as? String ?? "",
+                         "cover": coverURL(artist["coverUri"] ?? (artist["cover"] as? [String: Any])?["uri"])]
+                    }
+                    let artistName = artists.compactMap { $0["name"] as? String }.joined(separator: ", ")
+                    let first = artists.first ?? [:]
+                    let cover = coverURL(raw["coverUri"])
+                    return Track(data: ["id": id, "title": raw["title"] as? String ?? "", "artist": artistName,
+                                        "artistId": first["id"] as? String ?? "", "artistList": artists,
+                                        "artistCover": first["cover"] as? String ?? "",
+                                        "cover": cover, "durationMs": raw["durationMs"] as? Int ?? 0,
                                         "_waveStation": station, "_waveBatch": self.batch])
                 }
                 let start = self.tracks.count

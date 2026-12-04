@@ -11,7 +11,7 @@
   function describe(t){
     // Strip blob artwork and extra JS-only state from the bridge payload.
     return {id:String(t.id),title:String(t.title||''),artist:String(t.artist||''),album:String(t.album||''),cover:typeof t.cover==='string'&&!t.cover.startsWith('blob:')?t.cover:'',durationMs:Number(t.durationMs)||0,
-      artistList:Array.isArray(t.artistList)?t.artistList:[],explicit:!!t.explicit,albumId:t.albumId||null,artistId:t.artistId||null,
+      artistCover:String(t.artistCover||''),coverHd:String(t.coverHd||''),artistList:Array.isArray(t.artistList)?t.artistList:[],explicit:!!t.explicit,albumId:t.albumId||null,artistId:t.artistId||null,
       _waveStation:t._waveStation||'',_waveBatch:t._waveBatch||'',nativeLocal:!!window.ymmLocalAudio?.has(t.id)};
   }
   function queuePayload(){
@@ -138,7 +138,7 @@
     if(Array.isArray(data.tracks)){
       // Preserve detailed metadata and any local decoration already in the UI.
       const old=new Map(queue.map(t=>[String(t.id),t]));
-      queue=data.tracks.map(t=>Object.assign({},t,old.get(String(t.id))||{}));
+      queue=data.tracks.map(t=>{const previous=old.get(String(t.id))||{},merged=Object.assign({},t,previous);for(const field of ['artistId','artistCover','coverHd'])if(!merged[field]&&t[field])merged[field]=t[field];if(!merged.artistList?.length&&t.artistList?.length)merged.artistList=t.artistList;return merged;});
       if(typeof queueNatural!=='undefined')queueNatural=queue.slice();
     }
     if(!queue[data.index]||String(queue[data.index].id)!==String(data.id))return;

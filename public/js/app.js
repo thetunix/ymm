@@ -2182,13 +2182,23 @@ function queueDrop(e,index){e.preventDefault();const from=queueDragIndex>=0?queu
 function queueDragEnd(){queueDragIndex=-1;document.querySelectorAll('.qitem.dragging,.qitem.dragover').forEach(el=>el.classList.remove('dragging','dragover'));}
 function enqueueNext(t){if(!t)return;if(qi<0||!queue.length){queue=[t];waveMode=false;playAt(0);return;}queue.splice(qi+1,0,t);queueChanged('Будет играть следующим');}
 function enqueueEnd(t){if(!t)return;if(qi<0||!queue.length){queue=[t];waveMode=false;playAt(0);return;}queue.push(t);queueChanged('Добавлено в очередь');}
-const artistAvatarCache={};let artistAvatarReq=0;
+const artistAvatarCache=new Map();let artistAvatarReq=0;
 function directArtistAvatar(t){return t.artistCover||(t.artistList&&t.artistList[0]&&t.artistList[0].cover)||'';}
 async function updateFullArtistAvatar(t){
-  const img=$('favatar');if(!img||!t)return;const req=++artistAvatarReq,artistId=t.artistId?String(t.artistId):'';let src=directArtistAvatar(t)||(artistId&&artistAvatarCache[artistId])||'';
-  function commit(url){if(req!==artistAvatarReq||!cur_track()||String(cur_track().id)!==String(t.id))return;if(url){img.src=url;img.alt=t.artist||'';img.classList.remove('no-avatar');}else{img.removeAttribute('src');img.alt='';img.classList.add('no-avatar');}}
-  if(src){commit(src);return;}commit('');if(!artistId)return;
-  try{const d=await jget('/api/artist?id='+encodeURIComponent(artistId));src=d&&d.info&&d.info.artist&&d.info.artist.cover||'';artistAvatarCache[artistId]=src;commit(src);}catch(e){commit('');}
+  const img=$('favatar');if(!img||!t)return;
+  const req=++artistAvatarReq,artistId=currentArtistId(t);
+  const current=()=>req===artistAvatarReq&&cur_track()&&String(cur_track().id)===String(t.id);
+  function commit(url){if(!current())return;if(url){img.src=url;img.alt=t.artist||'';img.classList.remove('no-avatar');}else{img.removeAttribute('src');img.alt='';img.classList.add('no-avatar');}}
+  const direct=directArtistAvatar(t),cached=artistAvatarCache.get(artistId);
+  img.onerror=function(){if(!current())return;img.onerror=null;if(artistId)artistAvatarCache.delete(artistId);commit('');};
+  if(direct||cached){commit(direct||cached);return;}
+  commit('');if(!artistId)return;
+  try{
+    const d=await jget('/api/artist?id='+encodeURIComponent(artistId));
+    const src=d?.info?.artist?.cover||'';
+    if(src){artistAvatarCache.set(artistId,src);if(artistAvatarCache.size>256)artistAvatarCache.delete(artistAvatarCache.keys().next().value);}
+    commit(src);
+  }catch(e){if(current())commit('');}
 }
 function isLocalCover(c){var q=String(c||'');return q.indexOf('/api/')===0||q.indexOf('/img/')===0||q.indexOf('data:')===0||q.indexOf('blob:')===0;}
 function fullCover(t){if(!t)return '';if(t.customCover||isLocalCover(t.cover))return t.cover||'';return t.coverHd||t.cover||'';}
