@@ -72,6 +72,15 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
             reply(id: id, value: ["ok": true, "timestamp": timestamp, "sign": Data(digest).base64EncodedString()])
             return
         }
+        if command == "mediaURL" {
+            guard let raw = payload["url"] as? String, let url = URL(string: raw),
+                  let local = BundledUI.registerMedia(url) else {
+                reply(id: id, value: ["ok": false, "error": "invalid_media_url"]); return
+            }
+            reply(id: id, value: ["ok": true, "url": local.absoluteString])
+            return
+        }
+
         if command == "streamInfo", let trackId = payload["trackId"] as? String {
             YandexStreamResolver().resolve(trackID: trackId, token: readToken() ?? "") { [weak self] value in self?.reply(id: id, value: value) }
             return
