@@ -16,11 +16,11 @@ async function handle(ctx) {
     return true;
   }
 
-  // Serve the original YMM gradient from the shared static resources.
+  // Serve the existing wave visualizer from the shared static resources.
   if (p === "/api/vibe-shader" && req.method === "GET") {
     try {
       if (!vibeShaderSource) vibeShaderSource = JSON.parse(fs.readFileSync(path.join(cfg.PUBLIC_DIR, "js/vibe-shader.json"), "utf8")).source;
-      send(res, 200, { ok: true, source: vibeShaderSource });
+      send(res, 200, { ok: true, source: vibeShaderSource }, { "Cache-Control": "no-cache" });
     } catch (e) { send(res, 500, { ok: false, error: e.message }); }
     return true;
   }

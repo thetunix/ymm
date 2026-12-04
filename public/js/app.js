@@ -1308,7 +1308,7 @@ function initHomeShader(canvas,source){
     setPlaying(true);return {draw,setPlaying,setColor,react,configure,destroy};
   }catch(e){console.warn('vibe shader:',e);return null;}
 }
-function loadHomeShaderSource(){if(!homeShaderSourcePromise)homeShaderSourcePromise=jget('/api/vibe-shader').then(d=>d.source);return homeShaderSourcePromise;}
+function loadHomeShaderSource(){if(!homeShaderSourcePromise)homeShaderSourcePromise=jget('/api/vibe-shader').then(d=>{if(typeof d.source!=='string'||!d.source.trim())throw new Error('Shader source missing');return d.source;}).catch(e=>{homeShaderSourcePromise=null;throw e;});return homeShaderSourcePromise;}
 function homeShaderOptions(){return {scale:getSetting('waveScale')/100,energy:getSetting('waveEnergy')/100,reaction:getSetting('waveReaction')/100,cover:!!getSetting('waveCoverColor'),motion:!!getSetting('waveMotion'),lite:!!getSetting('waveLite')};}
 function applyHomeShaderSettings(){if(homeShaderGL&&homeShaderGL.configure)homeShaderGL.configure(homeShaderOptions());}
 function updateHomeShaderColor(track){if(!homeShaderGL||!track||!track.cover)return;const active=homeShaderGL;artColor(plCoverUrl(track.cover),function(col){if(homeShaderGL===active)active.setColor(col);});}
