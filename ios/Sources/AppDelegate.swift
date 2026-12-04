@@ -65,6 +65,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
           window.ymmDirect = Object.freeze({
             request: function(url, options){ return call('request',{url:url,method:(options&&options.method)||'GET',headers:(options&&options.headers)||{},body:(options&&options.body)||null}); },
             streamInfo: function(trackId){ return call('streamInfo',{trackId:String(trackId)}); },
+            mediaURL: function(url){ return call('mediaURL',{url:String(url)}); },
             lyricsSignature: function(trackId){ return call('lyricsSignature',{trackId:String(trackId)}); },
             downloadFile: function(url,title,codec){ return call('downloadFile',{url:url,title:title,codec:codec}); },
             getToken: function(){ return call('getToken'); },
