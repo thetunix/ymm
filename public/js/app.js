@@ -2319,7 +2319,7 @@ function recordAudioEvent(type,detail){
   try{entry.webSession=navigator.audioSession?navigator.audioSession.state:'unsupported';}catch(_){}
   audioDiagnosticEvents.push(entry);if(audioDiagnosticEvents.length>100)audioDiagnosticEvents.shift();
 }
-window.ymmPlaybackDiagnostics=function(){return {version:window.ymmIOS&&window.ymmIOS.appVersion||'',events:audioDiagnosticEvents.slice()};};
+window.ymmPlaybackDiagnostics=function(){return {version:window.ymmIOS&&window.ymmIOS.appVersion||'',events:audioDiagnosticEvents.slice(),nativeEvents:window.ymmNativePlayer?.diagnostics?.()||[]};};
 function exportPlaybackDiagnostics(){
   var blob=new Blob([JSON.stringify(window.ymmPlaybackDiagnostics(),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');
   link.href=url;link.download='YMM-playback-diagnostics.json';document.body.appendChild(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(url);},60000);

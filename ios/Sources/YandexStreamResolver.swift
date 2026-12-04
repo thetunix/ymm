@@ -29,11 +29,15 @@ final class YandexStreamResolver {
         return url
     }
 
-    func resolve(trackID: String, token: String, completion: @escaping ([String: Any]) -> Void) {
+    func resolve(trackID: String, token: String, modernStart: Int? = nil, completion: @escaping ([String: Any]) -> Void) {
         guard !trackID.isEmpty, trackID.utf8.allSatisfy({ (48...57).contains($0) }) else {
             completion(["ok": false, "error": "Некорректный ID трека"]); return
         }
         guard !token.isEmpty else { completion(["ok": false, "status": 401, "error": "Войдите по токену заново"]); return }
+        if let modernStart = modernStart {
+            modern(trackID, token: token, index: modernStart, lastError: "Повторная загрузка", completion: completion)
+            return
+        }
         let url = URL(string: "https://api.music.yandex.net/tracks/\(trackID)/download-info")!
         fetch(url, token: token) { data, status, error in
             if status == 401 { completion(["ok": false, "status": 401, "error": "Яндекс отклонил токен (HTTP 401)"]); return }

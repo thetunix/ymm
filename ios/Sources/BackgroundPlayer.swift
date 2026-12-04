@@ -54,13 +54,17 @@ final class BackgroundPlayer {
     private var stallTask: DispatchWorkItem?
     private var failedIndices: Set<Int> = []
     private var originalOnly: Set<Int> = []
+    private var badAlternativeIDs: Set<String> = []
+    private var nativeDiagnostics: [[String: Any]] = []
+    private var diagnosticSequence = 0
     private let effects = NativeEqualizer()
     private let cache: URL
 
     init() {
         cache = FileManager.default.temporaryDirectory.appendingPathComponent("ymm-native-audio-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
-        player.actionAtItemEnd = .advance
+        // Only a verified end-of-track may advance the native queue.
+        player.actionAtItemEnd = .pause
         player.automaticallyWaitsToMinimizeStalling = true
         currentObservation = player.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async { self?.currentChanged() }
@@ -178,7 +182,7 @@ final class BackgroundPlayer {
     func stop() {
         pause(); cleanup?.cancel(); cleanup = nil
         clearItems(); tracks.removeAll(); index = 0; position = 0; wave = ""; batch = ""
-        alternatives.removeAll(); originalOnly.removeAll(); failedIndices.removeAll()
+        alternatives.removeAll(); originalOnly.removeAll(); failedIndices.removeAll(); badAlternativeIDs.removeAll()
         localWriters.values.forEach { try? $0.close() }
         localWriters.removeAll(); localSizes.removeAll()
         localPendingURLs.values.forEach { try? FileManager.default.removeItem(at: $0) }; localPendingURLs.removeAll()
@@ -207,12 +211,13 @@ final class BackgroundPlayer {
     }
 
     func snapshot(includeQueue: Bool = false) -> [String: Any] {
-        let active = player.currentItem != nil && player.timeControlStatus == .playing
+        let active = player.currentItem?.status == .readyToPlay && player.timeControlStatus == .playing
         var result: [String: Any] = [
             "generation": generation, "index": index, "id": tracks.indices.contains(index) ? tracks[index].id : "",
             "position": position, "duration": duration(), "wanted": wanted, "playing": active,
             "ready": player.currentItem?.status == .readyToPlay, "interrupted": interrupted,
-            "ended": exhausted, "error": error, "wave": wave, "batch": batch, "repeat": repeatMode
+            "ended": exhausted, "error": error, "wave": wave, "batch": batch, "repeat": repeatMode,
+            "nativeDiagnostics": Array(nativeDiagnostics.suffix(30))
         ]
         if includeQueue { result["tracks"] = tracks.map(\.data) }
         return result
@@ -221,6 +226,15 @@ final class BackgroundPlayer {
     func publish(includeQueue: Bool = false) {
         updateNowPlaying()
         emit?(snapshot(includeQueue: includeQueue))
+    }
+
+    // Do not export tokens, signed stream URLs, or raw HTTP bodies.
+    private func diagnostic(_ event: String, _ i: Int, source: String = "", code: String = "") {
+        diagnosticSequence += 1
+        nativeDiagnostics.append(["seq": diagnosticSequence, "at": Int64(Date().timeIntervalSince1970 * 1000),
+                                  "event": event, "trackId": tracks.indices.contains(i) ? tracks[i].id : "",
+                                  "index": i, "source": source, "code": code, "retry": retryCount])
+        if nativeDiagnostics.count > 30 { nativeDiagnostics.removeFirst(nativeDiagnostics.count - 30) }
     }
 
     private func clearItems() {
@@ -242,13 +256,9 @@ final class BackgroundPlayer {
 
     private func following(_ i: Int) -> Int? {
         guard tracks.indices.contains(i) else { return nil }
-        if repeatMode == 2 && !failedIndices.contains(i) { return i }
-        if i + 1 < tracks.count {
-            for n in (i+1)..<tracks.count where !failedIndices.contains(n) { return n }
-        }
-        if repeatMode == 1 {
-            for n in 0...i where !failedIndices.contains(n) { return n }
-        }
+        if repeatMode == 2 { return i }
+        if i + 1 < tracks.count { return i + 1 }
+        if repeatMode == 1 { return 0 }
         return nil
     }
 
@@ -281,7 +291,8 @@ final class BackgroundPlayer {
             if !exhausted { prepare(index, startPosition: position) }
             return
         }
-        if let last = player.items().last, let entry = entries[ObjectIdentifier(last)], let n = following(entry.index) {
+        if let last = player.items().last, let entry = entries[ObjectIdentifier(last)], let n = following(entry.index), !failedIndices.contains(n) {
+            // Failed prefetch is deferred, not skipped; EOF retries that exact track.
             prepare(n, startPosition: 0)
         }
     }
@@ -290,7 +301,9 @@ final class BackgroundPlayer {
         guard !preparing, tracks.indices.contains(i) else { return }
         preparing = true
         let stamp = work, track = tracks[i]
-        let alternative = useAlternatives && !originalOnly.contains(i) ? alternatives[track.id] : nil
+        let alternative = useAlternatives && !originalOnly.contains(i) && !badAlternativeIDs.contains(track.id) ? alternatives[track.id] : nil
+        let source = track.local || localFiles[track.id] != nil ? "local" : (alternative != nil ? "catalog" : "yandex")
+        diagnostic("prepare", i, source: source)
         if track.local || localFiles[track.id] != nil {
             if let file = localFiles[track.id] { makeItem(file, index: i, stamp: stamp, position: startPosition, alternative: false) }
             else {
@@ -304,14 +317,17 @@ final class BackgroundPlayer {
             return
         }
         if let url = alternative { makeItem(url, index: i, stamp: stamp, position: startPosition, alternative: true); return }
-        YandexStreamResolver().resolve(trackID: track.id, token: token()) { [weak self] value in
+        let attempt = player.currentItem == nil && i == index ? retryCount : 0
+        YandexStreamResolver().resolve(trackID: track.id, token: token(), modernStart: attempt == 0 ? nil : (attempt == 1 ? 0 : 2)) { [weak self] value in
             DispatchQueue.main.async {
                 guard let self = self, self.work == stamp else { return }
                 guard let raw = value["url"] as? String, let url = URL(string: raw), BundledUI.allowedMediaURL(url) else {
                     self.preparing = false
+                    self.diagnostic("resolve-failed", i, source: "yandex", code: String(describing: value["status"] ?? "no-compatible-stream"))
                     self.resolutionFailed(i, message: value["error"] as? String ?? "Аудиопоток недоступен")
                     return
                 }
+                self.diagnostic("resolved", i, source: "yandex", code: (value["source"] as? String ?? "") + ":" + (value["codec"] as? String ?? ""))
                 self.makeItem(url, index: i, stamp: stamp, position: startPosition, alternative: false)
             }
         }
@@ -321,10 +337,25 @@ final class BackgroundPlayer {
         let asset = AVURLAsset(url: url)
         Task { [weak self] in
             guard let self = self else { return }
-            let audioTracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
+            let audioTracks: [AVAssetTrack]
+            do {
+                audioTracks = try await asset.loadTracks(withMediaType: .audio)
+            } catch {
+                let reason = error as NSError
+                await MainActor.run {
+                    guard self.work == stamp else { return }
+                    self.preparing = false
+                    self.sourceFailed(i, alternative: alternative, code: reason.domain + ":" + String(reason.code), position: startPosition)
+                }
+                return
+            }
             await MainActor.run {
                 guard self.work == stamp else { return }
                 self.preparing = false
+                guard !audioTracks.isEmpty else {
+                    self.sourceFailed(i, alternative: alternative, code: "no-audio-tracks", position: startPosition)
+                    return
+                }
                 let item = AVPlayerItem(asset: asset)
                 item.preferredForwardBufferDuration = 12
                 if let audioTrack = audioTracks.first { self.effects.install(on: item, track: audioTrack) }
@@ -340,7 +371,7 @@ final class BackgroundPlayer {
                 let first = self.player.currentItem == nil
                 guard self.player.canInsert(item, after: self.player.items().last) else {
                     self.entries.removeValue(forKey: ObjectIdentifier(item))
-                    self.resolutionFailed(i, message: "Не удалось поставить аудио в очередь")
+                    self.sourceFailed(i, alternative: alternative, code: "queue-insert", position: startPosition)
                     return
                 }
                 self.player.insert(item, after: self.player.items().last)
@@ -370,50 +401,75 @@ final class BackgroundPlayer {
     }
 
     private func finished(_ entry: Entry) {
-        guard entries.removeValue(forKey: ObjectIdentifier(entry.item)) != nil, tracks.indices.contains(entry.index) else { return }
+        guard entries.removeValue(forKey: ObjectIdentifier(entry.item)) != nil,
+              tracks.indices.contains(entry.index), entry.index == index else { return }
         startedItems.remove(ObjectIdentifier(entry.item))
+        diagnostic("ended", entry.index, source: entry.alternative ? "catalog" : "native")
         if !wave.isEmpty { sendFeedback("trackFinished", track: tracks[entry.index], seconds: seconds(entry.item.duration)) }
-        let finishedWork = work
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self, self.work == finishedWork, self.wanted else { return }
-            if let item = self.player.currentItem, item !== entry.item {
-                self.currentChanged()
-                return
-            }
-            // Native queue is normally already advanced. A delayed prefetch
-            // still completes without JavaScript when the current item ends.
-            self.beginTransitionTask()
-            if let n = self.following(entry.index) {
-                self.index = n; self.position = 0
-                if !self.preparing { self.prepare(n, startPosition: 0) }
-            } else if !self.wave.isEmpty {
-                self.exhausted = true; self.refillWave()
+        guard wanted, !interrupted else { return }
+        beginTransitionTask()
+        if let n = following(entry.index) {
+            failedIndices.remove(n)
+            if let next = player.items().dropFirst().first, let nextEntry = entries[ObjectIdentifier(next)],
+               nextEntry.index == n, next.status != .failed {
+                index = n; position = 0; retryCount = 0; retryNotBefore = 0; stallAttempts = 0; error = ""
+                player.advanceToNextItem()
+                player.playImmediately(atRate: resumeRate)
+                fillQueue(); publish(includeQueue: true)
             } else {
-                self.exhausted = true; self.pause()
+                // In-flight or failed prefetch must not change the requested order.
+                rebuild(at: n, position: 0)
             }
-            self.publish(includeQueue: true)
+        } else if !wave.isEmpty {
+            clearItems()
+            exhausted = true; refillWave(); publish(includeQueue: true)
+        } else {
+            clearItems()
+            exhausted = true; pause()
         }
+    }
+
+    private func sourceFailed(_ i: Int, alternative: Bool, code: String, position startPosition: Double) {
+        guard tracks.indices.contains(i) else { return }
+        let current = i == index && (player.currentItem == nil || entries[ObjectIdentifier(player.currentItem!)]?.index == i)
+        let source = alternative ? "catalog" : (tracks[i].local ? "local" : "yandex")
+        diagnostic("source-failed", i, source: source, code: code)
+        if alternative {
+            originalOnly.insert(i)
+            if badAlternativeIDs.count >= 512 { badAlternativeIDs.removeAll() }
+            badAlternativeIDs.insert(tracks[i].id)
+            diagnostic("fallback-original", i, source: "yandex")
+            if current { rebuild(at: i, position: startPosition) }
+            else if !preparing { prepare(i, startPosition: 0) }
+            return
+        }
+        resolutionFailed(i, message: "Не удалось воспроизвести выбранный трек")
     }
 
     private func failed(_ item: AVPlayerItem) {
         guard let entry = entries.removeValue(forKey: ObjectIdentifier(item)) else { return }
-        let isCurrent = player.currentItem === item
-        player.remove(item)
-        if entry.alternative {
-            originalOnly.insert(entry.index)
-            if isCurrent { index = entry.index; position = 0 }
-            if !preparing { prepare(entry.index, startPosition: isCurrent ? position : 0) }
-            return
+        let isCurrent = player.currentItem === item || entry.index == index
+        let pos = isCurrent ? seconds(item.currentTime()) : 0
+        let reason = item.error as NSError?
+        let code = reason.map { $0.domain + ":" + String($0.code) } ?? "AVPlayerItem-failed"
+        startedItems.remove(ObjectIdentifier(item))
+        if isCurrent {
+            // Removing a failed head from AVQueuePlayer advances to its successor.
+            // Invalidate all pending work first and retain the user's chosen index.
+            clearItems()
+            index = entry.index; position = pos
+        } else {
+            player.remove(item)
         }
-        resolutionFailed(entry.index, message: item.error?.localizedDescription ?? "Ошибка воспроизведения")
+        sourceFailed(entry.index, alternative: entry.alternative, code: code, position: pos)
     }
 
     private func resolutionFailed(_ i: Int, message: String) {
         guard wanted else { return }
-        // A bad upcoming item must not pause the current healthy track.
-        if player.currentItem != nil && i != index {
+        diagnostic("resolve-or-play-failed", i, code: "attempt-\(retryCount)")
+        if i != index {
             failedIndices.insert(i)
-            fillQueue(); return
+            return
         }
         if retryCount < 2 {
             retryCount += 1
@@ -422,12 +478,14 @@ final class BackgroundPlayer {
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(retryCount)) { [weak self] in
                 guard let self = self, self.work == stamp, self.wanted, !self.preparing else { return }
                 self.retryNotBefore = 0
-                self.prepare(i, startPosition: self.player.currentItem == nil ? self.position : 0)
+                self.prepare(i, startPosition: self.position)
             }
             return
         }
-        failedIndices.insert(i)
-        if let n = following(i), n != i { rebuild(at: n, position: 0); return }
+        // Never substitute another track for a failed user selection.
+        clearItems()
+        index = i
+        diagnostic("stopped-on-selected-track", i)
         error = message; pause()
     }
 
@@ -582,6 +640,7 @@ final class BackgroundPlayer {
             useAlternatives = payload["alternatives"] as? Bool ?? false
             let unchanged = same && incoming.map(\.id) == tracks.map(\.id) && !(payload["force"] as? Bool ?? false)
             tracks = incoming
+            diagnostic("user-play", i, source: useAlternatives ? "catalog-enabled" : "original-only")
             cleanup?.cancel(); cleanup = nil
             wanted = true; interrupted = false
             guard activate() else { wanted = false; publish(); return ["ok": false, "error": error] }

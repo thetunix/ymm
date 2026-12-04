@@ -3,7 +3,7 @@
   'use strict';
   if(!window.ymmIOS?.nativePlayer||!window.ymmDirect?.player)return;
   const call=(action,payload={})=>window.ymmDirect.player(action,payload);
-  let primary=null,generation=0,initialized=false,localEpoch=0,catalogReady=null,eqKey='',lastQueueKey='',queueSync=0;
+  let primary=null,generation=0,initialized=false,nativeDiagnostics=[],localEpoch=0,catalogReady=null,eqKey='',lastQueueKey='',queueSync=0;
   const localDone=new Set(),localPending=new Map();
   function safeCall(action,payload){return call(action,payload).catch(()=>({ok:false}));}
   function fire(action,payload){safeCall(action,payload);}
@@ -131,6 +131,8 @@
     if(!primary||!initialized||!data?.id)return;
     const {element,state}=primary;
     if(!restore&&data.generation!==state.gen)return;
+    if(restore&&state.pending)return;
+    if(Array.isArray(data.nativeDiagnostics))nativeDiagnostics=data.nativeDiagnostics.slice(-30);
     if(restore){generation=Math.max(generation,Number(data.generation)||0);state.gen=generation;}
     const previous=typeof cur_track==='function'?cur_track():null;
     const changing=String(previous?.id||'')!==String(data.id)||qi!==data.index;
@@ -172,7 +174,7 @@
     if(!r?.state?.id)return false;
     receive(r.state,true);syncEq();preloadLocal();return true;
   }
-  function refresh(){if(initialized)call('state').then(r=>{if(r.ok)receive(r.state,true);}).catch(()=>{});}
+  function refresh(){if(initialized&&primary&&!primary.state.pending){const stamp=generation;call('state').then(r=>{if(r.ok&&generation===stamp&&!primary.state.pending&&Number(r.state?.generation)>=stamp)receive(r.state,true);}).catch(()=>{});}}
   function syncQueue(){
     if(!initialized||!primary||primary.state.pending||!primary.state.gen||qi<0)return;
     const p=queuePayload(),k=key(p);
@@ -189,7 +191,7 @@
     primary.state.force=true;
     if(playbackWanted)requestAudioPlay(true);
   }
-  window.ymmNativePlayer={createAudio,receive,restore,refresh,syncQueue,syncEq,invalidateLocal,reloadSource,next(){fire('next');},previous(){fire('previous');},
+  window.ymmNativePlayer={createAudio,receive,restore,refresh,diagnostics:()=>nativeDiagnostics.slice(),syncQueue,syncEq,invalidateLocal,reloadSource,next(){fire('next');},previous(){fire('previous');},
     stop(){localEpoch++;localDone.clear();localPending.clear();catalogReady=null;fire('stop');}};
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh();});
   window.addEventListener('pageshow',refresh);
