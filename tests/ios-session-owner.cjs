@@ -30,7 +30,8 @@ session.state='active';sessionListener();assert.equal(plays,1,'resume only a Web
 sessionListener();assert.equal(plays,1,'ordinary active notifications cannot trigger play loops');
 session.state='interrupted';sessionListener();ctx.playbackWanted=false;
 session.state='active';sessionListener();assert.equal(plays,1,'never undo a user pause');
-assert(!native.includes('.setActive('),'host process must never steal WebContent audio focus');
+assert(native.includes("audioSessionOwner: 'native'"),'IPA uses native audio owner');
+assert(native.includes('directAPI.player.interruption('),'interruptions go to the native player');
 assert(!native.includes('emitAudio(["type": "interruption"'),'host interruption is diagnostic only');
 (async()=>{await ctx.window.ymmEqualizer.activate();assert.equal(nativeActivations,0);
  console.log('PASS: real-device interruption sequence cannot pause WebKit; browser interruption resume and user pause preserved; zero host activation');

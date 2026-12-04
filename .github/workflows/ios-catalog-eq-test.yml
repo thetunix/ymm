@@ -21,6 +21,8 @@ jobs:
         run: |
           node scripts/build-ios-direct.cjs
           node --check public/js/app.js
+          node --check public/js/ios-native-player.js
+          node tests/ios-native-player.test.cjs
           node --check public/js/ios-direct-api.js
           node tests/ios-direct-regression.cjs
           node tests/ios-catalog-eq.test.cjs

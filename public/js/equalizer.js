@@ -9,6 +9,7 @@
   function profile(){if(!profiles[route.id])profiles[route.id]=normalize();profiles[route.id].name=route.name;return profiles[route.id];}
   function save(){try{localStorage.setItem(KEY,JSON.stringify(profiles));return true;}catch(_){toast('Не удалось сохранить эквалайзер: хранилище заполнено.','error');return false;}}
   function apply(){
+    if(window.ymmNativePlayer){window.ymmNativePlayer.syncEq();return;}
     if(!graph)return;
     var p=profile(),ctx=graph.ctx,at=ctx.currentTime;
     // Compute the cascade response, not just the largest individual slider.
@@ -34,6 +35,7 @@
     profile();apply();labelRoute();window.dispatchEvent(new Event('ymm-equalizer-changed'));if(changed&&document.querySelector('#eqPanel'))render();
   }
   function activate(){
+    if(window.ymmNativePlayer)return Promise.resolve(true);
     if(!window.ymmIOS||!window.ymmIOS.activateAudio||window.ymmIOS.audioSessionOwner==='webkit')return Promise.resolve(true);
     var id=String(++requestId);
     return new Promise(function(resolve){var timer=setTimeout(function(){pending.delete(id);resolve(false);},1800);pending.set(id,function(ok){clearTimeout(timer);resolve(ok);});window.ymmIOS.activateAudio(id);});
@@ -46,6 +48,7 @@
     if(window.ymmIOS&&window.ymmIOS.audioSessionOwner==='webkit'&&['interruption','reset','foreground'].includes(value.type))return;
     if(value.type==='route'){setRoute({id:'ios:'+(value.id||'default'),name:value.name||'iPhone',kind:value.kind||'built-inSpeaker'});return;}
     if(value.type==='activated'){var done=pending.get(String(value.id));if(done){pending.delete(String(value.id));done(!!value.ok);}return;}
+    if(window.ymmNativePlayer)return;
     if(value.type==='interruption'){
       audioInterrupted=!!value.began;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);
       if(value.began){cancelPlayerFade();audio.pause();}
@@ -68,7 +71,7 @@
     // interruptible Web Audio graph attached to the element.
     if(!profile().enabled&&!getSetting('audioFade')&&playerFxContext)rebuildPlayerAudio();
     ensurePlayerAudioFx();apply();window.dispatchEvent(new Event('ymm-equalizer-changed'));
-    if(playbackWanted&&!audioInterrupted&&(audio.paused||(playerFxContext&&playerFxContext.state!=='running')))requestAudioPlay();
+    if(!window.ymmNativePlayer&&playbackWanted&&!audioInterrupted&&(audio.paused||(playerFxContext&&playerFxContext.state!=='running')))requestAudioPlay();
   }
   function render(){
     var sheet=document.getElementById('sheet');sheet.innerHTML=markup();

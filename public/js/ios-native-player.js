@@ -181,14 +181,14 @@
     preloadLocal();
   }
   function invalidateLocal(id){
-    localEpoch++;localDone.delete(String(id));if(primary)primary.state.force=true;
+    localEpoch++;localDone.delete(String(id));fire('localInvalidate',{trackId:String(id)});if(primary)primary.state.force=true;
   }
   function reloadSource(){
     if(!primary||!cur_track())return;
     primary.state.force=true;
     if(playbackWanted)requestAudioPlay(true);
   }
-  window.ymmNativePlayer={createAudio,receive,restore,refresh,syncQueue,syncEq,invalidateLocal,reloadSource,
+  window.ymmNativePlayer={createAudio,receive,restore,refresh,syncQueue,syncEq,invalidateLocal,reloadSource,next(){fire('next');},previous(){fire('previous');},
     stop(){localEpoch++;localDone.clear();localPending.clear();catalogReady=null;fire('stop');}};
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh();});
   window.addEventListener('pageshow',refresh);

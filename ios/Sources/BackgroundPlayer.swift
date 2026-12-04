@@ -39,6 +39,9 @@ final class BackgroundPlayer {
     private var localFiles: [String: URL] = [:]
     private var localWriters: [String: FileHandle] = [:]
     private var localSizes: [String: Int] = [:]
+    private var localPendingURLs: [String: URL] = [:]
+    private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+    private var startedItems: Set<ObjectIdentifier> = []
     private var cleanup: DispatchWorkItem?
     private var artworkTask: URLSessionDataTask?
     private var artwork: MPMediaItemArtwork?
@@ -59,7 +62,14 @@ final class BackgroundPlayer {
             DispatchQueue.main.async { self?.currentChanged() }
         }
         controlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
-            DispatchQueue.main.async { self?.publish() }
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                if self.player.timeControlStatus == .playing {
+                    self.endTransitionTask()
+                    if let item = self.player.currentItem, let entry = self.entries[ObjectIdentifier(item)], self.startedItems.insert(ObjectIdentifier(item)).inserted, !self.wave.isEmpty, self.tracks.indices.contains(entry.index) { self.sendFeedback("trackStarted", track: self.tracks[entry.index], seconds: 0) }
+                }
+                self.publish()
+            }
         }
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1, preferredTimescale: 600), queue: .main) { [weak self] _ in
             guard let self = self else { return }
@@ -99,6 +109,20 @@ final class BackgroundPlayer {
         return (tracks[index].data["durationMs"] as? Double ?? 0) / 1000
     }
 
+    private func beginTransitionTask() {
+        guard backgroundTask == .invalid else { return }
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "YMM audio transition") { [weak self] in
+            self?.endTransitionTask()
+        }
+    }
+
+    private func endTransitionTask() {
+        if backgroundTask != .invalid {
+            UIApplication.shared.endBackgroundTask(backgroundTask)
+            backgroundTask = .invalid
+        }
+    }
+
     private func activate() -> Bool {
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
@@ -127,6 +151,7 @@ final class BackgroundPlayer {
 
     func pause() {
         wanted = false; interrupted = false
+        endTransitionTask()
         if player.currentItem != nil { position = seconds(player.currentTime()) }
         player.pause()
         releaseAudioSession()
@@ -149,6 +174,7 @@ final class BackgroundPlayer {
         alternatives.removeAll(); originalOnly.removeAll()
         localWriters.values.forEach { try? $0.close() }
         localWriters.removeAll(); localSizes.removeAll()
+        localPendingURLs.values.forEach { try? FileManager.default.removeItem(at: $0) }; localPendingURLs.removeAll()
         localFiles.values.forEach { try? FileManager.default.removeItem(at: $0) }
         localFiles.removeAll()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -193,12 +219,13 @@ final class BackgroundPlayer {
     private func clearItems() {
         work += 1; preparing = false; waveLoading = false
         player.pause()
-        entries.removeAll()
+        entries.removeAll(); startedItems.removeAll()
         player.removeAllItems()
     }
 
     private func rebuild(at target: Int, position: Double) {
         clearItems()
+        if wanted { beginTransitionTask() }
         index = target; self.position = max(0, position)
         retryCount = 0; exhausted = false; error = ""
         prepare(index, startPosition: self.position)
@@ -215,6 +242,7 @@ final class BackgroundPlayer {
     private func fillQueue() {
         guard wanted, !interrupted else { return }
         if repeatMode == 0 && tracks.count - index < 5 && !wave.isEmpty { refillWave() }
+        else if repeatMode == 0 && tracks.count - index <= 1 && wave.isEmpty { wave = "user:onyourwave"; refillWave() }
         guard !preparing, player.items().count < 2 else { return }
         if player.currentItem == nil {
             if !exhausted { prepare(index, startPosition: position) }
@@ -230,7 +258,7 @@ final class BackgroundPlayer {
         preparing = true
         let stamp = work, track = tracks[i]
         let alternative = useAlternatives && !originalOnly.contains(i) ? alternatives[track.id] : nil
-        if track.local {
+        if track.local || localFiles[track.id] != nil {
             if let file = localFiles[track.id] { makeItem(file, index: i, stamp: stamp, position: startPosition, alternative: false) }
             else {
                 // Local replacements must never silently become remote tracks.
@@ -303,7 +331,8 @@ final class BackgroundPlayer {
     }
 
     private func finished(_ entry: Entry) {
-        guard entries.removeValue(forKey: ObjectIdentifier(entry.item)) != nil else { return }
+        guard entries.removeValue(forKey: ObjectIdentifier(entry.item)) != nil, tracks.indices.contains(entry.index) else { return }
+        startedItems.remove(ObjectIdentifier(entry.item))
         if !wave.isEmpty { sendFeedback("trackFinished", track: tracks[entry.index], seconds: seconds(entry.item.duration)) }
         let finishedWork = work
         DispatchQueue.main.async { [weak self] in
@@ -314,6 +343,7 @@ final class BackgroundPlayer {
             }
             // Native queue is normally already advanced. A delayed prefetch
             // still completes without JavaScript when the current item ends.
+            self.beginTransitionTask()
             if let n = self.following(entry.index) {
                 self.index = n; self.position = 0
                 if !self.preparing { self.prepare(n, startPosition: 0) }
@@ -489,7 +519,7 @@ final class BackgroundPlayer {
             repeatMode = min(2, max(0, payload["repeat"] as? Int ?? 0))
             wave = payload["wave"] as? String ?? ""; batch = payload["batch"] as? String ?? ""
             useAlternatives = payload["alternatives"] as? Bool ?? false
-            let unchanged = same && incoming.map(\.id) == tracks.map(\.id)
+            let unchanged = same && incoming.map(\.id) == tracks.map(\.id) && !(payload["force"] as? Bool ?? false)
             tracks = incoming
             cleanup?.cancel(); cleanup = nil
             wanted = true; interrupted = false
@@ -506,9 +536,10 @@ final class BackgroundPlayer {
             let oldIDs = tracks.map(\.id)
             let new = incoming.prefix(10000).map { Track(data: $0) }
             guard new.indices.contains(at) else { return ["ok": true] }
+            let oldRepeat = repeatMode
             repeatMode = min(2, max(0, payload["repeat"] as? Int ?? repeatMode))
             wave = payload["wave"] as? String ?? ""
-            if oldIDs != new.map(\.id) || at != index {
+            if oldIDs != new.map(\.id) || at != index || oldRepeat != repeatMode || tracks.map(\.local) != new.map(\.local) {
                 let current = player.currentItem
                 work += 1; preparing = false; waveLoading = false
                 for item in player.items() where item !== current { entries.removeValue(forKey: ObjectIdentifier(item)); player.remove(item) }
@@ -543,7 +574,7 @@ final class BackgroundPlayer {
             guard ["mp3","m4a","aac","wav"].contains(ext) else { return ["ok": false] }
             let file = cache.appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
             guard FileManager.default.createFile(atPath: file.path, contents: nil), let handle = try? FileHandle(forWritingTo: file) else { return ["ok": false] }
-            localWriters[id] = handle; localSizes[id] = 0
+            localWriters[id] = handle; localSizes[id] = 0; localPendingURLs[id] = file
             return ["ok": true, "file": file.lastPathComponent]
         case "localChunk":
             let id = payload["trackId"] as? String ?? ""
@@ -552,14 +583,23 @@ final class BackgroundPlayer {
             do { try handle.write(contentsOf: data); localSizes[id, default: 0] += data.count } catch { return ["ok": false] }
         case "localEnd":
             let id = payload["trackId"] as? String ?? "", name = payload["file"] as? String ?? ""
-            guard let handle = localWriters.removeValue(forKey: id), name == URL(fileURLWithPath: name).lastPathComponent,
-                  (localSizes.removeValue(forKey: id) ?? 0) > 0 else { return ["ok": false] }
+            guard let file = localPendingURLs[id], file.lastPathComponent == name,
+                  let handle = localWriters.removeValue(forKey: id) else { return ["ok": false] }
+            localPendingURLs.removeValue(forKey: id)
             try? handle.close()
-            let file = cache.appendingPathComponent(name)
+            guard (localSizes.removeValue(forKey: id) ?? 0) > 0 else { try? FileManager.default.removeItem(at: file); return ["ok": false] }
             guard FileManager.default.fileExists(atPath: file.path) else { return ["ok": false] }
             if let old = localFiles[id], old != file { try? FileManager.default.removeItem(at: old) }
             localFiles[id] = file
             fillQueue()
+        case "localCancel":
+            let id = payload["trackId"] as? String ?? ""
+            if let handle = localWriters.removeValue(forKey: id) { try? handle.close() }
+            localSizes.removeValue(forKey: id)
+            if let file = localPendingURLs.removeValue(forKey: id) { try? FileManager.default.removeItem(at: file) }
+        case "localInvalidate":
+            let id = payload["trackId"] as? String ?? ""
+            if let file = localFiles.removeValue(forKey: id) { try? FileManager.default.removeItem(at: file) }
         case "state": return ["ok": true, "state": snapshot(includeQueue: true)]
         default: return ["ok": false, "error": "Unknown native player command"]
         }

@@ -49,6 +49,7 @@
     return true;
   };
   window.ymmDirectResetAlternatives=()=>{failedAlternatives.clear();alternativeStreams.clear();};
+  window.ymmDirectNativeCatalog=async()=>Array.from((await uncensored.loadCatalog()).entries,([id,entry])=>[id,entry.url]);
   window.ymmDirectStream=async (id,preferAlternative=false)=>{
     id=String(id);
     if(preferAlternative&&window.ymmDirect.mediaURL&&Date.now()-(failedAlternatives.get(id)||0)>300000){

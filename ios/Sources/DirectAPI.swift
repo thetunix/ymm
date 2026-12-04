@@ -7,6 +7,12 @@ import Security
 /// and performs requests outside WKWebView, avoiding CORS and server proxying.
 final class DirectAPI: NSObject, WKScriptMessageHandler {
     var allowedOrigin: URL?
+    let player = BackgroundPlayer()
+
+    override init() {
+        super.init()
+        player.token = { [weak self] in self?.readToken() ?? "" }
+    }
     private let service = "com.ymm.music.direct"
     private let account = "yandex-oauth-token"
 
@@ -20,17 +26,27 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
               let id = payload["id"] as? String,
               let command = payload["command"] as? String else { return }
 
+        if command == "player", let action = payload["action"] as? String {
+            let args = payload["payload"] as? [String: Any] ?? [:]
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.reply(id: id, value: self.player.command(action, payload: args))
+            }
+            return
+        }
         if command == "getToken" {
             reply(id: id, value: ["ok": true, "token": readToken() ?? ""])
             return
         }
         if command == "setToken" {
             let token = String(payload["token"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if readToken() != token { player.stop() }
             let ok = token.isEmpty ? deleteToken() : saveToken(token)
             reply(id: id, value: ["ok": ok])
             return
         }
         if command == "clearToken" {
+            player.stop()
             reply(id: id, value: ["ok": deleteToken()])
             return
         }

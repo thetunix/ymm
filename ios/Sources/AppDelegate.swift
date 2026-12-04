@@ -35,6 +35,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
     private var downloadFiles: [ObjectIdentifier: URL] = [:]
     private var nativeChrome: NativeChrome!
     private var directAPI: DirectAPI!
+    private var webContentLost = false
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
     override func viewDidLoad() {
@@ -46,6 +47,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(WeakBridge(self), name: "ymmNative")
         directAPI = DirectAPI()
+        directAPI.player.emit = { [weak self] state in self?.emitPlayerState(state) }
         config.userContentController.add(directAPI, name: "ymmDirectAPI")
         NotificationCenter.default.addObserver(self, selector: #selector(directAPIReply(_:)), name: .directAPIReply, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(directDownloadReady(_:)), name: .directDownloadReady, object: nil)
@@ -64,6 +66,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
           }
           window.ymmDirect = Object.freeze({
             request: function(url, options){ return call('request',{url:url,method:(options&&options.method)||'GET',headers:(options&&options.headers)||{},body:(options&&options.body)||null}); },
+            player: function(action,payload){ return call('player',{action:action,payload:payload||{}}); },
             streamInfo: function(trackId){ return call('streamInfo',{trackId:String(trackId)}); },
             mediaURL: function(url){ return call('mediaURL',{url:String(url)}); },
             lyricsSignature: function(trackId){ return call('lyricsSignature',{trackId:String(trackId)}); },
@@ -80,7 +83,8 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
           nativeGlass: \(supportsGlass ? "true" : "false"),
           audioRoutes: true,
           albumHeader: true,
-          audioSessionOwner: 'webkit',
+          audioSessionOwner: 'native',
+          nativePlayer: true,
           appVersion: '\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))',
           audioRoute: function(){window.webkit.messageHandlers.ymmNative.postMessage('audioRoute');},
           activateAudio: function(id){window.webkit.messageHandlers.ymmNative.postMessage({type:'activateAudio',payload:{id:id}});},
@@ -194,6 +198,14 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         else if command == "routePicker" { showRoutePicker() }
     }
 
+    private func emitPlayerState(_ state: [String: Any]) {
+        guard UIApplication.shared.applicationState == .active, !webContentLost,
+              sameOrigin(web?.url),
+              let data = try? JSONSerialization.data(withJSONObject: state),
+              let json = String(data: data, encoding: .utf8) else { return }
+        web.evaluateJavaScript("window.ymmNativePlayer && window.ymmNativePlayer.receive(" + json + ")", completionHandler: nil)
+    }
+
     private func emitAudio(_ payload: [String: Any]) {
         DispatchQueue.main.async { [weak self] in
             guard let self = self, self.sameOrigin(self.web.url),
@@ -224,26 +236,26 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
               let type = AVAudioSession.InterruptionType(rawValue: number) else { return }
         let flags = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
         let shouldResume = AVAudioSession.InterruptionOptions(rawValue: flags).contains(.shouldResume)
-        // Diagnostic observation only, never playback instructions for WebKit.
-        emitAudio(["type": "session-observed", "began": type == .began, "shouldResume": shouldResume])
+        directAPI.player.interruption(began: type == .began, shouldResume: shouldResume)
     }
 
     @objc private func audioRouteChanged(_ notification: Notification) {
         let reason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
         if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
-            emitAudio(["type": "unplugged"])
+            directAPI.player.pause()
         }
         emitRoute()
     }
 
     @objc private func audioServicesReset() {
-        emitAudio(["type": "session-observed", "reset": true])
+        directAPI.player.servicesReset()
         emitRoute()
     }
 
     @objc private func audioForeground() {
         emitRoute()
-        emitAudio(["type": "foreground", "interrupted": false])
+        if webContentLost { webContentLost = false; loadBundledUI() }
+        else { directAPI.player.publish(includeQueue: true) }
     }
 
     private func showRoutePicker() {
@@ -277,7 +289,18 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         present(controller, animated: true)
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { emitRoute() }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        emitRoute()
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        webContentLost = true
+        // The player remains alive in the app process. Recreate only the UI.
+        if UIApplication.shared.applicationState == .active {
+            webContentLost = false
+            loadBundledUI()
+        }
+    }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
