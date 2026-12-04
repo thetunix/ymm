@@ -2,6 +2,9 @@ name: iOS catalog and equalizer test build
 on:
   push:
     branches: [fix/ios-catalog-equalizer]
+    paths-ignore:
+      - 'README.md'
+      - '.github/workflows/ios-catalog-eq-test.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +23,8 @@ jobs:
           node scripts/build-ios-direct.cjs
           node --check public/js/app.js
           node --check public/js/ios-native-player.js
+          node --check public/js/ios-direct-api.js
+          node tests/album-native-header.cjs
           node tests/ios-native-player.test.cjs
           node tests/ios-direct-regression.cjs
           node tests/ios-catalog-eq.test.cjs
@@ -30,7 +35,8 @@ jobs:
           node tests/audio-output-recovery.test.cjs
           node tests/background-next-track.cjs
   ios:
-    needs: verify
+    # Queue the scarce macOS runner immediately, in parallel with Linux tests.
+    # Publication still requires both jobs to pass.
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -38,22 +44,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Generate and test direct API
-        run: |
-          node scripts/build-ios-direct.cjs
-          node --check public/js/app.js
-          node --check public/js/ios-native-player.js
-          node tests/ios-native-player.test.cjs
-          node --check public/js/ios-direct-api.js
-          node tests/ios-direct-regression.cjs
-          node tests/ios-catalog-eq.test.cjs
-          node --test tests/uncensored-catalog.test.cjs
-          node tests/ios-local-audio-regression.cjs
-          node tests/ios-playback-guard.cjs
-          node tests/ios-session-owner.cjs
-          node tests/audio-output-recovery.test.cjs
-          node tests/album-native-header.cjs
-          node tests/background-next-track.cjs
+      - name: Generate direct API
+        run: node scripts/build-ios-direct.cjs
       - name: Install bundled UI dependency
         run: node scripts/install-ios-ui-asset.cjs
       - name: Package standalone WebUI
@@ -61,6 +53,16 @@ jobs:
           node scripts/package-ios-shell.cjs
           mkdir -p ios/Resources
           ditto build/ios-shell ios/Resources/WebUI
+      - name: Generate app icons and Xcode project
+        run: |
+          swift scripts/generate-ios-icons.swift ios/Resources/Assets.xcassets
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          cd ios
+          xcodegen generate
+      - name: Set unique build number
+        run: /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}" ios/Info.plist
+      - name: Build unsigned arm64 iOS app
+        run: xcodebuild -project ios/YMMMusic.xcodeproj -scheme YMMMusic -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build
       - name: Test bundled resources and real WebKit playback
         run: |
           swiftc ios/Sources/YandexStreamResolver.swift tests/ios-stream/main.swift -o build-test-ios-stream
@@ -76,16 +78,6 @@ jobs:
           trap 'kill "$fixture_pid" "$media_fixture_pid" 2>/dev/null || true' EXIT
           python3 -c "import urllib.request,time; time.sleep(1); urllib.request.urlopen('http://127.0.0.1:18740/app.html'); urllib.request.urlopen('http://127.0.0.1:18741/fixture.wav')"
           ./WebKitPlaybackTest
-      - name: Generate app icons and Xcode project
-        run: |
-          swift scripts/generate-ios-icons.swift ios/Resources/Assets.xcassets
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
-          cd ios
-          xcodegen generate
-      - name: Set unique build number
-        run: /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}" ios/Info.plist
-      - name: Build unsigned arm64 iOS app
-        run: xcodebuild -project ios/YMMMusic.xcodeproj -scheme YMMMusic -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build
       - name: Package and verify unsigned IPA
         run: |
           APP='build/ios/Build/Products/Release-iphoneos/YMM Music.app'
