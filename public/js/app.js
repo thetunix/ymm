@@ -1044,13 +1044,12 @@ function setUncensoredTracks(enabled){
   var on=!!enabled,was=!!getSetting('uncensoredTracks');
   if(was===on)return;
   setSetting('uncensoredTracks',on?1:0);
+  if(window.ymmDirectStream){directStreamGeneration++;directStreamCache.clear();directStreamCacheTime.clear();directStreamPending.clear();if(window.ymmDirectResetAlternatives)window.ymmDirectResetAlternatives();}
   clearPreload();
   var track=cur_track(),local=window.ymmLocalAudio;
   if(track&&!(local&&local.has(track.id))){
-    var id=String(track.id),position=audio.currentTime||0,resume=playbackWanted&&!audio.paused,restored=false;
+    var id=String(track.id),position=audio.currentTime||0,resume=playbackWanted,restored=false;
     audio.pause();
-    assignPlayerSource(id);
-    audio.load();
     function restorePosition(){
       if(restored||!cur_track()||String(cur_track().id)!==id)return;
       restored=true;
@@ -1058,6 +1057,8 @@ function setUncensoredTracks(enabled){
       if(resume)requestAudioPlay();
     }
     audio.addEventListener('loadedmetadata',restorePosition,{once:true});
+    assignPlayerSource(id);
+    audio.load();
     if(audio.readyState>=1)restorePosition();
   }
   preloadNext();
@@ -1130,7 +1131,7 @@ function showSettings(){
         '<button type="button" class="eq-open" data-search="эквалайзер частоты басы высокие низкие" onclick="openEqualizer(this)"><span class="ic" data-i="eq"></span>Эквалайзер для устройства<span>Настроить ›</span></button>'+
         settingSwitch('audioFade','Плавный переход между треками','Затухание старого трека и плавное появление нового — без наложения. По умолчанию выключено')+
         settingRange('audioFadeMs','Длительность перехода','Общее время затухания и нарастания громкости. Загрузка трека может добавить паузу',100,5000,100,' мс')+
-        (rustDesktop?settingSwitch('uncensoredTracks','База треков без цензуры','Для совпавших ID используется альтернативная MP3-запись. Если файл не найден или недоступен, YMM вернётся к обычному потоку Яндекса. Ваши локальные замены имеют приоритет.'):'')+
+        ((rustDesktop||!!(window.ymmIOS&&window.ymmDirect&&window.ymmDirect.mediaURL))?settingSwitch('uncensoredTracks','База треков без цензуры','Для совпавших ID используется альтернативная MP3-запись. Если файл не найден или недоступен, YMM вернётся к обычному потоку Яндекса. Ваши локальные замены имеют приоритет.'):'')+
       '</section>'+
       '<section class="settings-section" data-settings-category="app"><header><span class="ic" data-i="settings"></span><div><h2>Интерфейс и запуск</h2><p>Метки и состояние проигрывателя</p></div></header>'+ 
         (desktopPlayer?settingSelect('desktopBarStyle','Вид мини-плеера','Расположение полоски перемотки и оформление нижней панели',[
@@ -1995,10 +1996,12 @@ function playQueue(list,i,isWave,pager){
   if(shuffle&&queueAllLoader)loadFullShuffleQueue(queueLoadToken);
 }
 const directStreamCache=new Map(),directStreamCacheTime=new Map(),directStreamPending=new Map();
+let directStreamGeneration=0;
 async function ensureDirectStream(id){
   id=String(id);const hit=directStreamCache.get(id),hitAt=directStreamCacheTime.get(id)||0;if(hit&&(!hitAt||Date.now()-hitAt<60000))return hit;
   if(directStreamPending.has(id))return directStreamPending.get(id);
-  const pending=window.ymmDirectStream(id).then(function(url){if(!url)throw new Error('Яндекс не выдал ссылку на аудио');directStreamCache.set(id,url);directStreamCacheTime.set(id,Date.now());while(directStreamCache.size>128){const oldest=directStreamCache.keys().next().value;directStreamCache.delete(oldest);directStreamCacheTime.delete(oldest);}return url;}).finally(function(){directStreamPending.delete(id);});
+  const generation=directStreamGeneration;
+  const pending=window.ymmDirectStream(id,!!getSetting('uncensoredTracks')).then(function(url){if(generation!==directStreamGeneration)return ensureDirectStream(id);if(!url)throw new Error('Яндекс не выдал ссылку на аудио');directStreamCache.set(id,url);directStreamCacheTime.set(id,Date.now());while(directStreamCache.size>128){const oldest=directStreamCache.keys().next().value;directStreamCache.delete(oldest);directStreamCacheTime.delete(oldest);}return url;}).finally(function(){if(directStreamPending.get(id)===pending)directStreamPending.delete(id);});
   directStreamPending.set(id,pending);return pending;
 }
 function streamUrl(id){const local=window.ymmLocalAudio;if(local&&local.has(id))return local.cached(id)||'';if(window.ymmDirectStream){const key=String(id),hit=directStreamCache.get(key),at=directStreamCacheTime.get(key)||0;return hit&&(!at||Date.now()-at<60000)?hit:'';}const url='/api/stream/'+encodeURIComponent(id);return getSetting('uncensoredTracks')?url+'?uncensored=1':url;}
@@ -2373,7 +2376,11 @@ function scheduleAudioRecovery(reason){
   var local=!!(window.ymmLocalAudio&&window.ymmLocalAudio.has(cur_track().id));
   // A CDN may permit native media playback but reject anonymous CORS loads.
   // Retry through the plain media output before treating the track as broken.
-  if(window.ymmDirect&&!local&&audio.crossOrigin==='anonymous'&&audio.error&&audio.error.code===4){
+  if(window.ymmDirectAlternativeFailed&&window.ymmDirectAlternativeFailed(cur_track().id,audio.src)){
+    directStreamCache.delete(String(cur_track().id));directStreamCacheTime.delete(String(cur_track().id));
+    audioRecoverCount=0;recoverAudioStream('alternative-fallback');return;
+  }
+  if(window.ymmDirect&&!window.ymmDirect.mediaURL&&!local&&audio.crossOrigin==='anonymous'&&audio.error&&audio.error.code===4){
     if(typeof recordAudioEvent==='function')recordAudioEvent('fx-native-fallback');playerFxUnavailable=true;
     clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);audioRecoverCount=0;
     if(window.ymmEqualizer&&window.ymmEqualizer.disableForStream)window.ymmEqualizer.disableForStream();
@@ -2449,7 +2456,7 @@ function attachAudio(a){
     // Network stalls are handled by waiting/stalled/error handlers instead.
   });
   a.addEventListener('ended',function(){if(a!==audio||!a.ended||!playbackWanted)return;clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);if(waveMode)waveFeedback('trackFinished',cur_track(),a.duration||a.currentTime||0);finishPlaybackEvent();next(true);});
-  a.addEventListener('error',function(){if(a!==audio)return;if(window.ymmDirect&&a.crossOrigin==='anonymous'&&a.error&&a.error.code===4&&!playerFxUnavailable){if(typeof recordAudioEvent==='function')recordAudioEvent('fx-native-fallback');playerFxUnavailable=true;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);audioRecoverCount=0;if(window.ymmEqualizer&&window.ymmEqualizer.disableForStream)window.ymmEqualizer.disableForStream();rebuildPlayerAudio(false);if(playbackWanted)requestAudioPlay();return;}scheduleAudioRecovery('error');});
+  a.addEventListener('error',function(){if(a!==audio)return;if(window.ymmDirect&&!window.ymmDirect.mediaURL&&a.crossOrigin==='anonymous'&&a.error&&a.error.code===4&&!playerFxUnavailable){if(typeof recordAudioEvent==='function')recordAudioEvent('fx-native-fallback');playerFxUnavailable=true;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);audioRecoverCount=0;if(window.ymmEqualizer&&window.ymmEqualizer.disableForStream)window.ymmEqualizer.disableForStream();rebuildPlayerAudio(false);if(playbackWanted)requestAudioPlay();return;}scheduleAudioRecovery('error');});
   ['waiting','stalled'].forEach(function(type){a.addEventListener(type,function(){if(a!==audio||!playbackWanted)return;clearTimeout(audioWaitTimer);var at=a.currentTime||0;audioWaitTimer=setTimeout(function(){if(playbackWanted&&!audio.ended&&(audio.currentTime||0)<=at+.05)scheduleAudioRecovery(type);},7000);});});
   a.addEventListener('loadedmetadata',function(){if(a!==audio)return;refreshPlaybackProgress();updatePos();});
   a.addEventListener('durationchange',function(){if(a!==audio)return;refreshPlaybackProgress();updatePos();});
