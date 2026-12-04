@@ -56,6 +56,8 @@ final class BackgroundPlayer {
     private var originalOnly: Set<Int> = []
     private var badAlternativeIDs: Set<String> = []
     private var nativeDiagnostics: [[String: Any]] = []
+    private var catalogDownload: CatalogMP3Download?
+    private var catalogFiles: Set<URL> = []
     private var diagnosticSequence = 0
     private let effects = NativeEqualizer()
     private let cache: URL
@@ -102,6 +104,7 @@ final class BackgroundPlayer {
     deinit {
         if let observer = timeObserver { player.removeTimeObserver(observer) }
         stallTask?.cancel()
+        catalogDownload?.cancel()
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         remoteTargets.forEach { $0.0.removeTarget($0.1) }
         localWriters.values.forEach { try? $0.close() }
@@ -238,11 +241,13 @@ final class BackgroundPlayer {
     }
 
     private func clearItems() {
+        catalogDownload?.cancel(); catalogDownload = nil
         work += 1; preparing = false; waveLoading = false; retryNotBefore = 0
         stallTask?.cancel(); stallTask = nil
         player.pause()
         entries.removeAll(); startedItems.removeAll()
         player.removeAllItems()
+        pruneCatalogFiles()
     }
 
     private func rebuild(at target: Int, position: Double) {
@@ -316,7 +321,29 @@ final class BackgroundPlayer {
             }
             return
         }
-        if let url = alternative { makeItem(url, index: i, stamp: stamp, position: startPosition, alternative: true); return }
+        if let url = alternative {
+            let destination = cache.appendingPathComponent("catalog-\(UUID().uuidString).mp3")
+            let download = CatalogMP3Download(destination: destination) { [weak self] file, code in
+                DispatchQueue.main.async {
+                    guard let self = self, self.work == stamp else {
+                        if let file = file { try? FileManager.default.removeItem(at: file) }
+                        return
+                    }
+                    self.catalogDownload = nil
+                    guard let file = file else {
+                        self.preparing = false
+                        self.sourceFailed(i, alternative: true, code: code, position: startPosition)
+                        return
+                    }
+                    self.catalogFiles.insert(file)
+                    self.diagnostic("catalog-mp3-ready", i, source: "catalog", code: code)
+                    self.makeItem(file, index: i, stamp: stamp, position: startPosition, alternative: true)
+                }
+            }
+            catalogDownload = download
+            download.start(url)
+            return
+        }
         let attempt = player.currentItem == nil && i == index ? retryCount : 0
         YandexStreamResolver().resolve(trackID: track.id, token: token(), modernStart: attempt == 0 ? nil : (attempt == 1 ? 0 : 2)) { [weak self] value in
             DispatchQueue.main.async {
@@ -333,6 +360,14 @@ final class BackgroundPlayer {
         }
     }
 
+    private func pruneCatalogFiles() {
+        let active = Set(player.items().compactMap { ($0.asset as? AVURLAsset)?.url })
+        for file in Array(catalogFiles) where !active.contains(file) {
+            try? FileManager.default.removeItem(at: file)
+            catalogFiles.remove(file)
+        }
+    }
+
     private func makeItem(_ url: URL, index i: Int, stamp: Int, position startPosition: Double, alternative: Bool) {
         let asset = AVURLAsset(url: url)
         Task { [weak self] in
@@ -345,6 +380,7 @@ final class BackgroundPlayer {
                 await MainActor.run {
                     guard self.work == stamp else { return }
                     self.preparing = false
+                    self.pruneCatalogFiles()
                     self.sourceFailed(i, alternative: alternative, code: reason.domain + ":" + String(reason.code), position: startPosition)
                 }
                 return
@@ -353,6 +389,7 @@ final class BackgroundPlayer {
                 guard self.work == stamp else { return }
                 self.preparing = false
                 guard !audioTracks.isEmpty else {
+                    self.pruneCatalogFiles()
                     self.sourceFailed(i, alternative: alternative, code: "no-audio-tracks", position: startPosition)
                     return
                 }
@@ -371,10 +408,12 @@ final class BackgroundPlayer {
                 let first = self.player.currentItem == nil
                 guard self.player.canInsert(item, after: self.player.items().last) else {
                     self.entries.removeValue(forKey: ObjectIdentifier(item))
+                    self.pruneCatalogFiles()
                     self.sourceFailed(i, alternative: alternative, code: "queue-insert", position: startPosition)
                     return
                 }
                 self.player.insert(item, after: self.player.items().last)
+                self.pruneCatalogFiles()
                 if first {
                     self.index = i; self.position = startPosition
                     if startPosition > 0 {
@@ -414,6 +453,7 @@ final class BackgroundPlayer {
                nextEntry.index == n, next.status != .failed {
                 index = n; position = 0; retryCount = 0; retryNotBefore = 0; stallAttempts = 0; error = ""
                 player.advanceToNextItem()
+                pruneCatalogFiles()
                 player.playImmediately(atRate: resumeRate)
                 fillQueue(); publish(includeQueue: true)
             } else {
@@ -460,6 +500,7 @@ final class BackgroundPlayer {
             index = entry.index; position = pos
         } else {
             player.remove(item)
+            pruneCatalogFiles()
         }
         sourceFailed(entry.index, alternative: entry.alternative, code: code, position: pos)
     }
@@ -661,8 +702,10 @@ final class BackgroundPlayer {
             wave = payload["wave"] as? String ?? ""
             if oldIDs != new.map(\.id) || at != index || oldRepeat != repeatMode || tracks.map(\.local) != new.map(\.local) {
                 let current = player.currentItem
+                catalogDownload?.cancel(); catalogDownload = nil
                 work += 1; preparing = false; waveLoading = false
                 for item in player.items() where item !== current { entries.removeValue(forKey: ObjectIdentifier(item)); player.remove(item) }
+                pruneCatalogFiles()
                 tracks = new; index = at; failedIndices.removeAll(); originalOnly.removeAll(); retryNotBefore = 0
                 if let current = current, let old = entries.removeValue(forKey: ObjectIdentifier(current)) {
                     let replacement = Entry(at, current, alternative: old.alternative); replacement.status = old.status

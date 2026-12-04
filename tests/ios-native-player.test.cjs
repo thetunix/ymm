@@ -28,6 +28,12 @@ vm.createContext(c);vm.runInContext(fs.readFileSync('public/js/ios-native-player
   assert.match(swift,/modernStart: attempt/);
   assert.match(swift,/player\.advanceToNextItem\(\)/);
   assert.match(swift,/nativeDiagnostics/);
+  assert.match(swift,/CatalogMP3Download/);
+  assert.match(swift,/catalog-mp3-ready/);
+  const downloader=fs.readFileSync('ios/Sources/CatalogMP3Download.swift','utf8');
+  assert.match(downloader,/URLSessionDownloadDelegate/);
+  assert.match(downloader,/isMP3\(location\)/);
+  assert.match(downloader,/32 \* 1024 \* 1024/);
   assert.match(fs.readFileSync('ios/Sources/DirectAPI.swift','utf8'),/kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly/);
   console.log('PASS: native queue handoff, paused state, WebView reload restoration and native resource lifecycle');
 })().catch(e=>{console.error(e);process.exit(1);});
