@@ -1,0 +1,63 @@
+name: Publish existing iOS 0.6.1
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-existing-ios-0.6.1.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-existing-ios-061
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download verified binaries and publish without rebuilding
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG=v0.6.1-ios
+          BUILD_SHA=41b7e33f47eeb0c848e7b66517e393ea135213f5
+          mkdir -p out
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15868778168/zip" > ios.zip
+          echo '92852ca6421417e486c469e595e2605d2986f4ca56d9308783737276a1915d18  ios.zip' | sha256sum -c -
+          unzip -q ios.zip -d out
+          test -s out/YMM-Music-v0.6.1-iOS-arm64-unsigned.ipa
+          grep -F "$BUILD_SHA" out/BUILD.txt
+          mv out/BUILD.txt out/BUILD-iOS-0.6.1.txt
+          gh release download v0.6.0 --repo "$GITHUB_REPOSITORY" --dir out --pattern '*.exe' --pattern '*.apk' --pattern SHA256SUMS.txt
+          (cd out && grep -E '\.(apk|exe)$' SHA256SUMS.txt > old-checksums.txt && test "$(wc -l < old-checksums.txt)" -eq 2 && sha256sum -c old-checksums.txt && rm old-checksums.txt && sha256sum *.ipa *.apk *.exe > SHA256SUMS.txt)
+          cat > notes.md <<'EOF'
+          ## YMM Music — iOS 0.6.1 (тестовое обновление)
+          - iOS: нативный AVQueuePlayer, фоновая очередь, управление с экрана блокировки, нативный эквалайзер, каталог альтернативных треков.
+          - Windows и Android: неизменённые установщики версии 0.6.0.
+          - Работа при белых списках мобильного интернета при доступности API и аудиосерверов Яндекса. Если внешний каталог треков без цензуры заблокирован, ранее импортированные локальные замены продолжают работать.
+          - IPA без подписи. Автоматические проверки пройдены; длительная работа на физическом iPhone ещё не проверена.
+          - Исходники новой IPA: 41b7e33f47eeb0c848e7b66517e393ea135213f5. Сборка: https://github.com/thetunix/ymm/actions/runs/47384603539
+          EOF
+          if ! git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            git fetch --no-tags origin "$BUILD_SHA"
+            git push origin "$BUILD_SHA:refs/tags/$TAG" || true
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber --repo "$GITHUB_REPOSITORY"
+          elif gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --target "$BUILD_SHA" --title "YMM Music — iOS 0.6.1" --notes-file notes.md --prerelease; then
+            echo "Published new release $TAG"
+          else
+            # Keep all old assets, and attach the exact new IPA if new tags are restricted.
+            (cd out && sha256sum YMM-Music-v0.6.1-iOS-arm64-unsigned.ipa > SHA256SUMS-iOS-0.6.1.txt)
+            gh release upload v0.6.0 out/YMM-Music-v0.6.1-iOS-arm64-unsigned.ipa out/BUILD-iOS-0.6.1.txt out/SHA256SUMS-iOS-0.6.1.txt --repo "$GITHUB_REPOSITORY" --clobber
+            gh release view v0.6.0 --repo "$GITHUB_REPOSITORY" --json body --jq .body > combined.md
+            if ! grep -Fq '## YMM Music — iOS 0.6.1' combined.md; then
+              printf '\n\n' >> combined.md
+              cat notes.md >> combined.md
+              gh release edit v0.6.0 --repo "$GITHUB_REPOSITORY" --notes-file combined.md
+            fi
+            echo "Published iOS 0.6.1 as an additional installer in v0.6.0; previous installers preserved."
+          fi
