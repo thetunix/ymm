@@ -156,7 +156,7 @@ final class BundledUI {
 
 /// Forward only the registered media stream and its range headers. No OAuth,
 /// cookies, disk caching or whole-track Data buffers are used.
-private final class MediaRelay: NSObject, URLSessionDataDelegate, URLSessionTaskDelegate {
+private final class MediaRelay: NSObject, URLSessionDataDelegate {
     private let connection: NWConnection
     private let source: URL
     private var sentHeader = false
@@ -218,7 +218,9 @@ private final class MediaRelay: NSObject, URLSessionDataDelegate, URLSessionTask
         }
         let reason = http.statusCode == 206 ? "Partial Content" : http.statusCode == 416 ? "Range Not Satisfiable" : "OK"
         var header = "HTTP/1.1 \(http.statusCode) \(reason)\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
-        let mime = source.host == "raw.githubusercontent.com" ? "audio/mpeg" : (http.mimeType ?? "audio/mpeg")
+        let reported = http.mimeType?.lowercased() ?? ""
+        let mime = source.host == "raw.githubusercontent.com" ? "audio/mpeg" : (reported.hasPrefix("audio/") || reported == "video/mp4" ? reported : "audio/mpeg")
+        // Never expose upstream HTML or executable content under the WebUI origin.
         header += "Content-Type: \(mime)\r\n"
         for key in ["Content-Length", "Content-Range", "Accept-Ranges"] {
             if let value = http.value(forHTTPHeaderField: key), !value.contains("\r"), !value.contains("\n") {
