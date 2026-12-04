@@ -51,6 +51,13 @@ ui.start { result in
             check(request("/app.html", method: "POST").0 == 405, "read-only resources")
             check(request("/app.html", host: "attacker.invalid:18739").0 == 403, "Host restriction")
             check(request("/%252e%252e/Info.plist").0 == 403, "encoded path traversal")
+            check(request("/media/unknown").0 == 404, "unregistered media denied")
+            check(BundledUI.registerMedia(URL(string: "https://example.com/audio.mp3")!) == nil, "external arbitrary media denied")
+            check(BundledUI.registerMedia(URL(string: "https://raw.githubusercontent.com/unknown/repo/main/tracks/1")!) == nil, "unapproved catalog path denied")
+            check(BundledUI.registerMedia(URL(string: "https://raw.githubusercontent.com/Hazzz895/FckCensorData/main/tracks/1?secret=1")!) == nil, "catalog query denied")
+            let a = BundledUI.registerMedia(URL(string: "https://audio.yandex.net/get-mp3/test")!)
+            let b = BundledUI.registerMedia(URL(string: "https://audio.yandex.net/get-mp3/test")!)
+            check(a != nil && b != nil && a != b && a?.host == "127.0.0.1", "opaque scoped capabilities")
             print("Bundled UI HTTP integration: PASS (HTML, JS, CSS, fonts, shader, HEAD, routes, host and traversal)")
             exit(0)
         }
