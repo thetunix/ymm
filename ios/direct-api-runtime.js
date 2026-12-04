@@ -35,7 +35,40 @@
   function readMap(key){try{return JSON.parse(localStorage.getItem(key)||'{}');}catch(_){return {};}}
   function storeMap(key,value){localStorage.setItem(key,JSON.stringify(value));}
   function override(items){return local()?local().decorate(items):items;}
-  window.ymmDirectStream=async id=>{const r=await window.ymmDirect.streamInfo(String(id));if(!r.ok)throw Error(r.error||'Яндекс не выдал аудиоссылку');return r.url;};
+  const alternativeStreams=new Map(),failedAlternatives=new Map();
+  async function relayMedia(url){
+    if(!window.ymmDirect.mediaURL)return url;
+    const r=await window.ymmDirect.mediaURL(url);
+    if(!r.ok||!r.url)throw Error(r.error||'Не удалось открыть аудиопоток');
+    return r.url;
+  }
+  window.ymmDirectAlternativeFailed=(id,url)=>{
+    id=String(id);if(alternativeStreams.get(id)!==url)return false;
+    alternativeStreams.delete(id);failedAlternatives.set(id,Date.now());
+    if(failedAlternatives.size>128)failedAlternatives.delete(failedAlternatives.keys().next().value);
+    return true;
+  };
+  window.ymmDirectResetAlternatives=()=>{failedAlternatives.clear();alternativeStreams.clear();};
+  window.ymmDirectStream=async (id,preferAlternative=false)=>{
+    id=String(id);
+    if(preferAlternative&&window.ymmDirect.mediaURL&&Date.now()-(failedAlternatives.get(id)||0)>300000){
+      try{
+        const entry=await uncensored.findTrack(id);
+        if(entry){
+          const url=await relayMedia(entry.url);
+          const probe=await shellFetch(url,{headers:{Range:'bytes=0-1'},signal:AbortSignal.timeout(8000)});
+          if(probe.body)probe.body.cancel().catch(()=>{});
+          if(!probe.ok)throw Error('Альтернативный поток недоступен');
+          alternativeStreams.set(id,url);
+          if(alternativeStreams.size>128)alternativeStreams.delete(alternativeStreams.keys().next().value);
+          return url;
+        }
+      }catch(_){}
+    }
+    const r=await window.ymmDirect.streamInfo(id);
+    if(!r.ok)throw Error(r.error||'Яндекс не выдал аудиоссылку');
+    return relayMedia(r.url);
+  };
   window.ymmDirectApi=async function(path,opts={}){
     const u=new URL(path,location.href),p=u.pathname,q=u.searchParams,method=opts.method||'GET';
     const body=()=>typeof opts.body==='string'?JSON.parse(opts.body||'{}'):{};
