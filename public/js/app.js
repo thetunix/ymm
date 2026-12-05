@@ -2469,7 +2469,7 @@ function attachAudio(a){
   samplePlayback(a);audioStablePosition=a.currentTime||0;
   playerAudioStarted();clearTimeout(audioRecoverTimer);clearTimeout(audioWaitTimer);if(!window.ymmDirect)audioRecoverCount=0;audioSkipPendingId='';var current=cur_track();if(current)preloadFailedTrackIds.delete(String(current.id));lastAudioProgress=a.currentTime||0;lastAudioProgressAt=Date.now();startDesktopProgress();setupMS();});
   a.addEventListener('seeking',function(){if(a===audio){if(playbackEvent)playbackEvent.sample=null;cancelPlayerFade();}});
-  a.addEventListener('pause',function(){if(a!==audio||!a.paused)return;if(playbackEvent){samplePlayback(a);playbackEvent.sample=null;}setPP(false);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(false);if('mediaSession'in navigator)navigator.mediaSession.playbackState='paused';
+  a.addEventListener('pause',function(){if(a!==audio||!a.paused)return;if(playbackEvent){samplePlayback(a);playbackEvent.sample=null;finishPlaybackEvent();}setPP(false);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(false);if('mediaSession'in navigator)navigator.mediaSession.playbackState='paused';
     // A hardware pause (headphones, lock screen, Control Center) is a real user
     // pause, not a failed stream. Retrying here made the timer advance silently.
     // Network stalls are handled by waiting/stalled/error handlers instead.
