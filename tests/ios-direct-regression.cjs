@@ -12,6 +12,7 @@ else if(new URL(url).pathname.endsWith('/likes/tracks'))result={library:{tracks:
 else if(url.endsWith('/tracks'))result=new URLSearchParams(o.body).get('track-ids').split(',').map(id=>({id,title:'Track',coverUri:'avatars.yandex.net/%%',artists:[]}));
 else if(url.endsWith('/playlists/9'))result={revision:7};
 else if(url.includes('/rotor/station/'))result={sequence:[{track:{id:2,title:'Wave'}}]};
+else if(url.includes('/play-audio'))result='ok';
 return {ok:true,status:200,body:JSON.stringify({result})};}
 }};
 vm.runInNewContext(fs.readFileSync('public/js/ios-direct-api.js','utf8'),{
@@ -27,6 +28,15 @@ assert.equal(new URLSearchParams(calls.at(-1).body).get('value'),'New');
 await w.ymmDirectApi('/api/playlist/add?kind=9&track=1&album=2',{method:'POST'});
 assert(calls.at(-1).url.endsWith('/change-relative'));
 assert.equal(new URLSearchParams(calls.at(-1).body).get('revision'),'7');
+const playback={trackId:'123',albumId:'456',playId:'123e4567-e89b-12d3-a456-426614174000',timestamp:new Date().toISOString(),duration:180,played:42,position:42,fromWave:false,local:false};
+const reported=await w.ymmDirectApi('/api/history/playback',{method:'POST',body:JSON.stringify(playback)});
+assert.equal(reported.status,200,'iOS must submit playback to Yandex server history');
+assert.equal((await reported.json()).ok,true);
+assert(calls.at(-1).url.endsWith('/play-audio'));
+assert.equal(calls.at(-1).method,'POST');
+const submitted=new URLSearchParams(calls.at(-1).body);
+assert.equal(submitted.get('track-id'),'123');assert.equal(submitted.get('total-played-seconds'),'42');
+assert.equal(submitted.get('uid'),'42');
 assert.equal(await w.ymmDirectStream('2'),'https://audio.example/2');
 assert.equal((await(await w.ymmDirectApi('/api/wave')).json()).items[0].id,'2');
 assert(calls.at(-1).url.includes('/rotor/station/'));
