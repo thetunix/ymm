@@ -2058,9 +2058,22 @@ function activateBufferedAudio(candidate){
   attachAudio(candidate);
   releaseAudio(old);
 }
+function playbackEventId(){
+  try{if(window.crypto&&typeof window.crypto.randomUUID==='function')return window.crypto.randomUUID();}catch(_){}
+  var bytes=new Uint8Array(16);
+  try{if(window.crypto&&typeof window.crypto.getRandomValues==='function')window.crypto.getRandomValues(bytes);else throw new Error('crypto unavailable');}
+  catch(_){for(var i=0;i<bytes.length;i++)bytes[i]=Math.floor(Math.random()*256);}
+  bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+  var hex=Array.from(bytes,function(v){return v.toString(16).padStart(2,'0');}).join('');
+  return hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
+}
 function beginPlaybackEvent(track){
-  if(!/^\d+$/.test(String(track.id))||!/^\d+$/.test(String(track.albumId))||!crypto.randomUUID)return;
-  playbackEvent={trackId:String(track.id),albumId:String(track.albumId),playId:crypto.randomUUID(),
+  var trackId=String(track&&track.id||''),albumId=String(track&&(track.albumId||(track.album&&track.album.id))||'');
+  if(!/^\d+$/.test(trackId)||!/^\d+$/.test(albumId)){
+    console.warn('[YMM history] playback event skipped: missing Yandex track/album id',{trackId:trackId,albumId:albumId});
+    return;
+  }
+  playbackEvent={trackId:trackId,albumId:albumId,playId:playbackEventId(),
     timestamp:new Date().toISOString(),durationHint:Number(track.durationMs)/1000||0,fromWave:waveMode,local:false,played:0,sample:null};
 }
 function samplePlayback(element){
@@ -2088,7 +2101,10 @@ function finishPlaybackEvent(){
   event.played=Math.min(duration,played);
   event.position=Math.min(duration,Math.round(audio.currentTime||0));
   fetch('/api/history/playback',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(event)})
-    .then(function(response){if(response.ok)_feedAll=null;}).catch(function(){});
+    .then(function(response){
+      if(response.ok){_feedAll=null;console.info('[YMM history] listening event accepted',event.trackId);}
+      else response.clone().text().then(function(body){console.error('[YMM history] server rejected listening event',response.status,body);}).catch(function(){console.error('[YMM history] server rejected listening event',response.status);});
+    }).catch(function(error){console.error('[YMM history] failed to send listening event',error);});
 }
 window.addEventListener('pagehide',finishPlaybackEvent);
 async function prefetchQueuePage(){
