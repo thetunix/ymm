@@ -769,7 +769,7 @@ return {
   similarTracks, addToPlaylist, createPlaylist, renamePlaylist, deletePlaylist,
   likedEntityIds, setEntityLike, setEntityDislike, pins, setPin,
   accountStatus, search, searchAll, searchLanding, chartTracks, feedBlocks, rotorStations, getTracks, trackCredits, likedTracks, likedTrackIds, likeTracks, unlikeTracks, userPlaylists, playlistTracks,
-  artistInfo, artistTracks, artistAlbums, albumWithTracks, waveTracks, waveFeedback, musicHistoryTracks, musicHistoryPage,
+  artistInfo, artistTracks, artistAlbums, albumWithTracks, waveTracks, waveFeedback, reportPlayback, musicHistoryTracks, musicHistoryPage,
 };
 
 })();
@@ -918,6 +918,16 @@ function lyricsResult(source, raw, plain) {
       if(p==='/api/entity/dislike')return response(200,{ok:await catalog.setEntityDislike(token,uid,q.get('type'),id,method!=='DELETE'),disliked:method!=='DELETE'});
       if(p==='/api/pins')return result({items:await catalog.pins(token)});
       if(p==='/api/pin'){const b=body();return response(200,{ok:await catalog.setPin(token,b.type,b,method!=='DELETE'),pinned:method!=='DELETE'});}
+      if(p==='/api/history/playback'&&method==='POST'){
+        const b=body(),trackId=String(b.trackId||''),albumId=String(b.albumId||''),playId=String(b.playId||''),timestamp=Date.parse(b.timestamp);
+        const {duration,played,position}=b;
+        if(!uid||!/^\\d{1,20}$/.test(trackId)||!/^\\d{1,20}$/.test(albumId)||! /^[a-f0-9-]{36}$/i.test(playId)||
+          !Number.isFinite(timestamp)||![duration,played,position].every(n=>Number.isInteger(n)&&n>=0&&n<=86400)||
+          duration===0||played===0||position>duration)return response(400,{ok:false,error:'invalid playback event'});
+        const ok=await catalog.reportPlayback(token,uid,{trackId,albumId,playId,duration,played,position,
+          timestamp:new Date(timestamp).toISOString(),fromWave:b.fromWave===true,local:b.local===true});
+        return response(ok?200:502,{ok});
+      }
       if(p==='/api/history'){const h=await catalog.musicHistoryPage(token,q.get('date')||'',Number(q.get('offset')||0),Number(q.get('limit')||20));return result({...h,items:override(h.items),hasMore:h.nextOffset<h.total});}
       if(p==='/api/stations')return result({items:await catalog.rotorStations(token)});
       if(p==='/api/wave'){const station=q.get('station')||'user:onyourwave',data=await catalog.waveTracks(token,station,q.get('queue')||'');return result({...data,items:override(data.items),station});}
