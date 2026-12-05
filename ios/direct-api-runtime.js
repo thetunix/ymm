@@ -109,7 +109,7 @@
       if(p==='/api/history/playback'&&method==='POST'){
         const b=body(),trackId=String(b.trackId||''),albumId=String(b.albumId||''),playId=String(b.playId||''),timestamp=Date.parse(b.timestamp);
         const {duration,played,position}=b;
-        if(!uid||!/^\\d{1,20}$/.test(trackId)||!/^\\d{1,20}$/.test(albumId)||! /^[a-f0-9-]{36}$/i.test(playId)||
+        if(!uid||!/^\d{1,20}$/.test(trackId)||!/^\d{1,20}$/.test(albumId)||! /^[a-f0-9-]{36}$/i.test(playId)||
           !Number.isFinite(timestamp)||![duration,played,position].every(n=>Number.isInteger(n)&&n>=0&&n<=86400)||
           duration===0||played===0||position>duration)return response(400,{ok:false,error:'invalid playback event'});
         const ok=await catalog.reportPlayback(token,uid,{trackId,albumId,playId,duration,played,position,
