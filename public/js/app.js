@@ -212,7 +212,7 @@ const SET_DEFAULTS={
   fblur:18,fbright:82,fopacity:86,fdim:36,fsat:150,fmove:18,fzoom:118,fradius:10,fanim:1,
   flygap:80,fplayerscale:100,lyvertical:-4,lyfont:48,lyfontscale:100,lyactivescale:115,lywrap:100,lylinegap:18,lylinespacing:100,lyinactive:10,lysmooth:450,desktopLyrics:1,desktopBarStyle:1,desktopMaterial:1,desktopFullTranslucent:1,
   dockBlur:28,dockOpacity:64,mobileCover:92,mobileBgBlur:48,mobileBgOpacity:68,mobileBgBrightness:62,mobileBgDim:18,mobileFsMode:0,liquidGlass:0,showBadges:1,showExplicit:1,explicitStyle:1,restorePlayback:1,tabNavigation:1,
-  waveScale:90,waveEnergy:60,waveReaction:70,waveCoverColor:1,waveMotion:1,waveLite:0,
+  waveScale:35,waveEnergy:60,waveReaction:70,waveCoverColor:1,waveMotion:1,waveLite:0,
   playerHaptics:1,audioFade:0,audioFadeMs:800,uncensoredTracks:0
 };
 try{
@@ -1098,8 +1098,8 @@ function showSettings(){
         settingSwitch('fanim','Движение фоновой обложки','Плавно оживляет размытый фон')+
       '</section>'+ 
       '<section class="settings-section" data-settings-category="appearance"><header><span class="ic" data-i="wave"></span><div><h2>Моя волна</h2><p>Размер, движение и цвета живого шейдера</p></div></header>'+ 
-        settingRange('waveScale','Размер волны','Насколько близко находятся цветные блобы',20,250,1,' %')+
-        settingRange('waveEnergy','Скорость движения','Энергия и скорость изменения формы',5,300,1,' %')+
+        settingRange('waveScale','Размер волны','Насколько близко находятся цветные блобы',10,90,1,' %')+
+        settingRange('waveEnergy','Скорость движения','Энергия и скорость изменения формы',5,200,1,' %')+
         settingRange('waveReaction','Сила импульса','Насколько сильно волна реагирует на лайк',0,200,1,' %')+
         settingSwitch('waveCoverColor','Цвета из обложки','Подстраивать палитру под текущий трек')+
         settingSwitch('waveMotion','Анимация волны','Двигать форму и цветные слои')+
@@ -1287,39 +1287,80 @@ function HomeVibePalette(hue){hue=hue==null?10:hue;var e=(hue+280)%360,i=(e>=280
 HomeVibePalette.prototype.value=function(){var a=[this.bottomStart,this.middleStart,this.topStart,this.bottomEnd,this.middleEnd,this.topEnd],out=[];for(var i=0;i<6;i++){var v=a[i].value();out.push(v[0],v[1],v[2]);}return out;};
 HomeVibePalette.prototype.updateCustom=function(c){this.topStart.update(c.top.h,c.top.s,c.top.l);this.topEnd.update(c.top.h,c.top.s,c.top.l);this.middleStart.update(c.middle.h,c.middle.s,c.middle.l);this.middleEnd.update(c.middle.h,c.middle.s,c.middle.l);this.bottomStart.update(c.bottom.h,c.bottom.s,c.bottom.l);this.bottomEnd.update(c.bottom.h,c.bottom.s,c.bottom.l);};
 HomeVibePalette.prototype.next=function(dt){this.topStart.next(dt);this.topEnd.next(dt);this.middleStart.next(dt);this.middleEnd.next(dt);this.bottomStart.next(dt);this.bottomEnd.next(dt);};
-function HomeVibeUniforms(){this.background=[0,0,0,0];this.baseScale=1;this.desktopScale=.9;this.energy=new HomeVibeTween(.2,.2,1000);this.time=Math.floor(3600*Math.random());this.color=new HomeVibePalette(10);this.rotation=[-.3,.3,.2,-.3,-.3,-.2,-.3,-.3,.2];this.audioLow=0;this.audioMiddle=0;this.audioHigh=0;this.audioRatio=new HomeVibeTween(0,0,1000);this.audioFrequencies=null;this.reactTop=new HomeVibeTween(0,0,600);this.reactMiddle=new HomeVibeTween(0,0,600);this.reactBottom=new HomeVibeTween(0,0,600);this.width=650;this.height=650;}
+function HomeVibeUniforms(){this.background=[0,0,0,0];this.baseScale=1;this.desktopScale=.35;this.energy=new HomeVibeTween(.2,.2,1000);this.time=Math.floor(3600*Math.random());this.color=new HomeVibePalette(10);this.rotation=[-.3,.3,.2,-.3,-.3,-.2,-.3,-.3,.2];this.audioLow=0;this.audioMiddle=0;this.audioHigh=0;this.audioRatio=new HomeVibeTween(0,0,1000);this.audioFrequencies=null;this.reactTop=new HomeVibeTween(0,0,600);this.reactMiddle=new HomeVibeTween(0,0,600);this.reactBottom=new HomeVibeTween(0,0,600);this.width=650;this.height=650;}
 HomeVibeUniforms.prototype.clampAudio=function(prev,next,step){step=step==null?.02:step;var s=Math.max(0,Math.min(1,prev)),r=Math.max(0,Math.min(1,next));if(r>s)return r;if(r<s)return s-Math.min(step,s-r);return s;};
 HomeVibeUniforms.prototype.update=function(dt){this.energy.next(dt);this.color.next(dt);this.reactTop.next(dt);this.reactMiddle.next(dt);this.reactBottom.next(dt);this.time=(this.time+this.energy.c*dt/1000)%86400;if(this.audioFrequencies){this.audioRatio.next(dt);this.audioLow=this.clampAudio(this.audioLow,this.audioFrequencies.low)*this.audioRatio.c;this.audioMiddle=this.clampAudio(this.audioMiddle,this.audioFrequencies.middle)*this.audioRatio.c;this.audioHigh=this.clampAudio(this.audioHigh,this.audioFrequencies.high)*this.audioRatio.c;}};
 function homeVibeColorHsl(value){var r=217,g=69,b=43,m=String(value||'').match(/^#([0-9a-f]{6})$/i);if(m){r=parseInt(m[1].slice(0,2),16);g=parseInt(m[1].slice(2,4),16);b=parseInt(m[1].slice(4,6),16);}else{m=String(value||'').match(/rgba?\(\s*([\d.]+)[, ]+\s*([\d.]+)[, ]+\s*([\d.]+)/i);if(m){r=+m[1];g=+m[2];b=+m[3];}}r/=255;g/=255;b/=255;var mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn,h=0;if(d){if(mx===r)h=((g-b)/d)%6;else if(mx===g)h=(b-r)/d+2;else h=(r-g)/d+4;h*=60;if(h<0)h+=360;}var l=(mx+mn)/2,s=d?d/(1-Math.abs(2*l-1)):0;return {h:h,s:s*100,l:l*100};}
 function initHomeShader(canvas,source){
   try{
-    const gl=canvas.getContext('webgl2',{alpha:true,premultipliedAlpha:false,antialias:false,preserveDrawingBuffer:false})||canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false,preserveDrawingBuffer:false});if(!gl)return null;
+    const gl=canvas.getContext('webgl2',{alpha:true,premultipliedAlpha:false,antialias:false,preserveDrawingBuffer:false})||canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false,preserveDrawingBuffer:false});
+    if(!gl)return null;
     const vertex='precision highp float;\nattribute vec4 position;\nvoid main(){gl_Position=position;}';
-    const vs=homeShaderProgram(gl,gl.VERTEX_SHADER,vertex),fs=homeShaderProgram(gl,gl.FRAGMENT_SHADER,homeShaderFragment(source,3));
-    const program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program)||'program');
-    const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);
-    const pos=gl.getAttribLocation(program,'position');gl.useProgram(program);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
-    const loc={screen:gl.getUniformLocation(program,'vScreenSize'),time:gl.getUniformLocation(program,'vTime'),scale:gl.getUniformLocation(program,'vScale'),background:gl.getUniformLocation(program,'vColorBackground'),color:gl.getUniformLocation(program,'vColor[0]'),rotation:gl.getUniformLocation(program,'vRotation[0]'),audio:gl.getUniformLocation(program,'vAudio[0]'),react:gl.getUniformLocation(program,'vReact[0]'),point:gl.getUniformLocation(program,'vInteractionPoint'),interaction:gl.getUniformLocation(program,'vInteraction')};
-    const U=new HomeVibeUniforms();let playing=true,simT=0,last=performance.now(),dead=false,coverHsl=homeVibeColorHsl('#d9452b'),baseEnergy=.6,reactionStrength=.7,quality=1,motion=true,coverMode=true;
+    const buffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);
+    let vs=null,fs=null,program=null,loc=null,count=0;
+    function buildProgram(nextCount){
+      const nextVs=homeShaderProgram(gl,gl.VERTEX_SHADER,vertex);
+      const nextFs=homeShaderProgram(gl,gl.FRAGMENT_SHADER,homeShaderFragment(source,nextCount));
+      const nextProgram=gl.createProgram();
+      gl.attachShader(nextProgram,nextVs);gl.attachShader(nextProgram,nextFs);gl.linkProgram(nextProgram);
+      if(!gl.getProgramParameter(nextProgram,gl.LINK_STATUS)){
+        const error=gl.getProgramInfoLog(nextProgram)||'program';
+        gl.deleteShader(nextVs);gl.deleteShader(nextFs);gl.deleteProgram(nextProgram);
+        throw new Error(error);
+      }
+      gl.useProgram(nextProgram);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+      const pos=gl.getAttribLocation(nextProgram,'position');
+      if(pos>=0){gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);}
+      const nextLoc={screen:gl.getUniformLocation(nextProgram,'vScreenSize'),time:gl.getUniformLocation(nextProgram,'vTime'),scale:gl.getUniformLocation(nextProgram,'vScale'),background:gl.getUniformLocation(nextProgram,'vColorBackground'),color:gl.getUniformLocation(nextProgram,'vColor[0]'),rotation:gl.getUniformLocation(nextProgram,'vRotation[0]'),audio:gl.getUniformLocation(nextProgram,'vAudio[0]'),react:gl.getUniformLocation(nextProgram,'vReact[0]'),point:gl.getUniformLocation(nextProgram,'vInteractionPoint'),interaction:gl.getUniformLocation(nextProgram,'vInteraction')};
+      const oldVs=vs,oldFs=fs,oldProgram=program;
+      vs=nextVs;fs=nextFs;program=nextProgram;loc=nextLoc;count=nextCount;
+      if(oldVs)gl.deleteShader(oldVs);if(oldFs)gl.deleteShader(oldFs);if(oldProgram)gl.deleteProgram(oldProgram);
+    }
+    buildProgram(3);
+    const U=new HomeVibeUniforms();
+    let playing=true,simT=0,last=performance.now(),dead=false,coverHsl=homeVibeColorHsl('#d9452b'),baseEnergy=.6,reactionStrength=.7,motion=true,coverMode=true;
     function V(h,s,l){return {h:h,s:Math.min(1,Math.max(0,s/100)),l:Math.min(1,Math.max(0,l/100))};}
     function applyColors(){const c=coverHsl,cc=(coverMode&&playing)?{top:V(c.h,c.s+15,c.l+10),middle:V(c.h,c.s+15,c.l+5),bottom:V(c.h,c.s,c.l)}:{top:V(50,100,50),middle:V(330,100,50),bottom:V(300,100,50)};U.color.updateCustom(cc);}
     function setPlaying(value){playing=!!value;U.energy.update(motion?(playing?baseEnergy:.2):0);U.audioRatio.update(playing&&motion?1:0);if(!U.audioFrequencies)U.audioFrequencies={low:0,middle:0,high:0};applyColors();}
     function simulateAudio(dt){simT+=dt/1000;if(!playing){U.audioFrequencies={low:0,middle:0,high:0};return;}var beat=Math.pow(Math.max(0,Math.sin(simT*3.2)),6);U.audioFrequencies={low:.15+.75*beat,middle:.12+.35*Math.abs(Math.sin(simT*1.7+1)),high:.08+.25*Math.abs(Math.sin(simT*2.9+2))};}
-    function draw(now){if(dead)return;var dt=now-last;if(dt<1000/25-.1)return;last=now;const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return;const w=Math.max(2,Math.floor(rect.width*quality)),h=Math.max(2,Math.floor(rect.height*quality));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}U.width=w;U.height=h;simulateAudio(dt);U.update(dt);gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(program);gl.uniform2f(loc.screen,w,h);gl.uniform1f(loc.time,U.time);gl.uniform1f(loc.scale,U.baseScale*U.desktopScale);gl.uniform4fv(loc.background,U.background);gl.uniform3fv(loc.color,new Float32Array(U.color.value()));gl.uniform3fv(loc.rotation,new Float32Array(U.rotation));gl.uniform1fv(loc.audio,new Float32Array([U.audioLow,U.audioMiddle,U.audioHigh]));gl.uniform1fv(loc.react,new Float32Array([U.reactTop.c,U.reactMiddle.c,U.reactBottom.c]));gl.uniform2f(loc.point,0,0);gl.uniform1f(loc.interaction,0);gl.drawArrays(gl.TRIANGLES,0,6);}
+    function draw(now){
+      if(dead||!program)return;
+      var dt=now-last;if(dt<1000/25-.1)return;last=now;
+      const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return;
+      const w=Math.max(2,Math.floor(rect.width)),h=Math.max(2,Math.floor(rect.height));
+      if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+      U.width=w;U.height=h;simulateAudio(dt);U.update(dt);
+      gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(program);
+      gl.uniform2f(loc.screen,w,h);gl.uniform1f(loc.time,U.time);gl.uniform1f(loc.scale,U.baseScale*U.desktopScale);
+      gl.uniform4fv(loc.background,U.background);gl.uniform3fv(loc.color,new Float32Array(U.color.value()));
+      gl.uniform3fv(loc.rotation,new Float32Array(U.rotation));gl.uniform1fv(loc.audio,new Float32Array([U.audioLow,U.audioMiddle,U.audioHigh]));
+      gl.uniform1fv(loc.react,new Float32Array([U.reactTop.c,U.reactMiddle.c,U.reactBottom.c]));
+      gl.uniform2f(loc.point,0,0);gl.uniform1f(loc.interaction,0);gl.drawArrays(gl.TRIANGLES,0,6);
+    }
     function react(){var power=reactionStrength;U.reactTop.update(power);setTimeout(function(){if(!dead)U.reactMiddle.update(power);},100);setTimeout(function(){if(!dead)U.reactBottom.update(power);},150);setTimeout(function(){if(!dead)U.reactTop.update(0);},850);setTimeout(function(){if(!dead)U.reactMiddle.update(0);},950);setTimeout(function(){if(!dead)U.reactBottom.update(0);},1050);}
     function setColor(value){coverHsl=homeVibeColorHsl(value);applyColors();}
-    function configure(options){options=options||{};if(Number.isFinite(options.scale))U.desktopScale=options.scale;if(Number.isFinite(options.energy))baseEnergy=options.energy;if(Number.isFinite(options.reaction))reactionStrength=options.reaction;quality=options.lite?.62:1;motion=options.motion!==false;coverMode=options.cover!==false;setPlaying(playing);}
-    function destroy(){dead=true;try{gl.deleteBuffer(buffer);gl.deleteShader(vs);gl.deleteShader(fs);gl.deleteProgram(program);}catch(e){}}
+    function configure(options){
+      options=options||{};
+      if(Number.isFinite(options.scale))U.desktopScale=options.scale;
+      if(Number.isFinite(options.energy))baseEnergy=options.energy;
+      if(Number.isFinite(options.reaction))reactionStrength=options.reaction;
+      const nextCount=options.lite?2:3;
+      if(nextCount!==count)buildProgram(nextCount);
+      motion=options.motion!==false;coverMode=options.cover!==false;setPlaying(playing);
+    }
+    function destroy(){dead=true;try{gl.deleteBuffer(buffer);if(vs)gl.deleteShader(vs);if(fs)gl.deleteShader(fs);if(program)gl.deleteProgram(program);}catch(e){}}
     setPlaying(true);return {draw,setPlaying,setColor,react,configure,destroy};
   }catch(e){console.warn('vibe shader:',e);return null;}
 }
-function loadHomeShaderSource(){if(!homeShaderSourcePromise)homeShaderSourcePromise=jget('/api/vibe-shader').then(d=>{if(typeof d.source!=='string'||!d.source.trim())throw new Error('Shader source missing');return d.source;}).catch(e=>{homeShaderSourcePromise=null;throw e;});return homeShaderSourcePromise;}
+function loadHomeShaderSource(){if(!homeShaderSourcePromise)homeShaderSourcePromise=fetch('/js/vibe-shader.json',{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('Shader asset HTTP '+r.status);return r.json();}).then(function(d){if(typeof d.source!=='string'||!d.source.trim())throw new Error('Shader source missing');return d.source;}).catch(function(e){homeShaderSourcePromise=null;throw e;});return homeShaderSourcePromise;}
 function homeShaderOptions(){return {scale:getSetting('waveScale')/100,energy:getSetting('waveEnergy')/100,reaction:getSetting('waveReaction')/100,cover:!!getSetting('waveCoverColor'),motion:!!getSetting('waveMotion'),lite:!!getSetting('waveLite')};}
 function applyHomeShaderSettings(){if(homeShaderGL&&homeShaderGL.configure)homeShaderGL.configure(homeShaderOptions());}
 function updateHomeShaderColor(track){if(!homeShaderGL||!track||!track.cover)return;const active=homeShaderGL;artColor(plCoverUrl(track.cover),function(col){if(homeShaderGL===active)active.setColor(col);});}
 async function startHomeShader(){
   if(desktopUiSleeping)return;
-  stopHomeShader();const canvas=$('homeShader');if(!canvas)return;homeShaderCanvas=canvas;
+  stopHomeShader();const canvas=$('homeShader');if(!canvas)return;homeShaderCanvas=canvas;canvas.classList.remove('shader-fallback');
   try{const source=await loadHomeShaderSource();if(homeShaderCanvas!==canvas||!canvas.isConnected)return;homeShaderGL=initHomeShader(canvas,source);if(!homeShaderGL)throw new Error('WebGL недоступен');applyHomeShaderSettings();homeShaderGL.setPlaying(qi<0||!audio.paused);
     const colorTrack=(window._homeWave&&window._homeWave[0])||(window._homeRecent&&window._homeRecent[0]);updateHomeShaderColor(colorTrack);
     function frame(now){if(homeShaderCanvas!==canvas||!canvas.isConnected||!homeShaderGL)return;homeShaderGL.draw(now);homeShaderRaf=requestAnimationFrame(frame);}homeShaderRaf=requestAnimationFrame(frame);

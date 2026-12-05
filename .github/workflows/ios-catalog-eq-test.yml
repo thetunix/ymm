@@ -28,6 +28,7 @@ jobs:
           node tests/ios-native-player.test.cjs
           node tests/ios-direct-regression.cjs
           node tests/ios-catalog-eq.test.cjs
+          node tests/vibe-shader-restore.cjs
           node --test tests/uncensored-catalog.test.cjs
           node tests/ios-local-audio-regression.cjs
           node tests/ios-playback-guard.cjs
@@ -87,6 +88,7 @@ jobs:
           test -s "$APP/WebUI/app.html"
           test -s "$APP/WebUI/js/app.js"
           test -s "$APP/WebUI/js/ios-direct-api.js"
+          test -s "$APP/WebUI/js/vibe-shader.json"
           VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
           BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
           DATE=$(TZ=Europe/Moscow date +%Y-%m-%d)
@@ -122,30 +124,32 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TAG=v0.6.4-ios
+          TAG=v0.6.5-ios
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already exists; not overwriting."
             exit 0
           fi
           gh release download v0.6.0 --repo "$GITHUB_REPOSITORY" --dir out --pattern '*.exe' --pattern '*.apk'
-          test -s out/YMM-Music-v0.6.4-iOS-arm64-unsigned.ipa
+          test -s out/YMM-Music-v0.6.5-iOS-arm64-unsigned.ipa
           test -s out/YMM-Music-v0.6.0-Android.apk
           test -s out/YMM-Music-v0.6.0-Rust-Windows-x64-Setup.exe
           (cd out && sha256sum *.ipa *.apk *.exe > SHA256SUMS.txt)
           cat > notes.md <<'EOF'
-          ## YMM Music — iOS 0.6.4 (тестовое обновление)
+          ## YMM Music — iOS 0.6.5 (тестовое обновление)
           - iOS: нативный AVQueuePlayer, фоновая очередь, управление с экрана блокировки, нативный эквалайзер.
           - Исправлен автопереход на следующий трек: защита от повторной обработки EOF, сохранение паузы и синхронизация режима повтора.
           - Исправлена совместимость MP3 из внешнего каталога с AVFoundation: временный файл с расширением .mp3, проверка содержимого, ограниченный кэш, без перекодирования.
-          - Восстановлены прежний шейдер «Моей волны» и метаданные аватарок исполнителей.
+          - iOS теперь загружает оригинальный GLSL шейдер из локального WebUI: исправлен 404 от заблокированного /api-маршрута в BundledUI.
+          - Возвращены исходные параметры анимации: масштаб 35%, 3 блоба и настоящий Lite-режим с 2 блобами.
+          - Метаданные аватарок исполнителей сохранены.
           - Windows и Android: неизменённые установщики версии 0.6.0.
           - При белых списках мобильного интернета обычная музыка доступна, если оператор разрешает API и аудиосерверы Яндекса. Внешний каталог треков без цензуры недоступен при блокировке его источника; локальные замены продолжают работать.
           - IPA без подписи. Автоматические проверки пройдены; длительная работа на физическом iPhone пока не подтверждена.
           EOF
-          if ! gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "YMM Music — iOS 0.6.4" --notes-file notes.md --prerelease; then
-            (cd out && sha256sum YMM-Music-v0.6.4-iOS-arm64-unsigned.ipa > SHA256SUMS-iOS-0.6.4.txt)
-            mv out/BUILD.txt out/BUILD-iOS-0.6.4.txt
-            gh release upload v0.6.0 out/YMM-Music-v0.6.4-iOS-arm64-unsigned.ipa out/BUILD-iOS-0.6.4.txt out/SHA256SUMS-iOS-0.6.4.txt --repo "$GITHUB_REPOSITORY" --clobber
+          if ! gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "YMM Music — iOS 0.6.5" --notes-file notes.md --prerelease; then
+            (cd out && sha256sum YMM-Music-v0.6.5-iOS-arm64-unsigned.ipa > SHA256SUMS-iOS-0.6.5.txt)
+            mv out/BUILD.txt out/BUILD-iOS-0.6.5.txt
+            gh release upload v0.6.0 out/YMM-Music-v0.6.5-iOS-arm64-unsigned.ipa out/BUILD-iOS-0.6.5.txt out/SHA256SUMS-iOS-0.6.5.txt --repo "$GITHUB_REPOSITORY" --clobber
             gh release view v0.6.0 --repo "$GITHUB_REPOSITORY" --json body --jq .body > combined.md
             printf '\n\n' >> combined.md
             cat notes.md >> combined.md

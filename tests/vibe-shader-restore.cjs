@@ -1,0 +1,17 @@
+'use strict';
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const app=fs.readFileSync('public/js/app.js','utf8');
+const asset=JSON.parse(fs.readFileSync('public/js/vibe-shader.json','utf8'));
+const html=fs.readFileSync('public/app.html','utf8');
+assert.equal(asset.ok,true,'bundled shader asset is marked valid');
+for(const token of ['float snoise3(vec3 v)','float triNoise3D','vec4 makeNoiseBlob2','vec4 makeBlob','CIRCLE_RADIUS_BASE 0.95','__COUNT__','vAudio[i]','vReact[i]'])assert(asset.source.includes(token),'original GLSL must include '+token);
+assert.match(app,/fetch\('\/js\/vibe-shader\.json'/,'iOS must load the shader from the bundled static WebUI, not /api');
+assert.doesNotMatch(app,/jget\('\/api\/vibe-shader'/,'the iOS bundled shell deliberately rejects /api routes');
+assert.match(app,/const nextCount=options\.lite\?2:3/,'Lite mode must compile the original two-blob variant');
+assert.match(app,/desktopScale=\.35/,'default scale must match the supplied original shader page');
+assert.match(app,/waveScale:35,waveEnergy:60/,'persisted defaults must match original 35% scale');
+assert.match(app,/settingRange\('waveScale','Размер волны','Насколько близко находятся цветные блобы',10,90/,'scale control must use the original 10–90 range');
+assert.match(app,/settingRange\('waveEnergy','Скорость движения','Энергия и скорость изменения формы',5,200/,'energy control must use the original 5–200 range');
+assert.match(app,/shader-fallback/,'failed loading must retain a fallback and successful start clears it');
+assert.match(html,/app\.js\?v=20261205-original-wave-shader/,'bundled UI cache key must change with the shader fix');
+console.log('PASS: original GLSL asset, iOS static loading, 3/2 blob variants and original default controls');
