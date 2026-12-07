@@ -11,7 +11,7 @@ async function flush(){for(let i=0;i<8;i++)await Promise.resolve();}
   let activationResolve,activations=0,recoveries=0,nextTimer=0;const timers=new Map(),audio=new FakeAudio();
   const ctx={window:{ymmDirect:{},ymmIOS:{audioRoutes:true,activateAudio(){}},ymmEqualizer:{activate(){activations++;return new Promise(r=>activationResolve=r);}}},audio,Promise,Map,Date,Number,String,JSON,Event,EventTarget,Blob,
     playbackWanted:true,audioInterrupted:false,playbackEvent:null,beginPlaybackEvent(){},samplePlayback(){},startDesktopProgress(){},playerFxContext:null,audioPlayEpoch:0,sourceAssignment:1,audioRecoverCount:0,AUDIO_RECOVERY_LIMIT:2,audioRecoverTimer:0,audioWaitTimer:0,lastAudioProgress:0,lastAudioProgressAt:0,audioSkipPendingId:'',preloadFailedTrackIds:new Set(),failedTrackIds:new Set(),waveMode:false,homeShaderGL:null,navigator:{onLine:true},IS_IOS:true,
-    cur_track:()=>({id:'1'}),cancelPlayerFade(){},toast(){},ensurePlayerAudioFx(){},keepAlive(){},keepStop(){},setPP(){},playerAudioStarted(){},setupMS(){},refreshPlaybackProgress(){},updatePos(){},playerAudioTick(){},syncLyrics(){},getSetting:()=>false,
+    cur_track:()=>({id:'1'}),cancelPlayerFade(){},toast(){},ensurePlayerAudioFx(){},keepAlive(){},keepStop(){},setPP(){},playerAudioStarted(){},setupMS(){},refreshPlaybackProgress(){},updatePos(){},playerAudioTick(){},refreshUpcomingDirectStream(){},syncLyrics(){},getSetting:()=>false,
     setTimeout(fn){const id=++nextTimer;timers.set(id,fn);return id;},clearTimeout(id){timers.delete(id);},recoverAudioStream(){recoveries++;},abandonUnavailableTrack(){throw Error('must stop explicitly');}};
   vm.createContext(ctx);
   vm.runInContext(between('var audioPlayPending=null','function rememberFailedTrack'),ctx);

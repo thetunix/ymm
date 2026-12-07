@@ -2016,7 +2016,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmIOS&&window.ymmIOS.appVersion||'0.6.6');}
+function appVersionLabel(){return 'YMM '+(window.ymmIOS&&window.ymmIOS.appVersion||'0.6.7');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
@@ -2104,7 +2104,7 @@ function assignPlayerSource(id,suffix){
     Promise.resolve().then(()=>own?local.resolve(id):ensureDirectStream(id)).then(function(url){
       if(!stillCurrent())return;
       if(!url)throw new Error('Аудио недоступно');
-      audio.src=url;audio.load();if(playbackWanted)requestAudioPlay();
+      audio.src=url;if(!IS_IOS)audio.load();if(playbackWanted)requestAudioPlay();
     }).catch(function(){
       if(stillCurrent()&&playbackWanted)scheduleAudioRecovery('source');
     }).finally(function(){if(sourcePendingAssignment===assignment)sourcePendingAssignment=0;});
@@ -2123,8 +2123,23 @@ function clearPreload(){
   nextA=null;nextId=null;
   if(candidate)releaseAudio(candidate);
 }
+function prewarmPlayableSource(id){
+  if(id==null)return;
+  const local=window.ymmLocalAudio;
+  if(local&&local.has(id)){local.resolve(id).catch(function(){});return;}
+  if(window.ymmDirectStream&&!window.ymmAndroid&&navigator.onLine!==false)ensureDirectStream(id).catch(function(){});
+}
+let endPrewarmTrack=null,endPrewarmNext=null;
+function refreshUpcomingDirectStream(element){
+  if(!IS_IOS||!window.ymmDirectStream||!Number.isFinite(element.duration)||element.duration-element.currentTime>18||element.ended)return;
+  const current=cur_track(),id=upcomingId();
+  if(!current||id==null||(endPrewarmTrack===current&&endPrewarmNext===id))return;
+  if(navigator.onLine===false)return;
+  endPrewarmTrack=current;endPrewarmNext=id;
+  prewarmPlayableSource(id);
+}
 function preloadNext(){
-  if(IS_IOS){clearPreload();const upcoming=upcomingId();if(upcoming&&window.ymmLocalAudio&&window.ymmLocalAudio.has(upcoming))window.ymmLocalAudio.resolve(upcoming).catch(function(){});else if(window.ymmDirectStream&&upcoming)ensureDirectStream(upcoming).catch(function(){});return;}
+  if(IS_IOS){clearPreload();prewarmPlayableSource(upcomingId());return;}
   const id=upcomingId();
   if(nextId===id&&nextA)return;
   clearPreload();
@@ -2216,9 +2231,15 @@ async function prefetchQueuePage(){
     return added;
   }catch(e){return [];}finally{queuePageBusy=false;}
 }
-function playAt(i){if(i<0||i>=queue.length)return;var requested=queue[i];transitionPlayerTrack(function(){if(queue[i]!==requested){cancelPlayerFade();return;}playAtNow(i);});}
+function playAt(i){
+  if(i<0||i>=queue.length)return;
+  const requested=queue[i];
+  prewarmPlayableSource(requested.id);
+  transitionPlayerTrack(function(){if(queue[i]!==requested){cancelPlayerFade();return;}playAtNow(i);});
+}
 async function playAtNow(i){if(i<0||i>=queue.length)return;audioPlayEpoch++;finishPlaybackEvent();replacementRequest++;clearTimeout(waveEndTimer);waveEndAttempts=0;audioSkipPendingId='';qi=i;const t=queue[i];playbackWanted=true;
   const iosHandoff=IS_IOS&&audio.ended;
+  endPrewarmTrack=null;endPrewarmNext=null;
   /* Один постоянный аудио-элемент в DOM: iOS не глушит звук в фоне и корректно переключает треки (как music.yandex.ru). Новый Audio() в фоне не запустит��, поэтому НЕ подменяем элемент. */
   audioRecoverCount=0;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);
   // Stop and detach the previous resource before assigning the next one. On iOS
@@ -2242,7 +2263,7 @@ async function playAtNow(i){if(i<0||i>=queue.length)return;audioPlayEpoch++;fini
       audio.autoplay=false;
       audio.pause();
       assignPlayerSource(t.id);
-      audio.load();
+      if(!IS_IOS)audio.load();
     }
   }
   requestAudioPlay();
@@ -2587,6 +2608,7 @@ function attachAudio(a){
   a.addEventListener('durationchange',function(){if(a!==audio)return;refreshPlaybackProgress();updatePos();});
   a.addEventListener('timeupdate',function(){if(a!==audio)return;const ct=audio.currentTime||0;if(ct>lastAudioProgress+.2){lastAudioProgress=ct;lastAudioProgressAt=Date.now();if(ct-audioStablePosition>=3)audioRecoverCount=0;clearTimeout(audioWaitTimer);}
     if(!a.paused)samplePlayback(a);
+    refreshUpcomingDirectStream(a);
     playerAudioTick();
     refreshPlaybackProgress();
     syncLyrics(ct);updatePos();
