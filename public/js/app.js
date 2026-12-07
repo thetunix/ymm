@@ -1480,7 +1480,7 @@ async function openPlaylist(id){setHomeShell(false);setSearchShell(false);setLik
   try{const base='/api/playlist?id='+encodeURIComponent(id),d=await jget(base+'&offset=0&limit=20');const items=d.items||[],total=Number.isFinite(Number(d.total))?Number(d.total):(meta.count||items.length);
     const cover=meta.cover||(items[0]&&items[0].cover)||'';
     c.innerHTML=plHeader(meta.title||'Плейлист',cover,total,'',false,id)+plWaveRow(id)+'<div id="lst"></div>';paintIcons(c);
-    const state=pagedTrackList($('lst'),d,function(offset){return jget(base+'&offset='+offset+'&limit=20');},{loadAll:function(){return jget(base).then(function(full){return full.items||[];});},bind:function(row,list,i){bindTrackRow(row,list,i);var more=row.querySelector('.mbtn');if(more)more.onclick=function(e){e.stopPropagation();openPlaylistTrackSheet(list[i],id,i,this);};}});window._plq=state.items;window._playlistPageState=state;
+    const state=pagedTrackList($('lst'),d,function(offset){return jget(base+'&offset='+offset+'&limit=20');},{preserveDuplicates:true,loadAll:function(){return jget(base).then(function(full){return full.items||[];});},bind:function(row,list,i){bindTrackRow(row,list,i);var more=row.querySelector('.mbtn');if(more)more.onclick=function(e){e.stopPropagation();openPlaylistTrackSheet(list[i],id,i,this);};}});window._plq=state.items;window._playlistPageState=state;
     if(cover)artColor(plCoverUrl(cover),function(col){setPlBg(col);setMobilePageTop(col);});
   }catch(e){c.innerHTML='<div class="empty">Не удалось открыть плейлист</div>';}
 }
@@ -4131,7 +4131,7 @@ function pagedTrackList(el,firstPage,fetchPage,options){
   function appendPage(page){
     page=page||{};removeSentinel();
     var raw=(page.items||[]).filter(Boolean),seen=new Set(state.items.map(function(t){return String(t.id);})),added=[];
-    raw.forEach(function(t){var id=String(t.id||'');if(!id||seen.has(id))return;seen.add(id);added.push(t);});
+    raw.forEach(function(t){var id=String(t.id||'');if(!id||(!options.preserveDuplicates&&seen.has(id)))return;seen.add(id);added.push(t);});
     var start=state.items.length;
     Array.prototype.push.apply(state.items,added);
     state.offset=Number.isFinite(Number(page.nextOffset))?Number(page.nextOffset):(state.offset+raw.length);
