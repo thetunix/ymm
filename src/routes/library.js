@@ -1,5 +1,5 @@
 "use strict";
-// Obshie zameny / pereimenovaniya / oblozhki / zagruzki. Dlya ne-adminov izmeneniya uhodyat v moderaciyu.
+// Общие загрузки, замены, переименования и обложки.
 const fs = require("fs");
 const path = require("path");
 const cfg = require("../config");
@@ -7,7 +7,7 @@ const ya = require("../yandex");
 const { send, readBody } = require("../http");
 const { db, save } = require("../store");
 const { applyOverrides } = require("../overrides");
-const { isAdmin, addPending } = require("../admin");
+const { isAdmin } = require("../admin");
 const { log } = require("../log");
 
 async function resolveArtists(token, raw) {
@@ -28,7 +28,6 @@ function uplItem(id) {
   const replacement = db.replacements[id];
   return { id: String(id), title: db.renames[id] || up.title || id, artist, artistList: artists, artistId: (artists[0] && artists[0].id) || null, artistCover: (artists[0] && artists[0].cover) || null, album: "Zagruzhennoe", cover, coverHd: cover, durationMs: up.durationMs || 0, explicit: !!up.explicit, available: !!replacement && replacement.enabled !== false, replaced: !!replacement, replacementEnabled: !!replacement && replacement.enabled !== false, renamed: !!db.renames[id], customCover: !!db.covers[id], uploaded: true };
 }
-function pfName(ext) { return "pending_" + Date.now() + Math.floor(Math.random() * 1e6) + ext; }
 
 async function handle(ctx) {
   const { req, res, u, p, s } = ctx;
@@ -121,6 +120,7 @@ async function handle(ctx) {
   }
 
   if (p === "/api/upload" && req.method === "POST") {
+    if (!isAdmin(s)) { send(res, 403, { ok: false, error: "Общие треки может изменять только владелец сервера" }); return true; }
     const ext = "." + ((u.searchParams.get("ext") || "mp3").replace(/[^a-z0-9]/gi, "") || "mp3");
     const buf = await readBody(req, cfg.MAX_UPLOAD);
     const title = (u.searchParams.get("title") || "Bez nazvaniya").trim();
@@ -130,46 +130,30 @@ async function handle(ctx) {
     const artists = await resolveArtists(s.token, artistRaw);
     const artistName = artists.length ? artists.map(a => a.name).join(", ") : artistRaw;
     const id = "u" + Date.now() + Math.floor(Math.random() * 1000);
-    if (isAdmin(s)) {
-      const file = encodeURIComponent(id) + ext;
-      fs.writeFileSync(path.join(cfg.AUDIO_DIR, file), buf);
-      db.replacements[id] = { file, ext, title, addedBy: s.login, addedAt: Date.now(), enabled: true };
-      db.uploads[id] = { trackId: id, artistName, title, durationMs, artists, explicit };
-      db.renames[id] = title;
-      save.replacements(); save.uploads(); save.renames();
-      log("UPLOAD", id, buf.length, title, "by", s.login);
-      send(res, 200, { ok: true, id, title, durationMs });
-    } else {
-      const file = pfName(ext);
-      fs.writeFileSync(path.join(cfg.AUDIO_DIR, file), buf);
-      const pid = addPending({ kind: "upload", trackId: id, file, ext, title, artistName, artists, durationMs, explicit, addedBy: s.login });
-      log("UPLOAD pending", pid, buf.length, title, "by", s.login);
-      send(res, 200, { ok: true, pending: true, id: pid });
-    }
+    const file = encodeURIComponent(id) + ext;
+    fs.writeFileSync(path.join(cfg.AUDIO_DIR, file), buf);
+    db.replacements[id] = { file, ext, title, addedBy: s.login, addedAt: Date.now(), enabled: true };
+    db.uploads[id] = { trackId: id, artistName, title, durationMs, artists, explicit };
+    db.renames[id] = title;
+    save.replacements(); save.uploads(); save.renames();
+    log("UPLOAD", id, buf.length, title, "by", s.login);
+    send(res, 200, { ok: true, id, title, durationMs });
     return true;
   }
 
   const mRep = p.match(/^\/api\/replace\/(.+)$/);
   if (mRep && req.method === "POST") {
+    if (!isAdmin(s)) { send(res, 403, { ok: false, error: "Общие треки может изменять только владелец сервера" }); return true; }
     const id = decodeURIComponent(mRep[1]);
     const ext = "." + ((u.searchParams.get("ext") || "mp3").replace(/[^a-z0-9]/gi, "") || "mp3");
     const buf = await readBody(req, cfg.MAX_UPLOAD);
     const title = u.searchParams.get("title") || id;
-    const artistName = u.searchParams.get("artist") || "";
-    if (isAdmin(s)) {
-      const file = encodeURIComponent(id) + ext;
-      fs.writeFileSync(path.join(cfg.AUDIO_DIR, file), buf);
-      db.replacements[id] = { file, ext, title, addedBy: s.login, addedAt: Date.now(), enabled: true };
-      save.replacements();
-      log("replace SET", id, buf.length, "by", s.login);
-      send(res, 200, { ok: true, id, size: buf.length });
-    } else {
-      const file = pfName(ext);
-      fs.writeFileSync(path.join(cfg.AUDIO_DIR, file), buf);
-      const pid = addPending({ kind: "replace", trackId: id, file, ext, title, artistName, addedBy: s.login });
-      log("replace pending", pid, id, buf.length, "by", s.login);
-      send(res, 200, { ok: true, pending: true, id: pid });
-    }
+    const file = encodeURIComponent(id) + ext;
+    fs.writeFileSync(path.join(cfg.AUDIO_DIR, file), buf);
+    db.replacements[id] = { file, ext, title, addedBy: s.login, addedAt: Date.now(), enabled: true };
+    save.replacements();
+    log("replace SET", id, buf.length, "by", s.login);
+    send(res, 200, { ok: true, id, size: buf.length });
     return true;
   }
   if (mRep && req.method === "PATCH") {
@@ -198,19 +182,14 @@ async function handle(ctx) {
 
   const mRen = p.match(/^\/api\/rename\/(.+)$/);
   if (mRen && req.method === "POST") {
+    if (!isAdmin(s)) { send(res, 403, { ok: false, error: "Общие треки может изменять только владелец сервера" }); return true; }
     const id = decodeURIComponent(mRen[1]);
     const body = JSON.parse((await readBody(req)).toString() || "{}");
     const title = (body.title || "").trim();
     if (!title) { send(res, 400, { ok: false, error: "Empty" }); return true; }
-    if (isAdmin(s)) {
-      db.renames[id] = title; save.renames();
-      log("rename SET", id, "->", title);
-      send(res, 200, { ok: true, title });
-    } else {
-      const pid = addPending({ kind: "rename", trackId: id, title, artistName: body.artist || "", addedBy: s.login });
-      log("rename pending", pid, id, "->", title);
-      send(res, 200, { ok: true, pending: true, id: pid });
-    }
+    db.renames[id] = title; save.renames();
+    log("rename SET", id, "->", title);
+    send(res, 200, { ok: true, title });
     return true;
   }
   if (mRen && req.method === "DELETE") {
@@ -222,24 +201,15 @@ async function handle(ctx) {
 
   const mCov = p.match(/^\/api\/cover\/(.+)$/);
   if (mCov && req.method === "POST") {
+    if (!isAdmin(s)) { send(res, 403, { ok: false, error: "Общие треки может изменять только владелец сервера" }); return true; }
     const id = decodeURIComponent(mCov[1]);
     const ext = "." + ((u.searchParams.get("ext") || "jpg").replace(/[^a-z0-9]/gi, "") || "jpg");
     const buf = await readBody(req, cfg.MAX_UPLOAD);
-    const title = u.searchParams.get("title") || id;
-    const artistName = u.searchParams.get("artist") || "";
-    if (isAdmin(s)) {
-      const file = encodeURIComponent(id) + ext;
-      fs.writeFileSync(path.join(cfg.COVERS_DIR, file), buf);
-      db.covers[id] = { file, ext }; save.covers();
-      log("cover SET", id, buf.length);
-      send(res, 200, { ok: true });
-    } else {
-      const file = pfName(ext);
-      fs.writeFileSync(path.join(cfg.COVERS_DIR, file), buf);
-      const pid = addPending({ kind: "cover", trackId: id, file, ext, title, artistName, addedBy: s.login });
-      log("cover pending", pid, id, buf.length, "by", s.login);
-      send(res, 200, { ok: true, pending: true, id: pid });
-    }
+    const file = encodeURIComponent(id) + ext;
+    fs.writeFileSync(path.join(cfg.COVERS_DIR, file), buf);
+    db.covers[id] = { file, ext }; save.covers();
+    log("cover SET", id, buf.length);
+    send(res, 200, { ok: true });
     return true;
   }
   if (mCov && req.method === "DELETE") {

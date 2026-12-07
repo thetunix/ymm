@@ -9,8 +9,6 @@ for(const name of ['app.html','index.html','login.html']){let html=fs.readFileSy
 const app=path.join(dest,'js/app.js');let code=fs.readFileSync(app,'utf8');
 if(!code.includes('qi=-1, audio=new Audio()'))throw Error('Review Android player binding: shared Audio initialization changed');
 code=code.replace('qi=-1, audio=new Audio()','qi=-1, audio=window.ymmAndroid.createAudio()');
-// Native playlist resolution happens independently of the WebView.
-code=code.replace(/if\(window\.ymmDirectStream&&[^\n]+?try\{await ensureDirectStream\(t\.id\);if\(queue\[qi\]!==t\)return;\}catch\(e\)\{toast\(e\.message\|\|'Не удалось загрузить аудио'\);return;\}\}/,"if(false){}");
 // Shared requestAudioPlay checks for an assigned source; native IDs are the source.
 code=code.replace('function streamUrl(id){','function streamUrl(id){if(window.ymmAndroid&&!(window.ymmLocalAudio&&window.ymmLocalAudio.has(id)))return "ymm://track/"+encodeURIComponent(id);');
 fs.writeFileSync(app,code);
