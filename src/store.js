@@ -21,9 +21,8 @@ const db = {
   covers: loadJson(cfg.COVERS_FILE, {}),     // { trackId: { file, ext } }
   uploads: loadJson(cfg.UPLOADS_FILE, {}),   // { trackId: { title, artistName, durationMs, artists, ... } }
   likes: loadJson(cfg.LIKES_FILE, {}),       // { trackId: { addedAt, snapshot } } — локальные лайки (загруженные и любые треки)
-  // Мета (владелец/админ) и очередь модерации
+  // Мета (владелец сервера)
   meta: loadJson(cfg.META_FILE, {}),         // { ownerUid, ownerLogin }
-  pending: loadJson(cfg.PENDING_FILE, {}),   // { pid: { kind, trackId, file, ext, title, artistName, artists, durationMs, addedBy, addedAt } }
   // personal per-user data: own lyrics { uid: { trackId: { text, updatedAt } } }
   customLyrics: loadJson(cfg.CUSTOM_LYRICS_FILE, {}),
 };
@@ -36,7 +35,6 @@ const save = {
   uploads: () => saveJson(cfg.UPLOADS_FILE, db.uploads),
   likes: () => saveJson(cfg.LIKES_FILE, db.likes),
   meta: () => saveJson(cfg.META_FILE, db.meta),
-  pending: () => saveJson(cfg.PENDING_FILE, db.pending),
   customLyrics: () => saveJson(cfg.CUSTOM_LYRICS_FILE, db.customLyrics),
 };
 

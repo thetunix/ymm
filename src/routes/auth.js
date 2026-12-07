@@ -198,7 +198,7 @@ async function handle(ctx) {
     }
     ensureOwner(s);
     const admin = isAdmin(s);
-    send(res, 200, { ok: true, me: { uid: String(s.uid), login: s.login, name: familyNameFirst(s.name), plus: s.plus, avatar: s.avatar || "", admin }, stats: { replacements: Object.keys(db.replacements).length, renames: Object.keys(db.renames).length, covers: Object.keys(db.covers).length, uploads: Object.keys(db.uploads).length }, pending: admin ? Object.keys(db.pending).length : 0 });
+    send(res, 200, { ok: true, me: { uid: String(s.uid), login: s.login, name: familyNameFirst(s.name), plus: s.plus, avatar: s.avatar || "", admin }, stats: { replacements: Object.keys(db.replacements).length, renames: Object.keys(db.renames).length, covers: Object.keys(db.covers).length, uploads: Object.keys(db.uploads).length } });
     return true;
   }
 
