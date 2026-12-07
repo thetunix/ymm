@@ -30,7 +30,7 @@ import the backup in the standalone build. The Keychain token is retained.
 - Uploads, replacements, renames, covers, imports and exports remain local.
 - Downloads go to Documents/Downloads and open the iOS share sheet.
 - Desktop wallpaper reporting is disabled. Shared server replacements and
-  multiuser moderation remain desktop/server features.
+  shared library administration remain desktop/server features.
 - The native bridge is restricted to the bundled loopback origin. External API
   destinations are allowlisted and require HTTPS; TLS validation is unchanged.
 - Unknown API routes fail explicitly and never proxy to an external UI host.

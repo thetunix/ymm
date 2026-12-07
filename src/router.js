@@ -12,7 +12,6 @@ const download = require("./routes/download");
 const catalog = require("./routes/catalog");
 const library = require("./routes/library");
 const backup = require("./routes/backup");
-const admin = require("./routes/admin");
 const staticRoute = require("./routes/static");
 
 const server = http.createServer(async (req, res) => {
@@ -39,7 +38,6 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith("/api/")) {
       if (!s) return send(res, 401, { ok: false, error: "auth" });
       if (await download(ctx)) return;
-      if (await admin(ctx)) return;
       if (await catalog(ctx)) return;
       if (await library(ctx)) return;
       if (await backup(ctx)) return;

@@ -705,20 +705,6 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:24px
 .mtbtn.primary{background:var(--acc);color:#000}
 .mtbtn.primary:hover{filter:brightness(1.05)}
 .mtbtn .ic{width:18px;height:18px;flex:0 0 18px}
-/* Модерация */
-.modbadge{display:none;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--acc);color:#000;font-size:11px;font-weight:800;line-height:18px;text-align:center;margin-left:auto}
-#modlst{display:flex;flex-direction:column;gap:10px;max-width:760px}
-.modcard{display:flex;align-items:center;gap:12px;background:#1c1c22;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
-.modcard .mi{min-width:0;flex:1}
-.modcard .mk{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--acc)}
-.modcard .mt{font-size:15px;font-weight:600;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
-.modcard .mt .ma{color:var(--mut);font-weight:500}
-.modcard .mby{font-size:12px;color:var(--mut);margin-top:2px}
-.modcard .mact{display:flex;gap:8px;flex:0 0 auto}
-.modcard .mok,.modcard .mno{border:none;cursor:pointer;padding:9px 14px;border-radius:10px;font-size:13px;font-weight:700}
-.modcard .mok{background:var(--acc);color:#000}
-.modcard .mno{background:#2c2c34;color:#ff8080}
-.modcard .mno:hover{background:#3a2a2a}
 @media(min-width:900px){
   .f-body{transition:gap .3s}
   #full.lyon .f-body{justify-content:center;gap:var(--lygap,60px)}
@@ -800,20 +786,6 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:24px
 .mtbtn.primary{background:var(--acc);color:#000}
 .mtbtn.primary:hover{filter:brightness(1.05)}
 .mtbtn .ic{width:18px;height:18px;flex:0 0 18px}
-/* Модерация */
-.modbadge{display:none;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--acc);color:#000;font-size:11px;font-weight:800;line-height:18px;text-align:center;margin-left:auto}
-#modlst{display:flex;flex-direction:column;gap:10px;max-width:760px}
-.modcard{display:flex;align-items:center;gap:12px;background:#1c1c22;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
-.modcard .mi{min-width:0;flex:1}
-.modcard .mk{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--acc)}
-.modcard .mt{font-size:15px;font-weight:600;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
-.modcard .mt .ma{color:var(--mut);font-weight:500}
-.modcard .mby{font-size:12px;color:var(--mut);margin-top:2px}
-.modcard .mact{display:flex;gap:8px;flex:0 0 auto}
-.modcard .mok,.modcard .mno{border:none;cursor:pointer;padding:9px 14px;border-radius:10px;font-size:13px;font-weight:700}
-.modcard .mok{background:var(--acc);color:#000}
-.modcard .mno{background:#2c2c34;color:#ff8080}
-.modcard .mno:hover{background:#3a2a2a}
 @media(min-width:900px){
   .f-body{transition:gap .3s}
   #full.lyon .f-body{justify-content:center;gap:var(--lygap,60px)}

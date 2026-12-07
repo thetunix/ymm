@@ -27,11 +27,9 @@ async function submit(f){await f.form.onsubmit({preventDefault(){}});}
   f=makeContext();pending=f.c.askText('Rename','Original',async()=>{throw Error('Server failed');});
   f.input.value='Keep my input';await submit(f);assert.equal(f.error.textContent,'Server failed');assert.equal(f.input.value,'Keep my input');assert.equal(f.dialog.open,true);assert.equal(f.submit.disabled,false);f.cancel.onclick();assert.equal(await pending,null);
   f=makeContext();let release;pending=f.c.askText('Rename','Original',()=>new Promise(r=>{release=r;}));let request=submit(f);assert.equal(f.submit.disabled,true);let prevented=false;f.handlers.cancel({preventDefault(){prevented=true;}});assert.equal(prevented,true);await submit(f);release({ok:true});await request;await pending;
-  for(const moderated of [false,true]){
-    f=makeContext();f.c.jaction=async(url,method,body)=>{assert.equal(url,'/api/rename/42');assert.equal(method,'POST');assert.equal(body.title,'Renamed');return {ok:true,pending:moderated,title:'Renamed'};};
-    pending=f.c.act_rename();f.input.value='Renamed';await submit(f);await pending;
-    assert.equal(f.c.queue[0].title,moderated?'Old':'Renamed');assert.equal(f.c.window._liked[0].title,moderated?'Old':'Renamed');assert.equal(f.c._rowCtx[1].title,'Other');assert.equal(f.c.updates,moderated?0:1);assert.equal(f.c.saves,moderated?0:1);
-  }
+  f=makeContext();f.c.jaction=async(url,method,body)=>{assert.equal(url,'/api/rename/42');assert.equal(method,'POST');assert.equal(body.title,'Renamed');return {ok:true,title:'Renamed'};};
+  pending=f.c.act_rename();f.input.value='Renamed';await submit(f);await pending;
+  assert.equal(f.c.queue[0].title,'Renamed');assert.equal(f.c.window._liked[0].title,'Renamed');assert.equal(f.c._rowCtx[1].title,'Other');assert.equal(f.c.updates,1);assert.equal(f.c.saves,1);
   f=makeContext();f.c.jaction=async()=>{throw Error('HTTP 500');};pending=f.c.act_rename();f.input.value='Retry title';await submit(f);assert.equal(f.c.queue[0].title,'Old');assert.equal(f.c.refreshes,0);assert.equal(f.error.textContent,'HTTP 500');f.cancel.onclick();await pending;
   const desktop=css.slice(css.indexOf('/* Desktop fullscreen player:'),css.indexOf('/* Desktop glow mode:'));
   const animatedBackground=desktop.match(/#full:not\(\.fs-glow-mode\) #fullbg\{([^}]+)}/)[1];
@@ -43,5 +41,5 @@ async function submit(f){await f.form.onsubmit({preventDefault(){}});}
   const translucentTint=css.match(/html\.ymm-full-translucent:not\(\.ymm-solid-mode\) \.artist-desktop-card::before\{([^}]+)}/)[1];
   assert.match(translucentTint,/transparent 100%/);
   assert.doesNotMatch(translucentTint,/rgb\(12,12,12\)/);
-  console.log('Desktop actions: dialog validation/cancel/retry/busy, rename success/moderation/error and animation CSS passed');
+  console.log('Desktop actions: dialog validation/cancel/retry/busy, rename success/error and animation CSS passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});
