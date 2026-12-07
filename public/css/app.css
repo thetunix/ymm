@@ -348,6 +348,17 @@ svg{display:block;width:100%;height:100%;fill:currentColor}
 #searchbox input{flex:1;background:none;border:0;outline:none;color:#fff;font-size:15px}
 #content{flex:1;overflow-y:auto;padding:60px 18px 160px}
 
+.album-scroll-preview{display:none}
+@media(min-width:900px){
+  .album-scroll-preview:not([hidden]){
+    display:block;position:absolute;z-index:5;left:var(--preview-left);bottom:0;
+    width:var(--preview-width);height:18px;border-radius:10px 10px 0 0;
+    border:1px solid rgba(255,255,255,.2);border-bottom:0;
+    overflow:hidden;background:#26262e;pointer-events:none;
+  }
+  .album-scroll-preview img{display:block;width:100%;height:auto}
+}
+
 h1.pt{font-size:26px;font-weight:800;letter-spacing:-.5px;margin:10px 0 14px}
 h2.sh{font-size:20px;font-weight:800;letter-spacing:-.3px;margin:22px 0 12px;display:flex;align-items:center;gap:8px}
 h2.sh .ic{width:18px;height:18px;color:var(--mut)}
