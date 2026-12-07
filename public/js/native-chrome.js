@@ -54,7 +54,7 @@
     else if(command==='prev'&&typeof prev==='function'&&cur_track())prev();
     else if(command==='openPlayer'&&typeof openFull==='function')openFull(false);
     else if(command==='search'){if(typeof openSearch==='function')openSearch();else if(typeof go==='function')go('search');}
-    else if(['home','mytracks','library','foryou','trends','settings'].indexOf(command)>=0&&typeof go==='function')go(command);
+    else if(['home','mytracks','library','foryou','settings'].indexOf(command)>=0&&typeof go==='function')go(command);
     if(typeof getSetting==='function'&&getSetting('playerHaptics')&&bridge.haptic)bridge.haptic();
     schedule();
   });

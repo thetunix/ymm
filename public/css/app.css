@@ -4328,6 +4328,7 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
   #nav .nb{min-width:0;font-size:8px;letter-spacing:-.15px}
   #nav .nb .ic{width:22px;height:22px}
   #nav .in{gap:0}
+  #nav .nb[data-v="foryou"]{flex:1.55;white-space:nowrap}
   #bar .binfo{touch-action:pinch-zoom}
   .feed-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));touch-action:pan-y pinch-zoom}
   .feed-tab{min-width:0;padding-right:6px}
