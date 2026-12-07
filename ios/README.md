@@ -29,8 +29,8 @@ import the backup in the standalone build. The Keychain token is retained.
   iPhone URLSession to Yandex over HTTPS. Audio comes directly from Yandex CDN.
 - Uploads, replacements, renames, covers, imports and exports remain local.
 - Downloads go to Documents/Downloads and open the iOS share sheet.
-- Desktop wallpaper reporting is disabled. Shared server replacements and
-  multiuser moderation remain desktop/server features.
+- Desktop wallpaper reporting and the website-only moderation dashboard are
+  not part of the native iPhone app.
 - The native bridge is restricted to the bundled loopback origin. External API
   destinations are allowlisted and require HTTPS; TLS validation is unchanged.
 - Unknown API routes fail explicitly and never proxy to an external UI host.
