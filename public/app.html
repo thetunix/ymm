@@ -26,8 +26,9 @@
     <div class="side-pins" id="sidepins" aria-label="Закреплённое"></div>
     <button class="side-liked" data-v="library"><img src="/img/heart.png" alt=""><span><b>Мне нравится</b><small>Плейлист</small></span></button>
     <div class="grow"></div>
-    <div class="navi" data-v="settings"><span class="ic" data-i="settings"></span> Настройки</div>
-    <div class="profile-wrap" id="profileWrap">
+    <div class="side-fixed-footer" id="sideFixedFooter">
+      <div class="navi" data-v="settings"><span class="ic" data-i="settings"></span> Настройки</div>
+      <div class="profile-wrap" id="profileWrap">
       <div class="profile-menu" id="profileMenu" role="menu" aria-hidden="true">
         <button type="button" class="profile-menu-item danger" role="menuitem" onclick="openLogoutConfirm(event)"><span class="ic" data-i="logout"></span><span>Выйти</span></button>
       </div>
@@ -37,6 +38,7 @@
           <div class="nm" id="sidenm">—</div>
           <a id="sidepl" class="profile-plus" target="_blank" rel="noreferrer noopener" href="https://plus.yandex.ru/" aria-label="Открыть Яндекс Плюс" hidden><span class="profile-plus-mark"><span class="ic" data-i="plusBrand"></span></span><span>Плюс</span></a>
         </div>
+      </div>
       </div>
     </div>
   </nav>

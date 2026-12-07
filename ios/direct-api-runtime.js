@@ -101,6 +101,7 @@
       if(p==='/api/playlist/name'){const b=body();return response(200,{ok:await catalog.renamePlaylist(token,uid,String(b.kind).split(':').pop(),b.title)});}
       if(p==='/api/playlist/delete')return response(200,{ok:await catalog.deletePlaylist(token,uid,String(body().kind).split(':').pop())});
       if(p==='/api/playlist/add')return response(200,{ok:await catalog.addToPlaylist(token,uid,String(q.get('kind')||'').split(':').pop(),q.get('track'),q.get('album')||'')});
+      if(p==='/api/playlist/remove')return response(200,{ok:await catalog.removeFromPlaylist(token,uid,String(q.get('kind')||'').split(':').pop(),q.get('index'))});
       if(p==='/api/library/entities'){const [albums,artists,playlists]=await Promise.all(['album','artist','playlist'].map(type=>catalog.likedEntityIds(token,uid,type)));return result({albums,artists,playlists});}
       if(p==='/api/entity/like')return response(200,{ok:await catalog.setEntityLike(token,uid,q.get('type'),id,method!=='DELETE'),liked:method!=='DELETE'});
       if(p==='/api/entity/dislike')return response(200,{ok:await catalog.setEntityDislike(token,uid,q.get('type'),id,method!=='DELETE'),disliked:method!=='DELETE'});

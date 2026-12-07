@@ -4302,3 +4302,22 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
 @media(prefers-reduced-motion:reduce){
   .settings-section,.settings-filter,.settings-search,.settings-reset{transition:none!important}
 }
+
+
+/* Keep settings and account controls pinned above the scrollable playlist list. */
+#side{overflow-y:auto;overscroll-behavior:contain}
+#side .side-fixed-footer{
+  position:sticky;
+  bottom:0;
+  z-index:24;
+  flex:0 0 auto;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  margin-top:auto;
+  padding-top:10px;
+  background:linear-gradient(180deg,rgba(0,0,0,0) 0%,#000 14px,#000 100%);
+}
+#side .side-fixed-footer .navi{flex:0 0 auto}
+#side .side-fixed-footer .profile-wrap{flex:0 0 auto}
+#side .side-fixed-footer #profileMenu{z-index:26}
