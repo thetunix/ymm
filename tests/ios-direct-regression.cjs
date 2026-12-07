@@ -9,7 +9,7 @@ request:async(url,o)=>{calls.push({url,...o});if(url==='https://storage.mds.yand
 if(new URL(url).pathname.endsWith('/lyrics'))result={downloadUrl:'https://storage.mds.yandex.net/fixture-lyrics'};
 else if(url.includes('/account/status'))result={account:{uid:42,login:'fixture'},plus:{hasPlus:true}};
 else if(new URL(url).pathname.endsWith('/likes/tracks'))result={library:{tracks:Array.from({length:320},(_,i)=>({id:i+1}))}};
-else if(url.endsWith('/tracks'))result=new URLSearchParams(o.body).get('track-ids').split(',').map(id=>({id,title:'Track',coverUri:'avatars.yandex.net/%%',artists:[]}));
+else if(url.endsWith('/tracks'))result=new URLSearchParams(o.body).get('track-ids').split(',').map(id=>({id,title:'Track',coverUri:'avatars.yandex.net/%%',artists:[],albums:[{id:789}]}));
 else if(url.endsWith('/playlists/9'))result={revision:7,tracks:[{track:{id:1}},{track:{id:2}},{track:{id:3}}]};
 else if(url.includes('/rotor/station/'))result={sequence:[{track:{id:2,title:'Wave'}}]};
 else if(url.includes('/play-audio'))result='ok';
@@ -43,6 +43,11 @@ assert.equal(calls.at(-1).method,'POST');
 const submitted=new URLSearchParams(calls.at(-1).body);
 assert.equal(submitted.get('track-id'),'123');assert.equal(submitted.get('total-played-seconds'),'42');
 assert.equal(submitted.get('uid'),'42');
+const fallback=await w.ymmDirectApi('/api/history/playback',{method:'POST',
+  body:JSON.stringify({...playback,trackId:'987654',albumId:''})});
+assert.equal(fallback.status,200);
+assert(calls.at(-2).url.endsWith('/tracks'));
+assert.equal(new URLSearchParams(calls.at(-1).body).get('album-id'),'789');
 assert.equal(await w.ymmDirectStream('2'),'https://audio.example/2');
 assert.equal((await(await w.ymmDirectApi('/api/wave')).json()).items[0].id,'2');
 assert(calls.at(-1).url.includes('/rotor/station/'));

@@ -1182,6 +1182,7 @@ function showSettings(){
     '<div class="settings-empty" id="settingsEmpty" hidden><span class="ic" data-i="search"></span><b>Ничего не найдено</b><small>Измени запрос или выбери другую категорию.</small></div></div></div>';
   if(window.ymmIOS&&typeof window.ymmIOS.configureServer==='function'){var serverButton=document.createElement('button');serverButton.type='button';serverButton.className='settings-reset';serverButton.textContent='Сервер приложения';serverButton.onclick=function(){window.ymmIOS.configureServer();};c.querySelector('.settings-intro').appendChild(serverButton);}
   if(window.ymmDirect){var diagnosticsButton=document.createElement('button');diagnosticsButton.type='button';diagnosticsButton.className='settings-reset';diagnosticsButton.textContent='Сохранить диагностику воспроизведения';diagnosticsButton.onclick=exportPlaybackDiagnostics;c.querySelector('.settings-intro').appendChild(diagnosticsButton);}
+  if(window.ymmAppUpdates)window.ymmAppUpdates.mount();
   paintIcons(c);applySettings();refreshZoomSettingsUi();initDesktopDataDirectory();initSettingsExperience(c);drawSettingsVisualizers(c);window.scrollTo(0,0);c.scrollTop=0;
 }
 
@@ -2016,7 +2017,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmIOS&&window.ymmIOS.appVersion||'0.6.7');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.6.8 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.6.8');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
@@ -2182,45 +2183,56 @@ function playbackEventId(){
   return hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
 }
 function beginPlaybackEvent(track){
-  var trackId=String(track&&track.id||''),albumId=String(track&&(track.albumId||(track.album&&track.album.id))||'');
-  if(!/^\d+$/.test(trackId)||!/^\d+$/.test(albumId)){
-    console.warn('[YMM history] playback event skipped: missing Yandex track/album id',{trackId:trackId,albumId:albumId});
-    return;
-  }
-  playbackEvent={trackId:trackId,albumId:albumId,playId:playbackEventId(),
-    timestamp:new Date().toISOString(),durationHint:Number(track.durationMs)/1000||0,fromWave:waveMode,local:false,played:0,sample:null};
+  const trackId=String(track&&track.id||'');
+  if(!/^\d+$/.test(trackId))return;
+  const album=String(track.albumId||(track.album&&track.album.id)||'');
+  playbackEvent={trackId,albumId:/^\d+$/.test(album)?album:'',playId:playbackEventId(),
+    timestamp:new Date().toISOString(),durationHint:Number(track.durationMs)/1000||0,fromWave:waveMode,
+    local:false,played:0,lastQueued:0,sample:null};
 }
 function samplePlayback(element){
   if(!playbackEvent||element.seeking)return;
   const now=performance.now(),position=element.currentTime||0,prior=playbackEvent.sample;
   if(prior){
     const elapsed=position-prior.position;
-    const expected=(now-prior.now)/1000*element.playbackRate;
+    const expected=(now-prior.now)/1000*(Number(element.playbackRate)||1);
     if(elapsed>0&&elapsed<=expected+.35)playbackEvent.played+=elapsed;
   }
   playbackEvent.sample={position,now};
   playbackEvent.local=playbackEvent.local||element.src.startsWith('blob:');
 }
-function finishPlaybackEvent(){
+function checkpointPlayback(force,keepalive){
   const event=playbackEvent;
-  if(!event)return;
-  if(!audio.paused)samplePlayback(audio);
-  playbackEvent=null;
-  const duration=Math.round(Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:event.durationHint);
-  const played=Math.round(event.played);
-  if(!duration||played<1)return;
-  delete event.sample;
-  delete event.durationHint;
-  event.duration=duration;
-  event.played=Math.min(duration,played);
-  event.position=Math.min(duration,Math.round(audio.currentTime||0));
-  fetch('/api/history/playback',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(event)})
-    .then(function(response){
-      if(response.ok){_feedAll=null;console.info('[YMM history] listening event accepted',event.trackId);}
-      else response.clone().text().then(function(body){console.error('[YMM history] server rejected listening event',response.status,body);}).catch(function(){console.error('[YMM history] server rejected listening event',response.status);});
-    }).catch(function(error){console.error('[YMM history] failed to send listening event',error);});
+  if(!event||window.ymmAndroid||!window.ymmListeningHistory||!me||!me.uid)return;
+  const duration=Math.min(86400,Math.round(Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:event.durationHint));
+  const played=Math.min(duration,Math.round(event.played));
+  if(!duration||played<1||played-event.lastQueued<(force?1:25))return;
+  event.lastQueued=played;
+  window.ymmListeningHistory.enqueue(String(me.uid),{
+    trackId:event.trackId,albumId:event.albumId,playId:event.playId,timestamp:event.timestamp,
+    duration,played,position:Math.max(0,Math.min(duration,Math.round(audio.currentTime||0))),
+    fromWave:event.fromWave,local:event.local
+  },keepalive);
 }
-window.addEventListener('pagehide',finishPlaybackEvent);
+function finishPlaybackEvent(){
+  if(!playbackEvent)return;
+  if(!audio.paused)samplePlayback(audio);
+  checkpointPlayback(true,true);
+  playbackEvent=null;
+}
+window.addEventListener('pagehide',function(){
+  if(playbackEvent&&!audio.paused)samplePlayback(audio);
+  checkpointPlayback(true,true);
+});
+document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState==='hidden')checkpointPlayback(true,true);
+});
+window.addEventListener('ymm-history-synced',function(){
+  _feedAll=null;
+  for(const key of apiReadCache.keys()){
+    if(/^\/api\/(history|feed)(\?|$)/.test(key))apiReadCache.delete(key);
+  }
+});
 async function prefetchQueuePage(){
   if(waveMode||!queuePager||queuePageBusy)return [];
   queuePageBusy=true;
@@ -2596,7 +2608,7 @@ function attachAudio(a){
   samplePlayback(a);audioStablePosition=a.currentTime||0;
   playerAudioStarted();clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);audioSkipPendingId='';var current=cur_track();if(current)failedTrackIds.delete(String(current.id));lastAudioProgress=a.currentTime||0;lastAudioProgressAt=Date.now();startDesktopProgress();setupMS();});
   a.addEventListener('seeking',function(){if(a===audio){if(playbackEvent)playbackEvent.sample=null;cancelPlayerFade();}});
-  a.addEventListener('pause',function(){if(a!==audio||!a.paused)return;if(playbackEvent){samplePlayback(a);playbackEvent.sample=null;finishPlaybackEvent();}setPP(false);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(false);if('mediaSession'in navigator)navigator.mediaSession.playbackState='paused';
+  a.addEventListener('pause',function(){if(a!==audio||!a.paused)return;if(playbackEvent){samplePlayback(a);playbackEvent.sample=null;checkpointPlayback(true);}setPP(false);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(false);if('mediaSession'in navigator)navigator.mediaSession.playbackState='paused';
     // A hardware pause (headphones, lock screen, Control Center) is a real user
     // pause, not a failed stream. Retrying here made the timer advance silently.
     // Network stalls are handled by waiting/stalled/error handlers instead.
@@ -2607,7 +2619,7 @@ function attachAudio(a){
   a.addEventListener('loadedmetadata',function(){if(a!==audio)return;refreshPlaybackProgress();updatePos();});
   a.addEventListener('durationchange',function(){if(a!==audio)return;refreshPlaybackProgress();updatePos();});
   a.addEventListener('timeupdate',function(){if(a!==audio)return;const ct=audio.currentTime||0;if(ct>lastAudioProgress+.2){lastAudioProgress=ct;lastAudioProgressAt=Date.now();if(ct-audioStablePosition>=3)audioRecoverCount=0;clearTimeout(audioWaitTimer);}
-    if(!a.paused)samplePlayback(a);
+    if(!a.paused){samplePlayback(a);if(playbackEvent&&playbackEvent.played-playbackEvent.lastQueued>=25)checkpointPlayback(false);}
     refreshUpcomingDirectStream(a);
     playerAudioTick();
     refreshPlaybackProgress();
@@ -3698,6 +3710,7 @@ function cur_track(){return queue[qi]||null;}
 (async function init(){
   paintIcons(document);setSrcTabs();
   try{const d=await jget('/api/me');me=d.me;const nm=me.name||me.login||'?';$('sidenm').textContent=nm;$('sidefoot').setAttribute('aria-label','Открыть меню профиля '+nm);if(me.avatar){$('ava2').innerHTML='<img src="'+esc(me.avatar)+'" alt="">';}else{$('ava2').textContent=(nm[0]||'?').toUpperCase();}if(me.plus){$('sidepl').hidden=false;$('sidefoot').classList.add('plus');}}catch(e){}
+  if(me&&me.uid&&window.ymmListeningHistory&&!window.ymmAndroid)window.ymmListeningHistory.useAccount(String(me.uid));
   if(window.ymmDirect&&me&&me.uid){
     LY_SOURCE_MAP_KEY='ymm.lyrics.source.map.'+String(me.uid);LY_CUSTOM_MAP_KEY='ymm.lyrics.custom.map.'+String(me.uid);
     try{lySourceMap=JSON.parse(localStorage.getItem(LY_SOURCE_MAP_KEY)||'{}');}catch(_){lySourceMap={};}

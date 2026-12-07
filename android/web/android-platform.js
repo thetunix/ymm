@@ -1,0 +1,37 @@
+(function(){
+  'use strict';
+  const bridge=window.ymmNativePlatform;
+  if(!bridge)return;
+
+  const pending=new Map();
+  let nextId=0;
+  bridge.onmessage=function(event){
+    let result;
+    try{result=JSON.parse(event.data);}catch(_){return;}
+    const run=pending.get(result.id);
+    if(run){pending.delete(result.id);clearTimeout(run.timer);run.resolve(result);}
+  };
+  function call(command,version){
+    return new Promise(function(resolve,reject){
+      const id=String(++nextId);
+      const timer=setTimeout(function(){
+        pending.delete(id);reject(Error('Устройство не ответило'));
+      },command==='insets'?5000:240000);
+      pending.set(id,{resolve,timer});
+      bridge.postMessage(JSON.stringify({id,command,version}));
+    });
+  }
+  function setInsets(values){
+    const style=document.documentElement.style;
+    ['top','bottom','left','right'].forEach(function(side,i){
+      const value=Number(values[i]);
+      if(Number.isFinite(value)&&value>=0)style.setProperty('--android-inset-'+side,value+'px');
+    });
+  }
+  window.ymmPlatform=Object.freeze({
+    setInsets,
+    stageUpdate:version=>call('stageUpdate',version),
+    installUpdate:version=>call('installUpdate',version),
+  });
+  call('insets').then(result=>{if(result.ok)setInsets(result.insets);}).catch(function(){});
+})();

@@ -5,6 +5,7 @@ const path = require("path");
 const cfg = require("../config");
 const { send, imgType } = require("../http");
 const { db } = require("../store");
+const { version } = require("../../package.json");
 
 let vibeShaderSource = null;
 
@@ -12,7 +13,7 @@ async function handle(ctx) {
   const { req, res, u, p } = ctx;
 
   if (p === "/api/health") {
-    send(res, 200, { ok: true, sessions: Object.keys(db.sessions).length, replacements: Object.keys(db.replacements).length, renames: Object.keys(db.renames).length, covers: Object.keys(db.covers).length, uploads: Object.keys(db.uploads).length });
+    send(res, 200, { ok: true, version, sessions: Object.keys(db.sessions).length, replacements: Object.keys(db.replacements).length, renames: Object.keys(db.renames).length, covers: Object.keys(db.covers).length, uploads: Object.keys(db.uploads).length });
     return true;
   }
 

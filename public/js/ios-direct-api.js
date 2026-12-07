@@ -970,6 +970,23 @@ function lyricsResult(source, raw, plain) {
 }
 
 
+"use strict";
+
+async function reportCatalogPlayback(catalog, token, uid, event) {
+  if (!event.albumId) {
+    const [track] = await catalog.getTracks(token, [event.trackId]);
+    if (!track || !track.albumId) {
+      const error = new Error("У трека нет альбома для истории");
+      error.status = 404;
+      throw error;
+    }
+    event = { ...event, albumId: track.albumId };
+  }
+  return catalog.reportPlayback(token, uid, event);
+}
+
+
+
 
   function response(status,body){return {status,body,ok:status>=200&&status<300,json:async()=>body,text:async()=>JSON.stringify(body)};}
   function page(items,q){
@@ -1082,10 +1099,10 @@ function lyricsResult(source, raw, plain) {
       if(p==='/api/history/playback'&&method==='POST'){
         const b=body(),trackId=String(b.trackId||''),albumId=String(b.albumId||''),playId=String(b.playId||''),timestamp=Date.parse(b.timestamp);
         const {duration,played,position}=b;
-        if(!uid||!/^\d{1,20}$/.test(trackId)||!/^\d{1,20}$/.test(albumId)||! /^[a-f0-9-]{36}$/i.test(playId)||
+        if(!uid||!/^\d{1,20}$/.test(trackId)||(albumId&&!/^\d{1,20}$/.test(albumId))||!/^[a-f0-9-]{36}$/i.test(playId)||
           !Number.isFinite(timestamp)||![duration,played,position].every(n=>Number.isInteger(n)&&n>=0&&n<=86400)||
           duration===0||played===0||position>duration)return response(400,{ok:false,error:'invalid playback event'});
-        const ok=await catalog.reportPlayback(token,uid,{trackId,albumId,playId,duration,played,position,
+        const ok=await reportCatalogPlayback(catalog,token,uid,{trackId,albumId,playId,duration,played,position,
           timestamp:new Date(timestamp).toISOString(),fromWave:b.fromWave===true,local:b.local===true});
         return response(ok?200:502,{ok});
       }
