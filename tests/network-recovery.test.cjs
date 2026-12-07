@@ -56,6 +56,7 @@ test("a stalled audio lookup can retry, never plays the old source, and ignores 
   Object.assign(context, {
     audio,
     playbackWanted: true,
+    IS_IOS: true,
     cur_track: () => ({ id: "5" }),
     requestAudioPlay: () => urls.push(audio.src),
     scheduleAudioRecovery: reason => retried.push(reason),
@@ -81,4 +82,38 @@ test("a stalled audio lookup can retry, never plays the old source, and ignores 
   await flush();
   assert.deepEqual(urls, ["https://fixture/new"]);
   assert.equal(context.streamUrl("5"), "https://fixture/new");
+});
+
+test("iOS refreshes the next signed link shortly before handoff, once per upcoming track", () => {
+  const calls = [];
+  let upcoming = "2";
+  const current = { id: "1" };
+  const ctx = vm.createContext({
+    IS_IOS: true, window: { ymmDirectStream() {} }, navigator: { onLine: true },
+    ensureDirectStream(id) { calls.push(id); return Promise.resolve(); },
+    upcomingId: () => upcoming, cur_track: () => current,
+  });
+  vm.runInContext(cut("function prewarmPlayableSource(", "function preloadNext("), ctx);
+  ctx.refreshUpcomingDirectStream({ duration: 180, currentTime: 121 });
+  ctx.refreshUpcomingDirectStream({ duration: 180, currentTime: 164 });
+  ctx.refreshUpcomingDirectStream({ duration: 180, currentTime: 166 });
+  upcoming = "3";
+  ctx.refreshUpcomingDirectStream({ duration: 180, currentTime: 167 });
+  assert.deepEqual(calls, ["2", "3"]);
+});
+
+test("audio lookup starts before the outgoing fade completes", () => {
+  const calls = [];
+  let finishFade;
+  const ctx = vm.createContext({
+    queue: [{ id: "1" }, { id: "2" }],
+    prewarmPlayableSource(id) { calls.push("prepare:" + id); },
+    transitionPlayerTrack(start) { finishFade = start; },
+    playAtNow(i) { calls.push("play:" + i); },
+  });
+  vm.runInContext(cut("function playAt(i){", "async function playAtNow("), ctx);
+  ctx.playAt(1);
+  assert.deepEqual(calls, ["prepare:2"]);
+  finishFade();
+  assert.deepEqual(calls, ["prepare:2", "play:1"]);
 });
