@@ -7,7 +7,12 @@ let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let config = WKWebViewConfiguration()
 config.mediaTypesRequiringUserActionForPlayback = []
-let setup = #"""
+guard let uiPort = UInt16(ProcessInfo.processInfo.environment["YMM_WEBKIT_UI_PORT"] ?? ""),
+      let mediaPort = UInt16(ProcessInfo.processInfo.environment["YMM_WEBKIT_MEDIA_PORT"] ?? ""),
+      uiPort > 0, mediaPort > 0, uiPort != mediaPort else {
+    fatalError("WebKit fixture needs two distinct loopback ports")
+}
+let setup = "window.__fixtureMediaOrigin='http://127.0.0.1:\(mediaPort)';\n" + #"""
 window.__pageErrors=[];window.addEventListener('error',e=>__pageErrors.push(e.message));window.addEventListener('unhandledrejection',e=>__pageErrors.push(String(e.reason)));
 window.__nativeActivations=0;
 window.ymmIOS={audioRoutes:true,audioSessionOwner:'webkit',nativeGlass:false,appVersion:'WebKit fixture',haptic(){},chrome(){},notify(){},audioRoute(){},routePicker(){},activateAudio(id){
@@ -34,7 +39,7 @@ let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 390, height: 844), configur
 let window = NSWindow(contentRect: web.frame, styleMask: [.titled], backing: .buffered, defer: false)
 window.contentView = web
 window.orderFrontRegardless()
-web.load(URLRequest(url: URL(string: "http://127.0.0.1:18740/app.html")!))
+web.load(URLRequest(url: URL(string: "http://127.0.0.1:\(uiPort)/app.html")!))
 var stage = 0, ticks = 0, busy = false, pausedPosition = 0.0, traceInjected = false
 func fail(_ message: String) -> Never { fputs("FAIL WebKit playback: \(message)\n", stderr); exit(1) }
 let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
@@ -51,7 +56,7 @@ let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             stage = 1
             web.evaluateJavaScript(#"""
             window.ymmDirect={};
-            window.ymmDirectStream=()=>Promise.resolve('http://127.0.0.1:18741/fixture.wav');
+            window.ymmDirectStream=()=>Promise.resolve(window.__fixtureMediaOrigin+'/fixture.wav');
             playQueue([{id:'900001',title:'WebKit fixture',artist:'Local test',durationMs:20000}],0);
             openFull(false);
             window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'route',id:'fixture-bt',name:'EW75',kind:'BluetoothA2DPOutput'}}));
@@ -93,7 +98,7 @@ let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             stage = 7
             web.evaluateJavaScript("""
             ymmEqualizer.profile().enabled=true;
-            window.ymmDirectStream=()=>Promise.resolve('http://127.0.0.1:18741/no-cors.wav');
+            window.ymmDirectStream=()=>Promise.resolve(window.__fixtureMediaOrigin+'/no-cors.wav');
             playQueue([{id:'900002',title:'CDN without CORS',durationMs:20000}],0);
             """, completionHandler: nil)
         } else if stage == 7 && position > 1 && state["fx"] as? String == "none" && state["paused"] as? Bool == false {

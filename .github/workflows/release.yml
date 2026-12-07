@@ -250,19 +250,26 @@ jobs:
           swiftc ios/Sources/BundledUI.swift tests/bundled-ui/main.swift -o build-test-bundled-ui
           ./build-test-bundled-ui ios/Resources/WebUI
           python3 scripts/build-webkit-playback-fixture.py
-          swiftc tests/webkit-playback/main.swift -framework AppKit -framework WebKit -o WebKitPlaybackTest
-          python3 scripts/serve-webkit-fixture.py 18740 build/webkit-fixture > webkit-http.log 2>&1 &
+          probe=build/WebKitPlaybackTest.app/Contents/MacOS/WebKitPlaybackTest
+          swiftc tests/webkit-playback/main.swift -framework AppKit -framework WebKit -o "$probe"
+          python3 scripts/serve-webkit-fixture.py 0 build/webkit-fixture > webkit-http.log 2>&1 &
           fixture_pid=$!
-          python3 scripts/serve-webkit-fixture.py 18741 build/webkit-fixture > webkit-media-http.log 2>&1 &
+          python3 scripts/serve-webkit-fixture.py 0 build/webkit-fixture > webkit-media-http.log 2>&1 &
           media_fixture_pid=$!
           trap 'kill "$fixture_pid" "$media_fixture_pid" 2>/dev/null || true' EXIT
-          for fixture in http://127.0.0.1:18740/app.html http://127.0.0.1:18741/fixture.wav; do
-            if ! curl --noproxy '*' --fail --silent --show-error --connect-timeout 2 --max-time 4 --retry 8 --retry-all-errors --retry-delay 1 --output /dev/null "$fixture"; then
-              cat webkit-http.log webkit-media-http.log
-              exit 1
-            fi
+          for attempt in {1..20}; do
+            if [ -s webkit-http.log ] && [ -s webkit-media-http.log ]; then break; fi
+            sleep 0.25
           done
-          ./WebKitPlaybackTest
+          ui_port=$(head -n 1 webkit-http.log)
+          media_port=$(head -n 1 webkit-media-http.log)
+          if ! [[ "$ui_port" =~ ^[0-9]+$ && "$media_port" =~ ^[0-9]+$ ]]; then
+            cat webkit-http.log webkit-media-http.log
+            exit 1
+          fi
+          curl --noproxy '*' --fail --silent --show-error --max-time 5 --output /dev/null "http://127.0.0.1:$ui_port/app.html"
+          curl --noproxy '*' --fail --silent --show-error --max-time 5 --output /dev/null "http://127.0.0.1:$media_port/fixture.wav"
+          YMM_WEBKIT_UI_PORT="$ui_port" YMM_WEBKIT_MEDIA_PORT="$media_port" "$probe"
       - name: Generate app icons and Xcode project
         run: |
           swift scripts/generate-ios-icons.swift ios/Resources/Assets.xcassets
