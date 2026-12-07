@@ -62,6 +62,7 @@ final class NativeChrome: NSObject {
         title.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15, weight: .semibold), maximumPointSize: 19)
         title.adjustsFontForContentSizeCategory = true
         title.textColor = .label
+        title.lineBreakMode = .byTruncatingTail
         artist.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 12), maximumPointSize: 16)
         artist.adjustsFontForContentSizeCategory = true
         artist.textColor = .secondaryLabel
@@ -73,9 +74,19 @@ final class NativeChrome: NSObject {
         let openGesture = UITapGestureRecognizer(target: self, action: #selector(openPlayer))
         openGesture.cancelsTouchesInView = false
         mini.addGestureRecognizer(openGesture)
+        for direction: UISwipeGestureRecognizer.Direction in [.left, .right, .up] {
+            let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swipePlayer))
+            swipe.direction = direction
+            mini.addGestureRecognizer(swipe)
+        }
         configure(like, symbol: "heart", label: "Мне нравится", command: "like")
         configure(play, symbol: "play.fill", label: "Воспроизведение", command: "play")
-        let items = [("home", "sparkles", "Главное"), ("search", "magnifyingglass", "Поиск"), ("mytracks", "arrow.left.arrow.right", "Замены"), ("library", "heart", "Коллекция"), ("settings", "slider.horizontal.3", "Настройки")]
+        let items = [
+            ("home", "sparkles", "Главное"), ("search", "magnifyingglass", "Поиск"),
+            ("mytracks", "arrow.left.arrow.right", "Замены"), ("library", "heart", "Коллекция"),
+            ("foryou", "chart.line.uptrend.xyaxis", "Для вас и Тренды"),
+            ("settings", "slider.horizontal.3", "Настройки")
+        ]
         for (key, symbol, label) in items {
             let button = UIButton(type: .system)
             configure(button, symbol: symbol, label: label, command: key)
@@ -95,6 +106,15 @@ final class NativeChrome: NSObject {
         let point = gesture.location(in: mini.contentView)
         guard !like.frame.contains(point), !play.frame.contains(point) else { return }
         action?("openPlayer")
+    }
+
+    @objc private func swipePlayer(_ gesture: UISwipeGestureRecognizer) {
+        switch gesture.direction {
+        case .left: action?("next")
+        case .right: action?("prev")
+        case .up: action?("openPlayer")
+        default: break
+        }
     }
 
     func update(_ state: [String: Any]) {

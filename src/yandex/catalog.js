@@ -143,6 +143,14 @@ async function refreshEditorialArtwork(token, card) {
   Object.assign(card, await entry.pending);
 }
 
+function musicPromotionUrl(value) {
+  try {
+    const url = new URL(value || "/", "https://music.yandex.ru");
+    if (url.protocol === "https:" || url.protocol === "http:") return url.href;
+  } catch (_) {}
+  return "";
+}
+
 function normLandingEntity(entity) {
   if (!entity) return null;
   const raw = entity.data || {};
@@ -192,7 +200,7 @@ function normLandingEntity(entity) {
       title: raw.title || raw.heading || "Интересно сейчас",
       subtitle: raw.subtitle || raw.heading || "Яндекс Музыка",
       cover: cover(raw.image, "400x400"),
-      url: raw.url ? "https://music.yandex.ru" + raw.url : "https://music.yandex.ru/",
+      url: musicPromotionUrl(raw.url),
     };
   }
 
@@ -513,17 +521,15 @@ async function artistAlbums(token, id, page = 0, pageSize = 50) {
     params: { page: currentPage, "page-size": size, "sort-by": "year" },
   });
   const rawAll = Array.isArray(r) ? r : ((r && (r.albums || r.results)) || []);
-  const hasArtistList = rawAll.some(a => a && Array.isArray(a.artists) && a.artists.length);
-  const raw = hasArtistList
-    ? rawAll.filter(a => a && Array.isArray(a.artists) && a.artists.some(x => x && String(x.id) === String(id)))
-    : rawAll;
+  const raw = rawAll.filter(a => a && (!Array.isArray(a.artists) || !a.artists.length ||
+    a.artists.some(artist => artist && String(artist.id) === String(id))));
   const pager = (!Array.isArray(r) && r && r.pager) || {};
   const total = Number(pager.total || pager.totalCount || 0);
   const perPage = Number(pager.perPage || pager.pageSize || size);
   return {
     items: raw.map(normAlbum).filter(Boolean),
     total,
-    hasMore: total ? (currentPage + 1) * perPage < total : raw.length >= size,
+    hasMore: total ? (currentPage + 1) * perPage < total : rawAll.length >= size,
   };
 }
 async function albumWithTracks(token, id) {
