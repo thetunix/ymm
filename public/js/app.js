@@ -151,6 +151,8 @@ audio.preload='auto';
 let nextA=null, nextId=null, _saveT=0;
 const desktopPlayer=Boolean(window.ymmDesktop);
 const rustDesktop=Boolean(window.ymmDesktop&&window.ymmDesktop.isTauri);
+// The website keeps its moderation dashboard; native mobile clients are device-only.
+const nativeMobileApp=Boolean(window.ymmIOS||window.ymmAndroid);
 let desktopUiSleeping=false,desktopSleepTimer=0;
 function scheduleDesktopSleep(){
   if(!rustDesktop)return;
@@ -879,6 +881,8 @@ function setSearchShell(on){const main=$('main');if(main)main.classList.toggle('
 function setLikedShell(on){const main=$('main');if(main)main.classList.toggle('liked-mode',!!on);if(on)setMobilePageTop('#343436');}
 function setArtistShell(on){const main=$('main');if(main)main.classList.toggle('artist-mode',!!on);setMobilePageTop('#0c0c0c');}
 function route(v){
+  // Moderation is a website-only feature, never expose it in native mobile apps.
+  if(nativeMobileApp&&v==='moderation')v='home';
   // Do not carry a bright album/artist dominant colour into the next page's
   // mobile safe-area chrome while that page is still loading its own artwork.
   setMobilePageTop('#0c0c0c');
@@ -1109,7 +1113,7 @@ function showSettings(){
         settingRange('lysmooth','Плавность прокрутки','Длительность перехода к новой строке',50,3000,25,' мс')+
         settingRange('flygap','Расстояние от плеера до текста','Отступ между блоком обложки и колонкой текста',0,300,1,' %')+
         settingRange('lyvertical','Положение текста по вертикали','Отрицательное значение поднимает текст выше',-100,100,1,' %')+
-        settingSwitch('desktopLyrics','Показывать текст сразу на ПК','Открывает текст при входе в fullscreen')+
+        (desktopPlayer?settingSwitch('desktopLyrics','Показывать текст сразу на ПК','Открывает текст при входе в fullscreen'):'')+
       '</section>'+ 
       '<section class="settings-section" data-settings-category="appearance"><header><span class="ic" data-i="fullscreen"></span><div><h2>Телефон</h2><p>Fullscreen и нижняя панель</p></div></header>'+ 
         settingSwitch('playerHaptics','Виброотклик кнопок плеера',window.ymmIOS?'Нативный виброотклик iPhone при нажатии кнопок плеера':typeof navigator.vibrate==='function'?'Короткая вибрация при нажатии кнопок плеера':'В этом браузере вибрация сайтов не поддерживается. Safari на iPhone не предоставляет Vibration API')+
@@ -1137,14 +1141,14 @@ function showSettings(){
           {value:1,label:'Новый · цвет обложки и полоска сверху'},
           {value:0,label:'Классический · полоска под кнопками'}
         ]):'')+
-        settingSelect('desktopMaterial','Оформление окон Windows 11','Полупрозрачный фон вокруг блоков приложения и в заголовке',[
+        (desktopPlayer?settingSelect('desktopMaterial','Оформление окон Windows 11','Полупрозрачный фон вокруг блоков приложения и в заголовке',[
           {value:1, label:'Acrylic (полупрозрачный фон, как в Проводнике Windows 11)'},
           {value:2, label:'Mica (размытие обоев рабочего стола)'},
           {value:0, label:'Сплошной чёрный фон (без прозрачности)'}
-        ])+
-        settingSwitch('desktopFullTranslucent','Прозрачность всего фона (включая блоки)','Делает полупрозрачным весь фон приложения (поиск, страницы, боковое меню и плеер), а не только рамку вокруг')+
+        ]):'')+
+        (desktopPlayer?settingSwitch('desktopFullTranslucent','Прозрачность всего фона (включая блоки)','Делает полупрозрачным весь фон приложения (поиск, страницы, боковое меню и плеер), а не только рамку вокруг'):'')+
         (rustDesktop?'':settingSwitch('liquidGlass','Liquid Glass',window.ymmIOS&&window.ymmIOS.nativeGlass?'Системное стекло Apple для нативной нижней панели и уведомлений. Размытие обложки не меняется':'WebGL-преломление нижней панели. Для системного стекла Apple нужна новая IPA на iOS 26 или новее'))+
-        zoomSettingsMarkup()+
+        (nativeMobileApp?'':zoomSettingsMarkup())+
         dataDirectorySettingsMarkup()+
         settingSwitch('showBadges','Плашки ЗАМЕНА, ИМЯ и ОБЛ','Показывать служебные метки рядом с названием')+
         settingSwitch('showExplicit','Значок Explicit','Показывать предупреждение о ненормативной лексике')+
@@ -3432,7 +3436,7 @@ function refreshView(){const act=document.querySelector('#side [data-v].act,#nav
 
 /* ============ MODERATION ============ */
 function updateModBadge(n){var b=$('modcount');if(b){b.textContent=n>0?n:'';b.style.display=n>0?'':'none';}}
-async function showModeration(){setActive('moderation');const c=$('content');c.innerHTML='<div class="spin"></div>';
+async function showModeration(){if(nativeMobileApp){setActive('home');showHome();return;}setActive('moderation');const c=$('content');c.innerHTML='<div class="spin"></div>';
   try{const d=await jget('/api/admin/pending');const items=d.items||[];updateModBadge(items.length);
     let h='<h1 class="pt">Модерация</h1><p style="color:var(--mut);margin:-6px 0 14px">Заявок на рассмотрении: '+items.length+'</p>';
     if(!items.length){h+='<div class="empty">Заявок нет — всё чисто ✨</div>';c.innerHTML=h;return;}
@@ -3459,7 +3463,7 @@ async function modReject(pid){if(!confirm('Отклонить эту заявк�
 function cur_track(){return queue[qi]||null;}
 (async function init(){
   paintIcons(document);setSrcTabs();
-  try{const d=await jget('/api/me');me=d.me;const nm=me.name||me.login||'?';$('sidenm').textContent=nm;$('sidefoot').setAttribute('aria-label','Открыть меню профиля '+nm);if(me.avatar){$('ava2').innerHTML='<img src="'+esc(me.avatar)+'" alt="">';}else{$('ava2').textContent=(nm[0]||'?').toUpperCase();}if(me.plus){$('sidepl').hidden=false;$('sidefoot').classList.add('plus');}if(me.admin){var _nm=$('navmod');if(_nm)_nm.style.display='';updateModBadge(d.pending||0);}}catch(e){}
+  try{const d=await jget('/api/me');me=d.me;const nm=me.name||me.login||'?';$('sidenm').textContent=nm;$('sidefoot').setAttribute('aria-label','Открыть меню профиля '+nm);if(me.avatar){$('ava2').innerHTML='<img src="'+esc(me.avatar)+'" alt="">';}else{$('ava2').textContent=(nm[0]||'?').toUpperCase();}if(me.plus){$('sidepl').hidden=false;$('sidefoot').classList.add('plus');}if(me.admin&&!nativeMobileApp){var _nm=$('navmod');if(_nm)_nm.style.display='';updateModBadge(d.pending||0);}}catch(e){}
   if(window.ymmDirect&&me&&me.uid){
     LY_SOURCE_MAP_KEY='ymm.lyrics.source.map.'+String(me.uid);LY_CUSTOM_MAP_KEY='ymm.lyrics.custom.map.'+String(me.uid);
     try{lySourceMap=JSON.parse(localStorage.getItem(LY_SOURCE_MAP_KEY)||'{}');}catch(_){lySourceMap={};}
