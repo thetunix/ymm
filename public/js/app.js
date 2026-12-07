@@ -1572,7 +1572,7 @@ async function doSearch(v){setActive('search');setLikedShell(false);setSearchShe
 /* ---- ARTIST ---- */
 function openArtist(id){setHomeShell(false);setSearchShell(false);setLikedShell(false);setArtistShell(true);history.pushState(null,'','#artist/'+encodeURIComponent(id));renderArtist(id);}
 async function renderArtist(id){closeFull();setArtistShell(true);const c=$('content');c.innerHTML='<div class="spin"></div>';window.scrollTo(0,0);$('content').scrollTop=0;
-  try{const d=await jget('/api/artist?id='+encodeURIComponent(id));const a=d.info.artist;rememberArtist(a);
+  try{const d=await jget('/api/artist?id='+encodeURIComponent(id));const a=d.info.artist;rememberArtist(a);d.info.albums=await loadArtistReleaseAlbums(id,a.name,d.info.albums);
     _artistGallery=(a.photos&&a.photos.length?a.photos:[a.cover]).filter(Boolean);_artistGalleryIndex=0;
     if(window.innerWidth<900){renderArtistMobilePage(c,d,id);return;}
     const artistLiked=artistLikes.has(String(id)),artistPinned=artistPins.has(String(id));
@@ -3933,6 +3933,16 @@ function ownArtistAlbums(list,id,name){
     return names.indexOf(nm)>=0;
   });
   return out.length?out:(nm?[]:src);
+}
+
+// Brief artist info may contain only a stale/partial album list. Use the full direct-albums catalog for the latest-release card.
+async function loadArtistReleaseAlbums(id,name,fallback){
+  try{
+    var data=await jget('/api/artist/albums?id='+encodeURIComponent(id)+'&page=0&limit=100');
+    var full=ownArtistAlbums((data&&data.items)||[],id,name);
+    if(full.length)return full;
+  }catch(e){}
+  return ownArtistAlbums(fallback||[],id,name);
 }
 
 /* ---- release card / familiar v2 ---- */
