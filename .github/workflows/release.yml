@@ -242,6 +242,9 @@ jobs:
           mkdir -p ios/Resources
           ditto build/ios-shell ios/Resources/WebUI
       - name: Test bundled resources and real WebKit playback
+        env:
+          NO_PROXY: localhost,127.0.0.1
+          no_proxy: localhost,127.0.0.1
         run: |
           swiftc ios/Sources/YandexStreamResolver.swift tests/ios-stream/main.swift -o build-test-ios-stream
           ./build-test-ios-stream
@@ -254,7 +257,12 @@ jobs:
           python3 scripts/serve-webkit-fixture.py 18741 build/webkit-fixture > webkit-media-http.log 2>&1 &
           media_fixture_pid=$!
           trap 'kill "$fixture_pid" "$media_fixture_pid" 2>/dev/null || true' EXIT
-          python3 -c "import urllib.request,time; time.sleep(1); urllib.request.urlopen('http://127.0.0.1:18740/app.html'); urllib.request.urlopen('http://127.0.0.1:18741/fixture.wav')"
+          for fixture in http://127.0.0.1:18740/app.html http://127.0.0.1:18741/fixture.wav; do
+            if ! curl --noproxy '*' --fail --silent --show-error --connect-timeout 2 --max-time 4 --retry 8 --retry-all-errors --retry-delay 1 --output /dev/null "$fixture"; then
+              cat webkit-http.log webkit-media-http.log
+              exit 1
+            fi
+          done
           ./WebKitPlaybackTest
       - name: Generate app icons and Xcode project
         run: |
