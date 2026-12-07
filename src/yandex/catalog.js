@@ -772,7 +772,7 @@ async function removeFromPlaylist(token, uid, kind, position) {
     const error = new Error("Неверная позиция трека в плейлисте"); error.status = 400; throw error;
   }
   const playlistKind = String(kind || "");
-  if (!/^\\d+$/.test(playlistKind)) {
+  if (!/^\d+$/.test(playlistKind)) {
     const error = new Error("Неверный плейлист"); error.status = 400; throw error;
   }
   const pl = await api(token, "/users/" + uid + "/playlists/" + playlistKind);
