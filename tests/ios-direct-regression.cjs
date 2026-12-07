@@ -10,7 +10,7 @@ if(new URL(url).pathname.endsWith('/lyrics'))result={downloadUrl:'https://storag
 else if(url.includes('/account/status'))result={account:{uid:42,login:'fixture'},plus:{hasPlus:true}};
 else if(new URL(url).pathname.endsWith('/likes/tracks'))result={library:{tracks:Array.from({length:320},(_,i)=>({id:i+1}))}};
 else if(url.endsWith('/tracks'))result=new URLSearchParams(o.body).get('track-ids').split(',').map(id=>({id,title:'Track',coverUri:'avatars.yandex.net/%%',artists:[]}));
-else if(url.endsWith('/playlists/9'))result={revision:7};
+else if(url.endsWith('/playlists/9'))result={revision:7,tracks:[{track:{id:1}},{track:{id:2}},{track:{id:3}}]};
 else if(url.includes('/rotor/station/'))result={sequence:[{track:{id:2,title:'Wave'}}]};
 else if(url.includes('/play-audio'))result='ok';
 return {ok:true,status:200,body:JSON.stringify({result})};}
