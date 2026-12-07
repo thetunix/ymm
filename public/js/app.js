@@ -1480,7 +1480,7 @@ async function openPlaylist(id){setHomeShell(false);setSearchShell(false);setLik
   try{const base='/api/playlist?id='+encodeURIComponent(id),d=await jget(base+'&offset=0&limit=20');const items=d.items||[],total=Number.isFinite(Number(d.total))?Number(d.total):(meta.count||items.length);
     const cover=meta.cover||(items[0]&&items[0].cover)||'';
     c.innerHTML=plHeader(meta.title||'Плейлист',cover,total,'',false,id)+plWaveRow(id)+'<div id="lst"></div>';paintIcons(c);
-    const state=pagedTrackList($('lst'),d,function(offset){return jget(base+'&offset='+offset+'&limit=20');},{loadAll:function(){return jget(base).then(function(full){return full.items||[];});}});window._plq=state.items;window._playlistPageState=state;
+    const state=pagedTrackList($('lst'),d,function(offset){return jget(base+'&offset='+offset+'&limit=20');},{loadAll:function(){return jget(base).then(function(full){return full.items||[];});},bind:function(row,list,i){bindTrackRow(row,list,i);var more=row.querySelector('.mbtn');if(more)more.onclick=function(e){e.stopPropagation();openPlaylistTrackSheet(list[i],id,i,this);};}});window._plq=state.items;window._playlistPageState=state;
     if(cover)artColor(plCoverUrl(cover),function(col){setPlBg(col);setMobilePageTop(col);});
   }catch(e){c.innerHTML='<div class="empty">Не удалось открыть плейлист</div>';}
 }
@@ -2970,6 +2970,7 @@ document.addEventListener('touchcancel',function(){mobileTouch=null;},{passive:t
 
 /* ============ SHEET (track actions) ============ */
 let sheetTrack=null,sheetAnchor=null,sheetPlaylist=null,playlistPickerTrack=null;
+let playlistRemovalContext=null;
 function openSheetLegacy(t){if(!t)return;sheetTrack=t;
   const s=$('sheet'),qb=$('bqueue');if(qb)qb.classList.remove('on');
   s.classList.remove('queue-mode','shortcuts-mode');
@@ -3166,6 +3167,25 @@ function openPlaylistActions(id,anchor){
   if(popover){veil.classList.add('popover');var a=anchor.getBoundingClientRect(),r=s.getBoundingClientRect(),pad=12,left=Math.min(innerWidth-r.width-pad,Math.max(pad,a.right-r.width)),top=a.bottom+8;if(top+r.height>innerHeight-pad)top=Math.max(pad,a.top-r.height-8);s.style.left=left+'px';s.style.top=top+'px';s.style.right='auto';s.style.bottom='auto';s.style.transform='none';}
 }
 async function playlistItems(id){var d=await jget('/api/playlist?id='+encodeURIComponent(id));return d.items||[];}
+function openPlaylistTrackSheet(track,playlistId,index,anchor){
+  if(!track)return;
+  playlistRemovalContext={id:String(playlistId),index:Number(index)};
+  openSheet(track,anchor);
+  var sheet=$('sheet');
+  if(sheet)sheet.insertAdjacentHTML('beforeend',sit('trash','Убрать из плейлиста','act_remove_playlist_track',true));
+  paintIcons(sheet);
+}
+async function act_remove_playlist_track(){
+  var ctx=playlistRemovalContext;playlistRemovalContext=null;closeSheet();
+  if(!ctx)return;
+  try{
+    var result=await jaction('/api/playlist/remove?kind='+encodeURIComponent(String(ctx.id).split(':').pop())+'&index='+encodeURIComponent(ctx.index),'POST');
+    if(!result||!result.ok)throw new Error('Не удалось убрать трек');
+    toast('Трек удалён из плейлиста');
+    await openPlaylist(ctx.id);
+  }catch(error){toast(error.message||'Не удалось убрать трек из плейлиста');}
+}
+
 async function act_pl_play(){var p=sheetPlaylist;closeSheet();try{var items=await playlistItems(p.id);if(items.length)playQueue(items,0);else toast('Плейлист пуст');}catch(e){toast('Не удалось открыть плейлист');}}
 function act_pl_wave(){var p=sheetPlaylist;closeSheet();if(p)playPlaylistWave(p.id,p.title);}
 async function togglePlaylistPin(id,button){var on=!pinned('playlist',id),meta=pinMeta('playlist',id);try{await setPinItem(meta,on);}catch(e){toast('Не удалось изменить закрепление в Яндекс Музыке');return false;}if(button)button.classList.toggle('on',on);document.querySelectorAll('[data-pin-id="'+albumSel(id)+'"]').forEach(function(b){b.classList.toggle('on',on);});toast('Плейлист '+(meta.title||'')+(on?' закреплён в боковом меню':' откреплён'));return true;}
