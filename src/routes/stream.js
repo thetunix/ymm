@@ -12,6 +12,18 @@ const uncensored = require("../uncensored");
 
 async function handle(ctx) {
   const { req, res, p, s, u } = ctx;
+  if (p === "/api/uncensored/available" && req.method === "GET") {
+    if (!s) { send(res, 401, { ok: false, error: "auth" }); return true; }
+    const id = u.searchParams.get("id") || "";
+    if (!/^\d{1,20}$/.test(id)) { send(res, 400, { ok: false, error: "invalid track" }); return true; }
+    try {
+      send(res, 200, { ok: true, available: Boolean(await uncensored.findTrack(id)) });
+    } catch (error) {
+      log("uncensored lookup failed", id, error && error.message);
+      send(res, 503, { ok: false, error: "catalog unavailable" });
+    }
+    return true;
+  }
   const mStream = p.match(/^\/api\/stream\/(.+)$/);
   if (!mStream) return false;
 

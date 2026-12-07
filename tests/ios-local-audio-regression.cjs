@@ -20,8 +20,11 @@ await api.setRename('local-one','Renamed');assert.equal(api.list()[0].title,'Ren
 await api.setCover('local-one',Object.assign(new Blob(['image'],{type:'image/png'}),{name:'cover.png'}));
 assert(api.list()[0].cover.startsWith('blob:'));
 await api.exportBackup();assert(archiveEntries.some(e=>e.name==='audio/local-one.mp3'));
-await api.put('123',file);assert(api.list().some(t=>t.id==='123'));
+await api.put('123',file);assert(api.list().some(t=>t.id==='123'));assert(api.contains('123'));
+const firstRevision=api.revision('123');
+await api.put('123',file);assert.notEqual(api.revision('123'),firstRevision);
 await api.setEnabled('123',false);assert.equal(api.has('123'),false);
+await api.init('42');assert.equal(api.has('123'),false);assert(api.contains('123'));
 await api.setEnabled('123',true);assert.equal(api.has('123'),true);
 await api.deleteTrack('local-one');assert(!api.list().some(t=>t.id==='local-one'));
 await api.init('43');assert.equal(api.list().length,0);
