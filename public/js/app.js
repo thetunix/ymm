@@ -875,7 +875,7 @@ function openSearch(){
 document.querySelectorAll('[data-v]').forEach(el=>el.addEventListener('click',()=>el.dataset.v==='search'?openSearch():go(el.dataset.v)));
 const searchTrigger=$('search-trigger');if(searchTrigger)searchTrigger.addEventListener('click',openSearch);
 function setActive(v){document.querySelectorAll('#side [data-v],#nav .nb').forEach(function(e){
-  const active=e.dataset.v===v||(v==='trends'&&e.closest('#side')&&e.dataset.v==='foryou');
+  const active=e.dataset.v===v;
   e.classList.toggle('act',active);
   if(active)e.setAttribute('aria-current','page');else e.removeAttribute('aria-current');
 });}
@@ -889,14 +889,20 @@ function route(v){
   setMobilePageTop('#0c0c0c');
   setArtistShell(false);
   if(v==='wave'){history.replaceState(null,'','#home');v='home';}
+  if(v==='trends'){history.replaceState(null,'','#foryou/trends');v='foryou/trends';}
+  if(v==='foryou'||v==='foryou/trends'){
+    feedTab=v==='foryou/trends'?'trends':'personal';
+    showForYou();
+    return;
+  }
   setHomeShell(v==='home');
   setSearchShell(v==='search');
   setLikedShell(v==='library');
   if(v==='home')showHome();else if(v==='search')showSearch();
   else if(v==='library')showList('/api/library','Мне нравится');else if(v==='mytracks')showMyTracks();else if(v==='moderation')showModeration();
-  else if(v==='playlists')showPlaylists();else if(v==='foryou'){feedTab='personal';showForYou();}else if(v==='trends'){feedTab='trends';showForYou();}else if(v==='settings')showSettings();
+  else if(v==='playlists')showPlaylists();else if(v==='settings')showSettings();
   else showHome();
-  setActive(['home','search','library','mytracks','moderation','playlists','foryou','trends','settings'].includes(v)?v:'');}
+  setActive(['home','search','library','mytracks','moderation','playlists','settings'].includes(v)?v:'');}
 function go(v){if(location.hash!=='#'+v)history.pushState(null,'','#'+v);route(v);}
 function router(){var h=decodeURIComponent(location.hash.replace(/^#/,''));var m;
   if(m=h.match(/^artist\/(.+)/)){setHomeShell(false);setSearchShell(false);setLikedShell(false);setActive('');renderArtist(m[1]);return;}
@@ -1329,7 +1335,7 @@ function homeCoverStack(items,max){
   const covers=(items||[]).map(x=>x&&x.cover).filter(Boolean).slice(0,max||3);
   return '<span class="home-stack">'+(covers.length?covers.map(src=>'<img src="'+esc(src)+'" alt="">').join(''):'<span class="home-stack-ph">'+svg('wave')+'</span>')+'</span>';
 }
-function homeSelectFeed(mode){go(mode==='trends'?'trends':'foryou');}
+function homeSelectFeed(mode){feedSetTab(mode);}
 async function startHomeWave(force){
   const choice=currentWaveChoice(),ready=!force&&window._homeWaveStation===choice.id?(window._homeWave||[]):[];if(ready.length){waveStation=choice.id;window._homeWave=[];playQueue(ready,0,true);var readyContext=$('fcontext');if(readyContext&&choice.id!=='user:onyourwave')readyContext.textContent='Моя волна · '+choice.name;return;}
   const button=document.querySelector('.home-wave-title');if(button)button.classList.add('loading');
@@ -1994,7 +2000,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmIOS&&window.ymmIOS.appVersion||'0.6.0');}
+function appVersionLabel(){return 'YMM '+(window.ymmIOS&&window.ymmIOS.appVersion||'0.6.6');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
@@ -3840,10 +3846,11 @@ async function feedStyle(id){
   }catch(e){if(row.isConnected&&row._styleRequest===request){row.innerHTML='<div class="empty">Не удалось загрузить похожие треки</div>';rowNavSync(row);}}
 }
 function feedBlockByType(blocks,names){for(var i=0;i<blocks.length;i++){var b=blocks[i];for(var j=0;j<names.length;j++){if(String(b.type||'').indexOf(names[j])>=0||String(b.id||'').indexOf(names[j])>=0)return b;}}return null;}
-function feedSetTab(mode){const view=mode==='trends'?'trends':'foryou';if(location.hash!=='#'+view)go(view);}
+function feedRoute(mode){return mode==='trends'?'foryou/trends':'foryou';}
+function feedSetTab(mode){const view=feedRoute(mode);if(location.hash!=='#'+view)go(view);}
 function refreshRecommendations(){_feedAll=null;showForYou();}
 async function showForYou(){
-  setHomeShell(false);setSearchShell(false);setLikedShell(false);setActive(feedTab==='trends'?'trends':'foryou');
+  setHomeShell(false);setSearchShell(false);setLikedShell(false);setActive('foryou');
   var token=++feedViewToken,c=$('content');c.innerHTML='<div class="spin"></div>';window.scrollTo(0,0);c.scrollTop=0;
   var fresh=_feedAll&&(Date.now()-_feedAllAt<180000);
   var loaded=fresh?_feedAll:await Promise.allSettled([
@@ -3854,7 +3861,7 @@ async function showForYou(){
     feedSoft(jget('/api/chart?id=russia'),6000),
     feedSoft(jget('/api/wave'),6000)
   ]);
-  if(token!==feedViewToken||location.hash!==(feedTab==='trends'?'#trends':'#foryou'))return;
+  if(token!==feedViewToken||location.hash!=='#'+feedRoute(feedTab))return;
   if(!fresh){_feedAll=loaded;_feedAllAt=Date.now();}
   var feed=loaded[0].status==='fulfilled'?loaded[0].value:{blocks:[]};
   var stations=loaded[1].status==='fulfilled'?((loaded[1].value.items)||[]):[];if(stations.length)_stationsCache=stations;
@@ -3873,8 +3880,8 @@ async function showForYou(){
   var recommendedArtists=feedUniq(featured.map(function(t){return t.artist;}),2);
   var chartArtists=feedUniq((chart.items||[]).map(function(t){return t.artist;}),2);
   var h='<div class="feed-page"><div class="recommendations-heading"><h1 class="pt feed-title">Для вас и Тренды</h1><button class="rnd" type="button" onclick="refreshRecommendations()" aria-label="Обновить рекомендации" title="Обновить рекомендации">'+svg('refresh')+'</button></div>';
-  h+='<div class="feed-tabs"><button class="feed-tab'+(trends?'':' on')+'" onclick="feedSetTab(\'personal\')">'+homeCoverStack(featured,2)+'<span><b>Для вас</b><small>'+esc(recommendedArtists||'Персонально для вас')+'</small></span></button>';
-  h+='<button class="feed-tab'+(trends?' on':'')+'" onclick="feedSetTab(\'trends\')">'+homeCoverStack(chart.items||[],2)+'<span><b>Тренды</b><small>'+esc(chartArtists||'Сейчас слушают')+'</small></span></button></div>';
+  h+='<div class="feed-tabs"><button class="feed-tab'+(trends?'':' on')+'" aria-pressed="'+!trends+'" onclick="feedSetTab(\'personal\')">'+homeCoverStack(featured,2)+'<span><b>Для вас</b><small>'+esc(recommendedArtists||'Персонально для вас')+'</small></span></button>';
+  h+='<button class="feed-tab'+(trends?' on':'')+'" aria-pressed="'+trends+'" onclick="feedSetTab(\'trends\')">'+homeCoverStack(chart.items||[],2)+'<span><b>Тренды</b><small>'+esc(chartArtists||'Сейчас слушают')+'</small></span></button></div>';
   var styleArtists=[];
   if(!trends){
     h+='<div class="home-quicks feed-quicks"><button class="home-quick" onclick="go(\'library\')"><img class="home-quick-icon" src="/img/heart.png" alt=""><span class="home-quick-copy"><b>Мне нравится <i>›</i></b><small>'+likedTotal+' '+ruPlural(likedTotal,'трек','трека','треков')+'</small></span>'+homeCoverStack(liked.slice(0,2),2)+'</button>';

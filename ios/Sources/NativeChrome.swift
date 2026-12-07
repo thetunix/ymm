@@ -84,7 +84,7 @@ final class NativeChrome: NSObject {
         let items = [
             ("home", "sparkles", "Главное"), ("search", "magnifyingglass", "Поиск"),
             ("mytracks", "arrow.left.arrow.right", "Замены"), ("library", "heart", "Коллекция"),
-            ("foryou", "heart.text.square", "Для вас"), ("trends", "chart.line.uptrend.xyaxis", "Тренды"),
+            ("foryou", "chart.line.uptrend.xyaxis", "Для вас и Тренды"),
             ("settings", "slider.horizontal.3", "Настройки")
         ]
         for (key, symbol, label) in items {
