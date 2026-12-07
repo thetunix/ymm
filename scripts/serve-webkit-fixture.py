@@ -11,7 +11,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
 
-http.server.ThreadingHTTPServer(
+with http.server.ThreadingHTTPServer(
     ('127.0.0.1', int(sys.argv[1])),
     functools.partial(Handler, directory=sys.argv[2]),
-).serve_forever()
+) as server:
+    print(server.server_port, flush=True)
+    server.serve_forever()
