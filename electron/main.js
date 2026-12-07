@@ -255,6 +255,8 @@ function parseMusicDeepLink(value) {
   if (!/^https?:$/.test(url.protocol) || !/(^|\.)music\.yandex\.(ru|com)$/i.test(url.hostname)) return null;
   let match = url.pathname.match(/^\/album\/(\d+)\/track\/(\d+)(?:\/|$)/i);
   if (match) return { albumId: match[1], trackId: match[2], sourceUrl: url.href };
+  match = url.pathname.match(/^\/album\/(\d+)\/?$/i);
+  if (match) return { albumId: match[1], trackId: "", sourceUrl: url.href };
   match = url.pathname.match(/^\/track\/(\d+)(?:\/|$)/i);
   if (match) return { albumId: "", trackId: match[1], sourceUrl: url.href };
   return null;
@@ -663,8 +665,9 @@ ipcMain.handle("ymm-data-reveal", async event => {
   return dataDirectoryInfo(target);
 });
 
-ipcMain.on("ymm-deep-link-consumed", (_event, trackId) => {
-  if (!pendingDeepLink || String(pendingDeepLink.trackId) === String(trackId || "")) pendingDeepLink = null;
+ipcMain.on("ymm-deep-link-consumed", (_event, key) => {
+  const pendingKey = pendingDeepLink && (pendingDeepLink.trackId || "album:" + pendingDeepLink.albumId);
+  if (pendingKey === String(key || "")) pendingDeepLink = null;
 });
 
 app.on("second-instance", (_event, commandLine) => {
