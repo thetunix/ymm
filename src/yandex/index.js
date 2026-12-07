@@ -21,6 +21,7 @@ module.exports = {
   userPlaylists: catalog.userPlaylists,
   playlistTracks: catalog.playlistTracks,
   addToPlaylist: catalog.addToPlaylist,
+  removeFromPlaylist: catalog.removeFromPlaylist,
   createPlaylist: catalog.createPlaylist,
   renamePlaylist: catalog.renamePlaylist,
   deletePlaylist: catalog.deletePlaylist,
