@@ -10,22 +10,23 @@
 <meta name="apple-mobile-web-app-title" content="Музыка">
 <title>Музыка</title>
 <link rel="stylesheet" href="/css/fonts.css">
-<link rel="stylesheet" href="/css/app.css?v=desktop-0.1.17">
+<link rel="stylesheet" href="/css/app.css?v=0.6.6">
 </head>
 <body>
 <div id="app">
   <nav id="side">
-    <button type="button" class="logo" id="brandLogo" onclick="go('home')" aria-label="Перейти в Мою волну"><span class="lc ic" id="logic"></span><span class="logo-copy"><small>Яндекс</small><b>Музыка</b></span></button>
-    <div class="navi" data-v="search"><span class="ic" data-i="search"></span> Поиск</div>
-    <div class="navi act" data-v="home"><span class="ic" data-i="wave"></span> Моя волна</div>
-    <div class="navi" data-v="foryou"><span class="ic" data-i="trends"></span> Для вас и Тренды</div>
-    <div class="sep"></div> 
-    <div class="navi" data-v="mytracks"><span class="ic" data-i="swap"></span> Мои замены</div>
-    <div class="navi" data-v="moderation" id="navmod" style="display:none"><span class="ic" data-i="swap"></span> Модерация <span id="modcount" class="modbadge"></span></div>
-    <div class="navi" data-v="playlists"><span class="ic" data-i="library"></span> Коллекция</div>
-    <div class="side-pins" id="sidepins" aria-label="Закреплённое"></div>
-    <button class="side-liked" data-v="library"><img src="/img/heart.png" alt=""><span><b>Мне нравится</b><small>Плейлист</small></span></button>
-    <div class="grow"></div>
+    <div class="side-scroll">
+      <button type="button" class="logo" id="brandLogo" onclick="go('home')" aria-label="Перейти в Мою волну"><span class="lc ic" id="logic"></span><span class="logo-copy"><small>Яндекс</small><b>Музыка</b></span></button>
+      <div class="navi" data-v="search"><span class="ic" data-i="search"></span> Поиск</div>
+      <div class="navi act" data-v="home"><span class="ic" data-i="wave"></span> Моя волна</div>
+      <div class="navi" data-v="foryou"><span class="ic" data-i="trends"></span> Для вас и Тренды</div>
+      <div class="sep"></div>
+      <div class="navi" data-v="mytracks"><span class="ic" data-i="swap"></span> Мои замены</div>
+      <div class="navi" data-v="moderation" id="navmod" style="display:none"><span class="ic" data-i="swap"></span> Модерация <span id="modcount" class="modbadge"></span></div>
+      <div class="navi" data-v="playlists"><span class="ic" data-i="library"></span> Коллекция</div>
+      <div class="side-pins" id="sidepins" aria-label="Закреплённое"></div>
+      <button class="side-liked" data-v="library"><img src="/img/heart.png" alt=""><span><b>Мне нравится</b><small>Плейлист</small></span></button>
+    </div>
     <div class="side-fixed-footer" id="sideFixedFooter">
       <div class="navi" data-v="settings"><span class="ic" data-i="settings"></span> Настройки</div>
       <div class="profile-wrap" id="profileWrap">
@@ -100,8 +101,7 @@
   <button class="nb" data-v="search"><span class="ic" data-i="search"></span>Поиск</button>
   <button class="nb" data-v="mytracks"><span class="ic" data-i="swap"></span>Замены</button>
   <button class="nb" data-v="library"><span class="ic" data-i="heart"></span>Коллекция</button>
-  <button class="nb" data-v="foryou"><span class="ic" data-i="heartf"></span>Для вас</button>
-  <button class="nb" data-v="trends"><span class="ic" data-i="trends"></span>Тренды</button>
+  <button class="nb" data-v="foryou"><span class="ic" data-i="trends"></span>Для вас и Тренды</button>
   <button class="nb" data-v="settings"><span class="ic" data-i="settings"></span>Настройки</button>
 </div></nav>
 </div>
@@ -261,10 +261,10 @@
 <script src="/js/original-icons.js?v=20260808-ui37"></script>
 <script src="/js/device-backup.js?v=20261007-device-backup1"></script>
 <script src="/js/local-audio.js?v=20261024-device-switch1"></script>
-<script src="/js/ios-direct-api.js"></script>
-<script src="/js/app.js?v=20261204-avatar-shader2"></script>
+<script src="/js/ios-direct-api.js?v=0.6.6"></script>
+<script src="/js/app.js?v=0.6.6"></script>
 <script src="/js/equalizer.js?v=20261024-audio2"></script>
-<script src="/js/native-chrome.js?v=desktop-0.1.17"></script>
+<script src="/js/native-chrome.js?v=0.6.6"></script>
 <script src="/js/np-report.js?v=1"></script>
 </body>
 </html>

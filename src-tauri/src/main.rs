@@ -200,7 +200,7 @@ fn run()->Result<(),Box<dyn std::error::Error>>{
 }
 fn main(){
     std::panic::set_hook(Box::new(|info|startup(format!("PANIC: {info}"))));
-    startup("YMM Music 0.6.0 launch");
+    startup(concat!("YMM Music ", env!("CARGO_PKG_VERSION"), " launch"));
     if let Err(e)=run(){
         startup(format!("Startup failed: {e:#}"));
         rfd::MessageDialog::new().set_title("YMM startup error").set_description(format!("{e}\n\nLog: {}",log_path().display())).show();
