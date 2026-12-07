@@ -404,6 +404,7 @@ h2.sh.shlink:hover .sharr{color:var(--acc)}
 .tr .tt{font-size:15px;font-weight:500;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:6px}
 .tr .track-title-button{max-width:100%;padding:0;text-align:left;line-height:inherit}
 .tr .track-title-button:hover{text-decoration:underline;text-underline-offset:2px}
+.track-title-copy{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .now-track-title{padding:0;text-align:left;color:inherit}
 .now-track-title:hover #bt,.now-track-title:hover #ft{text-decoration:underline;text-underline-offset:2px}
 .tr .ar{font-size:13px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2117,10 +2118,10 @@ html.keyboard-focus:not(.tab-navigation-disabled) :where(button:not(.ymm-electro
 @media(prefers-reduced-motion:reduce){.card .cc{transform:none;transition:opacity .2s ease}.card:hover .card-ctrl .cc{transform:none}}
 
 /* ==== название альбома в две строки, как в оригинале ==== */
-.card b.album-card-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-overflow:ellipsis;white-space:normal;line-height:1.28;font-size:14px;font-weight:700;color:#fff;margin-top:8px;word-break:break-word}
-.card b.album-card-title .card-name{display:inline;white-space:normal;overflow:visible;text-overflow:clip;color:#fff}
-.card b.album-card-title .subtag{display:inline;margin-left:5px;font-size:14px;font-weight:500;color:var(--mut)}
-.card b.album-card-title .explicit-ic{display:inline-flex;margin-left:4px;vertical-align:-3px}
+.card b.album-card-title{display:flex;align-items:center;gap:4px;line-height:1.28;font-size:14px;font-weight:700;color:#fff;margin-top:8px}
+.card b.album-card-title .card-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:inherit;color:inherit}
+.card b.album-card-title .subtag{display:inline;margin-left:5px;font:inherit;font-weight:500;color:var(--mut)}
+.card b.album-card-title .explicit-ic{display:inline-flex;flex:none;margin:0}
 .card .card-sub{display:block;margin-top:1px;font-size:12px;line-height:1.35;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ==== список «Мне нравится»: такой же слот время/точки ==== */
@@ -2177,7 +2178,7 @@ html.keyboard-focus:not(.tab-navigation-disabled) :where(button:not(.ymm-electro
 /* ---------- Фид: точнее к оригиналу ---------- */
 .feed-page{padding:2px 0 130px}
 .feed-title{margin:2px 0 16px;font-size:31px;font-weight:800;letter-spacing:-1px}
-.feed-tabs{position:static;top:auto;z-index:auto;background:none;padding:0;margin:0 0 18px;gap:8px}
+.feed-tabs{display:flex;position:static;top:auto;z-index:auto;background:none;padding:0;margin:0 0 18px;gap:8px}
 .feed-tab{padding:5px 18px 5px 5px;border-radius:999px;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;color:#fff}
 .feed-tab:hover{background:rgba(255,255,255,.055);transform:none}
 .feed-tab.on{background:rgba(255,255,255,.085);color:#fff}
@@ -2217,6 +2218,8 @@ html.keyboard-focus:not(.tab-navigation-disabled) :where(button:not(.ymm-electro
 .feed-release-art b{position:absolute;left:12px;right:12px;bottom:20px;color:#fff;font-size:17px;font-weight:700;line-height:1.15;text-align:center;text-shadow:0 2px 12px rgba(0,0,0,.6)}
 .feed-release-chip{display:flex;align-items:center;gap:9px;width:100%;margin-top:10px;padding:7px 9px;border:0;border-radius:14px;background:rgba(255,255,255,.055);cursor:pointer;text-align:left;color:#fff;transition:background .18s ease}
 .feed-release-chip:hover{background:rgba(255,255,255,.1)}
+.feed-release-open{display:flex;flex:1;align-items:center;gap:9px;min-width:0;text-align:left}
+.feed-release-play:hover,.feed-release-play:focus-visible{background:rgba(255,255,255,.28)}
 .feed-release-chip img,.feed-release-ph{flex:0 0 34px;width:34px;height:34px;border-radius:8px;object-fit:cover;background:#2c2c33}
 .feed-release-copy{display:flex;flex:1;flex-direction:column;min-width:0}
 .feed-release-copy b{overflow:hidden;font-size:13px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
@@ -2228,7 +2231,10 @@ html.keyboard-focus:not(.tab-navigation-disabled) :where(button:not(.ymm-electro
 @media (prefers-reduced-motion:reduce){.feed-set,.feed-release-art img,.feed-release-chip,.feed-set-chip{transition:none}}
 
 /* horizontal row arrows + bottom-up card controls */
-.sh.has-nav{position:relative;padding-right:86px}
+.has-nav{position:relative;padding-right:82px}
+.search-section-title.has-nav{width:100%;margin-right:0}
+.row-nav[hidden]{display:none}
+.row-nav .rnav svg{width:15px;height:15px}
 .row-nav{position:absolute;right:2px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;gap:9px}
 .rnav{width:32px;height:32px;flex:0 0 32px;display:inline-flex;align-items:center;justify-content:center;border:none;border-radius:50%;background:rgba(255,255,255,.09);color:#fff;cursor:pointer;padding:0;transition:background .15s ease,opacity .15s ease,transform .12s ease}
 .rnav:hover{background:rgba(255,255,255,.19)}
@@ -2305,6 +2311,8 @@ h2.sh.shlink:hover .sharr,.fam-card:hover .sharr{transform:translateX(5px);color
   #content{padding:60px 22px 118px}
   #bar{left:248px;right:8px;bottom:8px;border-radius:20px;border:1px solid var(--line)}
 }
+.feed-style-track{padding:0;text-align:left}
+.feed-style-track:hover .card-name,.feed-style-track:focus-visible .card-name{color:var(--acc)}
 .feed-style-chips{display:flex;align-items:center;gap:10px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:none;-ms-overflow-style:none}
 .feed-style-chips::-webkit-scrollbar{display:none;width:0;height:0}
 .feed-style-chip{display:inline-flex;align-items:center;gap:9px;flex:0 0 auto;max-width:230px;padding:4px 15px 4px 4px;border:none;border-radius:999px;background:rgba(255,255,255,.07);color:var(--tx);font-family:"YS Text",sans-serif;font-size:14px;font-weight:500;line-height:1;cursor:pointer;transition:background .15s ease,color .15s ease,transform .15s ease}
@@ -2525,7 +2533,7 @@ h2.sh.shlink:hover .sharr,.fam-card:hover .sharr{transform:translateX(5px);color
   .artist-mob-track{height:66px;display:flex;align-items:center;gap:12px;cursor:pointer}.artist-mob-track>img,.artist-mob-track-ph{width:52px;height:52px;border-radius:7px;object-fit:cover;background:#222}.artist-mob-track-copy{flex:1;min-width:0}.artist-mob-track-copy b{display:flex;align-items:center;gap:5px;font-size:17px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.artist-mob-track-copy small{display:block;margin-top:3px;font-size:15px;color:rgba(255,255,255,.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.artist-mob-track>button{width:38px;height:38px;color:rgba(255,255,255,.58)}.artist-mob-track>button svg{width:22px;height:22px}
   .artist-mobile-familiar{max-width:none;margin-top:4px}.artist-mobile-familiar .fam-card{width:100%;justify-content:flex-start;text-align:left}
   .artist-mobile-wave>button{position:relative;width:100%;height:82px;border-radius:19px;overflow:hidden;color:#fff;background:linear-gradient(110deg,color-mix(in srgb,var(--artist-color) 55%,#091e12),color-mix(in srgb,var(--artist-color) 72%,#fff));display:flex;flex-direction:column;align-items:center;justify-content:center}.artist-mobile-wave>button::after{content:"";position:absolute;inset:0;background:url(/img/vibe-cover.png) center/cover no-repeat;opacity:.48;mix-blend-mode:screen}.artist-mobile-wave small,.artist-mobile-wave b{position:relative;z-index:1}.artist-mobile-wave small{font-size:15px;font-weight:500}.artist-mobile-wave b{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:23px;font-weight:600}.artist-mobile-wave b svg{width:17px;height:17px}
-  .artist-mobile-albums .row{margin-right:-16px;gap:14px}.artist-mobile-albums .card{flex-basis:164px;width:164px}.artist-mobile-albums .card img,.artist-mobile-albums .card .ph{width:164px;height:164px;border-radius:10px}.artist-mobile-albums .album-card-title{font-size:16px;font-weight:500}.artist-mobile-albums .card-sub{font-size:14px}
+  .artist-mobile-albums .row{max-width:none;margin-right:-16px;gap:14px}.artist-mobile-albums .card{flex-basis:164px;width:164px}.artist-mobile-albums .card img,.artist-mobile-albums .card .ph{width:164px;height:164px;border-radius:10px}.artist-mobile-albums .album-card-title{font-size:16px;font-weight:500}.artist-mobile-albums .card-sub{font-size:14px}
   .artist-mob-playgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.artist-mob-playgrid button{text-align:left;min-width:0}.artist-mob-playgrid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:9px;display:block}.artist-mob-playgrid b{display:block;margin-top:8px;font-size:16px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.artist-mob-playgrid small{display:flex;align-items:center;gap:4px;margin-top:4px;color:rgba(255,255,255,.5);font-size:14px}.artist-mob-playgrid small svg{width:15px;height:15px}
   .artist-mobile-also{margin-top:8px}
 }
@@ -3940,8 +3948,8 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
     background:color-mix(in srgb,var(--mini-player-color,#333) 55%,#343434)!important;
   }
   #bar .binfo .bmeta>.bt{gap:4px}
-  body:not(.full-open) #nav .nb{font-size:0;min-height:48px;gap:0}
-  body:not(.full-open) #nav .nb .ic{width:27px;height:27px}
+  body:not(.full-open) #nav .nb{font-size:8px;min-height:48px;gap:3px}
+  body:not(.full-open) #nav .nb .ic{width:22px;height:22px}
 }
 
 /* One mobile toolbar layout for cover and lyrics. Reserve equal space on
@@ -4304,23 +4312,11 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
 }
 
 
-/* Keep settings and account controls pinned above the scrollable playlist list. */
-#side{overflow-y:auto;overscroll-behavior:contain}
-#side .side-fixed-footer{
-  position:sticky;
-  bottom:0;
-  z-index:24;
-  flex:0 0 auto;
-  display:flex;
-  flex-direction:column;
-  gap:2px;
-  margin-top:auto;
-  padding-top:10px;
-  background:linear-gradient(180deg,rgba(0,0,0,0) 0%,#000 14px,#000 100%);
-}
-#side .side-fixed-footer .navi{flex:0 0 auto}
-#side .side-fixed-footer .profile-wrap{flex:0 0 auto}
-#side .side-fixed-footer #profileMenu{z-index:26}
+/* Scroll the library links within the sidebar so the footer shares its material. */
+#side{overflow:visible}
+#side .side-scroll{display:flex;flex:1;flex-direction:column;gap:2px;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+#side .side-scroll>*{flex-shrink:0}
+#side .side-fixed-footer{display:flex;flex:0 0 auto;flex-direction:column;gap:2px;padding-top:10px}
 
 /* Mobile player gestures and intentionally small artist hit targets */
 #full.mobile-dragging{transition:none!important;will-change:transform,opacity}
@@ -4332,6 +4328,10 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
   #nav .nb{min-width:0;font-size:8px;letter-spacing:-.15px}
   #nav .nb .ic{width:22px;height:22px}
   #nav .in{gap:0}
+  #bar .binfo{touch-action:pinch-zoom}
+  .feed-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));touch-action:pan-y pinch-zoom}
+  .feed-tab{min-width:0;padding-right:6px}
+  .artist-mobile-body .artist-mobile-albums h2.has-nav{padding-right:76px}
   #bar .binfo .bmeta{min-width:0;max-width:100%}
   #bar .bar-artist-link{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
