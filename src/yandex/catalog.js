@@ -766,6 +766,26 @@ async function similarTracks(token, id) {
   const list = (r && (r.similarTracks || r.tracks)) || [];
   return list.map(x => normTrack(x.track || x)).filter(Boolean);
 }
+async function removeFromPlaylist(token, uid, kind, position) {
+  const index = Number(position);
+  if (!Number.isInteger(index) || index < 0 || index > 10000) {
+    const error = new Error("Неверная позиция трека в плейлисте"); error.status = 400; throw error;
+  }
+  const playlistKind = String(kind || "");
+  if (!/^\d+$/.test(playlistKind)) {
+    const error = new Error("Неверный плейлист"); error.status = 400; throw error;
+  }
+  const pl = await api(token, "/users/" + uid + "/playlists/" + playlistKind);
+  if (!pl || !Array.isArray(pl.tracks) || index >= pl.tracks.length) {
+    const error = new Error("Трек уже отсутствует в плейлисте"); error.status = 409; throw error;
+  }
+  const diff = JSON.stringify([{ op: "delete", from: index, to: index + 1 }]);
+  const result = await api(token, "/users/" + uid + "/playlists/" + playlistKind + "/change-relative", {
+    method: "POST", form: { diff, revision: pl.revision },
+  });
+  return !!result;
+}
+
 async function addToPlaylist(token, uid, kind, trackId, albumId) {
   const pl = await api(token, "/users/" + uid + "/playlists/" + String(kind));
   if (!pl) return false;
@@ -862,7 +882,7 @@ async function setPin(token, type, data, enabled) {
 }
 
 module.exports = {
-  similarTracks, addToPlaylist, createPlaylist, renamePlaylist, deletePlaylist,
+  similarTracks, addToPlaylist, removeFromPlaylist, createPlaylist, renamePlaylist, deletePlaylist,
   likedEntityIds, setEntityLike, setEntityDislike, pins, setPin,
   accountStatus, search, searchAll, searchLanding, chartTracks, feedBlocks, rotorStations, getTracks, trackCredits, likedTracks, likedTrackIds, likeTracks, unlikeTracks, userPlaylists, playlistTracks,
   signFileInfo, getStreamInfo, artistInfo, artistTracks, artistAlbums, albumWithTracks, waveTracks, waveFeedback, reportPlayback, musicHistoryTracks, musicHistoryPage,
