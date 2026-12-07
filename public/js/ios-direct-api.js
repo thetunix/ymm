@@ -670,6 +670,26 @@ async function similarTracks(token, id) {
   const list = (r && (r.similarTracks || r.tracks)) || [];
   return list.map(x => normTrack(x.track || x)).filter(Boolean);
 }
+async function removeFromPlaylist(token, uid, kind, position) {
+  const index = Number(position);
+  if (!Number.isInteger(index) || index < 0 || index > 10000) {
+    const error = new Error("Неверная позиция трека в плейлисте"); error.status = 400; throw error;
+  }
+  const playlistKind = String(kind || "");
+  if (!/^\\d+$/.test(playlistKind)) {
+    const error = new Error("Неверный плейлист"); error.status = 400; throw error;
+  }
+  const pl = await api(token, "/users/" + uid + "/playlists/" + playlistKind);
+  if (!pl || !Array.isArray(pl.tracks) || index >= pl.tracks.length) {
+    const error = new Error("Трек уже отсутствует в плейлисте"); error.status = 409; throw error;
+  }
+  const diff = JSON.stringify([{ op: "delete", from: index, to: index + 1 }]);
+  const result = await api(token, "/users/" + uid + "/playlists/" + playlistKind + "/change-relative", {
+    method: "POST", form: { diff, revision: pl.revision },
+  });
+  return !!result;
+}
+
 async function addToPlaylist(token, uid, kind, trackId, albumId) {
   const pl = await api(token, "/users/" + uid + "/playlists/" + String(kind));
   if (!pl) return false;
@@ -766,7 +786,7 @@ async function setPin(token, type, data, enabled) {
 }
 
 return {
-  similarTracks, addToPlaylist, createPlaylist, renamePlaylist, deletePlaylist,
+  similarTracks, addToPlaylist, removeFromPlaylist, createPlaylist, renamePlaylist, deletePlaylist,
   likedEntityIds, setEntityLike, setEntityDislike, pins, setPin,
   accountStatus, search, searchAll, searchLanding, chartTracks, feedBlocks, rotorStations, getTracks, trackCredits, likedTracks, likedTrackIds, likeTracks, unlikeTracks, userPlaylists, playlistTracks,
   artistInfo, artistTracks, artistAlbums, albumWithTracks, waveTracks, waveFeedback, reportPlayback, musicHistoryTracks, musicHistoryPage,
@@ -913,6 +933,7 @@ function lyricsResult(source, raw, plain) {
       if(p==='/api/playlist/name'){const b=body();return response(200,{ok:await catalog.renamePlaylist(token,uid,String(b.kind).split(':').pop(),b.title)});}
       if(p==='/api/playlist/delete')return response(200,{ok:await catalog.deletePlaylist(token,uid,String(body().kind).split(':').pop())});
       if(p==='/api/playlist/add')return response(200,{ok:await catalog.addToPlaylist(token,uid,String(q.get('kind')||'').split(':').pop(),q.get('track'),q.get('album')||'')});
+      if(p==='/api/playlist/remove')return response(200,{ok:await catalog.removeFromPlaylist(token,uid,String(q.get('kind')||'').split(':').pop(),q.get('index'))});
       if(p==='/api/library/entities'){const [albums,artists,playlists]=await Promise.all(['album','artist','playlist'].map(type=>catalog.likedEntityIds(token,uid,type)));return result({albums,artists,playlists});}
       if(p==='/api/entity/like')return response(200,{ok:await catalog.setEntityLike(token,uid,q.get('type'),id,method!=='DELETE'),liked:method!=='DELETE'});
       if(p==='/api/entity/dislike')return response(200,{ok:await catalog.setEntityDislike(token,uid,q.get('type'),id,method!=='DELETE'),disliked:method!=='DELETE'});
