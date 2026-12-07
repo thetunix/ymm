@@ -889,9 +889,9 @@ function route(v){
   setLikedShell(v==='library');
   if(v==='home')showHome();else if(v==='search')showSearch();
   else if(v==='library')showList('/api/library','Мне нравится');else if(v==='mytracks')showMyTracks();else if(v==='moderation')showModeration();
-  else if(v==='playlists')showPlaylists();else if(v==='foryou')showForYou();else if(v==='settings')showSettings();
+  else if(v==='playlists')showPlaylists();else if(v==='foryou'){feedTab='personal';showForYou();}else if(v==='trends'){feedTab='trends';showForYou();}else if(v==='settings')showSettings();
   else showHome();
-  setActive(['home','search','library','mytracks','moderation','playlists','foryou','settings'].includes(v)?v:'');}
+  setActive(['home','search','library','mytracks','moderation','playlists','foryou','trends','settings'].includes(v)?v:'');}
 function go(v){if(location.hash!=='#'+v)history.pushState(null,'','#'+v);route(v);}
 function router(){var h=decodeURIComponent(location.hash.replace(/^#/,''));var m;
   if(m=h.match(/^artist\/(.+)/)){setHomeShell(false);setSearchShell(false);setLikedShell(false);setActive('');renderArtist(m[1]);return;}
@@ -2678,6 +2678,9 @@ window.addEventListener('pageshow',function(){ensureIOSAudioSession();if(playbac
 /* ============ FULLSCREEN + LYRICS ============ */
 function openFull(withLy){
   var f=$('full');
+  if(fullCloseTimer){clearTimeout(fullCloseTimer);fullCloseTimer=null;}
+  f.classList.remove('mobile-dismissing','mobile-dragging','mobile-returning');
+  f.style.removeProperty('transform');f.style.removeProperty('opacity');
   var wantsLyrics=(withLy!==undefined)?!!withLy:(window.innerWidth>=900&&!!getSetting('desktopLyrics'));
   f.classList.add('on');
   f.classList.add('lyon');
@@ -2691,7 +2694,21 @@ function openFull(withLy){
   try{if(window.ymmIOS&&window.ymmIOS.audioRoute)window.ymmIOS.audioRoute();}catch(_){ }
   invalidateMobileGlass();
 }
-function closeFull(){$('full').classList.remove('on');invalidateMobileGlass();}
+let fullCloseTimer=null;
+function closeFull(){
+  var f=$('full');if(!f||!f.classList.contains('on'))return;
+  if(window.innerWidth<900&&!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)){
+    if(fullCloseTimer)clearTimeout(fullCloseTimer);
+    f.classList.remove('mobile-dragging','mobile-returning');
+    f.style.removeProperty('transform');f.style.removeProperty('opacity');
+    f.classList.add('mobile-dismissing');
+    fullCloseTimer=setTimeout(function(){f.classList.remove('on','mobile-dismissing');f.style.removeProperty('transform');f.style.removeProperty('opacity');fullCloseTimer=null;invalidateMobileGlass();},360);
+    return;
+  }
+  f.classList.remove('on','mobile-dismissing','mobile-dragging','mobile-returning');
+  f.style.removeProperty('transform');f.style.removeProperty('opacity');invalidateMobileGlass();
+}
+
 function showSoon(title,sub){setActive('');const c=$('content');c.innerHTML='<h1 class="pt">'+esc(title)+'</h1><div class="empty">'+esc(sub||'Раздел в разработке')+'</div>';}
 function applySettings(){
   syncPlayerAudioFx();
@@ -2935,6 +2952,49 @@ function scrollTargetFrom(node){
   const row=node.closest('.row');if(row)return {el:row,axis:'x'};
   const el=node.closest('.ly-scroll,.f-body,#content,.lp,#sheet');return el?{el:el,axis:'y'}:null;
 }
+// Swipe the player down to dismiss it. The gesture is limited to the top bar and cover
+// so vertical lyric scrolling, queue lists and sliders retain their native behavior.
+var fullSwipeState=null;
+document.addEventListener('touchstart',function(e){
+  if(window.innerWidth>=900||e.touches.length!==1){fullSwipeState=null;return;}
+  var full=$('full'),target=e.target;
+  if(!full||!full.classList.contains('on')||!target||!target.closest)return;
+  if(!target.closest('#full .f-top,#full .f-cover,#full .f-meta')){fullSwipeState=null;return;}
+  var p=e.touches[0];fullSwipeState={full:full,startX:p.clientX,startY:p.clientY,lastY:p.clientY,dragging:false};
+},{passive:true,capture:true});
+document.addEventListener('touchmove',function(e){
+  if(!fullSwipeState||e.touches.length!==1)return;
+  var p=e.touches[0],dx=p.clientX-fullSwipeState.startX,dy=p.clientY-fullSwipeState.startY;
+  if(Math.abs(dx)>Math.max(28,Math.abs(dy)*.8)){fullSwipeState=null;return;}
+  if(dy<0)return;
+  if(dy<8&&!fullSwipeState.dragging)return;
+  fullSwipeState.dragging=true;
+  if(e.cancelable)e.preventDefault();
+  e.stopPropagation();
+  var distance=Math.min(dy,360),scale=1-Math.min(.035,distance/10000),opacity=1-Math.min(.28,distance/850);
+  fullSwipeState.full.classList.add('mobile-dragging');
+  fullSwipeState.full.style.transform='translate3d(0,'+distance+'px,0) scale('+scale+')';
+  fullSwipeState.full.style.opacity=String(opacity);
+},{passive:false,capture:true});
+function finishFullSwipe(){
+  if(!fullSwipeState)return;
+  var state=fullSwipeState,dy=state.lastY-state.startY;
+  fullSwipeState=null;
+  var transform=state.full.style.transform;
+  var match=transform.match(/,([\d.]+)px/);if(match)dy=Math.max(dy,Number(match[1]));
+  if(state.dragging&&dy>105){
+    state.full.classList.remove('mobile-dragging');
+    state.full.style.removeProperty('transform');state.full.style.removeProperty('opacity');
+    closeFull();
+  }else if(state.dragging){
+    state.full.classList.remove('mobile-dragging');
+    state.full.classList.add('mobile-returning');
+    state.full.style.removeProperty('transform');state.full.style.removeProperty('opacity');
+    setTimeout(function(){state.full.classList.remove('mobile-returning');},430);
+  }
+}
+document.addEventListener('touchend',finishFullSwipe,{passive:true,capture:true});
+document.addEventListener('touchcancel',finishFullSwipe,{passive:true,capture:true});
 document.addEventListener('touchstart',function(e){
   if(window.innerWidth>=900||e.touches.length!==1){mobileTouch=null;return;}
   const target=scrollTargetFrom(e.target);if(!target){mobileTouch=null;return;}
@@ -3657,7 +3717,7 @@ function feedBlockByType(blocks,names){for(var i=0;i<blocks.length;i++){var b=bl
 function feedSetTab(mode){feedTab=mode==='trends'?'trends':'personal';showForYou();}
 function refreshRecommendations(){_feedAll=null;showForYou();}
 async function showForYou(){
-  setHomeShell(false);setSearchShell(false);setLikedShell(false);setActive('foryou');
+  setHomeShell(false);setSearchShell(false);setLikedShell(false);setActive(feedTab==='trends'?'trends':'foryou');
   var token=++feedViewToken,c=$('content');c.innerHTML='<div class="spin"></div>';window.scrollTo(0,0);c.scrollTop=0;
   var fresh=_feedAll&&(Date.now()-_feedAllAt<180000);
   var loaded=fresh?_feedAll:await Promise.allSettled([
