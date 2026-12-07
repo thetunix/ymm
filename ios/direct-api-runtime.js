@@ -25,7 +25,10 @@
     if(!/^\d+$/.test(String(id)))return null;
     const signed=await window.ymmDirect.lyricsSignature(String(id));
     if(!signed.ok)throw Error('Не удалось подписать запрос текста');
-    const data=await api(null,'/tracks/'+encodeURIComponent(id)+'/lyrics',{params:{format:'LRC',timeStamp:signed.timestamp,sign:signed.sign},client:'YandexMusicAndroid/24023621',userAgent:'Yandex-Music-API'});
+    let data;
+    try{
+      data=await api(null,'/tracks/'+encodeURIComponent(id)+'/lyrics',{params:{format:'LRC',timeStamp:signed.timestamp,sign:signed.sign},client:'YandexMusicAndroid/24023621',userAgent:'Yandex-Music-API'});
+    }catch(error){if(error.status===404)return null;throw error;}
     if(!data?.downloadUrl)return null;
     const raw=await window.ymmDirect.request(data.downloadUrl,{});
     if(!raw.ok)throw Error('Не удалось скачать текст Яндекса');
@@ -43,10 +46,15 @@
       if(p==='/api/logout'){accountCache=null;await window.ymmDirect.clearToken();return response(200,{ok:true});}
       if(p==='/api/vibe-shader'){const r=await shellFetch('/js/vibe-shader.json');return response(r.status,await r.json());}
       const token=await session();if(!token)return response(401,{ok:false,error:'auth',authRequired:true});
-      const account=await currentAccount(token),uid=String(account.uid||'');
-      if(!uid)return response(502,{ok:false,error:'Яндекс временно не вернул данные аккаунта'});
       const id=q.get('id')||'';
       const result=x=>response(200,Object.assign({ok:true},x));
+      if(p==='/api/lyrics'||p==='/api/lyrics/variants'){
+        const source=q.get('source')||'auto';if(!['auto','yandex'].includes(source))return response(409,{ok:false,error:'Внешние источники текстов требуют отдельного согласия'});
+        const lyrics=await directLyrics(id);
+        return p==='/api/lyrics'?result({lyrics}):result({items:lyrics?[{...lyrics,key:'yandex',title:q.get('title')||'',artist:q.get('artist')||'',lineCount:lyrics.synced.length}]:[]});
+      }
+      const account=await currentAccount(token),uid=String(account.uid||'');
+      if(!uid)return response(502,{ok:false,error:'Яндекс временно не вернул данные аккаунта'});
       if(p==='/api/me'){
         let avatar='';try{const r=await window.ymmDirect.request('https://login.yandex.ru/info?format=json',{headers:{Authorization:'OAuth '+token}});const profile=JSON.parse(r.body||'{}');if(r.ok&&!profile.is_avatar_empty&&profile.default_avatar_id)avatar='https://avatars.yandex.net/get-yapic/'+profile.default_avatar_id+'/islands-200';}catch(_){}
         return result({me:{...account,uid,name:account.name||account.login,avatar,admin:false},stats:local()?.counts()||{}});
@@ -134,11 +142,6 @@
         const key=userKey(uid,'lyrics'),bag=readMap(key);
         if(method==='GET')return result(id?{text:bag[id]||null}:{items:bag});
         if(method==='DELETE'||!body().text)delete bag[id];else bag[id]=String(body().text).slice(0,60000);storeMap(key,bag);return result({saved:true,deleted:method==='DELETE'});
-      }
-      if(p==='/api/lyrics'||p==='/api/lyrics/variants'){
-        const source=q.get('source')||'auto';if(!['auto','yandex'].includes(source))return response(409,{ok:false,error:'Внешние источники текстов требуют отдельного согласия'});
-        const lyrics=await directLyrics(id);
-        return p==='/api/lyrics'?result({lyrics}):result({items:lyrics?[{...lyrics,key:'yandex',title:q.get('title')||'',artist:q.get('artist')||'',lineCount:lyrics.synced.length}]:[]});
       }
       return response(501,{ok:false,error:'Маршрут недоступен в IPA: '+p});
     }catch(error){

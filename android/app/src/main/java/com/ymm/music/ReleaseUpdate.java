@@ -28,6 +28,7 @@ import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import javax.net.ssl.HttpsURLConnection;
 
+@androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 final class ReleaseUpdate {
     private static final String REPO = "thetunix/ymm";
     private static final long MAX_APK = 100L * 1024 * 1024;

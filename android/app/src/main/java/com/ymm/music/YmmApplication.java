@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+@androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 public final class YmmApplication extends Application implements Application.ActivityLifecycleCallbacks {
     private final ExecutorService updates = Executors.newSingleThreadExecutor();
 

@@ -191,7 +191,14 @@ jobs:
           node tests/android-player-bridge.cjs
       - name: Assemble installable APK and Android tests
         working-directory: android
-        run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+        run: |
+          if ! gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug; then
+            report=app/build/reports/lint-results-debug.xml
+            if [ -f "$report" ]; then
+              python3 -c 'import sys, xml.etree.ElementTree as ET; root = ET.parse(sys.argv[1]); [print(issue.attrib["id"] + ": " + issue.attrib["message"]) for issue in root.findall("issue") if issue.attrib["severity"] in {"Error", "Fatal"}]' "$report"
+            fi
+            exit 1
+          fi
       - name: Test native background queue on Android
         uses: reactivecircus/android-emulator-runner@v2
         with:

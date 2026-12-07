@@ -18,6 +18,9 @@ return {ok:true,status:200,body:JSON.stringify({result})};}
 vm.runInNewContext(fs.readFileSync('public/js/ios-direct-api.js','utf8'),{
 window:w,URL,URLSearchParams,location:{href:'https://shell.example/app.html',origin:'https://shell.example'},localStorage:{getItem:()=>null},fetch:w.fetch});
 (async()=>{
+const coldLyrics=await(await w.ymmDirectApi('/api/lyrics?id=2&source=yandex')).json();
+assert.equal(coldLyrics.lyrics.isSynced,true);
+assert(!calls.some(call=>call.url.includes('/account/status')),'Lyrics should work without fetching the profile');
 assert.equal((await(await w.fetch('/api/me')).json()).me.uid,'42');
 assert.equal((await(await w.ymmDirectApi('/api/library')).json()).items.length,320);
 const page=await(await w.ymmDirectApi('/api/library?offset=300&limit=20')).json();

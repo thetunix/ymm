@@ -645,6 +645,7 @@ function apiReadTtl(path){
   if(/^\/api\/(?:library|playlists|history)(?:\?|$)/.test(path))return 20000;
   if(/^\/api\/(?:feed|chart|stations)(?:\?|$)/.test(path))return 60000;
   if(/^\/api\/(?:playlist|artist|album|track|tracks|mytracks|uploaded)(?:\?|$)/.test(path))return 30000;
+  if(/^\/api\/lyrics(?:\?|$)/.test(path))return 600000;
   if(/^\/api\/search\/landing(?:\?|$)/.test(path))return 30000;
   return 0;
 }
@@ -652,15 +653,15 @@ function clearApiReadCache(){apiReadCache.clear();}
 function cloneApiData(value){try{return JSON.parse(JSON.stringify(value));}catch(_){return value;}}
 function decorateApiData(value){var data=cloneApiData(value);return window.ymmLocalAudio?window.ymmLocalAudio.decorate(data):data;}
 async function jget(path){
-  var ttl=apiReadTtl(path);
+  var ttl=apiReadTtl(path),isLyrics=/^\/api\/lyrics(?:\?|$)/.test(path);
   if(!ttl){const {data}=await readApiJson(path,22000);return decorateApiData(data);}
   var hit=apiReadCache.get(path),now=Date.now();
   if(hit&&hit.value!==undefined&&hit.expires>now)return decorateApiData(hit.value);
   if(hit&&hit.pending)return decorateApiData(await hit.pending);
   var entry={value:undefined,expires:0,pending:null};
   entry.pending=(async function(){
-    const {response:r,data:d}=await readApiJson(path,22000);
-    if(r.ok&&!(d&&d.ok===false)){entry.value=cloneApiData(d);entry.expires=Date.now()+ttl;}
+    const {response:r,data:d}=await readApiJson(path,isLyrics?13500:22000,isLyrics);
+    if(r.ok&&!(d&&d.ok===false)){entry.value=cloneApiData(d);entry.expires=Date.now()+(isLyrics&&!d.lyrics?15000:ttl);}
     entry.pending=null;
     return d;
   })().catch(function(error){if(apiReadCache.get(path)===entry)apiReadCache.delete(path);throw error;});
@@ -2960,22 +2961,40 @@ function lyricsLinesUseful(lines){
   const text=lines.map(line=>String(line&&line.text||'')).join('').replace(/\s+/g,'');
   return !!text&&!/^[.…��·•]+$/u.test(text);
 }
-async function loadLyrics(){const t=cur_track();if(!t){lyLines=[];renderLyrics();return;}
+function requestTrackLyrics(track,source,query=''){
+  let artist=(track.artistList&&track.artistList[0]&&track.artistList[0].name)||track.artist||'';
+  let title=track.title||'';
+  if(query){
+    const parts=query.split(/\s[\u2014\u2013-]\s/);
+    if(parts.length>=2){artist=parts[0].trim();title=parts.slice(1).join(' - ').trim();}
+    else title=query;
+  }
+  const params=new URLSearchParams({id:String(track.id),artist,title,album:track.album||'',
+    dur:String(track.durationMs||0),source:source||'auto'});
+  return jget('/api/lyrics?'+params);
+}
+async function loadLyrics(){
+  const rid=++lyReqId,t=cur_track();
+  if(!t){lyLines=[];renderLyrics();return;}
   if(lySource==='custom'){lyResolvedSource='custom';lyLines=customLrc==null?[]:parseLrcC(customLrc);lyIsSynced=lyLines.some(l=>l.t!=null);renderLyrics();return;}
-  const savedVariant=(lyVariantMap||{})[String(t.id)];
-  if(savedVariant&&lyricsLinesUseful(savedVariant.lines)&&(lySource==='auto'||lySource===savedVariant.source)&&!$('lyq').value.trim()){
+  const query=$('lyq').value.trim(),savedVariant=(lyVariantMap||{})[String(t.id)];
+  if(savedVariant&&lyricsLinesUseful(savedVariant.lines)&&(lySource==='auto'||lySource===savedVariant.source)&&!query){
     lyResolvedSource=savedVariant.source;lyVariantKey=savedVariant.key||'';lyLines=savedVariant.lines;lyIsSynced=!!savedVariant.isSynced;setSrcTabs();renderLyrics();return;
   }
-  setSrcTabs();const rid=++lyReqId;$('lyscroll').className='ly-scroll';$('lyscroll').innerHTML='<div class="ly-empty">Загрузка текста…</div>';
-  let artist=(t.artistList&&t.artistList[0]&&t.artistList[0].name)||t.artist||'',title=t.title||'';const q=$('lyq').value.trim();
-  if(q){const p=q.split(/\s[\u2014\u2013-]\s/);if(p.length>=2){artist=p[0].trim();title=p.slice(1).join(' - ').trim();}else title=q;}
-  const src=(lySource==='custom')?'auto':lySource;
-  try{const d=await jget('/api/lyrics?id='+encodeURIComponent(t.id)+'&artist='+encodeURIComponent(artist)+'&title='+encodeURIComponent(title)+'&album='+encodeURIComponent(t.album||'')+'&dur='+(t.durationMs||0)+'&source='+src);
-    if(rid!==lyReqId)return;
-    if(d.lyrics&&lyricsLinesUseful(d.lyrics.synced)){lyLines=d.lyrics.synced;lyResolvedSource=d.lyrics.source||src;lyIsSynced=d.lyrics.isSynced!==false&&lyLines.some(l=>l.t!=null);}
-    else{lyLines=[];lyResolvedSource='';lyIsSynced=false;}
+  setSrcTabs();lyLines=[];lyResolvedSource='';lyIsSynced=false;
+  $('lyscroll').className='ly-scroll';$('lyscroll').innerHTML='<div class="ly-empty">Загрузка текста…</div>';
+  const sameRequest=()=>rid===lyReqId&&String(cur_track()?.id)===String(t.id);
+  const source=lySource;
+  try{
+    const d=await requestTrackLyrics(t,source,query);
+    if(!sameRequest())return;
+    if(d.lyrics&&lyricsLinesUseful(d.lyrics.synced)){
+      lyLines=d.lyrics.synced;lyResolvedSource=d.lyrics.source||source;lyIsSynced=d.lyrics.isSynced!==false&&lyLines.some(l=>l.t!=null);
+    }
     renderLyrics();
-  }catch(e){if(rid===lyReqId){lyLines=[];lyResolvedSource='';lyIsSynced=false;renderLyrics();}}
+  }catch(e){
+    if(sameRequest())$('lyscroll').innerHTML='<div class="ly-empty">Не удалось загрузить текст. Попробуйте ещё раз.</div>';
+  }
 }
 function lySourceLabel(source){return source==='yandex'?'Яндекс Музыка':source==='lrclib'?'LRCLIB':source==='lrcmux'?'lrcmux':source==='custom'?'Свой текст':'Авто';}
 const LY_GAP_MIN=4,LY_COUNT_FROM=3,LY_DOT_COUNT=4;
@@ -3244,7 +3263,7 @@ function trackCardPlay(){var t=sheetTrack;if(!t)return;var list=_rowCtx||[],inde
 async function trackCardLike(button){var t=sheetTrack;if(!t)return;var on=!_likes.has(String(t.id));if(await likeTrack(t,on)){button.classList.toggle('on',on);button.innerHTML=svg(on?'heartf':'heart');button.title=on?'Убрать из «Мне нравится»':'Нравится';}}
 function trackCardMore(){var t=sheetTrack;closeSheet();if(t)openSheet(t);}
 function trackCardAlbum(){var id=sheetTrack&&sheetTrack.albumId;closeSheet();if(id)openAlbum(id);}
-var trackCardAlbumCache=new Map(),trackCardLyricsCache=new Map(),trackCardPending=new Map();
+var trackCardAlbumCache=new Map(),trackCardPending=new Map();
 function cachedTrackRequest(key,loader){
   if(trackCardPending.has(key))return trackCardPending.get(key);
   var request=Promise.resolve().then(loader).then(function(value){trackCardPending.delete(key);return value;},function(error){trackCardPending.delete(key);throw error;});
@@ -3260,14 +3279,22 @@ function trackCardLyricsHtml(lyrics){
 async function fillTrackCard(t,requestId){
   var albumBox=$('trackCardAlbum'),lyricsBox=$('trackCardLyrics');
   var albumKey=t.albumId?'album:'+String(t.albumId):'';
-  var lyricsKey='lyrics:'+String(t.id);
   var albumPromise=t.albumId?(trackCardAlbumCache.has(albumKey)?Promise.resolve(trackCardAlbumCache.get(albumKey)):cachedTrackRequest(albumKey,function(){return jget('/api/album?id='+encodeURIComponent(t.albumId)).then(function(value){trackCardAlbumCache.set(albumKey,value);return value;});})):Promise.resolve(null);
-  var lyricsPromise=trackCardLyricsCache.has(lyricsKey)?Promise.resolve(trackCardLyricsCache.get(lyricsKey)):cachedTrackRequest(lyricsKey,function(){return jget('/api/lyrics?id='+encodeURIComponent(t.id)+'&artist='+encodeURIComponent(t.artist||'')+'&title='+encodeURIComponent(t.title||'')+'&album='+encodeURIComponent(t.album||'')+'&dur='+(t.durationMs||0)+'&source=auto').then(function(value){trackCardLyricsCache.set(lyricsKey,value);return value;});});
-  var results=await Promise.allSettled([albumPromise,lyricsPromise]);if(requestId!==openTrackCard.requestId||!document.querySelector('#sheet.track-card'))return;
-  var albumData=results[0].status==='fulfilled'?results[0].value:null,album=albumData&&albumData.album;
-  if(albumBox){if(album){rememberAlbum(album);albumBox.innerHTML='<button onclick="trackCardAlbum()">'+(album.cover?'<img src="'+esc(album.cover)+'" alt="">':'<span class="track-card-album-ph">'+svg('album')+'</span>')+'<span><b>'+esc(album.title||t.album||'Альбом')+'</b><small>'+((album.trackCount||(albumData.items||[]).length)||0)+' '+ruPlural((album.trackCount||(albumData.items||[]).length)||0,'трек','трека','треков')+'</small></span><i>›</i></button>';}else albumBox.innerHTML='<div class="track-card-empty">Альбом недоступен</div>';}
-  if(lyricsBox){var lyricsData=results[1].status==='fulfilled'?results[1].value:null;lyricsBox.innerHTML=trackCardLyricsHtml(lyricsData&&lyricsData.lyrics);}
-  paintIcons($('sheet'));
+  var active=()=>requestId===openTrackCard.requestId&&document.querySelector('#sheet.track-card');
+  await Promise.all([
+    albumPromise.catch(()=>null).then(albumData=>{
+      const album=albumData&&albumData.album;
+      if(!active()||!albumBox)return;
+      if(album){rememberAlbum(album);albumBox.innerHTML='<button onclick="trackCardAlbum()">'+(album.cover?'<img src="'+esc(album.cover)+'" alt="">':'<span class="track-card-album-ph">'+svg('album')+'</span>')+'<span><b>'+esc(album.title||t.album||'Альбом')+'</b><small>'+((album.trackCount||(albumData.items||[]).length)||0)+' '+ruPlural((album.trackCount||(albumData.items||[]).length)||0,'трек','трека','треков')+'</small></span><i>›</i></button>';}
+      else albumBox.innerHTML='<div class="track-card-empty">Альбом недоступен</div>';
+      paintIcons($('sheet'));
+    }),
+    requestTrackLyrics(t,'auto').then(data=>{
+      if(active()&&lyricsBox)lyricsBox.innerHTML=trackCardLyricsHtml(data&&data.lyrics);
+    },()=>{
+      if(active()&&lyricsBox)lyricsBox.innerHTML='<div class="track-card-empty">Не удалось загрузить текст</div>';
+    }),
+  ]);
 }
 function openTrackCard(t){
   if(!t)return;sheetTrack=t;var requestId=++openTrackCard.requestId,s=$('sheet'),veil=$('veil'),liked=_likes.has(String(t.id));
