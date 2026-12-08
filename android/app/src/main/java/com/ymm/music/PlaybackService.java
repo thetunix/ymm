@@ -35,7 +35,17 @@ public final class PlaybackService extends MediaSessionService {
    @Override public void onMediaItemTransition(MediaItem item,int reason){history.transition();}
    @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition,Player.PositionInfo newPosition,int reason){history.resetPosition();}
    @Override public void onAudioSessionIdChanged(int id){try{if(equalizer!=null)equalizer.release();equalizer=new Equalizer(0,id);applyEq();}catch(Exception ignored){equalizer=null;}}
-   @Override public void onPlayerError(PlaybackException error){MainActivity.emit("player-error",new JSONObject(),error.getMessage());}
+   @Override public void onPlayerError(PlaybackException error){
+    MediaItem item=player.getCurrentMediaItem();
+    if(item!=null&&item.localConfiguration!=null&&isCatalogAudio(item.localConfiguration.uri)){
+     int index=player.getCurrentMediaItemIndex();long position=player.getCurrentPosition(),attempt=generation;
+     handler.post(()->{if(generation!=attempt||player.getCurrentMediaItem()!=item)return;
+      player.replaceMediaItem(index,item.buildUpon().setUri("ymm://track/"+item.mediaId).build());
+      player.seekTo(index,Math.max(0,position));player.prepare();});
+     return;
+    }
+    MainActivity.emit("player-error",new JSONObject(),error.getMessage());
+   }
   });handler.post(ticker);
  }
  @Override public MediaSession onGetSession(MediaSession.ControllerInfo info){return session;}
@@ -49,7 +59,7 @@ public final class PlaybackService extends MediaSessionService {
      String historyGroup=data.optString("historyGroup");
      if(historyGroup.matches("[0-9]{17}-[0-9]{10}"))context.putString("ymm.historyGroup",historyGroup);
      List<MediaItem> items=new ArrayList<>();for(int i=0;i<tracks.length();i++){JSONObject t=tracks.getJSONObject(i);String id=t.getString("id"),uri=t.optString("localUri");if(!uri.isEmpty()){java.io.File own=new java.io.File(android.net.Uri.parse(uri).getPath()).getCanonicalFile();if(!"file".equals(android.net.Uri.parse(uri).getScheme())||!own.getPath().startsWith(getFilesDir().getCanonicalPath()+"/audio-"))throw new IllegalArgumentException("Недопустимый локальный файл");}
-      if(uri.isEmpty()){if(!id.matches("[0-9]+"))throw new IllegalArgumentException("Локальный файл ещё не подготовлен");uri="ymm://track/"+id;}
+      if(uri.isEmpty()){if(!id.matches("[0-9]+"))throw new IllegalArgumentException("Локальный файл ещё не подготовлен");String alternate=t.optString("alternativeUrl");uri=isCatalogAudio(android.net.Uri.parse(alternate))?alternate:"ymm://track/"+id;}
       MediaMetadata.Builder metadata=new MediaMetadata.Builder().setExtras(context).setTitle(t.optString("title")).setArtist(t.optString("artist"));String cover=t.optString("cover");if(cover.startsWith("https://"))metadata.setArtworkUri(android.net.Uri.parse(cover));
       items.add(new MediaItem.Builder().setMediaId(id).setUri(uri).setMediaMetadata(metadata.build()).build());}
      player.setMediaItems(items,index,Math.max(0,data.optLong("position")));fingerprint=key;player.prepare();
@@ -63,6 +73,12 @@ public final class PlaybackService extends MediaSessionService {
    case "rate":player.setPlaybackSpeed((float)data.optDouble("rate",1));break;
    case "eq":eq=data;applyEq();break;
   }broadcast();
+ }
+ private static boolean isCatalogAudio(android.net.Uri uri){
+  String path=uri.getPath();
+  return "https".equals(uri.getScheme())&&"raw.githubusercontent.com".equals(uri.getHost())
+    &&uri.getUserInfo()==null&&uri.getPort()==-1&&uri.getQuery()==null&&uri.getFragment()==null
+    &&path!=null&&path.matches("/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/(refs/heads/)?main/tracks/[0-9]{1,20}");
  }
  private void applyEq(){if(equalizer==null)return;try{boolean enabled=eq.optBoolean("enabled");equalizer.setEnabled(enabled);JSONArray bands=eq.optJSONArray("bands");double[] hz={60,170,350,1000,3500,10000};short[] range=equalizer.getBandLevelRange();for(short b=0;b<equalizer.getNumberOfBands();b++){double freq=equalizer.getCenterFreq(b)/1000.0;int best=0;for(int i=1;i<hz.length;i++)if(Math.abs(Math.log(freq/hz[i]))<Math.abs(Math.log(freq/hz[best])))best=i;int gain=(int)((bands==null?0:bands.optDouble(best))*100);equalizer.setBandLevel(b,(short)Math.max(range[0],Math.min(range[1],gain)));}}catch(Exception ignored){}}
  void broadcast(){if(player==null)return;try{long duration=player.getDuration();JSONObject state=new JSONObject().put("generation",generation).put("key",fingerprint).put("index",player.getCurrentMediaItemIndex()).put("id",player.getCurrentMediaItem()==null?"":player.getCurrentMediaItem().mediaId).put("position",player.getCurrentPosition()/1000.0).put("duration",duration>0?duration/1000.0:0).put("playing",player.isPlaying()).put("wanted",player.getPlayWhenReady()).put("ready",player.getPlaybackState()==Player.STATE_READY).put("ended",player.getPlaybackState()==Player.STATE_ENDED);MainActivity.emit("player-state",state,"");}catch(Exception ignored){}}

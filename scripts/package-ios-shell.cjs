@@ -10,7 +10,13 @@ for(const item of icons){
   map[item.id]={v:item.viewBox||'0 0 24 24',p:item.svg.replace(/^<svg[^>]*>/i,'').replace(/<\/svg>\s*$/i,'').replace(/<defs[\s\S]*?<\/defs>/gi,'').replace(/\sclip-path="[^"]*"/gi,'').replace(/\sxmlns="[^"]*"/gi,'').trim()};
 }
 fs.writeFileSync(path.join(out,'js/original-icons.js'),'window.YM_ORIGINAL_ICONS='+JSON.stringify(map)+';');
-fs.copyFileSync(path.join(out,'app.html'),path.join(out,'index.html'));
+const catalogSource=fs.readFileSync(path.join(root,'src/uncensored.js'),'utf8').replace(/module\.exports\s*=\s*\{[^}]*\};/,'');
+fs.writeFileSync(path.join(out,'js/mobile-uncensored.js'), '(function(){\n'+catalogSource+
+  '\nwindow.ymmMobileUncensored={findTrack:id=>findTrack(id,3500),warm:()=>loadCatalog(false,3500),peek:id=>cache?(cache.entries.get(String(id))?.url||null):undefined,allowedAudioUrl};\n})();\n');
+const appPath=path.join(out,'app.html');
+const appHtml=fs.readFileSync(appPath,'utf8').replace('<script src="/js/app.js?', '<script src="/js/mobile-uncensored.js"></script>\n<script src="/js/app.js?');
+fs.writeFileSync(appPath,appHtml);
+fs.copyFileSync(appPath,path.join(out,'index.html'));
 const vendor=path.join(root,'node_modules/@ybouane/liquidglass/dist/index.js');
 if(!fs.existsSync(vendor))throw Error('Install production dependencies before packaging the static shell');
 fs.mkdirSync(path.join(out,'js/vendor'),{recursive:true});

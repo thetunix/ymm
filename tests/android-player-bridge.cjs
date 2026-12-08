@@ -13,9 +13,12 @@ class Node extends EventTarget{constructor(){super();this.attrs=new Map();}setAt
  const count=messages.filter(m=>m.command==='player:play').length;const pending=audio.play();audio.pause();await pending;assert.equal(messages.filter(m=>m.command==='player:play').length,count,'pause cancels a queue submission still being prepared');
  c.window.ymmAndroid.event('player-state',{generation:0,key:'stale',id:'1',index:0,position:99},'');assert.equal(audio.currentTime,2.4,'stale native state cannot overwrite position');
  audio.currentTime=4;assert.equal(messages.at(-1).command,'player:seek');assert.equal(messages.at(-1).data.position,4000);
+ c.mobileAlternativeUrl=async id=>'https://raw.githubusercontent.com/Hazzz895/FckCensorData/main/tracks/'+id;
  c.window.ymmLocalAudio={has:id=>id==='2',revision:()=>revision,cached:()=> 'blob:stub'};
  await audio.play();
  const firstOverride=messages.at(-1).data;
+ assert(firstOverride.tracks[0].alternativeUrl.endsWith('/tracks/1'));
+ assert.equal(firstOverride.tracks[1].alternativeUrl,'');
  revision++;
  audio.setNativeStartPosition(4);
  await audio.play();

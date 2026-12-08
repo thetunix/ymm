@@ -1073,22 +1073,33 @@ function setUncensoredTracks(enabled){
   if(was===on)return;
   setSetting('uncensoredTracks',on?1:0);
   clearPreload();
-  var track=cur_track(),local=window.ymmLocalAudio;
-  if(track&&!(local&&local.has(track.id))){
-    var id=String(track.id),position=audio.currentTime||0,resume=playbackWanted&&!audio.paused,restored=false;
-    audio.pause();
-    assignPlayerSource(id);
-    audio.load();
-    function restorePosition(){
-      if(restored||!cur_track()||String(cur_track().id)!==id)return;
-      restored=true;
-      if(position>0)try{audio.currentTime=Math.min(position,Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:position);}catch(_){}
-      if(resume)requestAudioPlay();
+  if(window.ymmMobileUncensored){
+    const track=cur_track(),local=window.ymmLocalAudio;
+    if(on){
+      failedMobileAlternatives.clear();
+      window.ymmMobileUncensored.warm().catch(()=>{});
     }
-    audio.addEventListener('loadedmetadata',restorePosition,{once:true});
-    if(audio.readyState>=1)restorePosition();
+    if(track&&!(local&&local.has(track.id))){
+      refreshLocalPlayback(track.id).catch(error=>toast(error.message,'error')).finally(preloadNext);
+    }else preloadNext();
+  }else{
+    var track=cur_track(),local=window.ymmLocalAudio;
+    if(track&&!(local&&local.has(track.id))){
+      var id=String(track.id),position=audio.currentTime||0,resume=playbackWanted&&!audio.paused,restored=false;
+      audio.pause();
+      assignPlayerSource(id);
+      audio.load();
+      function restorePosition(){
+        if(restored||!cur_track()||String(cur_track().id)!==id)return;
+        restored=true;
+        if(position>0)try{audio.currentTime=Math.min(position,Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:position);}catch(_){}
+        if(resume)requestAudioPlay();
+      }
+      audio.addEventListener('loadedmetadata',restorePosition,{once:true});
+      if(audio.readyState>=1)restorePosition();
+    }
+    preloadNext();
   }
-  preloadNext();
   toast(on?'База треков без цензуры включена':'База треков без цензуры выключена');
 }
 function resetSettings(){
@@ -1158,7 +1169,7 @@ function showSettings(){
         '<button type="button" class="eq-open" data-search="эквалайзер частоты басы высокие низкие" onclick="openEqualizer(this)"><span class="ic" data-i="eq"></span>Эквалайзер для устройства<span>Настроить ›</span></button>'+
         settingSwitch('audioFade','Плавный переход между треками','Затухание старого трека и плавное появление нового — без наложения. По умолчанию выключено')+
         settingRange('audioFadeMs','Длительность перехода','Общее время затухания и нарастания громкости. Загрузка трека может добавить паузу',100,5000,100,' мс')+
-        (rustDesktop?settingSwitch('uncensoredTracks','База треков без цензуры','Для совпавших ID используется альтернативная MP3-запись. Если файл не найден или недоступен, YMM вернётся к обычному потоку Яндекса. Ваши локальные замены имеют приоритет.'):'')+
+        ((rustDesktop||window.ymmMobileUncensored)?settingSwitch('uncensoredTracks','База треков без цензуры','Для совпавших ID используется альтернативная MP3-запись. Если файл не найден или недоступен, YMM вернётся к обычному потоку Яндекса. Ваши локальные замены имеют приоритет.'):'')+
       '</section>'+
       '<section class="settings-section" data-settings-category="app"><header><span class="ic" data-i="settings"></span><div><h2>Интерфейс и запуск</h2><p>Метки и состояние проигрывателя</p></div></header>'+ 
         (desktopPlayer?settingSelect('desktopBarStyle','Вид мини-плеера','Расположение полоски перемотки и оформление нижней панели',[
@@ -2114,8 +2125,27 @@ async function ensureDirectStream(id){
 }
 function uncensoredDisableKey(id){return SET_PREFIX+'uncensoredOff.'+String(me?.uid||'')+'.'+String(id);}
 function usesUncensoredTrack(id){return !!getSetting('uncensoredTracks')&&localStorage.getItem(uncensoredDisableKey(id))!=='1';}
+const failedMobileAlternatives=new Set();
+async function mobileAlternativeUrl(id){
+  if(!window.ymmMobileUncensored||!usesUncensoredTrack(id)||failedMobileAlternatives.has(String(id)))return '';
+  try {
+    const track=await window.ymmMobileUncensored.findTrack(id);
+    return usesUncensoredTrack(id)?track?.url||'':'';
+  }catch(_){return '';}
+}
+async function ensureDirectPlaybackSource(id){
+  return await mobileAlternativeUrl(id)||ensureDirectStream(id);
+}
+function rejectMobileAlternative(){
+  if(!window.ymmMobileUncensored?.allowedAudioUrl(audio.src||audio.currentSrc)||!cur_track())return false;
+  const id=String(cur_track().id);
+  if(failedMobileAlternatives.has(id))return false;
+  failedMobileAlternatives.add(id);
+  if(failedMobileAlternatives.size>200)failedMobileAlternatives.delete(failedMobileAlternatives.values().next().value);
+  return true;
+}
 function sourceWithRevision(url){return url+(url.includes('?')?'&':'?')+'replacement-state='+Date.now();}
-function streamUrl(id){const local=window.ymmLocalAudio;if(local&&local.has(id))return local.cached(id)||'';if(window.ymmDirectStream){const key=String(id),hit=directStreamCache.get(key),at=directStreamCacheTime.get(key)||0;return hit&&(!at||Date.now()-at<60000)?hit:'';}const url='/api/stream/'+encodeURIComponent(id);return usesUncensoredTrack(id)?url+'?uncensored=1':url;}
+function streamUrl(id){const local=window.ymmLocalAudio;if(local&&local.has(id))return local.cached(id)||'';if(window.ymmDirectStream){if(window.ymmMobileUncensored&&usesUncensoredTrack(id)&&!failedMobileAlternatives.has(String(id))){const alternative=window.ymmMobileUncensored.peek(id);if(alternative!==null)return alternative||'';}const key=String(id),hit=directStreamCache.get(key),at=directStreamCacheTime.get(key)||0;return hit&&(!at||Date.now()-at<60000)?hit:'';}const url='/api/stream/'+encodeURIComponent(id);return usesUncensoredTrack(id)?url+'?uncensored=1':url;}
 let sourceAssignment=0,sourcePendingAssignment=0;
 function assignPlayerSource(id,suffix){
   const assignment=++sourceAssignment;
@@ -2128,7 +2158,7 @@ function assignPlayerSource(id,suffix){
     const local=window.ymmLocalAudio,own=local&&local.has(id);
     const stillCurrent=()=>sourceAssignment===assignment&&cur_track()&&String(cur_track().id)===String(id);
     sourcePendingAssignment=assignment;
-    Promise.resolve().then(()=>own?local.resolve(id):ensureDirectStream(id)).then(function(url){
+    Promise.resolve().then(()=>own?local.resolve(id):ensureDirectPlaybackSource(id)).then(function(url){
       if(!stillCurrent())return;
       if(!url)throw new Error('Аудио недоступно');
       audio.src=url;if(!IS_IOS)audio.load();if(playbackWanted)requestAudioPlay();
@@ -2154,7 +2184,7 @@ function prewarmPlayableSource(id){
   if(id==null)return;
   const local=window.ymmLocalAudio;
   if(local&&local.has(id)){local.resolve(id).catch(function(){});return;}
-  if(window.ymmDirectStream&&!window.ymmAndroid&&navigator.onLine!==false)ensureDirectStream(id).catch(function(){});
+  if(window.ymmDirectStream&&!window.ymmAndroid&&navigator.onLine!==false)ensureDirectPlaybackSource(id).catch(function(){});
 }
 let endPrewarmTrack=null,endPrewarmNext=null;
 function refreshUpcomingDirectStream(element){
@@ -2580,6 +2610,7 @@ function abandonUnavailableTrack(reason){
 function scheduleAudioRecovery(reason){
   if(typeof recordAudioEvent==='function')recordAudioEvent('recovery',reason);
   if(!playbackWanted||!cur_track()||audioInterrupted)return;
+  if(rejectMobileAlternative()){recoverAudioStream();return;}
   var local=!!(window.ymmLocalAudio&&window.ymmLocalAudio.has(cur_track().id));
   // A CDN may permit native media playback but reject anonymous CORS loads.
   // Retry through the plain media output before treating the track as broken.
@@ -2665,7 +2696,7 @@ function attachAudio(a){
     // Network stalls are handled by waiting/stalled/error handlers instead.
   });
   a.addEventListener('ended',function(){if(a!==audio||!a.ended||!playbackWanted)return;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);if(waveMode)waveFeedback('trackFinished',cur_track(),a.duration||a.currentTime||0);finishPlaybackEvent();next(true);});
-  a.addEventListener('error',function(){if(a!==audio)return;if(window.ymmDirect&&a.crossOrigin==='anonymous'&&a.error&&a.error.code===4&&!playerFxUnavailable){if(typeof recordAudioEvent==='function')recordAudioEvent('fx-native-fallback');playerFxUnavailable=true;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);audioRecoverCount=0;if(window.ymmEqualizer&&window.ymmEqualizer.disableForStream)window.ymmEqualizer.disableForStream();rebuildPlayerAudio(false);if(playbackWanted)requestAudioPlay();return;}scheduleAudioRecovery('error');});
+  a.addEventListener('error',function(){if(a!==audio)return;if(playbackWanted&&typeof rejectMobileAlternative==='function'&&rejectMobileAlternative()){recoverAudioStream();return;}if(window.ymmDirect&&a.crossOrigin==='anonymous'&&a.error&&a.error.code===4&&!playerFxUnavailable){if(typeof recordAudioEvent==='function')recordAudioEvent('fx-native-fallback');playerFxUnavailable=true;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);audioRecoverCount=0;if(window.ymmEqualizer&&window.ymmEqualizer.disableForStream)window.ymmEqualizer.disableForStream();rebuildPlayerAudio(false);if(playbackWanted)requestAudioPlay();return;}scheduleAudioRecovery('error');});
   ['waiting','stalled'].forEach(function(type){a.addEventListener(type,function(){if(a!==audio||!playbackWanted)return;clearTimeout(audioWaitTimer);var at=a.currentTime||0;audioWaitTimer=setTimeout(function(){if(playbackWanted&&!audio.ended&&(audio.currentTime||0)<=at+.05)scheduleAudioRecovery(type);},7000);});});
   a.addEventListener('loadedmetadata',function(){if(a!==audio)return;refreshPlaybackProgress();updatePos();});
   a.addEventListener('durationchange',function(){if(a!==audio)return;refreshPlaybackProgress();updatePos();});
@@ -3530,9 +3561,9 @@ function act_replace(){
 }
 async function showUncensoredTrackToggle(track,sheet){
   const id=String(track.id),slot=sheet.querySelector('[data-uncensored-track]');
-  if(!slot||track.uploaded||window.ymmDirect||!getSetting('uncensoredTracks')||!/^\d{1,20}$/.test(id))return;
+  if(!slot||track.uploaded||(window.ymmDirect&&!window.ymmMobileUncensored)||!getSetting('uncensoredTracks')||!/^\d{1,20}$/.test(id))return;
   try{
-    const result=await jget('/api/uncensored/available?id='+encodeURIComponent(id));
+    const result=window.ymmMobileUncensored?{available:!!(await window.ymmMobileUncensored.findTrack(id))}:await jget('/api/uncensored/available?id='+encodeURIComponent(id));
     if(!result.available||sheetTrack!==track||!slot.isConnected||!sheet.classList.contains('on'))return;
     slot.hidden=false;
     slot.innerHTML=sitToggle('swap','Аудио из базы без цензуры','act_toggle_uncensored_track',usesUncensoredTrack(id));
@@ -3544,7 +3575,7 @@ async function act_toggle_uncensored_track(){
   const track=sheetTrack;if(!track||!getSetting('uncensoredTracks'))return;
   const id=String(track.id),key=uncensoredDisableKey(id),enable=!usesUncensoredTrack(id);
   closeSheet();
-  if(enable)localStorage.removeItem(key);else localStorage.setItem(key,'1');
+  if(enable){localStorage.removeItem(key);failedMobileAlternatives.delete(id);}else localStorage.setItem(key,'1');
   clearPreload();
   try{
     if(!localTrackAudio(id)||!window.ymmLocalAudio.has(id))await refreshLocalPlayback(id);
@@ -3617,7 +3648,7 @@ async function refreshLocalPlayback(id){
   let source;
   if(local?.has(id))source=await local.resolve(id);
   else if(window.ymmAndroid)source='ymm://track/'+encodeURIComponent(id);
-  else if(window.ymmDirect)source=await ensureDirectStream(id);
+  else if(window.ymmDirect)source=await ensureDirectPlaybackSource(id);
   else source=sourceWithRevision(streamUrl(id));
   if(!isCurrent())return;
   if(!source)throw new Error('Аудиофайл замены не найден');
@@ -3841,6 +3872,7 @@ function cur_track(){return queue[qi]||null;}
 (async function init(){
   paintIcons(document);setSrcTabs();
   try{const d=await jget('/api/me');me=d.me;const nm=me.name||me.login||'?';$('sidenm').textContent=nm;$('sidefoot').setAttribute('aria-label','Открыть меню профиля '+nm);if(me.avatar){$('ava2').innerHTML='<img src="'+esc(me.avatar)+'" alt="">';}else{$('ava2').textContent=(nm[0]||'?').toUpperCase();}if(me.plus){$('sidepl').hidden=false;$('sidefoot').classList.add('plus');}}catch(e){}
+  if(window.ymmMobileUncensored&&getSetting('uncensoredTracks'))window.ymmMobileUncensored.warm().catch(()=>{});
   if(me&&me.uid&&window.ymmListeningHistory&&!window.ymmAndroid)window.ymmListeningHistory.useAccount(String(me.uid));
   if(window.ymmDirect&&me&&me.uid){
     LY_SOURCE_MAP_KEY='ymm.lyrics.source.map.'+String(me.uid);LY_CUSTOM_MAP_KEY='ymm.lyrics.custom.map.'+String(me.uid);
