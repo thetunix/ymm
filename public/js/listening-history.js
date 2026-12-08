@@ -1,0 +1,83 @@
+(function(){
+  'use strict';
+
+  function createOutbox({storage,send,onAccepted,setTimer,clearTimer,now=Date.now}){
+    const prefix='ymm.history.pending.';
+    const maxEvents=80,maxAge=7*24*60*60*1000;
+    let active=null,queue=[],inFlight=null,timer=null,failures=0;
+
+    function save(){
+      try {
+        if(queue.length)storage.setItem(prefix+active,JSON.stringify(queue));
+        else storage.removeItem(prefix+active);
+      }catch(_){}
+    }
+    function useAccount(uid){
+      if(uid===active)return;
+      active=uid;queue=[];inFlight=null;failures=0;
+      if(timer!==null){clearTimer(timer);timer=null;}
+      try{
+        const items=JSON.parse(storage.getItem(prefix+uid)||'[]');
+        if(Array.isArray(items))queue=items.filter(item=>item&&item.playId&&now()-Date.parse(item.timestamp)<=maxAge).slice(-maxEvents);
+      }catch(_){}
+      flush(false);
+    }
+    function enqueue(uid,event,keepalive=false){
+      if(active!==uid)useAccount(uid);
+      const index=queue.findIndex(item=>item.playId===event.playId);
+      if(index===-1)queue.push(event);
+      else if(queue[index].played<event.played)queue[index]=event;
+      if(queue.length>maxEvents)queue.shift();
+      save();
+      flush(keepalive);
+    }
+    function flush(keepalive=false){
+      if(inFlight||!active||!queue.length||timer!==null)return;
+      const event=queue[0],ticket={};inFlight=ticket;
+      const nextDelay=()=>Math.min(120000,3000*2**Math.min(failures++,6));
+      function retry(){
+        if(inFlight!==ticket)return;
+        inFlight=null;
+        timer=setTimer(()=>{timer=null;flush(false);},nextDelay());
+      }
+      Promise.resolve().then(()=>inFlight===ticket?send(event,keepalive):null).then(response=>{
+        if(inFlight!==ticket)return;
+        inFlight=null;
+        if(!response.ok&&response.status!==400&&response.status!==404){
+          inFlight=ticket;retry();return;
+        }
+        queue=queue.filter(item=>item.playId!==event.playId||item.played>event.played);
+        save();failures=0;
+        if(response.ok)onAccepted();
+        flush(false);
+      },retry);
+    }
+    function retryNow(){
+      if(timer!==null){clearTimer(timer);timer=null;}
+      flush(false);
+    }
+    return {useAccount,enqueue,retryNow};
+  }
+
+  if(typeof module==='object'&&module.exports){module.exports={createOutbox};return;}
+  async function send(event,keepalive){
+    const controller=new AbortController();
+    let timer;
+    try{
+      return await Promise.race([
+        fetch('/api/history/playback',{
+          method:'POST',keepalive,signal:controller.signal,
+          headers:{'Content-Type':'application/json'},body:JSON.stringify(event)
+        }),
+        new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('History request timed out'));},15000);}),
+      ]);
+    }finally{clearTimeout(timer);}
+  }
+  const outbox=createOutbox({
+    storage:localStorage,send,onAccepted:()=>window.dispatchEvent(new Event('ymm-history-synced')),
+    setTimer:setTimeout,clearTimer:clearTimeout
+  });
+  window.ymmListeningHistory=outbox;
+  window.addEventListener('online',outbox.retryNow);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')outbox.retryNow();});
+})();

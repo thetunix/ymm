@@ -54,3 +54,33 @@ test("audio URL validator rejects non-HTTPS, query strings and unapproved paths"
   assert.equal(allowedAudioUrl("https://raw.githubusercontent.com/Hazzz895/FckCensorData/main/tracks/123?x=1"), "");
   assert.equal(allowedAudioUrl("https://raw.githubusercontent.com/attacker/repo/main/tracks/123"), "");
 });
+
+test("track availability checks only one authenticated catalog entry", async () => {
+  const fs = require("node:fs");
+  const vm = require("node:vm");
+  const module = { exports: {} };
+  const lookedUp = [];
+  let result;
+  vm.runInNewContext(fs.readFileSync(require.resolve("../src/routes/stream"), "utf8"), {
+    module,
+    require(name) {
+      if (name === "../uncensored") return { async findTrack(id) {
+        lookedUp.push(id);
+        return id === "123" ? { url: "https://fixture.example/123" } : null;
+      } };
+      if (name === "../http") return { send: (_, status, body) => { result = [status, body.available]; } };
+      return {};
+    }
+  });
+  const path = "/api/uncensored/available";
+  async function check(id, session) {
+    await module.exports({ p: path, req: { method: "GET" }, res: {}, s: session,
+      u: new URL("https://fixture.example" + path + "?id=" + encodeURIComponent(id)) });
+    return result;
+  }
+  assert.deepEqual(await check("123", null), [401, undefined]);
+  assert.deepEqual(await check("../123", {}), [400, undefined]);
+  assert.deepEqual(await check("123", {}), [200, true]);
+  assert.deepEqual(await check("124", {}), [200, false]);
+  assert.deepEqual(lookedUp, ["123", "124"]);
+});

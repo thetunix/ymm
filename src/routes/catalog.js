@@ -1,6 +1,7 @@
 "use strict";
 // Каталог (требует авторизации): поиск, библиотека, плейлисты, волна, артисты, альбомы, тексты.
 const ya = require("../yandex");
+const { reportCatalogPlayback } = require("../yandex/playback-history");
 const { send, readBody } = require("../http");
 const { applyOverrides } = require("../overrides");
 const { db, save } = require("../store");
@@ -286,18 +287,23 @@ async function handle(ctx) {
     const playId = String(body.playId || "");
     const timestamp = Date.parse(body.timestamp);
     const { duration, played, position } = body;
-    if (!s.uid || !/^\d{1,20}$/.test(trackId) || !/^\d{1,20}$/.test(albumId) ||
+    if (!s.uid || !/^\d{1,20}$/.test(trackId) || (albumId && !/^\d{1,20}$/.test(albumId)) ||
         !/^[a-f0-9-]{36}$/i.test(playId) || !Number.isFinite(timestamp) ||
         ![duration, played, position].every(n => Number.isInteger(n) && n >= 0 && n <= 86400) ||
         duration === 0 || played === 0 || position > duration) {
       send(res, 400, { ok: false, error: "invalid playback event" });
       return true;
     }
-    const ok = await ya.reportPlayback(s.token, s.uid, {
+    let ok;
+    try { ok = await reportCatalogPlayback(ya, s.token, s.uid, {
       trackId, albumId, playId, duration, played, position,
       timestamp: new Date(timestamp).toISOString(),
       fromWave: body.fromWave === true, local: body.local === true,
-    });
+    }); } catch (error) {
+      if (error.status !== 404) throw error;
+      send(res, 404, { ok: false, error: error.message });
+      return true;
+    }
     if (ok) historyPageCache.delete(cacheKey(s, "history"));
     send(res, ok ? 200 : 502, { ok });
     return true;

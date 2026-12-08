@@ -6,6 +6,9 @@ use tauri::{Manager, State, WebviewWindow, WebviewWindowBuilder, WebviewUrl, Run
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
+#[cfg(windows)]
+mod release_update;
+
 fn log_path()->PathBuf {
     std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("YMM-Rust-Preview").join("startup.log")
 }
@@ -96,6 +99,21 @@ async fn desktop(window:WebviewWindow, state:State<'_,Desktop>, action:String, p
         return Ok(Value::Null);
     }
     if action=="ymm-ui-sleep" {set_memory_target(&window,payload.as_bool().unwrap_or(false))?;return Ok(Value::Null);}
+
+    #[cfg(windows)]
+    if action=="ymm-update-stage" || action=="ymm-update-install" {
+        let version=payload.as_str().ok_or("Missing update version")?.to_owned();
+        if action=="ymm-update-stage" {
+            tauri::async_runtime::spawn_blocking(move||release_update::stage(&version)).await.map_err(err)??;
+            return Ok(json!({"ok":true}));
+        }
+        let started=tauri::async_runtime::spawn_blocking(move||release_update::install(&version)).await.map_err(err)??;
+        if started {
+            let app=window.app_handle().clone();
+            thread::spawn(move||{thread::sleep(Duration::from_millis(650));app.state::<Desktop>().stop();app.exit(0);});
+        }
+        return Ok(json!({"ok":true,"canceled":!started}));
+    }
 
     // Folder dialog runs outside the event loop; changing the location is applied on the next launch.
     if action=="ymm-data-select" {

@@ -2,6 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const sends=[],calls=[];
 const context={module:{exports:{}},URL,console,require:name=>{
   if(name==='../yandex')return {getTracks:async(token,ids)=>{calls.push({token,ids});return ids.map(id=>({id,title:'Original '+id,artist:'Artist',durationMs:2000,cover:'https://fixture/cover.jpg'}));}};
+  if(name==='../yandex/playback-history')return require('../src/yandex/playback-history');
   if(name==='../http')return {send:(res,status,data)=>sends.push({status,data})};
   if(name==='../overrides')return {applyOverrides:items=>items};
   if(name==='../store')return {db:{uploads:{}},save:{}};

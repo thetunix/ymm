@@ -1,0 +1,26 @@
+@media (max-width:899px){
+  html.ymm-android{
+    --mobile-safe-top:calc(var(--android-inset-top,24px) + 6px);
+    --mobile-safe-bottom:var(--android-inset-bottom,0px);
+  }
+  html.ymm-android #full,
+  html.ymm-android #full.on,
+  html.ymm-android #app,
+  html.ymm-android body{
+    height:100dvh!important;
+    min-height:100dvh!important;
+  }
+  html.ymm-android #main::before{background:transparent}
+  html.ymm-android #full .f-top{
+    padding-inline:max(8px,var(--android-inset-left,0px)) max(8px,var(--android-inset-right,0px))!important;
+  }
+  html.ymm-android #full .f-body{
+    padding-bottom:calc(24px + var(--mobile-safe-bottom));
+  }
+  html.ymm-android #full.lyhide .f-body{
+    padding-bottom:calc(38px + var(--mobile-safe-bottom))!important;
+  }
+  html.ymm-android body.full-open:not(.fmob-dock) #mobile-dock{display:none!important}
+  html.ymm-android #full.on{overflow:hidden}
+  html.ymm-android .artist-mobile-page{--artist-color:#252525}
+}

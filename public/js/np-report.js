@@ -41,57 +41,27 @@
     } else {
       LYRICS.tries = 0;
     }
-    LYRICS.busy = true;
-    LYRICS.tries++;
-    LYRICS.at = Date.now();
-    // Сначала просим сам сайт загрузить текст его же функцией loadLyrics():
-    // так учитывается выбранный источник, свой текст и кэш сайта.
-    try {
-      if (typeof loadLyrics === 'function') {
-        loadLyrics();
-        setTimeout(function () {
-          try {
-            if (typeof lyLines !== 'undefined' && lyLines && lyLines.length &&
-              typeof lySourceTrackId !== 'undefined' && String(lySourceTrackId) === id) {
-              LYRICS = {
-                id: id, lines: lyLines,
-                source: (typeof lyResolvedSource !== 'undefined' ? lyResolvedSource : ''),
-                synced: (typeof lyIsSynced !== 'undefined' ? !!lyIsSynced : true),
-                busy: false, tries: LYRICS.tries, at: Date.now()
-              };
-              post(true);
-              return;
-            }
-          } catch (e) { }
-          LYRICS.busy = false;
-        }, 1500);
-        return;
-      }
-    } catch (e) { }
-    // Запасной путь: тот же запрос, что делает сайт (те же параметры).
-    var artist = (t.artistList && t.artistList[0] && t.artistList[0].name) || t.artist || '';
-    var src = 'auto';
-    try { if (typeof lySource === 'string' && lySource && lySource !== 'custom') src = lySource; } catch (e) { }
-    var url = '/api/lyrics?id=' + encodeURIComponent(t.id) +
-      '&artist=' + encodeURIComponent(artist) +
-      '&title=' + encodeURIComponent(t.title || '') +
-      '&album=' + encodeURIComponent(t.album || '') +
-      '&dur=' + (t.durationMs || 0) + '&source=' + src;
-    fetch(url, { credentials: 'same-origin', cache: 'no-store' })
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        var ly = d && d.lyrics;
-        LYRICS = {
-          id: id,
-          lines: (ly && ly.synced) || [],
-          source: (ly && ly.source) || '',
-          synced: !!(ly && ly.isSynced !== false),
-          busy: false,
-          tries: LYRICS.tries,
-          at: Date.now()
-        };
-      })
-      .catch(function () { LYRICS = { id: id, lines: [], source: '', synced: false, busy: false, tries: LYRICS.tries, at: Date.now() }; });
+    var attempt = { id: id, lines: [], source: '', synced: false, busy: true, tries: LYRICS.tries + 1, at: Date.now() };
+    LYRICS = attempt;
+    var src = lySource || 'auto';
+    var variant = (lyVariantMap || {})[id];
+    var load;
+    if (src === 'custom') {
+      var lines = customLrc == null ? [] : parseLrcC(customLrc);
+      load = Promise.resolve({ lyrics: { synced: lines, source: src, isSynced: lines.some(line => line.t != null) } });
+    } else if (variant && lyricsLinesUseful(variant.lines) && (src === 'auto' || src === variant.source)) {
+      load = Promise.resolve({ lyrics: { synced: variant.lines, source: variant.source, isSynced: variant.isSynced } });
+    } else {
+      load = requestTrackLyrics(t, src);
+    }
+    load.then(function (data) {
+      if (LYRICS !== attempt) return;
+      var lyrics = data && data.lyrics;
+      attempt.lines = (lyrics && lyrics.synced) || [];
+      attempt.source = (lyrics && lyrics.source) || '';
+      attempt.synced = !!(lyrics && lyrics.isSynced !== false);
+      if (attempt.lines.length) post(true);
+    }).catch(function () {}).finally(function () { attempt.busy = false; });
   }
 
   function post(force) {

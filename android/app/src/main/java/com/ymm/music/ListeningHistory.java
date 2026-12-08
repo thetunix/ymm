@@ -1,0 +1,170 @@
+package com.ymm.music;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.SystemClock;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.Player;
+import androidx.media3.common.util.UnstableApi;
+import org.json.JSONObject;
+import java.io.IOException;
+import java.net.URLEncoder;
+import java.time.Instant;
+import java.util.UUID;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
+@UnstableApi
+final class ListeningHistory {
+    private static final String API = "https://api.music.yandex.net";
+    private final SharedPreferences auth;
+    private final TokenStore tokens;
+    private final YandexApi api;
+    private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1);
+    private Listen current;
+    // Accessed only by the worker.
+    private String account = "", uid = "";
+
+    private static final class Listen {
+        final String track, account, id = UUID.randomUUID().toString();
+        final String timestamp = Instant.now().toString();
+        final boolean cached;
+        long at, position, duration, played, queued;
+        boolean sampling;
+        // The worker serializes submissions and skips stale retries.
+        int submitted;
+        String album = "";
+
+        Listen(String track, String account, boolean cached) {
+            this.track = track;
+            this.account = account;
+            this.cached = cached;
+        }
+    }
+
+    ListeningHistory(Context context, YandexApi api) {
+        this.api = api;
+        auth = context.getSharedPreferences("auth", Context.MODE_PRIVATE);
+        tokens = new TokenStore(context);
+        worker.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+    }
+
+    void resetPosition() {
+        if (current != null) current.sampling = false;
+    }
+
+    void transition() {
+        checkpoint(true);
+        current = null;
+    }
+
+    void sample(Player player) {
+        MediaItem item = player.getCurrentMediaItem();
+        String marker = auth.getString("token", "");
+        if (item == null || !item.mediaId.matches("[0-9]+") || marker.isEmpty()) {
+            transition();
+            return;
+        }
+        boolean playing = player.isPlaying();
+        if (current == null || !current.track.equals(item.mediaId) || !current.account.equals(marker)) {
+            transition();
+            if (!playing) return;
+            boolean cached = item.localConfiguration != null
+                && "file".equals(item.localConfiguration.uri.getScheme());
+            current = new Listen(item.mediaId, marker, cached);
+        }
+
+        Listen listen = current;
+        long now = SystemClock.elapsedRealtime();
+        long position = player.getCurrentPosition();
+        long delta = position - listen.position;
+        if (listen.sampling && delta > 0
+            && delta <= (now - listen.at) * player.getPlaybackParameters().speed + 350) {
+            listen.played += delta;
+        }
+        if (player.getDuration() > 0) listen.duration = player.getDuration();
+        listen.position = position;
+        listen.at = now;
+        boolean justStopped = listen.sampling && !playing;
+        listen.sampling = playing;
+        checkpoint(justStopped);
+    }
+
+    private void checkpoint(boolean force) {
+        Listen listen = current;
+        if (listen == null || listen.duration < 1000) return;
+        int duration = (int) Math.min(86400, Math.round(listen.duration / 1000.0));
+        int played = (int) Math.min(duration, listen.played / 1000);
+        if (played - listen.queued < (force ? 1 : 25)) return;
+        int position = (int) Math.max(0, Math.min(duration, Math.round(listen.position / 1000.0)));
+        listen.queued = played;
+        worker.execute(() -> send(listen, duration, played, position, 0));
+    }
+
+    private void send(Listen listen, int duration, int played, int position, int retry) {
+        if (played <= listen.submitted || !listen.account.equals(auth.getString("token", ""))) return;
+        try {
+            String token = tokens.get();
+            if (token.isEmpty() || !listen.account.equals(auth.getString("token", ""))) return;
+            if (!listen.account.equals(account) || uid.isEmpty()) {
+                uid = request("/account/status", token, null).getJSONObject("result")
+                    .getJSONObject("account").getString("uid");
+                account = listen.account;
+            }
+            if (listen.album.isEmpty()) {
+                JSONObject track = request("/tracks", token, form("track-ids", listen.track))
+                    .getJSONArray("result").optJSONObject(0);
+                if (track == null || track.optJSONArray("albums") == null) return;
+                JSONObject album = track.getJSONArray("albums").optJSONObject(0);
+                if (album == null) return;
+                listen.album = album.optString("id");
+                if (!listen.album.matches("[0-9]+")) return;
+            }
+            JSONObject reply = request("/play-audio", token, form(
+                "uid", uid, "from", "web-album", "from-cache", Boolean.toString(listen.cached),
+                "track-id", listen.track, "album-id", listen.album, "play-id", listen.id,
+                "timestamp", listen.timestamp, "client-now", Instant.now().toString(),
+                "track-length-seconds", Integer.toString(duration),
+                "total-played-seconds", Integer.toString(played),
+                "end-position-seconds", Integer.toString(position)));
+            Object result = reply.opt("result");
+            if (!"ok".equals(result) && !Boolean.TRUE.equals(result)) throw new IOException("History rejected");
+            listen.submitted = played;
+        } catch (Exception error) {
+            if (retry >= 4 || worker.isShutdown()) return;
+            try {
+                worker.schedule(() -> send(listen, duration, played, position, retry + 1),
+                    3L << retry, TimeUnit.SECONDS);
+            } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                // The playback service shut down before the retry could be queued.
+            }
+        }
+    }
+
+    private JSONObject request(String path, String token, String body) throws Exception {
+        JSONObject headers = new JSONObject().put("Authorization", "OAuth " + token)
+            .put("X-Yandex-Music-Client", "YandexMusicDesktopAppWindows/5.13.2");
+        JSONObject options = new JSONObject().put("headers", headers);
+        if (body != null) {
+            headers.put("Content-Type", "application/x-www-form-urlencoded");
+            options.put("method", "POST").put("body", body);
+        }
+        JSONObject reply = api.request(API + path, options);
+        if (!reply.optBoolean("ok")) throw new IOException("HTTP " + reply.optInt("status"));
+        return new JSONObject(reply.getString("body"));
+    }
+
+    private static String form(String... fields) throws Exception {
+        StringBuilder body = new StringBuilder();
+        for (int index = 0; index < fields.length; index += 2) {
+            if (index > 0) body.append('&');
+            body.append(fields[index]).append('=').append(URLEncoder.encode(fields[index + 1], "UTF-8"));
+        }
+        return body.toString();
+    }
+
+    void close() {
+        transition();
+        worker.shutdown();
+    }
+}
