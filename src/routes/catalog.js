@@ -300,8 +300,7 @@ async function handle(ctx) {
       timestamp: new Date(timestamp).toISOString(),
       fromWave: body.fromWave === true, local: body.local === true,
     }); } catch (error) {
-      if (error.status !== 404) throw error;
-      send(res, 404, { ok: false, error: error.message });
+      send(res, error.status === 404 ? 404 : 502, { ok: false, upstreamStatus: Number(error.status) || undefined });
       return true;
     }
     if (ok) historyPageCache.delete(cacheKey(s, "history"));

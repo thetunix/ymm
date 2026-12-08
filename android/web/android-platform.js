@@ -16,7 +16,7 @@
       const id=String(++nextId);
       const timer=setTimeout(function(){
         pending.delete(id);reject(Error('Устройство не ответило'));
-      },command==='insets'?5000:240000);
+      },['insets','historyDiagnostics'].includes(command)?5000:240000);
       pending.set(id,{resolve,timer});
       bridge.postMessage(JSON.stringify({id,command,version}));
     });
@@ -30,6 +30,7 @@
   }
   window.ymmPlatform=Object.freeze({
     setInsets,
+    historyDiagnostics:()=>call('historyDiagnostics'),
     stageUpdate:version=>call('stageUpdate',version),
     installUpdate:version=>call('installUpdate',version),
   });

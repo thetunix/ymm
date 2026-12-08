@@ -1182,6 +1182,11 @@ function showSettings(){
       '</section>'+ 
     '<div class="settings-empty" id="settingsEmpty" hidden><span class="ic" data-i="search"></span><b>Ничего не найдено</b><small>Измени запрос или выбери другую категорию.</small></div></div></div>';
   if(window.ymmIOS&&typeof window.ymmIOS.configureServer==='function'){var serverButton=document.createElement('button');serverButton.type='button';serverButton.className='settings-reset';serverButton.textContent='Сервер приложения';serverButton.onclick=function(){window.ymmIOS.configureServer();};c.querySelector('.settings-intro').appendChild(serverButton);}
+  var historyDiagnosticsButton=document.createElement('button');
+  historyDiagnosticsButton.type='button';historyDiagnosticsButton.className='settings-reset';
+  historyDiagnosticsButton.textContent='Сохранить диагностику истории';
+  historyDiagnosticsButton.onclick=exportHistoryDiagnostics;
+  c.querySelector('.settings-intro').appendChild(historyDiagnosticsButton);
   if(window.ymmDirect){var diagnosticsButton=document.createElement('button');diagnosticsButton.type='button';diagnosticsButton.className='settings-reset';diagnosticsButton.textContent='Сохранить диагностику воспроизведения';diagnosticsButton.onclick=exportPlaybackDiagnostics;c.querySelector('.settings-intro').appendChild(diagnosticsButton);}
   if(window.ymmAppUpdates)window.ymmAppUpdates.mount();
   paintIcons(c);applySettings();refreshZoomSettingsUi();initDesktopDataDirectory();initSettingsExperience(c);drawSettingsVisualizers(c);window.scrollTo(0,0);c.scrollTop=0;
@@ -2188,11 +2193,12 @@ function playbackEventId(){
 }
 function beginPlaybackEvent(track){
   const trackId=String(track&&track.id||'');
-  if(!/^\d+$/.test(trackId))return;
+  if(!/^\d+$/.test(trackId)){window.ymmListeningHistory?.record('non_catalog_track');return;}
   const album=String(track.albumId||(track.album&&track.album.id)||'');
   playbackEvent={trackId,albumId:/^\d+$/.test(album)?album:'',playId:playbackEventId(),
     timestamp:new Date().toISOString(),durationHint:Number(track.durationMs)/1000||0,fromWave:waveMode,
     local:false,played:0,lastQueued:0,sample:null};
+  if(!window.ymmAndroid)window.ymmListeningHistory?.record('tracking',playbackEvent);
 }
 function samplePlayback(element){
   if(!playbackEvent||element.seeking)return;
@@ -2461,6 +2467,28 @@ function recordAudioEvent(type,detail){
   audioDiagnosticEvents.push(entry);if(audioDiagnosticEvents.length>100)audioDiagnosticEvents.shift();
 }
 window.ymmPlaybackDiagnostics=function(){return {version:window.ymmIOS&&window.ymmIOS.appVersion||'',events:audioDiagnosticEvents.slice()};};
+async function exportHistoryDiagnostics(){
+  const report={version:appVersionLabel(),platform:window.ymmAndroid?'Android':window.ymmDirect?'iOS':'web/desktop',
+    events:window.ymmListeningHistory?.diagnostics()||[]};
+  if(window.ymmAndroid){
+    try {
+      const result=await window.ymmPlatform.historyDiagnostics();
+      report.nativeEvents=result.events||[];
+    } catch (_) {report.nativeBridge='unavailable';}
+  }
+  const accepted=[...(report.nativeEvents||[]),...report.events].reverse().find(event=>event.stage==='accepted');
+  if(accepted?.trackId){
+    try {
+      const {data}=await readApiJson('/api/history?limit=20',7000,true);
+      report.recentHistory=(data.items||[]).some(item=>String(item.id)===String(accepted.trackId))?'track_found':'track_not_in_recent_20';
+    } catch (_) {report.recentHistory='read_failed';}
+  }
+  const blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download='YMM-history-diagnostics.json';
+  document.body.appendChild(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
 function exportPlaybackDiagnostics(){
   var blob=new Blob([JSON.stringify(window.ymmPlaybackDiagnostics(),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');
   link.href=url;link.download='YMM-playback-diagnostics.json';document.body.appendChild(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(url);},60000);

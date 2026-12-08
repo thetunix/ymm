@@ -16,6 +16,20 @@ import java.util.concurrent.TimeUnit;
 
 @UnstableApi
 final class ListeningHistory {
+    private static final java.util.ArrayDeque<JSONObject> diagnostics = new java.util.ArrayDeque<>();
+
+    static synchronized org.json.JSONArray diagnostics() {
+        return new org.json.JSONArray(diagnostics);
+    }
+
+    private static synchronized void record(String stage, Listen listen, int played, int status) {
+        try {
+            diagnostics.addLast(new JSONObject().put("at", Instant.now().toString()).put("stage", stage)
+                .put("trackId", listen.track).put("played", played).put("upstreamHttp", status));
+            if (diagnostics.size() > 60) diagnostics.removeFirst();
+        } catch (org.json.JSONException ignored) {}
+    }
+
     private static final String API = "https://api.music.yandex.net";
     private final SharedPreferences auth;
     private final TokenStore tokens;
@@ -98,11 +112,13 @@ final class ListeningHistory {
         if (played - listen.queued < (force ? 1 : 25)) return;
         int position = (int) Math.max(0, Math.min(duration, Math.round(listen.position / 1000.0)));
         listen.queued = played;
+        record("queued", listen, played, 0);
         worker.execute(() -> send(listen, duration, played, position, 0));
     }
 
     private void send(Listen listen, int duration, int played, int position, int retry) {
         if (played <= listen.submitted || !listen.account.equals(auth.getString("token", ""))) return;
+        String stage = "account";
         try {
             String token = tokens.get();
             if (token.isEmpty() || !listen.account.equals(auth.getString("token", ""))) return;
@@ -111,15 +127,18 @@ final class ListeningHistory {
                     .getJSONObject("account").getString("uid");
                 account = listen.account;
             }
+            stage = "album";
             if (listen.album.isEmpty()) {
                 JSONObject track = request("/tracks", token, form("track-ids", listen.track))
                     .getJSONArray("result").optJSONObject(0);
-                if (track == null || track.optJSONArray("albums") == null) return;
+                if (track == null || track.optJSONArray("albums") == null) { record("missing_album", listen, played, 0); return; }
                 JSONObject album = track.getJSONArray("albums").optJSONObject(0);
-                if (album == null) return;
+                if (album == null) { record("missing_album", listen, played, 0); return; }
                 listen.album = album.optString("id");
                 if (!listen.album.matches("[0-9]+")) return;
             }
+            stage = "play-audio";
+            record("sending", listen, played, 0);
             JSONObject reply = request("/play-audio", token, form(
                 "uid", uid, "from", "web-album", "from-cache", Boolean.toString(listen.cached),
                 "track-id", listen.track, "album-id", listen.album, "play-id", listen.id,
@@ -130,7 +149,9 @@ final class ListeningHistory {
             Object result = reply.opt("result");
             if (!"ok".equals(result) && !Boolean.TRUE.equals(result)) throw new IOException("History rejected");
             listen.submitted = played;
+            record("accepted", listen, played, 200);
         } catch (Exception error) {
+            record(stage + "_failed", listen, played, error instanceof HttpStatus failure ? failure.status : 0);
             if (retry >= 4 || worker.isShutdown()) return;
             try {
                 worker.schedule(() -> send(listen, duration, played, position, retry + 1),
@@ -139,6 +160,11 @@ final class ListeningHistory {
                 // The playback service shut down before the retry could be queued.
             }
         }
+    }
+
+    private static final class HttpStatus extends IOException {
+        final int status;
+        HttpStatus(int status) { this.status = status; }
     }
 
     private JSONObject request(String path, String token, String body) throws Exception {
@@ -150,7 +176,7 @@ final class ListeningHistory {
             options.put("method", "POST").put("body", body);
         }
         JSONObject reply = api.request(API + path, options);
-        if (!reply.optBoolean("ok")) throw new IOException("HTTP " + reply.optInt("status"));
+        if (!reply.optBoolean("ok")) throw new HttpStatus(reply.optInt("status"));
         return new JSONObject(reply.getString("body"));
     }
 

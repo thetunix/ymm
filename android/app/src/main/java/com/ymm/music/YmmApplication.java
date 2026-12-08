@@ -82,6 +82,10 @@ public final class YmmApplication extends Application implements Application.Act
                     try {
                         JSONObject request = new JSONObject(message.getData());
                         String id = request.getString("id"), command = request.getString("command");
+                        if (command.equals("historyDiagnostics")) {
+                            send(reply, id, new JSONObject().put("ok", true).put("events", ListeningHistory.diagnostics()));
+                            return;
+                        }
                         if (command.equals("insets")) {
                             reply.postMessage(new JSONObject().put("id", id).put("ok", true)
                                     .put("insets", insets(web, ViewCompat.getRootWindowInsets(web))).toString());
