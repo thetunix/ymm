@@ -614,15 +614,20 @@ function musicHistoryTokenKey(token) {
 async function reportPlayback(token, uid, event) {
   const albumId = String(event.albumId);
   const station = event.fromWave ? event.station || "user:onyourwave" : "";
+  const playlist = station ? "" : event.playlistId || "";
   const play = {
     playId: event.playId, trackId: event.trackId, albumId,
-    from: station === "user:onyourwave" ? "web-wave_landing_screen-wheel-default" : station ? "web-radio-user" : "web-album",
-    context: station ? "radio" : "album",
-    contextItem: station || albumId,
+    from: station === "user:onyourwave" ? "web-wave_landing_screen-wheel-default" : station ? "web-radio-user" : playlist ? "web-playlist" : "web-album",
+    context: station ? "radio" : playlist ? "playlist" : "album",
+    contextItem: station || playlist || albumId,
     totalPlayedSeconds: event.played, endPositionSeconds: event.position, trackLengthSeconds: event.duration,
     timestamp: event.reportedAt || event.timestamp, startTimestamp: event.timestamp,
     fromCache: event.local, seek: event.seek === true, pause: event.pause === true, maxPlayerStage: "play",
   };
+  if (playlist) {
+    play.playlistId = playlist;
+    if (event.historyGroup) play.addTracksToPlayerTime = event.historyGroup;
+  }
   if (station && event.batchId) play.batchId = event.batchId;
   if (event.changedTrack) play.changeReason = "other_track";
   const result = await api(token, "/plays", {

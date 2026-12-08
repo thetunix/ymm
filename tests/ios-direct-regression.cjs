@@ -50,10 +50,15 @@ assert.equal(submitted.context,'radio');assert.equal(submitted.contextItem,'user
 assert.equal(submitted.batchId,'fixture.batch');assert.equal(submitted.changeReason,'other_track');
 assert.equal(submitted.startTimestamp,playback.timestamp);assert.equal(submitted.timestamp,playback.reportedAt);
 const fallback=await w.ymmDirectApi('/api/history/playback',{method:'POST',
-  body:JSON.stringify({...playback,trackId:'987654',albumId:''})});
+  body:JSON.stringify({...playback,trackId:'987654',albumId:'',fromWave:false,playlistId:'42:3',historyGroup:'17967283910001234-1796728391'})});
 assert.equal(fallback.status,200);
 assert(calls.at(-2).url.endsWith('/tracks'));
-assert.equal(JSON.parse(calls.at(-1).body).plays[0].albumId,'789');
+const playlistPlay=JSON.parse(calls.at(-1).body).plays[0];
+assert.equal(playlistPlay.albumId,'789');
+assert.equal(playlistPlay.context,'playlist');
+assert.equal(playlistPlay.contextItem,'42:3');
+assert.equal(playlistPlay.playlistId,'42:3');
+assert.equal(playlistPlay.addTracksToPlayerTime,'17967283910001234-1796728391');
 assert.equal(await w.ymmDirectStream('2'),'https://audio.example/2');
 assert.equal((await(await w.ymmDirectApi('/api/wave')).json()).items[0].id,'2');
 assert(calls.at(-1).url.includes('/rotor/station/'));

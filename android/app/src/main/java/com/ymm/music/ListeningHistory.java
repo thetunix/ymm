@@ -37,7 +37,7 @@ final class ListeningHistory {
     private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1);
     private Listen current;
     private static final class Listen {
-        final String track, account, id = UUID.randomUUID().toString();
+        final String track, account, playlistId, historyGroup, id = UUID.randomUUID().toString();
         final String timestamp = Instant.now().toString();
         final boolean cached;
         long at, position, duration, played, queued;
@@ -46,10 +46,12 @@ final class ListeningHistory {
         int submitted;
         String album = "";
 
-        Listen(String track, String account, boolean cached) {
+        Listen(String track, String account, boolean cached, String playlistId, String historyGroup) {
             this.track = track;
             this.account = account;
             this.cached = cached;
+            this.playlistId = playlistId;
+            this.historyGroup = historyGroup;
         }
     }
 
@@ -82,7 +84,10 @@ final class ListeningHistory {
             if (!playing) return;
             boolean cached = item.localConfiguration != null
                 && "file".equals(item.localConfiguration.uri.getScheme());
-            current = new Listen(item.mediaId, marker, cached);
+            android.os.Bundle extras = item.mediaMetadata.extras;
+            String playlist = extras == null ? "" : extras.getString("ymm.playlistId", "");
+            String group = extras == null ? "" : extras.getString("ymm.historyGroup", "");
+            current = new Listen(item.mediaId, marker, cached, playlist, group);
         }
 
         Listen listen = current;
@@ -138,6 +143,11 @@ final class ListeningHistory {
                 .put("timestamp", reportedAt).put("fromCache", listen.cached).put("maxPlayerStage", "play")
                 .put("trackLengthSeconds", duration).put("totalPlayedSeconds", played)
                 .put("endPositionSeconds", position);
+            if (!listen.playlistId.isEmpty()) {
+                play.put("from", "web-playlist").put("context", "playlist")
+                    .put("contextItem", listen.playlistId).put("playlistId", listen.playlistId);
+                if (!listen.historyGroup.isEmpty()) play.put("addTracksToPlayerTime", listen.historyGroup);
+            }
             String clientNow = URLEncoder.encode(Instant.now().toString(), "UTF-8");
             String body = new JSONObject().put("plays", new org.json.JSONArray().put(play)).toString();
             JSONObject reply = request("/plays?clientNow=" + clientNow, token, body, "application/json");

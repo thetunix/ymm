@@ -653,15 +653,20 @@ function musicHistoryTokenKey(token) {
 async function reportPlayback(token, uid, event) {
   const albumId = String(event.albumId);
   const station = event.fromWave ? event.station || "user:onyourwave" : "";
+  const playlist = station ? "" : event.playlistId || "";
   const play = {
     playId: event.playId, trackId: event.trackId, albumId,
-    from: station === "user:onyourwave" ? "web-wave_landing_screen-wheel-default" : station ? "web-radio-user" : "web-album",
-    context: station ? "radio" : "album",
-    contextItem: station || albumId,
+    from: station === "user:onyourwave" ? "web-wave_landing_screen-wheel-default" : station ? "web-radio-user" : playlist ? "web-playlist" : "web-album",
+    context: station ? "radio" : playlist ? "playlist" : "album",
+    contextItem: station || playlist || albumId,
     totalPlayedSeconds: event.played, endPositionSeconds: event.position, trackLengthSeconds: event.duration,
     timestamp: event.reportedAt || event.timestamp, startTimestamp: event.timestamp,
     fromCache: event.local, seek: event.seek === true, pause: event.pause === true, maxPlayerStage: "play",
   };
+  if (playlist) {
+    play.playlistId = playlist;
+    if (event.historyGroup) play.addTracksToPlayerTime = event.historyGroup;
+  }
   if (station && event.batchId) play.batchId = event.batchId;
   if (event.changedTrack) play.changeReason = "other_track";
   const result = await api(token, "/plays", {
@@ -976,6 +981,8 @@ function lyricsResult(source, raw, plain) {
 function playbackReportMetadata(body) {
   const reportedAt = Date.parse(body.reportedAt);
   return {
+    playlistId: typeof body.playlistId === "string" && /^\d{1,20}:\d{1,20}$/.test(body.playlistId) ? body.playlistId : undefined,
+    historyGroup: typeof body.historyGroup === "string" && /^\d{17}-\d{10}$/.test(body.historyGroup) ? body.historyGroup : undefined,
     reportedAt: Number.isFinite(reportedAt) ? new Date(reportedAt).toISOString() : undefined,
     station: /^[a-z0-9_-]+:[a-z0-9_-]+$/i.test(body.station || "") ? body.station : undefined,
     batchId: typeof body.batchId === "string" && /^[a-z0-9._-]{1,160}$/i.test(body.batchId) ? body.batchId : undefined,
