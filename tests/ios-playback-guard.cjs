@@ -15,6 +15,8 @@ async function flush(){for(let i=0;i<8;i++)await Promise.resolve();}
     setTimeout(fn){const id=++nextTimer;timers.set(id,fn);return id;},clearTimeout(id){timers.delete(id);},recoverAudioStream(){recoveries++;},abandonUnavailableTrack(){throw Error('must stop explicitly');}};
   vm.createContext(ctx);
   vm.runInContext(between('var audioPlayPending=null','function rememberFailedTrack'),ctx);
+  vm.runInContext('const failedMobileAlternatives=new Set();',ctx);
+  vm.runInContext(between('function rejectMobileAlternative','function sourceWithRevision'),ctx);
   vm.runInContext(between('function scheduleAudioRecovery','var recoveryRestore='),ctx);
   vm.runInContext(between('function attachAudio(a){','/* setPositionState'),ctx);
   const p1=ctx.requestAudioPlay(),p2=ctx.requestAudioPlay();assert.equal(p1,p2);await flush();assert.equal(activations,1);
@@ -29,6 +31,12 @@ async function flush(){for(let i=0;i<8;i++)await Promise.resolve();}
   }
   audio.dispatchEvent(new Event('playing'));audio.currentTime=.6;audio.dispatchEvent(new Event('timeupdate'));audio.dispatchEvent(new Event('error'));
   assert.equal(recoveries,2,'a short playing event must not reset retry budget');assert.equal(ctx.playbackWanted,false,'repeated short failures must stop');assert.equal(audio.paused,true);
+  const alternate='https://raw.githubusercontent.com/Hazzz895/FckCensorData/main/tracks/1';
+  ctx.window.ymmMobileUncensored={allowedAudioUrl:url=>url===alternate};
+  ctx.playbackWanted=true;audio.src=alternate;
+  audio.dispatchEvent(new Event('error'));
+  assert.equal(recoveries,3,'a failed alternative immediately restarts with the original source');
+  assert(vm.runInContext("failedMobileAlternatives.has('1')",ctx));
   let browserSessionTouched=false;ctx.navigator.audioSession={set type(v){browserSessionTouched=true;}};
   vm.runInContext(between('function ensureIOSAudioSession(){','function setupMS(){'),ctx);ctx.ensureIOSAudioSession();assert.equal(browserSessionTouched,false,'IPA has one native session owner');
   const diagnostic=ctx.window.ymmPlaybackDiagnostics();assert(diagnostic.events.some(e=>e.event==='play-rejected'));assert(!JSON.stringify(diagnostic).includes('https://'),'do not export signed audio URLs');
