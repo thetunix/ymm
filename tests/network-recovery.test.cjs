@@ -90,7 +90,7 @@ test("iOS refreshes the next signed link shortly before handoff, once per upcomi
   const current = { id: "1" };
   const ctx = vm.createContext({
     IS_IOS: true, window: { ymmDirectStream() {} }, navigator: { onLine: true },
-    ensureDirectStream(id) { calls.push(id); return Promise.resolve(); },
+    ensureDirectPlaybackSource(id) { calls.push(id); return Promise.resolve(); },
     upcomingId: () => upcoming, cur_track: () => current,
   });
   vm.runInContext(cut("function prewarmPlayableSource(", "function preloadNext("), ctx);

@@ -160,36 +160,43 @@ function parseSupplementalCatalog(list = SUPPLEMENTAL) {
   return out;
 }
 
-async function fetchJson(url) {
-  const response = await fetch(url, {
-    headers: { Accept: "application/json" },
-    redirect: "error",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  });
-  if (!response.ok || !response.body) throw new Error("HTTP " + response.status + " при загрузке каталога");
-  const contentLength = Number(response.headers.get("content-length") || 0);
-  if (contentLength > MAX_CATALOG_BYTES) throw new Error("Каталог превышает лимит размера");
-  const reader = response.body.getReader();
-  const chunks = [];
-  let total = 0;
+async function fetchJson(url, timeout = REQUEST_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
   try {
-    for (;;) {
-      const part = await reader.read();
-      if (part.done) break;
-      total += part.value.length;
-      if (total > MAX_CATALOG_BYTES) {
-        await reader.cancel();
-        throw new Error("Каталог превышает лимит размера");
+    const response = await fetch(url, {
+      headers: { Accept: "application/json" },
+      redirect: "error",
+      signal: controller.signal
+    });
+    if (!response.ok || !response.body) throw new Error("HTTP " + response.status + " при загрузке каталога");
+    const contentLength = Number(response.headers.get("content-length") || 0);
+    if (contentLength > MAX_CATALOG_BYTES) throw new Error("Каталог превышает лимит размера");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let json = "";
+    let total = 0;
+    try {
+      for (;;) {
+        const part = await reader.read();
+        if (part.done) break;
+        total += part.value.length;
+        if (total > MAX_CATALOG_BYTES) {
+          await reader.cancel();
+          throw new Error("Каталог превышает лимит размера");
+        }
+        json += decoder.decode(part.value, { stream: true });
       }
-      chunks.push(Buffer.from(part.value));
+    } finally {
+      reader.releaseLock();
     }
+    return JSON.parse(json + decoder.decode());
   } finally {
-    reader.releaseLock();
+    clearTimeout(timer);
   }
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-async function loadCatalog(force = false) {
+async function loadCatalog(force = false, timeout = REQUEST_TIMEOUT_MS) {
   const now = Date.now();
   if (!force && cache && now - cache.updated < (cache.partial ? PARTIAL_CACHE_TTL : CACHE_TTL)) return cache;
   if (!force && cache && now - lastAttempt < 60000) return cache;
@@ -198,8 +205,8 @@ async function loadCatalog(force = false) {
 
   pending = (async () => {
     const [legacyResult, v2Result] = await Promise.allSettled([
-      fetchJson(LEGACY_LIST_URL),
-      fetchJson(V2_LIST_URL)
+      fetchJson(LEGACY_LIST_URL, timeout),
+      fetchJson(V2_LIST_URL, timeout)
     ]);
     const legacy = legacyResult.status === "fulfilled" ? parseLegacyCatalog(legacyResult.value) : new Map();
     const v2 = v2Result.status === "fulfilled" ? parseV2Catalog(v2Result.value) : new Map();
@@ -231,10 +238,10 @@ async function loadCatalog(force = false) {
   return pending;
 }
 
-async function findTrack(id) {
+async function findTrack(id, timeout) {
   const key = validId(id);
   if (!key) return null;
-  const catalog = await loadCatalog();
+  const catalog = await loadCatalog(false, timeout);
   return catalog.entries.get(key) || null;
 }
 
