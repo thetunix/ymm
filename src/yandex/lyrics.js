@@ -1,7 +1,7 @@
 "use strict";
 // Тексты песен: Яндекс (если синхронный) → lrcmux/LRCLIB (синхронные) → plain fallback.
 const crypto = require("crypto");
-const { api, curlText, curlJson, LYRICS_SIGN_KEY, LRCLIB, LRCMUX, LRCLIB_UA } = require("./client");
+const { api, curlRaw, LYRICS_SIGN_KEY, LRCLIB, LRCMUX, LRCLIB_UA } = require("./client");
 
 // разбор LRC в массив строк {t: секунды, text}. Строки без таймингов -> t=null
 function parseLrc(lrc) {
@@ -61,6 +61,35 @@ function uniq(values) {
   return values.filter((value, index) => value && values.indexOf(value) === index);
 }
 
+const LYRICS_TIMEOUT = 4000;
+
+async function requestLyrics(url, headers = []) {
+  let text, status;
+  if (process.env.YMM_NATIVE_FETCH === "1") {
+    const response = await fetch(url, {
+      headers: headers.map(header => {
+        const colon = header.indexOf(":");
+        return [header.slice(0, colon), header.slice(colon + 1).trim()];
+      }),
+      signal: AbortSignal.timeout(LYRICS_TIMEOUT),
+    });
+    text = await response.text();
+    status = response.status;
+  } else {
+    const args = ["-sS", "--compressed", "--connect-timeout", "3", "--max-time",
+      String(LYRICS_TIMEOUT / 1000), "-w", "\nYMMSTATUS:%{http_code}"];
+    for (const header of headers) args.push("-H", header);
+    const raw = await curlRaw([...args, url], LYRICS_TIMEOUT + 500);
+    const marker = raw.lastIndexOf("\nYMMSTATUS:");
+    if (marker === -1) return { status: 0, text: "", json: null };
+    status = Number(raw.slice(marker + "\nYMMSTATUS:".length));
+    text = raw.slice(0, marker);
+  }
+  let json = null;
+  try { json = JSON.parse(text); } catch (_) {}
+  return { status, text, json };
+}
+
 // lrcmux (https://api.lrcmux.dev) — основной источник текстов в моде
 async function lrcmuxLyrics({ artist, title, album, durationSec }) {
   if (!artist || !title) return null;
@@ -68,7 +97,7 @@ async function lrcmuxLyrics({ artist, title, album, durationSec }) {
   if (album) qp.set("album", album);
   if (durationSec) qp.set("duration", String(Math.round(durationSec)));
   try {
-    const r = await curlJson(LRCMUX + "/get?" + qp.toString(), ["Accept: */*"]);
+    const r = await requestLyrics(LRCMUX + "/get?" + qp.toString(), ["Accept: */*"]);
     if (r.status >= 200 && r.status < 300 && r.text && r.text.trim() && /[\[а-яa-z]/i.test(r.text)) return r.text;
   } catch (_) {}
   return null;
@@ -115,7 +144,7 @@ async function lrclibSearch({ artist, title, album, durationSec }) {
     }
     urls.push(LRCLIB + "/api/search?" + new URLSearchParams({ q: tv }).toString());
   }
-  const responses = await Promise.allSettled(uniq(urls).map(url => curlJson(url, hdr)));
+  const responses = await Promise.allSettled(uniq(urls).map(url => requestLyrics(url, hdr)));
   const candidates = [];
   for (const response of responses) {
     if (response.status !== "fulfilled" || !response.value || response.value.status !== 200) continue;
@@ -148,10 +177,12 @@ async function yandexLyrics(token, trackId) {
       params: { format: "LRC", timeStamp: ts, sign },
       client: "YandexMusicAndroid/24023621",
       userAgent: "Yandex-Music-API",
+      timeout: LYRICS_TIMEOUT,
+      retry: false,
     });
     if (!response || !response.downloadUrl) return null;
-    const text = await curlText(response.downloadUrl);
-    return lyricsResult("yandex", text, text);
+    const { status, text } = await requestLyrics(response.downloadUrl);
+    return status >= 200 && status < 300 ? lyricsResult("yandex", text, text) : null;
   } catch (_) {
     return null;
   }
@@ -175,21 +206,15 @@ async function getLyrics(token, trackId, meta = {}, source = "auto") {
     try { return await externalLyrics(source, query); } catch (_) { return null; }
   }
 
-  const fallback = [];
   const yandex = await yandexLyrics(token, trackId);
-  if (yandex) {
-    if (yandex.isSynced) return yandex;
-    fallback.push(yandex);
-  }
-  for (const externalSource of ["lrcmux", "lrclib"]) {
-    try {
-      const result = await externalLyrics(externalSource, query);
-      if (!result) continue;
-      if (result.isSynced) return result;
-      fallback.push(result);
-    } catch (_) {}
-  }
-  return fallback[0] || null;
+  if (yandex?.isSynced) return yandex;
+
+  const sources = ["lrcmux", "lrclib"].map(source => externalLyrics(source, query).catch(() => null));
+  const lrcmux = await sources[0];
+  if (lrcmux?.isSynced) return lrcmux;
+  const lrclib = await sources[1];
+  if (lrclib?.isSynced) return lrclib;
+  return yandex || lrcmux || lrclib || null;
 }
 
 // Один вариант текста для выбора на клиенте

@@ -10,5 +10,5 @@ run('npm',['ci','--ignore-scripts','--omit=dev'],true);
 fs.rmSync(runtime,{recursive:true,force:true});
 fs.mkdirSync(runtime,{recursive:true});
 fs.copyFileSync(process.execPath,path.join(runtime,'node.exe'));
-for(const name of ['src','public','icons.json','scripts'])fs.cpSync(path.join(root,name),path.join(runtime,name),{recursive:true});
+for(const name of ['src','public','icons.json','scripts','package.json'])fs.cpSync(path.join(root,name),path.join(runtime,name),{recursive:true});
 run('python',['scripts/tauri-icon.py']);

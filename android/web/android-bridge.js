@@ -7,7 +7,30 @@
  function resolve(id,value){const done=pending.get(String(id));if(done){pending.delete(String(id));done(value);}}
  async function bytes(url){const blob=await(await fetch(url)).blob();if(blob.size>100*1024*1024)throw Error('Локальный файл больше 100 МБ');return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('Не удалось прочитать файл'));reader.readAsDataURL(blob);});}
  const localFiles=new Map(),saving=new Map();
- async function nativeLocal(id){if(localFiles.has(String(id)))return localFiles.get(String(id));if(saving.has(String(id)))return saving.get(String(id));const p=(async()=>{const local=window.ymmLocalAudio;if(!local||!local.has(id))return '';const url=local.cached(id)||await local.resolve(id);if(!url)throw Error('Локальный файл не найден');const saved=await call('saveAudio',{trackId:String(id),base64:await bytes(url)});if(!saved.ok)throw Error(saved.error);localFiles.set(String(id),saved.uri);return saved.uri;})().finally(()=>saving.delete(String(id)));saving.set(String(id),p);return p;}
+ async function nativeLocal(id){
+  id=String(id);
+  const local=window.ymmLocalAudio;
+  if(!local||!local.has(id))return '';
+  const revision=local.revision(id),previous=localFiles.get(id);
+  if(previous?.revision===revision)return previous.uri;
+  const inflight=saving.get(id);
+  if(inflight){
+   await inflight;
+   return nativeLocal(id);
+  }
+  const slot=previous?.slot===0?1:0;
+  const task=(async()=>{
+   const url=local.cached(id)||await local.resolve(id);
+   if(!url)throw Error('Локальный файл не найден');
+   const saved=await call('saveAudio',{trackId:id+':'+slot,base64:await bytes(url)});
+   if(!saved.ok)throw Error(saved.error);
+   localFiles.set(id,{revision,slot,uri:saved.uri});
+   return saved.uri;
+  })().finally(()=>saving.delete(id));
+  saving.set(id,task);
+  await task;
+  return local.revision(id)===revision&&local.has(id)?localFiles.get(id).uri:nativeLocal(id);
+ }
  async function playNative(state,intent){
   const gen=++generation;state.gen=gen;
   const list=typeof queue!=='undefined'&&queue.length?queue:[];if(!list.length)return;
@@ -29,6 +52,7 @@
   const originalGet=element.getAttribute.bind(element),originalRemove=element.removeAttribute.bind(element);
   element.getAttribute=name=>name==='src'?(state.src||null):originalGet(name);
   element.removeAttribute=name=>{if(name==='src'){state.src='';state.ready=0;}else originalRemove(name);};
+  element.setNativeStartPosition=position=>{state.gen=0;state.time=Math.max(0,Number(position)||0);};
   element.load=()=>{state.error=null;state.ended=false;element.dispatchEvent(new Event('emptied'));};
   element.pause=()=>{state.intent++;state.paused=true;call('player:pause',{});element.dispatchEvent(new Event('pause'));};
   element.play=()=>playNative(state,++state.intent);
