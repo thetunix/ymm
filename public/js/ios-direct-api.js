@@ -651,22 +651,23 @@ function musicHistoryTokenKey(token) {
 }
 
 async function reportPlayback(token, uid, event) {
-  const result = await api(token, "/play-audio", {
-    method: "POST",
-    timeout: 10000,
-    form: {
-      uid: String(uid),
-      from: event.fromWave ? "web-radio-user" : "web-album",
-      "from-cache": String(event.local),
-      "track-id": event.trackId,
-      "album-id": event.albumId,
-      "play-id": event.playId,
-      timestamp: event.timestamp,
-      "client-now": new Date().toISOString(),
-      "track-length-seconds": String(event.duration),
-      "total-played-seconds": String(event.played),
-      "end-position-seconds": String(event.position),
-    },
+  const albumId = String(event.albumId);
+  const station = event.fromWave ? event.station || "user:onyourwave" : "";
+  const play = {
+    playId: event.playId, trackId: event.trackId, albumId,
+    from: station === "user:onyourwave" ? "web-wave_landing_screen-wheel-default" : station ? "web-radio-user" : "web-album",
+    context: station ? "radio" : "album",
+    contextItem: station || albumId,
+    totalPlayedSeconds: event.played, endPositionSeconds: event.position, trackLengthSeconds: event.duration,
+    timestamp: event.reportedAt || event.timestamp, startTimestamp: event.timestamp,
+    fromCache: event.local, seek: event.seek === true, pause: event.pause === true, maxPlayerStage: "play",
+  };
+  if (station && event.batchId) play.batchId = event.batchId;
+  if (event.changedTrack) play.changeReason = "other_track";
+  const result = await api(token, "/plays", {
+    method: "POST", timeout: 10000,
+    params: { clientNow: new Date().toISOString() },
+    json: { plays: [play] },
   });
   if (result !== "ok" && result !== true) return false;
   musicHistoryCache.delete(musicHistoryTokenKey(token));
@@ -972,6 +973,18 @@ function lyricsResult(source, raw, plain) {
 
 "use strict";
 
+function playbackReportMetadata(body) {
+  const reportedAt = Date.parse(body.reportedAt);
+  return {
+    reportedAt: Number.isFinite(reportedAt) ? new Date(reportedAt).toISOString() : undefined,
+    station: /^[a-z0-9_-]+:[a-z0-9_-]+$/i.test(body.station || "") ? body.station : undefined,
+    batchId: typeof body.batchId === "string" && /^[a-z0-9._-]{1,160}$/i.test(body.batchId) ? body.batchId : undefined,
+    seek: body.seek === true,
+    pause: body.pause === true,
+    changedTrack: body.changedTrack === true,
+  };
+}
+
 async function reportCatalogPlayback(catalog, token, uid, event) {
   if (!event.albumId) {
     const [track] = await catalog.getTracks(token, [event.trackId]);
@@ -1108,11 +1121,11 @@ async function reportCatalogPlayback(catalog, token, uid, event) {
         const b=body(),trackId=String(b.trackId||''),albumId=String(b.albumId||''),playId=String(b.playId||''),timestamp=Date.parse(b.timestamp);
         const {duration,played,position}=b;
         if(!uid||!/^\d{1,20}$/.test(trackId)||(albumId&&!/^\d{1,20}$/.test(albumId))||!/^[a-f0-9-]{36}$/i.test(playId)||
-          !Number.isFinite(timestamp)||![duration,played,position].every(n=>Number.isInteger(n)&&n>=0&&n<=86400)||
+          !Number.isFinite(timestamp)||![duration,played,position].every(n=>Number.isFinite(n)&&n>=0&&n<=86400)||
           duration===0||played===0||position>duration)return response(400,{ok:false,error:'invalid playback event'});
         try {
         const ok=await reportCatalogPlayback(catalog,token,uid,{trackId,albumId,playId,duration,played,position,
-          timestamp:new Date(timestamp).toISOString(),fromWave:b.fromWave===true,local:b.local===true});
+          timestamp:new Date(timestamp).toISOString(),fromWave:b.fromWave===true,local:b.local===true,...playbackReportMetadata(b)});
         return response(ok?200:502,{ok});
         } catch(error) {
           return response(error.status===404?404:502,{ok:false,upstreamStatus:Number(error.status)||undefined});

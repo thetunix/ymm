@@ -612,22 +612,23 @@ function musicHistoryTokenKey(token) {
 }
 
 async function reportPlayback(token, uid, event) {
-  const result = await api(token, "/play-audio", {
-    method: "POST",
-    timeout: 10000,
-    form: {
-      uid: String(uid),
-      from: event.fromWave ? "web-radio-user" : "web-album",
-      "from-cache": String(event.local),
-      "track-id": event.trackId,
-      "album-id": event.albumId,
-      "play-id": event.playId,
-      timestamp: event.timestamp,
-      "client-now": new Date().toISOString(),
-      "track-length-seconds": String(event.duration),
-      "total-played-seconds": String(event.played),
-      "end-position-seconds": String(event.position),
-    },
+  const albumId = String(event.albumId);
+  const station = event.fromWave ? event.station || "user:onyourwave" : "";
+  const play = {
+    playId: event.playId, trackId: event.trackId, albumId,
+    from: station === "user:onyourwave" ? "web-wave_landing_screen-wheel-default" : station ? "web-radio-user" : "web-album",
+    context: station ? "radio" : "album",
+    contextItem: station || albumId,
+    totalPlayedSeconds: event.played, endPositionSeconds: event.position, trackLengthSeconds: event.duration,
+    timestamp: event.reportedAt || event.timestamp, startTimestamp: event.timestamp,
+    fromCache: event.local, seek: event.seek === true, pause: event.pause === true, maxPlayerStage: "play",
+  };
+  if (station && event.batchId) play.batchId = event.batchId;
+  if (event.changedTrack) play.changeReason = "other_track";
+  const result = await api(token, "/plays", {
+    method: "POST", timeout: 10000,
+    params: { clientNow: new Date().toISOString() },
+    json: { plays: [play] },
   });
   if (result !== "ok" && result !== true) return false;
   musicHistoryCache.delete(musicHistoryTokenKey(token));

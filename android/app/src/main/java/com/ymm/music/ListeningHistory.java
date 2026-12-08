@@ -36,9 +36,6 @@ final class ListeningHistory {
     private final YandexApi api;
     private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1);
     private Listen current;
-    // Accessed only by the worker.
-    private String account = "", uid = "";
-
     private static final class Listen {
         final String track, account, id = UUID.randomUUID().toString();
         final String timestamp = Instant.now().toString();
@@ -109,27 +106,23 @@ final class ListeningHistory {
         if (listen == null || listen.duration < 1000) return;
         int duration = (int) Math.min(86400, Math.round(listen.duration / 1000.0));
         int played = (int) Math.min(duration, listen.played / 1000);
-        if (played - listen.queued < (force ? 1 : 25)) return;
+        if (!force || played <= listen.queued) return;
         int position = (int) Math.max(0, Math.min(duration, Math.round(listen.position / 1000.0)));
         listen.queued = played;
         record("queued", listen, played, 0);
-        worker.execute(() -> send(listen, duration, played, position, 0));
+        String reportedAt = Instant.now().toString();
+        worker.execute(() -> send(listen, duration, played, position, reportedAt, 0));
     }
 
-    private void send(Listen listen, int duration, int played, int position, int retry) {
+    private void send(Listen listen, int duration, int played, int position, String reportedAt, int retry) {
         if (played <= listen.submitted || !listen.account.equals(auth.getString("token", ""))) return;
         String stage = "account";
         try {
             String token = tokens.get();
             if (token.isEmpty() || !listen.account.equals(auth.getString("token", ""))) return;
-            if (!listen.account.equals(account) || uid.isEmpty()) {
-                uid = request("/account/status", token, null).getJSONObject("result")
-                    .getJSONObject("account").getString("uid");
-                account = listen.account;
-            }
             stage = "album";
             if (listen.album.isEmpty()) {
-                JSONObject track = request("/tracks", token, form("track-ids", listen.track))
+                JSONObject track = request("/tracks", token, form("track-ids", listen.track), "application/x-www-form-urlencoded")
                     .getJSONArray("result").optJSONObject(0);
                 if (track == null || track.optJSONArray("albums") == null) { record("missing_album", listen, played, 0); return; }
                 JSONObject album = track.getJSONArray("albums").optJSONObject(0);
@@ -137,15 +130,17 @@ final class ListeningHistory {
                 listen.album = album.optString("id");
                 if (!listen.album.matches("[0-9]+")) return;
             }
-            stage = "play-audio";
+            stage = "plays";
             record("sending", listen, played, 0);
-            JSONObject reply = request("/play-audio", token, form(
-                "uid", uid, "from", "web-album", "from-cache", Boolean.toString(listen.cached),
-                "track-id", listen.track, "album-id", listen.album, "play-id", listen.id,
-                "timestamp", listen.timestamp, "client-now", Instant.now().toString(),
-                "track-length-seconds", Integer.toString(duration),
-                "total-played-seconds", Integer.toString(played),
-                "end-position-seconds", Integer.toString(position)));
+            JSONObject play = new JSONObject().put("playId", listen.id).put("trackId", listen.track)
+                .put("albumId", listen.album).put("from", "web-album").put("context", "album")
+                .put("contextItem", listen.album).put("startTimestamp", listen.timestamp)
+                .put("timestamp", reportedAt).put("fromCache", listen.cached).put("maxPlayerStage", "play")
+                .put("trackLengthSeconds", duration).put("totalPlayedSeconds", played)
+                .put("endPositionSeconds", position);
+            String clientNow = URLEncoder.encode(Instant.now().toString(), "UTF-8");
+            String body = new JSONObject().put("plays", new org.json.JSONArray().put(play)).toString();
+            JSONObject reply = request("/plays?clientNow=" + clientNow, token, body, "application/json");
             Object result = reply.opt("result");
             if (!"ok".equals(result) && !Boolean.TRUE.equals(result)) throw new IOException("History rejected");
             listen.submitted = played;
@@ -154,7 +149,7 @@ final class ListeningHistory {
             record(stage + "_failed", listen, played, error instanceof HttpStatus failure ? failure.status : 0);
             if (retry >= 4 || worker.isShutdown()) return;
             try {
-                worker.schedule(() -> send(listen, duration, played, position, retry + 1),
+                worker.schedule(() -> send(listen, duration, played, position, reportedAt, retry + 1),
                     3L << retry, TimeUnit.SECONDS);
             } catch (java.util.concurrent.RejectedExecutionException ignored) {
                 // The playback service shut down before the retry could be queued.
@@ -167,12 +162,12 @@ final class ListeningHistory {
         HttpStatus(int status) { this.status = status; }
     }
 
-    private JSONObject request(String path, String token, String body) throws Exception {
+    private JSONObject request(String path, String token, String body, String contentType) throws Exception {
         JSONObject headers = new JSONObject().put("Authorization", "OAuth " + token)
             .put("X-Yandex-Music-Client", "YandexMusicDesktopAppWindows/5.13.2");
         JSONObject options = new JSONObject().put("headers", headers);
         if (body != null) {
-            headers.put("Content-Type", "application/x-www-form-urlencoded");
+            headers.put("Content-Type", contentType);
             options.put("method", "POST").put("body", body);
         }
         JSONObject reply = api.request(API + path, options);

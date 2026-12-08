@@ -12,7 +12,7 @@ else if(new URL(url).pathname.endsWith('/likes/tracks'))result={library:{tracks:
 else if(url.endsWith('/tracks'))result=new URLSearchParams(o.body).get('track-ids').split(',').map(id=>({id,title:'Track',coverUri:'avatars.yandex.net/%%',artists:[],albums:[{id:789}]}));
 else if(url.endsWith('/playlists/9'))result={revision:7,tracks:[{track:{id:1}},{track:{id:2}},{track:{id:3}}]};
 else if(url.includes('/rotor/station/'))result={sequence:[{track:{id:2,title:'Wave'}}]};
-else if(url.includes('/play-audio'))result='ok';
+else if(new URL(url).pathname==='/plays')result='ok';
 return {ok:true,status:200,body:JSON.stringify({result})};}
 }};
 vm.runInNewContext(fs.readFileSync('public/js/ios-direct-api.js','utf8'),{
@@ -37,20 +37,23 @@ assert.equal(new URLSearchParams(calls.at(-1).body).get('revision'),'7');
 assert.equal(JSON.parse(new URLSearchParams(calls.at(-1).body).get('diff'))[0].op,'delete');
 assert.equal(JSON.parse(new URLSearchParams(calls.at(-1).body).get('diff'))[0].from,2);
 assert.equal(JSON.parse(new URLSearchParams(calls.at(-1).body).get('diff'))[0].to,3);
-const playback={trackId:'123',albumId:'456',playId:'123e4567-e89b-12d3-a456-426614174000',timestamp:new Date().toISOString(),duration:180,played:42,position:42,fromWave:false,local:false};
+const playback={trackId:'123',albumId:'456',playId:'123e4567-e89b-12d3-a456-426614174000',timestamp:new Date().toISOString(),duration:180,played:42.125,position:42.2,reportedAt:new Date().toISOString(),fromWave:true,station:'user:onyourwave',batchId:'fixture.batch',changedTrack:true,local:false};
 const reported=await w.ymmDirectApi('/api/history/playback',{method:'POST',body:JSON.stringify(playback)});
 assert.equal(reported.status,200,'iOS must submit playback to Yandex server history');
 assert.equal((await reported.json()).ok,true);
-assert(calls.at(-1).url.endsWith('/play-audio'));
+assert.equal(new URL(calls.at(-1).url).pathname,'/plays');
+assert(new URL(calls.at(-1).url).searchParams.has('clientNow'));
 assert.equal(calls.at(-1).method,'POST');
-const submitted=new URLSearchParams(calls.at(-1).body);
-assert.equal(submitted.get('track-id'),'123');assert.equal(submitted.get('total-played-seconds'),'42');
-assert.equal(submitted.get('uid'),'42');
+const submitted=JSON.parse(calls.at(-1).body).plays[0];
+assert.equal(submitted.trackId,'123');assert.equal(submitted.totalPlayedSeconds,42.125);
+assert.equal(submitted.context,'radio');assert.equal(submitted.contextItem,'user:onyourwave');
+assert.equal(submitted.batchId,'fixture.batch');assert.equal(submitted.changeReason,'other_track');
+assert.equal(submitted.startTimestamp,playback.timestamp);assert.equal(submitted.timestamp,playback.reportedAt);
 const fallback=await w.ymmDirectApi('/api/history/playback',{method:'POST',
   body:JSON.stringify({...playback,trackId:'987654',albumId:''})});
 assert.equal(fallback.status,200);
 assert(calls.at(-2).url.endsWith('/tracks'));
-assert.equal(new URLSearchParams(calls.at(-1).body).get('album-id'),'789');
+assert.equal(JSON.parse(calls.at(-1).body).plays[0].albumId,'789');
 assert.equal(await w.ymmDirectStream('2'),'https://audio.example/2');
 assert.equal((await(await w.ymmDirectApi('/api/wave')).json()).items[0].id,'2');
 assert(calls.at(-1).url.includes('/rotor/station/'));

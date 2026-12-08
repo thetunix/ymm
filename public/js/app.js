@@ -2197,6 +2197,7 @@ function beginPlaybackEvent(track){
   const album=String(track.albumId||(track.album&&track.album.id)||'');
   playbackEvent={trackId,albumId:/^\d+$/.test(album)?album:'',playId:playbackEventId(),
     timestamp:new Date().toISOString(),durationHint:Number(track.durationMs)/1000||0,fromWave:waveMode,
+    station:waveMode?(track._waveStation||waveStation):undefined,batchId:waveMode?track._waveBatch:undefined,
     local:false,played:0,lastQueued:0,sample:null};
   if(!window.ymmAndroid)window.ymmListeningHistory?.record('tracking',playbackEvent);
 }
@@ -2211,31 +2212,32 @@ function samplePlayback(element){
   playbackEvent.sample={position,now};
   playbackEvent.local=playbackEvent.local||element.src.startsWith('blob:');
 }
-function checkpointPlayback(force,keepalive){
+function checkpointPlayback(keepalive,changedTrack=false){
   const event=playbackEvent;
   if(!event||window.ymmAndroid||!window.ymmListeningHistory||!me||!me.uid)return;
-  const duration=Math.min(86400,Math.round(Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:event.durationHint));
-  const played=Math.min(duration,Math.round(event.played));
-  if(!duration||played<1||played-event.lastQueued<(force?1:25))return;
+  const duration=Math.min(86400,Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:event.durationHint);
+  const played=Math.min(duration,Math.round(event.played*1000)/1000);
+  if(!duration||played<1||played<=event.lastQueued)return;
   event.lastQueued=played;
   window.ymmListeningHistory.enqueue(String(me.uid),{
     trackId:event.trackId,albumId:event.albumId,playId:event.playId,timestamp:event.timestamp,
-    duration,played,position:Math.max(0,Math.min(duration,Math.round(audio.currentTime||0))),
-    fromWave:event.fromWave,local:event.local
+    duration,played,position:Math.max(0,Math.min(duration,audio.currentTime||0)),
+    reportedAt:new Date().toISOString(),fromWave:event.fromWave,local:event.local,
+    station:event.station,batchId:event.batchId,seek:!!event.seek,pause:!!event.pause,changedTrack
   },keepalive);
 }
 function finishPlaybackEvent(){
   if(!playbackEvent)return;
-  if(!audio.paused)samplePlayback(audio);
+  if(!audio.paused||audio.ended)samplePlayback(audio);
   checkpointPlayback(true,true);
   playbackEvent=null;
 }
 window.addEventListener('pagehide',function(){
   if(playbackEvent&&!audio.paused)samplePlayback(audio);
-  checkpointPlayback(true,true);
+  checkpointPlayback(true);
 });
 document.addEventListener('visibilitychange',function(){
-  if(document.visibilityState==='hidden')checkpointPlayback(true,true);
+  if(document.visibilityState==='hidden')checkpointPlayback(true);
 });
 window.addEventListener('ymm-history-synced',function(){
   _feedAll=null;
@@ -2639,8 +2641,8 @@ function attachAudio(a){
   }
   samplePlayback(a);audioStablePosition=a.currentTime||0;
   playerAudioStarted();clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);audioSkipPendingId='';var current=cur_track();if(current)failedTrackIds.delete(String(current.id));lastAudioProgress=a.currentTime||0;lastAudioProgressAt=Date.now();startDesktopProgress();setupMS();});
-  a.addEventListener('seeking',function(){if(a===audio){if(playbackEvent)playbackEvent.sample=null;cancelPlayerFade();}});
-  a.addEventListener('pause',function(){if(a!==audio||!a.paused)return;if(playbackEvent){samplePlayback(a);playbackEvent.sample=null;checkpointPlayback(true);}setPP(false);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(false);if('mediaSession'in navigator)navigator.mediaSession.playbackState='paused';
+  a.addEventListener('seeking',function(){if(a===audio){if(playbackEvent){playbackEvent.sample=null;playbackEvent.seek=true;}cancelPlayerFade();}});
+  a.addEventListener('pause',function(){if(a!==audio||!a.paused)return;if(playbackEvent){samplePlayback(a);playbackEvent.sample=null;if(!a.ended){playbackEvent.pause=true;checkpointPlayback(true);}}setPP(false);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(false);if('mediaSession'in navigator)navigator.mediaSession.playbackState='paused';
     // A hardware pause (headphones, lock screen, Control Center) is a real user
     // pause, not a failed stream. Retrying here made the timer advance silently.
     // Network stalls are handled by waiting/stalled/error handlers instead.
@@ -2651,7 +2653,7 @@ function attachAudio(a){
   a.addEventListener('loadedmetadata',function(){if(a!==audio)return;refreshPlaybackProgress();updatePos();});
   a.addEventListener('durationchange',function(){if(a!==audio)return;refreshPlaybackProgress();updatePos();});
   a.addEventListener('timeupdate',function(){if(a!==audio)return;const ct=audio.currentTime||0;if(ct>lastAudioProgress+.2){lastAudioProgress=ct;lastAudioProgressAt=Date.now();if(ct-audioStablePosition>=3)audioRecoverCount=0;clearTimeout(audioWaitTimer);}
-    if(!a.paused){samplePlayback(a);if(playbackEvent&&playbackEvent.played-playbackEvent.lastQueued>=25)checkpointPlayback(false);}
+    if(!a.paused)samplePlayback(a);
     refreshUpcomingDirectStream(a);
     playerAudioTick();
     refreshPlaybackProgress();
