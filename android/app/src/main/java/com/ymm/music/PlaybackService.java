@@ -1,4 +1,6 @@
 package com.ymm.music;
+import android.app.PendingIntent;
+import android.content.Intent;
 import android.os.*;
 import android.media.audiofx.Equalizer;
 import androidx.media3.common.*;
@@ -24,12 +26,19 @@ public final class PlaybackService extends MediaSessionService {
  @Override public void onCreate(){super.onCreate();instance=this;api=new YandexApi(this);history=new ListeningHistory(this,api);
   ResolvingDataSource.Factory sources=new ResolvingDataSource.Factory(new DefaultDataSource.Factory(this,new DefaultHttpDataSource.Factory().setUserAgent("YMM/0.6.8").setAllowCrossProtocolRedirects(false)),spec->{if("ymm".equals(spec.uri.getScheme())){try{return spec.withUri(android.net.Uri.parse(api.stream(spec.uri.getLastPathSegment()).getString("url")));}catch(Exception e){throw new java.io.IOException(e);}}return spec;});
   player=new ExoPlayer.Builder(this).setMediaSourceFactory(new DefaultMediaSourceFactory(sources)).build();player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),true);player.setHandleAudioBecomingNoisy(true);player.setWakeMode(C.WAKE_MODE_NETWORK);
-  session=new MediaSession.Builder(this,player).setCallback(new MediaSession.Callback(){
+  Intent openApp = new Intent(this, MainActivity.class)
+      .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+  PendingIntent sessionActivity = PendingIntent.getActivity(this, 0, openApp,
+      PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+  session=new MediaSession.Builder(this,player).setSessionActivity(sessionActivity).setCallback(new MediaSession.Callback(){
    @Override public MediaSession.ConnectionResult onConnect(MediaSession mediaSession,MediaSession.ControllerInfo info){
     if(!info.isTrusted()&&!getPackageName().equals(info.getPackageName()))return MediaSession.ConnectionResult.reject();
     return MediaSession.Callback.super.onConnect(mediaSession,info);
    }
   }).build();
+  // Playback commands arrive directly from the WebView bridge, without a bound controller.
+  // Register the session here so Media3 observes playback and promotes the service.
+  addSession(session);
   player.addListener(new Player.Listener(){
    @Override public void onEvents(Player p,Player.Events events){history.sample(p);broadcast();}
    @Override public void onMediaItemTransition(MediaItem item,int reason){history.transition();}
@@ -46,7 +55,7 @@ public final class PlaybackService extends MediaSessionService {
     if(!fingerprint.equals(key)||player.getMediaItemCount()!=tracks.length()){
      List<MediaItem> items=new ArrayList<>();for(int i=0;i<tracks.length();i++){JSONObject t=tracks.getJSONObject(i);String id=t.getString("id"),uri=t.optString("localUri");if(!uri.isEmpty()){java.io.File own=new java.io.File(android.net.Uri.parse(uri).getPath()).getCanonicalFile();if(!"file".equals(android.net.Uri.parse(uri).getScheme())||!own.getPath().startsWith(getFilesDir().getCanonicalPath()+"/audio-"))throw new IllegalArgumentException("Недопустимый локальный файл");}
       if(uri.isEmpty()){if(!id.matches("[0-9]+"))throw new IllegalArgumentException("Локальный файл ещё не подготовлен");uri="ymm://track/"+id;}
-      MediaMetadata.Builder metadata=new MediaMetadata.Builder().setTitle(t.optString("title")).setArtist(t.optString("artist"));String cover=t.optString("cover");if(cover.startsWith("https://"))metadata.setArtworkUri(android.net.Uri.parse(cover));
+      MediaMetadata.Builder metadata=new MediaMetadata.Builder().setTitle(t.optString("title")).setArtist(t.optString("artist")).setAlbumTitle(t.optString("album"));String cover=t.optString("cover");if(cover.startsWith("https://"))metadata.setArtworkUri(android.net.Uri.parse(cover));
       items.add(new MediaItem.Builder().setMediaId(id).setUri(uri).setMediaMetadata(metadata.build()).build());}
      player.setMediaItems(items,index,Math.max(0,data.optLong("position")));fingerprint=key;player.prepare();
     }else if(player.getCurrentMediaItemIndex()!=index)player.seekTo(index,0);
@@ -62,5 +71,5 @@ public final class PlaybackService extends MediaSessionService {
  }
  private void applyEq(){if(equalizer==null)return;try{boolean enabled=eq.optBoolean("enabled");equalizer.setEnabled(enabled);JSONArray bands=eq.optJSONArray("bands");double[] hz={60,170,350,1000,3500,10000};short[] range=equalizer.getBandLevelRange();for(short b=0;b<equalizer.getNumberOfBands();b++){double freq=equalizer.getCenterFreq(b)/1000.0;int best=0;for(int i=1;i<hz.length;i++)if(Math.abs(Math.log(freq/hz[i]))<Math.abs(Math.log(freq/hz[best])))best=i;int gain=(int)((bands==null?0:bands.optDouble(best))*100);equalizer.setBandLevel(b,(short)Math.max(range[0],Math.min(range[1],gain)));}}catch(Exception ignored){}}
  void broadcast(){if(player==null)return;try{long duration=player.getDuration();JSONObject state=new JSONObject().put("generation",generation).put("key",fingerprint).put("index",player.getCurrentMediaItemIndex()).put("id",player.getCurrentMediaItem()==null?"":player.getCurrentMediaItem().mediaId).put("position",player.getCurrentPosition()/1000.0).put("duration",duration>0?duration/1000.0:0).put("playing",player.isPlaying()).put("wanted",player.getPlayWhenReady()).put("ready",player.getPlaybackState()==Player.STATE_READY).put("ended",player.getPlaybackState()==Player.STATE_ENDED);MainActivity.emit("player-state",state,"");}catch(Exception ignored){}}
- @Override public void onDestroy(){handler.removeCallbacksAndMessages(null);if(equalizer!=null)equalizer.release();history.sample(player);history.close();session.release();player.release();instance=null;super.onDestroy();}
+ @Override public void onDestroy(){handler.removeCallbacksAndMessages(null);if(equalizer!=null)equalizer.release();history.sample(player);history.close();removeSession(session);session.release();player.release();instance=null;super.onDestroy();}
 }

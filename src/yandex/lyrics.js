@@ -32,6 +32,11 @@ function isPlaceholderLyrics(lines) {
   return !text || /^[.…⋯·•]+$/u.test(text);
 }
 
+function isYandexLyricsSubscriptionNotice(lines) {
+  const text = lines.map(line => String(line && line.text || "")).join(" ").replace(/[^а-яё]+/gi, " ");
+  return /подключите\s+подписку(?:\s+на\s+плюс)?\s+чтобы\s+видеть\s+тексты/iu.test(text);
+}
+
 function lyricsResult(source, raw, plain) {
   const lines = parseLrc(raw || plain || "");
   if (!lines.length || isPlaceholderLyrics(lines)) return null;
@@ -206,7 +211,8 @@ async function getLyrics(token, trackId, meta = {}, source = "auto") {
     try { return await externalLyrics(source, query); } catch (_) { return null; }
   }
 
-  const yandex = await yandexLyrics(token, trackId);
+  let yandex = await yandexLyrics(token, trackId);
+  if (yandex && isYandexLyricsSubscriptionNotice(yandex.synced)) yandex = null;
   if (yandex?.isSynced) return yandex;
 
   const sources = ["lrcmux", "lrclib"].map(source => externalLyrics(source, query).catch(() => null));
