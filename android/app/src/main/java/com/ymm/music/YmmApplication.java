@@ -2,9 +2,13 @@ package com.ymm.music;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
@@ -24,6 +28,7 @@ import java.util.concurrent.Executors;
 @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 public final class YmmApplication extends Application implements Application.ActivityLifecycleCallbacks {
     private final ExecutorService updates = Executors.newSingleThreadExecutor();
+    private Uri pendingUpdate;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -104,7 +109,34 @@ public final class YmmApplication extends Application implements Application.Act
     }
 
     @Override public void onActivityStarted(Activity activity) {}
-    @Override public void onActivityResumed(Activity activity) {}
+    void requestUpdatePermission(MainActivity activity, Uri uri) {
+        pendingUpdate = uri;
+        try {
+            activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.fromParts("package", activity.getPackageName(), null)));
+        } catch (RuntimeException error) {
+            pendingUpdate = null;
+            throw error;
+        }
+    }
+
+    @Override public void onActivityResumed(Activity activity) {
+        if (!(activity instanceof MainActivity main) || pendingUpdate == null) return;
+        Uri uri = pendingUpdate;
+        pendingUpdate = null;
+        boolean launched = false;
+        try {
+            if (main.getPackageManager().canRequestPackageInstalls()) {
+                ReleaseUpdate.openInstaller(main, uri);
+                launched = true;
+            }
+        } catch (ActivityNotFoundException | SecurityException ignored) {}
+        WebView web = main.web;
+        if (web != null && web.getUrl() != null && web.getUrl().startsWith(MainActivity.ORIGIN + "/")) {
+            web.evaluateJavascript("document.dispatchEvent(new CustomEvent('ymm-update-permission',{detail:"
+                    + launched + "}))", null);
+        }
+    }
     @Override public void onActivityPaused(Activity activity) {}
     @Override public void onActivityStopped(Activity activity) {}
     @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) {}

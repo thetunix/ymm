@@ -54,3 +54,83 @@ test('system inset overrides are installed by the Android package only', () => {
   assert.match(activity, /setNavigationBarColor\(Color.TRANSPARENT\)/);
   assert.match(read('public/css/android-insets.css'), /--mobile-safe-top:calc\(var\(--android-inset-top,24px\) \+ 6px\)/);
 });
+
+function updater({ platform = 'windows', installUpdate }) {
+  const events = {};
+  const button = () => ({
+    addEventListener(name, callback) { this[name] = callback; },
+  });
+  const status = {};
+  const controls = {
+    '[role="status"]': status,
+    '.update-check': button(),
+    '.update-install': button(),
+    '.update-download': button(),
+  };
+  const section = { dataset: {}, querySelector: key => controls[key] };
+  const grid = { insertBefore() { this.mounted = section; } };
+  const bridge = {
+    stageUpdate() { assert.fail('Manual installation uses a single native call'); },
+    installUpdate,
+  };
+  const suffix = { windows: 'Rust-Windows-x64-Setup.exe', android: 'Android.apk', ios: 'iOS-arm64-unsigned.ipa' };
+  const window = { addEventListener() {} };
+  if (platform === 'windows') window.ymmDesktop = bridge;
+  if (platform === 'android') { window.ymmAndroid = {}; window.ymmPlatform = bridge; }
+  if (platform === 'ios') window.ymmIOS = {};
+  require('node:vm').runInNewContext(read('public/js/app-updates.js'), {
+    window,
+    document: {
+      visibilityState: 'visible',
+      addEventListener: (name, callback) => { events[name] = callback; },
+      createElement: () => section,
+      getElementById: name => ({ content: {}, settingsGrid: grid, settingsUpdates: grid.mounted })[name],
+    },
+    appVersionLabel: () => 'YMM 0.6.9',
+    location: { reload() { assert.fail('Native installation must run in the current app'); } },
+    MutationObserver: class { observe() {} },
+    fetch: async () => ({ ok: true, json: async () => [release('0.6.10', suffix[platform])] }),
+    AbortController, setTimeout: () => 1, setInterval() {}, clearTimeout() {},
+  });
+  return { check: controls['.update-check'], install: controls['.update-install'],
+    download: controls['.update-download'], events, status };
+}
+
+test('Windows installs from one button and surfaces native errors without exposing a download link', async () => {
+  let attempts = 0;
+  const ui = updater({ installUpdate: async version => {
+    assert.equal(version, '0.6.10');
+    if (++attempts === 1) throw 'Проверка установщика не прошла';
+    return { ok: true };
+  } });
+  assert.equal(ui.install.hidden, true);
+  await ui.check.click();
+  assert.equal(ui.download.hidden, true);
+  assert.equal(ui.install.hidden, false);
+  await ui.install.click();
+  assert.match(ui.status.textContent, /Проверка установщика не прошла/);
+  assert.equal(ui.install.disabled, false);
+  const retry = ui.install.click();
+  assert.equal(ui.install.disabled, true);
+  await retry;
+  assert.equal(attempts, 2);
+  assert.match(ui.status.textContent, /откроется снова автоматически/);
+});
+
+test('Android guides the user through the system permission and installer from the app', async () => {
+  const ui = updater({ platform: 'android', installUpdate: async () => ({ ok: true, permissionNeeded: true }) });
+  await ui.check.click();
+  await ui.install.click();
+  assert.equal(ui.download.hidden, true);
+  assert.match(ui.status.textContent, /Разрешите установку из YMM/);
+  ui.events['ymm-update-permission']({ detail: true });
+  assert.match(ui.status.textContent, /Подтвердите обновление/);
+});
+
+test('iOS keeps the IPA link and does not offer a native install button', async () => {
+  const ui = updater({ platform: 'ios', installUpdate: () => assert.fail('iOS should only expose the IPA') });
+  await ui.check.click();
+  assert.equal(ui.install.hidden, true);
+  assert.equal(ui.download.hidden, false);
+  assert.match(ui.download.href, /\.ipa$/);
+});
