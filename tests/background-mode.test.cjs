@@ -28,6 +28,7 @@ const context={$:node,window:{},document:{getElementById:node},desktopPlayer:fal
 for(const name of ['refreshPlaybackProgress','applyLySourceForTrack','setBarTitle','setFullTitle',
   'setFullArtists','setBarArtists','updateFullArtistAvatar','updateMediaSession','reflectLike','invalidateMobileGlass'])context[name]=noop;
 vm.createContext(context);
+vm.runInContext(source.slice(source.indexOf('var trackCoverFallback='),source.indexOf('function trackRow(')),context);
 vm.runInContext(source.slice(source.indexOf('var fullPlayerColorRequest='),source.indexOf('function markPlaying(')),context);
 vm.runInContext(source.slice(source.indexOf('function cycleMobileFsMode('),source.indexOf('function openSet(')),context);
 const glow=()=>node('full').classList.contains('fs-glow-mode');
@@ -43,6 +44,8 @@ stale('rgb(255,0,0)',true);assert.equal(glow(),false,'stale callback cannot rest
 callbacks.shift()('rgb(0,0,255)',true);assert.equal(glow(),false,'current callback respects latest selection');
 track={id:3,cover:'',title:'No cover'};context.updateNow();
 context.onCoverTap();assert.equal(glow(),true,'missing artwork does not disable switching');
+assert.equal(node('fcov').src,'/img/track-fallback.png');
+assert.equal(node('bcov').src,'/img/track-fallback.png');
 context.onCoverTap({target:{closest:()=>({})}});assert.equal(glow(),true,'overlay controls do not switch background');
 assert.ok(auraUpdates>0);
 assert.doesNotMatch(source,/fullPlayerColorReady/);

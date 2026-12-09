@@ -81,8 +81,8 @@ function addDesktopChrome() {
     html.ymm-electron #full{inset:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}
     #ymm-electron-titlebar{position:fixed;z-index:10000;left:0;right:0;top:0;height:var(--ymm-titlebar-height);display:flex;align-items:stretch;overflow:hidden;box-sizing:border-box;box-shadow:none;user-select:none;-webkit-user-select:none;pointer-events:none}
     html.ymm-electron.ymm-solid-mode body:not(.full-open) #ymm-electron-titlebar{background:#000}
-    .ymm-electron-drag{flex:1;height:100%;-webkit-app-region:drag;pointer-events:auto}
-    .ymm-electron-controls{display:flex;height:100%;align-self:stretch;-webkit-app-region:no-drag;pointer-events:auto}
+    .ymm-electron-drag{flex:1;height:100%;app-region:drag;pointer-events:auto}
+    .ymm-electron-controls{display:flex;height:100%;align-self:stretch;app-region:no-drag;pointer-events:auto}
     .ymm-electron-control,
     .ymm-electron-control:focus,
     .ymm-electron-control:focus-visible{position:relative;display:flex;align-items:center;justify-content:center;width:var(--ymm-titlebar-button);height:100%;flex:0 0 var(--ymm-titlebar-button);margin:0;padding:0;border:0!important;border-radius:0!important;box-sizing:border-box;background:transparent;color:rgba(255,255,255,.7);outline:none!important;box-shadow:none!important;transition:background .12s ease,color .12s ease}
@@ -115,13 +115,7 @@ function addDesktopChrome() {
       ipcRenderer.send("ymm-window-control", button.dataset.windowAction);
     });
   });
-  bar.querySelector(".ymm-electron-drag").addEventListener("mousedown", event => {
-    if(event.isTrusted && event.button===0 && event.detail===1) invoke("ymm-window-drag").catch(console.warn);
-  });
-  bar.addEventListener("dblclick", event => {
-    if (!event.isTrusted || event.target.closest("button")) return;
-    ipcRenderer.send("ymm-window-control", "maximize");
-  });
+  // WebView2 handles the draggable region and double-click through Windows caption hit testing.
   applyState(state);
 }
 

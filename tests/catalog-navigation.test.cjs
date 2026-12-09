@@ -30,10 +30,12 @@ test('album and track links from editorial promotions open inside the app', () =
 });
 
 test('In Style requests an artist station, skips its credits, and ignores a late response from the previous chip', async () => {
-  const button = {};
-  const row = { isConnected: true, querySelectorAll: () => [button] };
+  const play = {}, title = {};
+  const card = { dataset: { trackId: '5', albumId: '44' },
+    querySelector: selector => selector === '.feed-style-play' ? play : title };
+  const row = { isConnected: true, querySelectorAll: () => [card] };
   const requests = [];
-  const played = [];
+  const played = [], opened = [];
   const ctx = context({
     $: () => row,
     document: { querySelectorAll: () => [] },
@@ -48,7 +50,9 @@ test('In Style requests an artist station, skips its credits, and ignores a late
     albumVersion: () => '',
     explicitMarkup: () => '',
     rowActivate: (list, index) => played.push(list[index].id),
+    openAlbumTrack: (...args) => opened.push(args),
   });
+  vm.runInContext(read('var trackCoverFallback=', 'function trackRow('), ctx);
   vm.runInContext(read('function feedStyleCard(', 'function feedBlockByType('), ctx);
   const first = ctx.feedStyle('1');
   const second = ctx.feedStyle('2');
@@ -57,13 +61,16 @@ test('In Style requests an artist station, skips its credits, and ignores a late
   assert.equal(requests[1].accept({ artistId: '2' }), false);
   assert.equal(requests[1].accept({ artistId: '3', artistList: [{ id: '2' }] }), false);
   assert.equal(requests[1].accept({ artistId: '5' }), true);
-  requests[1].resolve({ items: [{ id: '5', title: 'Похожий трек' }] });
-  button.addEventListener = (_, handler) => { button.click = handler; };
+  requests[1].resolve({ items: [{ id: '5', albumId: '44', title: 'Похожий трек', artistList: [{ id: '15', name: 'Исполнитель' }] }] });
   await second;
   requests[0].resolve({ items: [{ id: '9', title: 'Старый запрос' }] });
   await first;
   assert.match(row.innerHTML, /Похожий трек/);
-  button.click();
+  assert.match(row.innerHTML, /href="#artist\/15"/);
+  title.onclick();
+  assert.deepEqual(opened, [['44', '5', false]]);
+  assert.deepEqual(played, []);
+  play.onclick();
   assert.deepEqual(played, ['5']);
 });
 
@@ -82,6 +89,7 @@ test('carousel finds its heading across chips and does not adopt a previous caro
 
 test('the release tile has a separate album playback action', () => {
   const ctx = context({ esc: String, svg: String });
+  vm.runInContext(read('var trackCoverFallback=', 'function trackRow('), ctx);
   vm.runInContext(read('function feedReleaseKind(', 'function feedUniq('), ctx);
   const html = ctx.feedReleaseCard({ id: 44, title: 'Новый релиз' });
   assert.match(html, /class="feed-release-open" onclick="openAlbum/);

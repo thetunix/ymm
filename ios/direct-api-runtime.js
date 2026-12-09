@@ -51,6 +51,7 @@
       if(p==='/api/lyrics'||p==='/api/lyrics/variants'){
         const source=q.get('source')||'auto';if(!['auto','yandex'].includes(source))return response(409,{ok:false,error:'Внешние источники текстов требуют отдельного согласия'});
         const lyrics=await directLyrics(id);
+        if(source==='auto'&&lyrics&&isYandexLyricsSubscriptionNotice(lyrics.synced))return p==='/api/lyrics'?result({lyrics:null}):result({items:[]});
         return p==='/api/lyrics'?result({lyrics}):result({items:lyrics?[{...lyrics,key:'yandex',title:q.get('title')||'',artist:q.get('artist')||'',lineCount:lyrics.synced.length}]:[]});
       }
       const account=await currentAccount(token),uid=String(account.uid||'');

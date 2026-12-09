@@ -1,4 +1,6 @@
 package com.ymm.music;
+import android.app.Notification;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.net.Uri;
 import androidx.test.core.app.ActivityScenario;
@@ -6,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.lifecycle.Lifecycle;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import static org.junit.Assert.*;
@@ -34,10 +37,23 @@ public class AndroidPlaybackTest {
   Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();File first=wave(c,"first.wav",1),second=wave(c,"second.wav",8);
   try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
    for(int i=0;i<40&&PlaybackService.instance==null;i++)Thread.sleep(100);assertNotNull(PlaybackService.instance);
-   main(()->{PlaybackService s=PlaybackService.instance;s.player.setMediaItems(Arrays.asList(new MediaItem.Builder().setMediaId("first").setUri(Uri.fromFile(first)).build(),new MediaItem.Builder().setMediaId("second").setUri(Uri.fromFile(second)).build()));s.player.prepare();s.player.play();});
+   main(()->{PlaybackService s=PlaybackService.instance;s.player.setMediaItems(Arrays.asList(new MediaItem.Builder().setMediaId("first").setUri(Uri.fromFile(first)).build(),new MediaItem.Builder().setMediaId("second").setUri(Uri.fromFile(second)).setMediaMetadata(new MediaMetadata.Builder().setTitle("Second track").build()).build()));s.player.prepare();s.player.play();});
    scenario.moveToState(Lifecycle.State.CREATED);
    AtomicBoolean advanced=new AtomicBoolean(false);for(int i=0;i<50;i++){Thread.sleep(100);main(()->{PlaybackService s=PlaybackService.instance;advanced.set(s!=null&&s.player.getCurrentMediaItemIndex()==1&&s.player.isPlaying()&&s.player.getCurrentPosition()>200);});if(advanced.get())break;}
-   assertTrue("Native queue must advance without a foreground WebView",advanced.get());main(()->PlaybackService.instance.player.stop());
+   try {
+    assertTrue("Native queue must advance without a foreground WebView",advanced.get());
+    NotificationManager notifications=c.getSystemService(NotificationManager.class);
+    boolean published=false;
+    for(int i=0;i<30&&!published;i++){
+     published=Arrays.stream(notifications.getActiveNotifications()).anyMatch(entry->{
+      Notification notification=entry.getNotification();
+      return notification.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
+        && "Second track".contentEquals(notification.extras.getCharSequence(Notification.EXTRA_TITLE,""));
+     });
+     if(!published)Thread.sleep(100);
+    }
+    assertTrue("Current track and MediaSession must be published to Android",published);
+   }finally{main(()->PlaybackService.instance.player.stop());}
   }
  }
 }

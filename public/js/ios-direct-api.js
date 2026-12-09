@@ -33,7 +33,7 @@ function normTrack(t) {
     artists,
     artist: artists.join(", "),
     artistId: t.artists && t.artists[0] ? String(t.artists[0].id) : null,
-    artistList: (t.artists || []).map(a => ({ id: String(a.id), name: a.name, cover: a.cover && a.cover.uri ? cover(a.cover.uri, "400x400") : null })),
+    artistList: (t.artists || []).filter(a => a && a.name).map(a => ({ id: a.id == null ? null : String(a.id), name: a.name, cover: a.cover && a.cover.uri ? cover(a.cover.uri, "400x400") : null })),
     artistCover,
     album: album.title || "",
     albumId: album.id != null ? String(album.id) : null,
@@ -85,6 +85,7 @@ function normAlbum(a) {
     releaseDate: a.releaseDate || "",
     artist: (a.artists || []).map(x => x.name).join(", "),
     artists: (a.artists || []).map(x => x.name).filter(Boolean),
+    artistList: (a.artists || []).filter(x => x && x.name).map(x => ({ id: x.id == null ? null : String(x.id), name: x.name })),
     artistId: primaryArtist ? String(primaryArtist.id) : null,
     artistCover: primaryArtist && primaryArtist.cover && primaryArtist.cover.uri ? cover(primaryArtist.cover.uri, "100x100") : null,
     cover: cover(a.coverUri), trackCount: a.trackCount || 0,
@@ -963,6 +964,11 @@ function isPlaceholderLyrics(lines) {
   return !text || /^[.…⋯·•]+$/u.test(text);
 }
 
+function isYandexLyricsSubscriptionNotice(lines) {
+  const text = lines.map(line => String(line && line.text || "")).join(" ").replace(/[^а-яё]+/gi, " ");
+  return /подключите\s+подписку(?:\s+на\s+плюс)?\s+чтобы\s+видеть\s+тексты/iu.test(text);
+}
+
 function lyricsResult(source, raw, plain) {
   const lines = parseLrc(raw || plain || "");
   if (!lines.length || isPlaceholderLyrics(lines)) return null;
@@ -1040,6 +1046,7 @@ async function reportCatalogPlayback(catalog, token, uid, event) {
       if(p==='/api/lyrics'||p==='/api/lyrics/variants'){
         const source=q.get('source')||'auto';if(!['auto','yandex'].includes(source))return response(409,{ok:false,error:'Внешние источники текстов требуют отдельного согласия'});
         const lyrics=await directLyrics(id);
+        if(source==='auto'&&lyrics&&isYandexLyricsSubscriptionNotice(lyrics.synced))return p==='/api/lyrics'?result({lyrics:null}):result({items:[]});
         return p==='/api/lyrics'?result({lyrics}):result({items:lyrics?[{...lyrics,key:'yandex',title:q.get('title')||'',artist:q.get('artist')||'',lineCount:lyrics.synced.length}]:[]});
       }
       const account=await currentAccount(token),uid=String(account.uid||'');

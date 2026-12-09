@@ -49,3 +49,20 @@ test('LRCLIB starts before lrcmux finishes, with a bounded request per lookup', 
   finishMux('\nYMMSTATUS:404');
   assert.equal((await pending).source, 'lrclib');
 });
+
+test('auto skips the Yandex Plus notice and uses an available lyric', async () => {
+  const lyrics = fixture(async () => ({ downloadUrl: 'https://yandex.example/lyrics' }), async args => {
+    const url = args.at(-1);
+    if (url.startsWith('https://yandex.example/')) {
+      return '[00:01.00]Подключите подписку на Плюс,\nчтобы видеть тексты песен\nYMMSTATUS:200';
+    }
+    if (url.startsWith('https://lib.example/')) {
+      return '{"trackName":"Track","artistName":"Artist","syncedLyrics":"[00:02.00]Actual lyric"}\nYMMSTATUS:200';
+    }
+    return '\nYMMSTATUS:404';
+  });
+  const result = await lyrics.getLyrics('fixture', '12', { artist: 'Artist', title: 'Track' });
+  assert.equal(result.source, 'lrclib');
+  assert.equal(result.synced[0].text, 'Actual lyric');
+  assert.equal((await lyrics.getLyrics('fixture', '12', {}, 'yandex')).source, 'yandex');
+});

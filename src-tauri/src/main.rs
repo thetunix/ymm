@@ -139,7 +139,6 @@ async fn desktop(window:WebviewWindow, state:State<'_,Desktop>, action:String, p
         "ymm-zoom-get"=>zoom(&window,&p),
         "ymm-zoom-set"=>{let z=zoom(&window,&p)?;let key=z["key"].as_str().unwrap_or("default");if !p["zoom"].is_object(){p["zoom"]=json!({});}p["zoom"][key]=json!({"mode":if payload["mode"]=="fixed" {"fixed"}else{"auto"},"fixed":payload["zoom"].as_f64().unwrap_or(1.0).clamp(0.5,3.0)});state.save(&p)?;sync(&window,&p)?;zoom(&window,&p)},
         "ymm-window-sync"=>sync(&window,&p),
-        "ymm-window-drag"=>{window.start_dragging().map_err(err)?;Ok(Value::Null)},
         "ymm-window-control"=>{match payload.as_str().unwrap_or(""){"minimize"=>window.minimize().map_err(err)?,"maximize"=>{if window.is_maximized().map_err(err)?{window.unmaximize().map_err(err)?;}else{window.maximize().map_err(err)?;}},"close"=>{window.close().map_err(err)?;return Ok(Value::Null);},_=>return Err("Unknown window action".into())};sync(&window,&p)},
         "ymm-data-get"=>Ok(info(&state.data)),
         "ymm-data-reveal"=>{open::that(&state.data).map_err(err)?;Ok(info(&state.data))},
