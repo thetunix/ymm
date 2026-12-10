@@ -3,10 +3,13 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{BufReader, Read, Write};
+use std::ffi::OsStr;
+use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 use tempfile::TempDir;
+use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
 
 const REPO: &str = "thetunix/ymm";
 const MAX_INSTALLER: u64 = 120 * 1024 * 1024;
@@ -119,20 +122,22 @@ pub fn stage(version: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn install(version: &str) -> Result<bool, String> {
+pub fn install(version: &str) -> Result<(), String> {
     stage(version)?;
     let mut staged = STAGED.lock().map_err(error)?;
     let update = staged.as_ref().filter(|update| update.version == version).ok_or("Обновление не скачано")?;
-    if !rfd::MessageDialog::new()
-        .set_title("Обновление YMM Music")
-        .set_description(format!("Открыть установщик YMM Music {version}?"))
-        .set_buttons(rfd::MessageButtons::OkCancel)
-        .show().eq(&rfd::MessageDialogResult::Ok) {
-        return Ok(false);
-    }
     if checksum(&update.file)? != update.digest { return Err("Проверка установщика не прошла".into()); }
-    open::that(&update.file).map_err(error)?;
+    let file: Vec<_> = update.file.as_os_str().encode_wide().chain([0]).collect();
+    // Tauri NSIS passive mode displays progress and relaunches the installed application.
+    let arguments: Vec<_> = OsStr::new("/P /UPDATE /R").encode_wide().chain([0]).collect();
+    let result = unsafe {
+        ShellExecuteW(std::ptr::null_mut(), windows_sys::w!("open"), file.as_ptr(),
+            arguments.as_ptr(), std::ptr::null(), SW_SHOWNORMAL)
+    } as isize;
+    if result <= 32 {
+        return Err(format!("Windows не запустила установщик (код {result})"));
+    }
     // The setup process may still need the file after the old application exits.
     if let Some(update) = staged.take() { let _ = update.directory.keep(); }
-    Ok(true)
+    Ok(())
 }

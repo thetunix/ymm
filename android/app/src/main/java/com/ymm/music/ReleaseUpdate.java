@@ -7,7 +7,6 @@ import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
-import android.provider.Settings;
 import androidx.core.content.FileProvider;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -50,23 +49,26 @@ final class ReleaseUpdate {
                 activity.runOnUiThread(() -> {
                     try {
                         if (activity.isFinishing() || activity.isDestroyed()) throw new IOException("Откройте YMM, чтобы установить обновление");
+                        Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".updates", file);
                         if (!activity.getPackageManager().canRequestPackageInstalls()) {
-                            activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                    Uri.fromParts("package", activity.getPackageName(), null)));
+                            ((YmmApplication) activity.getApplication()).requestUpdatePermission(activity, uri);
                             reply.accept(new JSONObject().put("ok", true).put("permissionNeeded", true));
                             return;
                         }
-                        Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".updates", file);
-                        Intent install = new Intent(Intent.ACTION_VIEW);
-                        install.setDataAndType(uri, "application/vnd.android.package-archive");
-                        install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        activity.startActivity(install);
+                        openInstaller(activity, uri);
                         reply.accept(new JSONObject().put("ok", true));
                     } catch (Exception error) { reject.accept(error); }
                 });
             } catch (Exception error) { reject.accept(error); }
         });
         return true;
+    }
+
+    static void openInstaller(MainActivity activity, Uri uri) {
+        Intent install = new Intent(Intent.ACTION_VIEW);
+        install.setDataAndType(uri, "application/vnd.android.package-archive");
+        install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        activity.startActivity(install);
     }
 
     private static synchronized File verifiedUpdate(Context context, String version) throws Exception {

@@ -36,8 +36,10 @@
   const list=typeof queue!=='undefined'&&queue.length?queue:[];if(!list.length)return;
   const tracks=await Promise.all(list.map(async t=>({id:String(t.id),title:t.title||'',artist:t.artist||'',album:t.album||'',cover:t.cover||'',localUri:window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id)?await nativeLocal(t.id):''})));
   if(state.intent!==intent)return;
-  const index=typeof qi==='number'?qi:0,key=tracks.map(t=>t.id+'@'+t.localUri).join('|');lastKey=key;lastQueueIds=list.map(t=>String(t.id)).join('|');
-  const r=await call('player:play',{tracks,index,key,generation:gen,repeat:typeof repeat==='number'?repeat:0,position:Math.round(state.time*1000)});if(!r.ok)throw Error(r.error||'Не удалось запустить плеер');
+  const playlistId=typeof queuePlaylistId==='string'&&!(typeof waveMode!=='undefined'&&waveMode)?queuePlaylistId:'';
+  const historyGroup=playlistId&&typeof queueHistoryGroup==='string'?queueHistoryGroup:'';
+  const index=typeof qi==='number'?qi:0,key=tracks.map(t=>t.id+'@'+t.localUri).join('|')+(playlistId?'#'+playlistId+'#'+historyGroup:'');lastKey=key;lastQueueIds=list.map(t=>String(t.id)).join('|');
+  const r=await call('player:play',{tracks,index,key,playlistId,historyGroup,generation:gen,repeat:typeof repeat==='number'?repeat:0,position:Math.round(state.time*1000)});if(!r.ok)throw Error(r.error||'Не удалось запустить плеер');
  }
  function createAudio(){
   // A real DOM node keeps all existing player event handlers and selectors.
@@ -82,5 +84,5 @@
   getToken:async()=>{const r=await call('getToken');if(!r.ok)throw Error(r.error);return r;},setToken:token=>call('setToken',{token}),clearToken:()=>call('clearToken'),request:(url,options)=>call('request',{url,options:options||{}}),streamInfo:trackId=>call('streamInfo',{trackId:String(trackId)}),lyricsSignature:trackId=>call('lyricsSignature',{trackId:String(trackId)})
  });
  // Compatibility properties used by the shared device labels and version badge.
- window.ymmIOS=Object.freeze({nativeGlass:false,albumHeader:false,audioRoutes:true,audioSessionOwner:'webkit',appVersion:'0.6.9 (Android)',audioRoute:()=>call('route'),haptic:()=>{if(navigator.vibrate)navigator.vibrate(12);}});
+ window.ymmIOS=Object.freeze({nativeGlass:false,albumHeader:false,audioRoutes:true,audioSessionOwner:'webkit',appVersion:'0.6.10 (Android)',audioRoute:()=>call('route'),haptic:()=>{if(navigator.vibrate)navigator.vibrate(12);}});
 })();

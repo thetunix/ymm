@@ -74,6 +74,8 @@ async function run() {
       const content = document.getElementById('content');
       content.innerHTML = '<h2>Albums</h2><div id="wheelAlbums" class="row">'+
         items.slice(0, 12).map((_, i) => albumCard({ ...album, id: i + 1 })).join('')+
+        '</div><div id="wheelNoHeading" class="row">'+
+        items.slice(0, 12).map(() => '<div class="card feed-style-track" style="height:100px"></div>').join('')+
         '</div><section class="search-section-music-selections"><h2>Selections</h2>'+
         '<div id="wheelSelections" class="search-card-grid">'+
         items.slice(0, 12).map(() => '<div class="search-card" style="height:150px"></div>').join('')+
@@ -93,6 +95,11 @@ async function run() {
     await page.mouse.wheel(0, -180);
     assert.equal(await page.locator('#content').evaluate(el => el.scrollTop), 0);
 
+    await page.locator('#wheelNoHeading').hover();
+    await page.mouse.wheel(0, 100);
+    await page.waitForFunction(() => document.getElementById('wheelNoHeading').scrollLeft > 15);
+    assert.equal(await page.locator('#content').evaluate(el => el.scrollTop), 0);
+
     await page.locator('#wheelSelections').hover();
     await page.mouse.wheel(0, 120);
     await page.waitForFunction(() => document.getElementById('content').scrollTop > 0);
@@ -107,7 +114,10 @@ async function run() {
     });
     assert(await page.evaluate(() => {
       const top = document.getElementById('top');
-      return getComputedStyle(top).backdropFilter.includes('blur') &&
+      const field = document.getElementById('searchbox');
+      return getComputedStyle(top).backdropFilter === 'none' &&
+        getComputedStyle(top).backgroundColor === 'rgba(0, 0, 0, 0)' &&
+        getComputedStyle(field).backdropFilter.includes('blur') &&
         top.getBoundingClientRect().bottom <= document.getElementById('content').getBoundingClientRect().top + 1;
     }));
 

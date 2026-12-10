@@ -120,11 +120,15 @@
         const b=body(),trackId=String(b.trackId||''),albumId=String(b.albumId||''),playId=String(b.playId||''),timestamp=Date.parse(b.timestamp);
         const {duration,played,position}=b;
         if(!uid||!/^\d{1,20}$/.test(trackId)||(albumId&&!/^\d{1,20}$/.test(albumId))||!/^[a-f0-9-]{36}$/i.test(playId)||
-          !Number.isFinite(timestamp)||![duration,played,position].every(n=>Number.isInteger(n)&&n>=0&&n<=86400)||
+          !Number.isFinite(timestamp)||![duration,played,position].every(n=>Number.isFinite(n)&&n>=0&&n<=86400)||
           duration===0||played===0||position>duration)return response(400,{ok:false,error:'invalid playback event'});
+        try {
         const ok=await reportCatalogPlayback(catalog,token,uid,{trackId,albumId,playId,duration,played,position,
-          timestamp:new Date(timestamp).toISOString(),fromWave:b.fromWave===true,local:b.local===true});
+          timestamp:new Date(timestamp).toISOString(),fromWave:b.fromWave===true,local:b.local===true,...playbackReportMetadata(b)});
         return response(ok?200:502,{ok});
+        } catch(error) {
+          return response(error.status===404?404:502,{ok:false,upstreamStatus:Number(error.status)||undefined});
+        }
       }
       if(p==='/api/history'){const h=await catalog.musicHistoryPage(token,q.get('date')||'',Number(q.get('offset')||0),Number(q.get('limit')||20));return result({...h,items:override(h.items),hasMore:h.nextOffset<h.total});}
       if(p==='/api/stations')return result({items:await catalog.rotorStations(token)});

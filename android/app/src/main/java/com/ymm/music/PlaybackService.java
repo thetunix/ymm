@@ -53,9 +53,13 @@ public final class PlaybackService extends MediaSessionService {
    case "play":
     JSONArray tracks=data.getJSONArray("tracks");int index=Math.max(0,Math.min(tracks.length()-1,data.optInt("index")));String key=data.optString("key");generation=data.optLong("generation");
     if(!fingerprint.equals(key)||player.getMediaItemCount()!=tracks.length()){
+     Bundle context=new Bundle();String playlistId=data.optString("playlistId");
+     if(playlistId.matches("[0-9]{1,20}:[0-9]{1,20}"))context.putString("ymm.playlistId",playlistId);
+     String historyGroup=data.optString("historyGroup");
+     if(historyGroup.matches("[0-9]{17}-[0-9]{10}"))context.putString("ymm.historyGroup",historyGroup);
      List<MediaItem> items=new ArrayList<>();for(int i=0;i<tracks.length();i++){JSONObject t=tracks.getJSONObject(i);String id=t.getString("id"),uri=t.optString("localUri");if(!uri.isEmpty()){java.io.File own=new java.io.File(android.net.Uri.parse(uri).getPath()).getCanonicalFile();if(!"file".equals(android.net.Uri.parse(uri).getScheme())||!own.getPath().startsWith(getFilesDir().getCanonicalPath()+"/audio-"))throw new IllegalArgumentException("Недопустимый локальный файл");}
       if(uri.isEmpty()){if(!id.matches("[0-9]+"))throw new IllegalArgumentException("Локальный файл ещё не подготовлен");uri="ymm://track/"+id;}
-      MediaMetadata.Builder metadata=new MediaMetadata.Builder().setTitle(t.optString("title")).setArtist(t.optString("artist")).setAlbumTitle(t.optString("album"));String cover=t.optString("cover");if(cover.startsWith("https://"))metadata.setArtworkUri(android.net.Uri.parse(cover));
+      MediaMetadata.Builder metadata=new MediaMetadata.Builder().setExtras(context).setTitle(t.optString("title")).setArtist(t.optString("artist")).setAlbumTitle(t.optString("album"));String cover=t.optString("cover");if(cover.startsWith("https://"))metadata.setArtworkUri(android.net.Uri.parse(cover));
       items.add(new MediaItem.Builder().setMediaId(id).setUri(uri).setMediaMetadata(metadata.build()).build());}
      player.setMediaItems(items,index,Math.max(0,data.optLong("position")));fingerprint=key;player.prepare();
     }else if(player.getCurrentMediaItemIndex()!=index)player.seekTo(index,0);
