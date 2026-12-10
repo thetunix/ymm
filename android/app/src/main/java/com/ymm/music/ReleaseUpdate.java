@@ -36,13 +36,14 @@ final class ReleaseUpdate {
     private ReleaseUpdate() {}
 
     static boolean handle(MainActivity activity, Executor executor, String command, JSONObject payload,
-                          Consumer<JSONObject> reply, Consumer<Exception> reject) {
+                          java.util.function.IntConsumer progress, Consumer<JSONObject> reply, Consumer<Exception> reject) {
         if (!command.equals("stageUpdate") && !command.equals("installUpdate")) return false;
         String version = payload.optString("version");
         executor.execute(() -> {
             try {
-                File file = verifiedUpdate(activity, version);
-                if (command.equals("stageUpdate")) {
+                boolean stage = command.equals("stageUpdate");
+                File file = verifiedUpdate(activity, version, stage ? progress : ignored -> {});
+                if (stage) {
                     reply.accept(new JSONObject().put("ok", true));
                     return;
                 }
@@ -71,7 +72,7 @@ final class ReleaseUpdate {
         activity.startActivity(install);
     }
 
-    private static synchronized File verifiedUpdate(Context context, String version) throws Exception {
+    private static synchronized File verifiedUpdate(Context context, String version, java.util.function.IntConsumer progress) throws Exception {
         if (!version.matches("\\d{1,5}\\.\\d{1,5}\\.\\d{1,5}")) throw new IOException("Неверная версия обновления");
         PackageManager manager = context.getPackageManager();
         int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
@@ -97,10 +98,16 @@ final class ReleaseUpdate {
                 try (InputStream input = download.getInputStream(); FileOutputStream output = new FileOutputStream(partial)) {
                     byte[] buffer = new byte[BUFFER_SIZE];
                     long written = 0;
+                    int previous = 0;
                     for (int n; (n = input.read(buffer)) != -1; ) {
                         written += n;
                         if (written > size) throw new IOException("Неверный размер APK");
                         output.write(buffer, 0, n);
+                        int percent = (int) Math.min(99, written * 100 / size);
+                        if (percent != previous) {
+                            progress.accept(percent);
+                            previous = percent;
+                        }
                     }
                     if (written != size) throw new IOException("Загрузка APK прервалась");
                 } finally { download.disconnect(); }

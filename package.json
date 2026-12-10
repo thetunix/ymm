@@ -1,7 +1,7 @@
 {
   "name": "ymm-app",
   "productName": "YMM Music",
-  "version": "0.6.10",
+  "version": "0.6.11",
   "private": true,
   "author": "YMM",
   "description": "Яндекс.Музыка + замены — серверный клиент (вход по токену, общие замены)",

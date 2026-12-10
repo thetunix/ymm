@@ -96,7 +96,8 @@ public final class YmmApplication extends Application implements Application.Act
                                     .put("insets", insets(web, ViewCompat.getRootWindowInsets(web))).toString());
                             return;
                         }
-                        if (!ReleaseUpdate.handle(activity, updates, command, request, result ->
+                        if (!ReleaseUpdate.handle(activity, updates, command, request, percent ->
+                                activity.runOnUiThread(() -> sendProgress(reply, id, percent)), result ->
                                 activity.runOnUiThread(() -> send(reply, id, result)), error ->
                                 activity.runOnUiThread(() -> failure(reply, id, error.getMessage())))) {
                             failure(reply, id, "Неизвестная команда");
@@ -107,6 +108,9 @@ public final class YmmApplication extends Application implements Application.Act
 
     private static void send(androidx.webkit.JavaScriptReplyProxy reply, String id, JSONObject result) {
         try { reply.postMessage(result.put("id", id).toString()); } catch (Exception ignored) {}
+    }
+    private static void sendProgress(androidx.webkit.JavaScriptReplyProxy reply, String id, int percent) {
+        try { send(reply, id, new JSONObject().put("progress", percent)); } catch (org.json.JSONException ignored) {}
     }
     private static void failure(androidx.webkit.JavaScriptReplyProxy reply, String id, String message) {
         try { send(reply, id, new JSONObject().put("ok", false).put("error", message)); } catch (Exception ignored) {}

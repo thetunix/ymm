@@ -43,9 +43,40 @@
   const platform=android?'android':desktop?'windows':apple?'ios':'web';
   const updateBridge=android?window.ymmPlatform:desktop;
   const native=typeof updateBridge?.installUpdate==='function'?updateBridge:null;
+  const canStage=typeof native?.stageUpdate==='function';
   const current=typeof appVersionLabel==='function'?(appVersionLabel().match(/\b\d+\.\d+\.\d+\b/)||[])[0]:null;
   const checkInterval=6*60*60*1000;
-  let lastCheck=0,selection=null,message='',pending=null,installing=false;
+  const retryInterval=60000;
+  let nextCheck=0,selection=null,message='',pending=null,installing=false;
+  let downloading=false,progress=0,stagedVersion='',dismissed='',banner=null;
+
+  function ready(){return !!selection&&(!canStage||stagedVersion===selection.version);}
+  function renderBanner(){
+    const visible=native&&selection&&(downloading||(canStage&&ready()))&&dismissed!==selection.version;
+    if(!visible){if(banner)banner.hidden=true;return;}
+    if(!banner){
+      banner=document.createElement('aside');
+      banner.className='app-update-banner';
+      banner.setAttribute('aria-label','Обновление YMM');
+      banner.innerHTML='<div class="app-update-banner-copy"><strong role="status"></strong><small></small>'+
+        '<progress max="100" aria-label="Скачивание обновления"></progress></div>'+
+        '<button type="button" class="app-update-apply">Установить</button>'+
+        '<button type="button" class="app-update-close" aria-label="Скрыть уведомление">×</button>';
+      banner.querySelector('.app-update-apply').addEventListener('click',install);
+      banner.querySelector('.app-update-close').addEventListener('click',()=>{
+        dismissed=selection?.version||'';
+        renderBanner();
+      });
+      document.body.appendChild(banner);
+    }
+    banner.hidden=false;
+    banner.querySelector('strong').textContent=downloading?'Скачиваем обновление':'Обновление готово';
+    banner.querySelector('small').textContent=downloading?'Версия '+selection.version+' · '+progress+'%':message;
+    const bar=banner.querySelector('progress');
+    bar.hidden=!downloading;bar.value=progress;
+    const apply=banner.querySelector('.app-update-apply');
+    apply.hidden=!ready();apply.disabled=installing||!!pending;
+  }
 
   async function getJson(url){
     const controller=new AbortController();
@@ -60,18 +91,21 @@
     if(typeof toast==='function')toast(text);
   }
   function render(){
+    renderBanner();
     const section=document.getElementById('settingsUpdates');
     if(!section)return;
     const status=section.querySelector('[role="status"]');
     status.textContent=message||(current?'Установлена версия '+current:'');
+    const bar=section.querySelector('progress');
+    bar.hidden=!downloading;bar.value=progress;
     const check=section.querySelector('.update-check');
     const install=section.querySelector('.update-install');
     const download=section.querySelector('.update-download');
     check.hidden=platform==='ios';
     check.disabled=!!pending||installing;
-    install.hidden=!selection||(!native&&platform!=='web');
-    install.disabled=installing;
-    install.textContent=platform==='web'?'Обновить страницу':'Обновить YMM';
+    install.hidden=!ready()||(!native&&platform!=='web');
+    install.disabled=installing||!!pending;
+    install.textContent=platform==='web'?'Обновить страницу':canStage?'Установить обновление':'Обновить YMM';
     download.hidden=!!native||platform==='web'||(!selection&&platform!=='ios');
     download.href=selection&&selection.url?selection.url:releasesPage;
     download.textContent=platform==='ios'?'Скачать IPA':platform==='android'?'Скачать APK':'Скачать установщик';
@@ -84,6 +118,7 @@
     section.id='settingsUpdates';
     section.dataset.settingsCategory='app';
     section.innerHTML='<header><span class="ic" aria-hidden="true">↓</span><div><h2>Обновления</h2><p role="status"></p></div></header>'+
+      '<progress class="update-progress" max="100" aria-label="Скачивание обновления" hidden></progress>'+
       '<div class="setting-row update-actions" data-search="скачать обновление версия ipa apk"><button type="button" class="settings-reset update-check">Проверить обновления</button>'+
       '<button type="button" class="settings-reset update-install" hidden></button>'+
       '<a class="settings-reset update-download" hidden></a></div>';
@@ -91,7 +126,7 @@
     section.querySelector('.update-check').addEventListener('click',()=>check(true));
     section.querySelector('.update-install').addEventListener('click',install);
     render();
-    if(platform==='ios'&&!lastCheck)check(false);
+    if(platform==='ios'&&!nextCheck)check(false);
   }
 
   function applyWebUpdateWhenIdle(){
@@ -102,10 +137,10 @@
   }
   function check(manual){
     if(pending||installing)return pending;
-    if(!manual&&lastCheck&&Date.now()-lastCheck<checkInterval)return;
-    lastCheck=Date.now();
+    if(!manual&&Date.now()<nextCheck)return;
+    nextCheck=Date.now()+checkInterval;
     const previous=selection;
-    if(manual)message='Проверяем обновления…';
+    if(manual){message='Проверяем обновления…';dismissed='';}
     pending=(async()=>{
       try{
         if(platform==='web'){
@@ -118,23 +153,44 @@
         }
         if(!selection){message='Установлена версия '+(current||'приложения');return;}
         message='Доступна версия '+selection.version;
-        if(platform!=='ios'&&(!previous||previous.version!==selection.version))announce(message);
+        if(canStage){
+          const version=selection.version;
+          if(stagedVersion!==version){
+            downloading=true;progress=0;
+            message='Скачиваем версию '+version+'…';
+            render();
+            const result=await native.stageUpdate(version,value=>{
+              if(!downloading||selection?.version!==version||!Number.isFinite(value))return;
+              progress=Math.max(progress,Math.min(99,Math.floor(value)));
+              render();
+            });
+            if(!result?.ok)throw Error(result?.error||'Не удалось скачать обновление');
+            stagedVersion=version;
+            progress=100;
+          }
+          message='Версия '+version+' готова к установке';
+        }else if(platform!=='ios'&&(!previous||previous.version!==selection.version))announce(message);
         if(!manual)applyWebUpdateWhenIdle();
       }catch(error){
-        message='Не удалось проверить обновления';
-      }finally{pending=null;render();}
+        nextCheck=Date.now()+retryInterval;
+        message=downloading?'Не удалось скачать обновление. '+errorMessage(error):'Не удалось проверить обновления';
+      }finally{downloading=false;pending=null;render();}
     })();
     render();
     return pending;
   }
 
+  function errorMessage(error){
+    return typeof error==='string'?error:error?.message||'Попробуйте ещё раз.';
+  }
+
   async function install(){
-    if(!selection||installing)return;
+    if(!ready()||pending||installing)return;
     if(platform==='web'){location.reload();return;}
     if(!native)return;
     const version=selection.version;
     installing=true;
-    message='Скачиваем и проверяем обновление '+version+'…';
+    message=canStage?'Запускаем установку версии '+version+'…':'Скачиваем и проверяем обновление '+version+'…';
     render();
     let restarting=false;
     try{
@@ -151,7 +207,7 @@
         message='Подтвердите обновление в окне Android.';
       }
     }catch(error){
-      message=typeof error==='string'?error:error?.message||'Не удалось установить обновление';
+      message=errorMessage(error);
     }finally{
       installing=restarting;
       render();
@@ -162,16 +218,16 @@
   new MutationObserver(mount).observe(root,{childList:true});
   mount();
   if(platform!=='ios'){
-    window.addEventListener('online',()=>{lastCheck=0;check(false);});
+    window.addEventListener('online',()=>{nextCheck=0;check(false);});
     document.addEventListener('ymm-update-permission',event=>{
-      message=event.detail?'Подтвердите обновление в окне Android.':'Установка не запущена. Нажмите «Обновить YMM», чтобы попробовать снова.';
+      message=event.detail?'Подтвердите обновление в окне Android.':'Установка не запущена. Повторите установку обновления.';
       render();
     });
     document.addEventListener('visibilitychange',()=>{
       if(document.visibilityState==='visible')check(false);
     });
     setTimeout(()=>check(false),4000);
-    setInterval(()=>{if(document.visibilityState==='visible')check(false);},checkInterval);
+    setInterval(()=>{if(document.visibilityState==='visible')check(false);},retryInterval);
     if(platform==='web')setInterval(applyWebUpdateWhenIdle,15000);
   }
 })();

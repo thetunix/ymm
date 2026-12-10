@@ -55,24 +55,26 @@ test('system inset overrides are installed by the Android package only', () => {
   assert.match(read('public/css/android-insets.css'), /--mobile-safe-top:calc\(var\(--android-inset-top,24px\) \+ 6px\)/);
 });
 
-function updater({ platform = 'windows', installUpdate }) {
-  const events = {};
+function updater({ platform = 'windows', installUpdate, stageUpdate = async () => ({ ok: true }) }) {
+  const events = {}, timeouts = new Map();
   const button = () => ({
     addEventListener(name, callback) { this[name] = callback; },
   });
   const status = {};
   const controls = {
     '[role="status"]': status,
+    'progress': {},
     '.update-check': button(),
     '.update-install': button(),
     '.update-download': button(),
   };
   const section = { dataset: {}, querySelector: key => controls[key] };
   const grid = { insertBefore() { this.mounted = section; } };
-  const bridge = {
-    stageUpdate() { assert.fail('Manual installation uses a single native call'); },
-    installUpdate,
+  const banner = { setAttribute() {}, querySelector: key => bannerControls[key] };
+  const bannerControls = {
+    strong: {}, small: {}, progress: {}, '.app-update-apply': button(), '.app-update-close': button()
   };
+  const bridge = { stageUpdate, installUpdate };
   const suffix = { windows: 'Rust-Windows-x64-Setup.exe', android: 'Android.apk', ios: 'iOS-arm64-unsigned.ipa' };
   const window = { addEventListener() {} };
   if (platform === 'windows') window.ymmDesktop = bridge;
@@ -83,20 +85,21 @@ function updater({ platform = 'windows', installUpdate }) {
     document: {
       visibilityState: 'visible',
       addEventListener: (name, callback) => { events[name] = callback; },
-      createElement: () => section,
+      createElement: tag => tag === 'aside' ? banner : section,
+      body: { appendChild() {} },
       getElementById: name => ({ content: {}, settingsGrid: grid, settingsUpdates: grid.mounted })[name],
     },
     appVersionLabel: () => 'YMM 0.6.9',
     location: { reload() { assert.fail('Native installation must run in the current app'); } },
     MutationObserver: class { observe() {} },
     fetch: async () => ({ ok: true, json: async () => [release('0.6.10', suffix[platform])] }),
-    AbortController, setTimeout: () => 1, setInterval() {}, clearTimeout() {},
+    AbortController, setTimeout(fn, delay) { timeouts.set(delay, fn); return delay; }, setInterval() {}, clearTimeout() {},
   });
   return { check: controls['.update-check'], install: controls['.update-install'],
-    download: controls['.update-download'], events, status };
+    download: controls['.update-download'], events, status, banner, bannerControls, timeouts };
 }
 
-test('Windows installs from one button and surfaces native errors without exposing a download link', async () => {
+test('Windows offers installation of the downloaded update and surfaces native errors', async () => {
   let attempts = 0;
   const ui = updater({ installUpdate: async version => {
     assert.equal(version, '0.6.10');
@@ -133,4 +136,72 @@ test('iOS keeps the IPA link and does not offer a native install button', async 
   assert.equal(ui.install.hidden, true);
   assert.equal(ui.download.hidden, false);
   assert.match(ui.download.href, /\.ipa$/);
+});
+
+test('startup checks and stages the update in the background, then offers installation', async () => {
+  let complete, progress, installations = 0, stages = 0;
+  const ui = updater({
+    stageUpdate(version, onProgress) {
+      assert.equal(version, '0.6.10');
+      stages++;
+      progress = onProgress;
+      return new Promise(resolve => { complete = resolve; });
+    },
+    installUpdate: async () => { installations++; return { ok: true }; },
+  });
+  const checking = ui.timeouts.get(4000)();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(stages, 1);
+  assert.equal(ui.install.hidden, true);
+  assert.equal(ui.banner.hidden, false);
+  assert.equal(ui.bannerControls['.app-update-apply'].hidden, true);
+  progress(45);
+  progress(20);
+  assert.equal(ui.bannerControls.progress.value, 45);
+  assert.match(ui.bannerControls.small.textContent, /45%/);
+  complete({ ok: true });
+  await checking;
+  assert.equal(installations, 0);
+  assert.equal(ui.install.hidden, false);
+  assert.equal(ui.bannerControls.progress.hidden, true);
+  assert.equal(ui.bannerControls['.app-update-apply'].hidden, false);
+  await ui.check.click();
+  assert.equal(stages, 1);
+  await ui.bannerControls['.app-update-apply'].click();
+  assert.equal(installations, 1);
+});
+
+test('a failed download can be retried from settings without launching the installer', async () => {
+  let attempts = 0;
+  const ui = updater({
+    stageUpdate: async () => ++attempts === 1 ? { ok: false, error: 'Ошибка сети' } : { ok: true },
+    installUpdate: () => assert.fail('Checks must never launch the installer'),
+  });
+  await ui.check.click();
+  assert.equal(ui.install.hidden, true);
+  assert.match(ui.status.textContent, /Ошибка сети/);
+  assert.equal(ui.check.disabled, false);
+  await ui.check.click();
+  assert.equal(ui.install.hidden, false);
+});
+
+test('Android progress messages leave the native download promise pending until completion', async () => {
+  const commands = [];
+  const native = { postMessage: value => commands.push(JSON.parse(value)) };
+  const window = { ymmNativePlatform: native };
+  require('node:vm').runInNewContext(read('android/web/android-platform.js'), {
+    window, setTimeout: () => 1, clearTimeout() {},
+  });
+  const values = [];
+  let done = false;
+  const download = window.ymmPlatform.stageUpdate('0.6.10', percent => values.push(percent))
+    .then(() => { done = true; });
+  const { id } = commands.find(command => command.command === 'stageUpdate');
+  native.onmessage({ data: JSON.stringify({ id, progress: 30 }) });
+  await Promise.resolve();
+  assert.deepEqual(values, [30]);
+  assert.equal(done, false);
+  native.onmessage({ data: JSON.stringify({ id, ok: true }) });
+  await download;
+  assert.equal(done, true);
 });

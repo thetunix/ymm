@@ -1,7 +1,7 @@
 "use strict";
 
 if (window.top === window && location.origin === 'http://127.0.0.1:18770') {
-const invoke=(action,payload=null)=>window.__TAURI__.core.invoke('desktop',{action,payload});
+const invoke=(action,payload=null,updateProgress)=>window.__TAURI__.core.invoke('desktop',{action,payload,updateProgress});
 const listeners=new Map();
 const emit=(event,payload)=>{for(const fn of listeners.get(event)||[])fn(null,payload);};
 const ipcRenderer={
@@ -17,7 +17,11 @@ let state = { maximized: false, fullscreen: false, zoom: 1, zoomInfo: null };
 contextBridge.exposeInMainWorld("ymmDesktop", Object.freeze({
   isElectron: false,
   isTauri: true,
-  stageUpdate: version => invoke("ymm-update-stage",version),
+  stageUpdate(version,onProgress){
+    const channel=new window.__TAURI__.core.Channel();
+    if(typeof onProgress==='function')channel.onmessage=onProgress;
+    return invoke("ymm-update-stage",version,channel);
+  },
   installUpdate: version => invoke("ymm-update-install",version),
   setUiSleep: asleep => invoke('ymm-ui-sleep',Boolean(asleep)),
   getWindowMaterial: () => ipcRenderer.invoke("ymm-material-get"),
