@@ -26,8 +26,8 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: YMM Music
-        CFBundleShortVersionString: '0.6.9'
-        CFBundleVersion: '3'
+        CFBundleShortVersionString: '0.6.10'
+        CFBundleVersion: '4'
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsInWebContent: true
         UILaunchScreen: {}

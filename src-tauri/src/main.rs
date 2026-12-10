@@ -107,12 +107,10 @@ async fn desktop(window:WebviewWindow, state:State<'_,Desktop>, action:String, p
             tauri::async_runtime::spawn_blocking(move||release_update::stage(&version)).await.map_err(err)??;
             return Ok(json!({"ok":true}));
         }
-        let started=tauri::async_runtime::spawn_blocking(move||release_update::install(&version)).await.map_err(err)??;
-        if started {
-            let app=window.app_handle().clone();
-            thread::spawn(move||{thread::sleep(Duration::from_millis(650));app.state::<Desktop>().stop();app.exit(0);});
-        }
-        return Ok(json!({"ok":true,"canceled":!started}));
+        tauri::async_runtime::spawn_blocking(move||release_update::install(&version)).await.map_err(err)??;
+        let app=window.app_handle().clone();
+        thread::spawn(move||{thread::sleep(Duration::from_millis(650));app.state::<Desktop>().stop();app.exit(0);});
+        return Ok(json!({"ok":true}));
     }
 
     // Folder dialog runs outside the event loop; changing the location is applied on the next launch.

@@ -42,10 +42,10 @@
   const apple=!android&&(window.ymmIOS||(typeof IS_IOS!=='undefined'&&IS_IOS));
   const platform=android?'android':desktop?'windows':apple?'ios':'web';
   const updateBridge=android?window.ymmPlatform:desktop;
-  const native=updateBridge&&updateBridge.stageUpdate&&updateBridge.installUpdate?updateBridge:null;
+  const native=typeof updateBridge?.installUpdate==='function'?updateBridge:null;
   const current=typeof appVersionLabel==='function'?(appVersionLabel().match(/\b\d+\.\d+\.\d+\b/)||[])[0]:null;
   const checkInterval=6*60*60*1000;
-  let lastCheck=0,selection=null,ready='',message='',pending=null,installing=false;
+  let lastCheck=0,selection=null,message='',pending=null,installing=false;
 
   async function getJson(url){
     const controller=new AbortController();
@@ -69,10 +69,10 @@
     const download=section.querySelector('.update-download');
     check.hidden=platform==='ios';
     check.disabled=!!pending||installing;
-    install.hidden=platform==='web'?!selection:(!native||!selection||ready!==selection.version);
+    install.hidden=!selection||(!native&&platform!=='web');
     install.disabled=installing;
-    install.textContent=platform==='web'?'Обновить страницу':'Установить обновление';
-    download.hidden=platform==='web'||(!selection&&platform!=='ios');
+    install.textContent=platform==='web'?'Обновить страницу':'Обновить YMM';
+    download.hidden=!!native||platform==='web'||(!selection&&platform!=='ios');
     download.href=selection&&selection.url?selection.url:releasesPage;
     download.textContent=platform==='ios'?'Скачать IPA':platform==='android'?'Скачать APK':'Скачать установщик';
   }
@@ -101,7 +101,7 @@
     location.reload();
   }
   function check(manual){
-    if(pending)return pending;
+    if(pending||installing)return pending;
     if(!manual&&lastCheck&&Date.now()-lastCheck<checkInterval)return;
     lastCheck=Date.now();
     const previous=selection;
@@ -118,18 +118,10 @@
         }
         if(!selection){message='Установлена версия '+(current||'приложения');return;}
         message='Доступна версия '+selection.version;
-        if(native&&ready!==selection.version){
-          message='Скачиваем обновление '+selection.version+'…';
-          render();
-          const response=await native.stage(selection.version);
-          if(!response||!response.ok)throw Error(response?.error||'Не удалось скачать обновление');
-          ready=selection.version;
-          message='Версия '+selection.version+' готова к установке';
-        }
         if(platform!=='ios'&&(!previous||previous.version!==selection.version))announce(message);
         if(!manual)applyWebUpdateWhenIdle();
       }catch(error){
-        message=selection&&native?error.message:'Не удалось проверить обновления';
+        message='Не удалось проверить обновления';
       }finally{pending=null;render();}
     })();
     render();
@@ -139,14 +131,31 @@
   async function install(){
     if(!selection||installing)return;
     if(platform==='web'){location.reload();return;}
-    if(!native||ready!==selection.version)return;
-    installing=true;render();
+    if(!native)return;
+    const version=selection.version;
+    installing=true;
+    message='Скачиваем и проверяем обновление '+version+'…';
+    render();
+    let restarting=false;
     try{
-      const result=await native.install(selection.version);
-      if(!result||!result.ok)throw Error(result?.error||'Не удалось открыть установщик');
-      if(result.permissionNeeded)message='Разрешите установку из YMM в настройках Android и снова нажмите «Установить обновление»';
-    }catch(error){message=error.message;}
-    finally{installing=false;render();}
+      const result=await native.installUpdate(version);
+      if(!result||!result.ok)throw Error(result?.error||'Не удалось запустить обновление');
+      if(result.permissionNeeded){
+        message='Разрешите установку из YMM и вернитесь в приложение. Android откроет подтверждение установки.';
+      }else if(result.canceled){
+        message='Доступна версия '+version;
+      }else if(platform==='windows'){
+        restarting=true;
+        message='Устанавливаем обновление. YMM откроется снова автоматически.';
+      }else{
+        message='Подтвердите обновление в окне Android.';
+      }
+    }catch(error){
+      message=typeof error==='string'?error:error?.message||'Не удалось установить обновление';
+    }finally{
+      installing=restarting;
+      render();
+    }
   }
 
   window.ymmAppUpdates=Object.freeze({mount});
@@ -154,6 +163,10 @@
   mount();
   if(platform!=='ios'){
     window.addEventListener('online',()=>{lastCheck=0;check(false);});
+    document.addEventListener('ymm-update-permission',event=>{
+      message=event.detail?'Подтвердите обновление в окне Android.':'Установка не запущена. Нажмите «Обновить YMM», чтобы попробовать снова.';
+      render();
+    });
     document.addEventListener('visibilitychange',()=>{
       if(document.visibilityState==='visible')check(false);
     });
