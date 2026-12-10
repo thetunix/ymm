@@ -67,9 +67,18 @@ async function run() {
       }
       return route.fulfill({ path: file });
     });
+    await page.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        const canvas = document.querySelector('.startup-splash.with-shader canvas');
+        if (canvas?.width >= 200) {
+          window.startupShaderRendered = true;
+          observer.disconnect();
+        }
+      });
+      observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    });
     await page.goto('https://ymm.test/', { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('.startup-splash.with-shader');
-    assert(await page.locator('.startup-splash canvas').evaluate(canvas => canvas.width >= 200));
+    await page.waitForFunction(() => window.startupShaderRendered);
     await page.waitForSelector('.startup-splash', { state: 'detached', timeout: 12000 });
     await page.reload({ waitUntil: 'domcontentloaded' });
     assert.equal(await page.locator('.startup-splash').count(), 0);
