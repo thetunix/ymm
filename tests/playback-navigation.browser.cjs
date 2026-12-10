@@ -14,7 +14,6 @@ const album = {
 const items = Array.from({ length: 42 }, (_, i) => track(i + 100));
 const requests = [];
 const artistRequests = [];
-let waveRequests = 0;
 
 function api(url) {
   switch (url.pathname) {
@@ -44,9 +43,7 @@ function api(url) {
         nextOffset: Math.min(count, offset + limit), hasMore: offset + limit < count
       };
     }
-    default:
-      if (url.pathname === '/api/wave' && url.searchParams.has('station')) waveRequests++;
-      return { items: [], blocks: [], ids: [] };
+    default: return { items: [], blocks: [], ids: [] };
   }
 }
 
@@ -164,6 +161,8 @@ async function run() {
     const fetchCatalog = page.waitForRequest(url => new URL(url.url()).pathname === '/api/artist/tracks');
     await page.evaluate(() => {
       playAt = index => { qi = index; if (queuePager && queue.length - index <= 8) prefetchQueuePage(); };
+      window.waveContinuations = 0;
+      startWaveContinuation = () => window.waveContinuations++;
       shuffle = false;
       repeat = 0;
     });
@@ -182,7 +181,7 @@ async function run() {
     assert.deepEqual(artistRequests, [0, 1, 2]);
     assert.equal(await page.evaluate(() => queue.length), 42);
     assert(await page.evaluate(() => !waveMode && cur_track()?.id === '141'));
-    assert.equal(waveRequests, 0);
+    assert.equal(await page.evaluate(() => window.waveContinuations), 0);
     assert.deepEqual(errors, []);
     console.log('PASS: history pagination, carousel wheel and arrows, top bar, album navigation, artwork fallbacks, startup shader and artist queue');
   } finally {
