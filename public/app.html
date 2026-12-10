@@ -12,8 +12,10 @@
 <link rel="stylesheet" href="/css/fonts.css">
 <link rel="stylesheet" href="/css/app.css?v=0.6.11-layout">
 <link rel="stylesheet" href="/css/app-updates.css?v=0.6.11">
+<link rel="stylesheet" href="/css/startup-glass.css?v=1">
 </head>
 <body>
+<script src="/js/startup-glass.js?v=1"></script>
 <div id="app">
   <nav id="side">
     <div class="side-scroll">
@@ -140,7 +142,7 @@
       <div class="f-meta">
         <img class="f-avatar" id="favatar" alt="">
         <div class="f-meta-text">
-          <button class="ft now-track-title" type="button" onclick="event.stopPropagation();openTrackCard(cur_track())"><span class="f-title-group"><span id="ft">—</span><span class="ic explicit-ic now-explicit" id="fexplicit" data-i="explicit" title="Ненормативная лексика" aria-hidden="true"></span></span></button>
+          <button class="ft now-track-title" type="button" onclick="event.stopPropagation();browseTrackAlbum(cur_track())"><span class="f-title-group"><span id="ft">—</span><span class="ic explicit-ic now-explicit" id="fexplicit" data-i="explicit" title="Ненормативная лексика" aria-hidden="true"></span></span></button>
           <button class="fa artist-link" id="fa" type="button" onclick="faClick(event)"></button>
         </div>
         <button class="f-share" onclick="fmobShare()" title="Поделиться"><span class="ic" data-i="share"></span></button>
@@ -262,7 +264,7 @@
 <script src="/js/local-audio.js?v=0.6.11-track-files"></script>
 <script src="/js/ios-direct-api.js?v=0.6.11-history"></script>
 <script src="/js/listening-history.js?v=0.6.11"></script>
-<script src="/js/app.js?v=0.6.11-history"></script>
+<script src="/js/app.js?v=0.6.11-startup-album"></script>
 <script src="/js/equalizer.js?v=20261024-audio2"></script>
 <script src="/js/native-chrome.js?v=0.6.11"></script>
 <script src="/js/np-report.js?v=2"></script>
