@@ -5,6 +5,7 @@ const context={module:{exports:{}},URL,console,require:name=>{
   if(name==='../yandex/playback-history')return require('../src/yandex/playback-history');
   if(name==='../http')return {send:(res,status,data)=>sends.push({status,data})};
   if(name==='../overrides')return {applyOverrides:items=>items};
+  if(name==='../uploads')return {uploadedTrack:()=>null};
   if(name==='../store')return {db:{uploads:{}},save:{}};
   throw Error('Unexpected module '+name);
 }};
