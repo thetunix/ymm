@@ -9,15 +9,20 @@
     let result;
     try{result=JSON.parse(event.data);}catch(_){return;}
     const run=pending.get(result.id);
-    if(run){pending.delete(result.id);clearTimeout(run.timer);run.resolve(result);}
+    if(!run)return;
+    if(Number.isFinite(result.progress)){
+      if(run.onProgress)run.onProgress(result.progress);
+      return;
+    }
+    pending.delete(result.id);clearTimeout(run.timer);run.resolve(result);
   };
-  function call(command,version){
+  function call(command,version,onProgress){
     return new Promise(function(resolve,reject){
       const id=String(++nextId);
       const timer=setTimeout(function(){
         pending.delete(id);reject(Error('Устройство не ответило'));
       },['insets','historyDiagnostics'].includes(command)?5000:240000);
-      pending.set(id,{resolve,timer});
+      pending.set(id,{resolve,timer,onProgress});
       bridge.postMessage(JSON.stringify({id,command,version}));
     });
   }
@@ -31,7 +36,7 @@
   window.ymmPlatform=Object.freeze({
     setInsets,
     historyDiagnostics:()=>call('historyDiagnostics'),
-    stageUpdate:version=>call('stageUpdate',version),
+    stageUpdate:(version,onProgress)=>call('stageUpdate',version,onProgress),
     installUpdate:version=>call('installUpdate',version),
   });
   call('insets').then(result=>{if(result.ok)setInsets(result.insets);}).catch(function(){});

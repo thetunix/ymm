@@ -70,7 +70,7 @@ fn checksum(path: &Path) -> Result<String, String> {
     Ok(format!("sha256:{:x}", sha.finalize()))
 }
 
-pub fn stage(version: &str) -> Result<(), String> {
+pub fn stage(version: &str, progress: impl Fn(u8)) -> Result<(), String> {
     let installed = version_parts(env!("CARGO_PKG_VERSION")).ok_or("Некорректная версия приложения")?;
     let requested = version_parts(version).ok_or("Некорректная версия обновления")?;
     if requested <= installed { return Err("Эта версия уже установлена".into()); }
@@ -108,7 +108,21 @@ pub fn stage(version: &str) -> Result<(), String> {
     let installer = directory.path().join(name);
     let mut output = File::create(&installer).map_err(error)?;
     let response = client(false)?.get(link.as_str()).send().and_then(|response| response.error_for_status()).map_err(error)?;
-    let written = std::io::copy(&mut response.take(size + 1), &mut output).map_err(error)?;
+    let mut response = response.take(size + 1);
+    let mut buffer = [0; 65536];
+    let (mut written, mut previous) = (0_u64, 0_u8);
+    loop {
+        let n = response.read(&mut buffer).map_err(error)?;
+        if n == 0 { break; }
+        written += n as u64;
+        if written > size { return Err("Неверный размер установщика".into()); }
+        output.write_all(&buffer[..n]).map_err(error)?;
+        let percent = (written * 100 / size).min(99) as u8;
+        if percent != previous {
+            progress(percent);
+            previous = percent;
+        }
+    }
     output.flush().map_err(error)?;
     drop(output);
     if written != size || checksum(&installer)? != digest {
@@ -123,7 +137,7 @@ pub fn stage(version: &str) -> Result<(), String> {
 }
 
 pub fn install(version: &str) -> Result<(), String> {
-    stage(version)?;
+    stage(version, |_| {})?;
     let mut staged = STAGED.lock().map_err(error)?;
     let update = staged.as_ref().filter(|update| update.version == version).ok_or("Обновление не скачано")?;
     if checksum(&update.file)? != update.digest { return Err("Проверка установщика не прошла".into()); }

@@ -89,7 +89,7 @@ fn set_memory_target(window:&WebviewWindow,low:bool) -> Result<(),String>{
 }
 fn owned(url:&tauri::Url)->bool { url.scheme()=="http" && url.host_str()==Some("127.0.0.1") && url.port()==Some(18770) }
 #[tauri::command]
-async fn desktop(window:WebviewWindow, state:State<'_,Desktop>, action:String, payload:Option<Value>)->Result<Value,String>{
+async fn desktop(window:WebviewWindow, state:State<'_,Desktop>, action:String, payload:Option<Value>, update_progress:Option<tauri::ipc::JavaScriptChannelId>)->Result<Value,String>{
     if !owned(&window.url().map_err(err)?) {return Err("Untrusted origin".into());}
     let payload=payload.unwrap_or(Value::Null);
     if action=="ymm-ready" {
@@ -104,7 +104,10 @@ async fn desktop(window:WebviewWindow, state:State<'_,Desktop>, action:String, p
     if action=="ymm-update-stage" || action=="ymm-update-install" {
         let version=payload.as_str().ok_or("Missing update version")?.to_owned();
         if action=="ymm-update-stage" {
-            tauri::async_runtime::spawn_blocking(move||release_update::stage(&version)).await.map_err(err)??;
+            let update_progress=update_progress.map(|id| id.channel_on::<_,u8>(window.as_ref().clone()));
+            tauri::async_runtime::spawn_blocking(move||release_update::stage(&version,|percent|{
+                if let Some(channel)=&update_progress { let _=channel.send(percent); }
+            })).await.map_err(err)??;
             return Ok(json!({"ok":true}));
         }
         tauri::async_runtime::spawn_blocking(move||release_update::install(&version)).await.map_err(err)??;

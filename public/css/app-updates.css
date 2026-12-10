@@ -1,3 +1,12 @@
 .update-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .update-actions .settings-reset{display:inline-flex;align-items:center;text-decoration:none}
 .update-actions [hidden]{display:none}
+.update-progress,.app-update-banner progress{width:100%;height:5px;accent-color:var(--acc)}
+.update-progress{margin-top:12px}
+.app-update-banner{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:108px;z-index:55;display:flex;align-items:center;gap:12px;width:min(380px,calc(100vw - 32px));padding:12px 14px;border:1px solid #ffffff25;border-radius:14px;background:#1a1b22;color:#fff;box-shadow:0 10px 24px #0005}
+.app-update-banner[hidden]{display:none}
+.app-update-banner-copy{display:grid;gap:4px;flex:1;min-width:0}
+.app-update-banner small{color:#bbbcc8}
+.app-update-apply{padding:9px 13px;border-radius:9px;background:var(--acc);color:#161616;font-weight:700}
+.app-update-close{width:30px;height:30px;flex:none;border-radius:50%;background:#ffffff13;color:inherit;font-size:20px}
+@media(max-width:899px){.app-update-banner{bottom:calc(138px + env(safe-area-inset-bottom))}}
