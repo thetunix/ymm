@@ -34,12 +34,20 @@
     }
     function flush(keepalive=false){
       if(inFlight||!active||!queue.length||timer!==null)return;
+      const unexpired=queue.filter(item=>now()-Date.parse(item.timestamp)<=maxAge);
+      if(unexpired.length!==queue.length){queue=unexpired;save();}
+      if(!queue.length)return;
       const event=queue[0],ticket={};inFlight=ticket;
       const nextDelay=()=>Math.min(120000,3000*2**Math.min(failures++,6));
       function retry(error){
         if(inFlight!==ticket)return;
         inFlight=null;
         record("retry",event,error);
+        const index=queue.findIndex(item=>item.playId===event.playId);
+        if(index!==-1&&index<queue.length-1){
+          queue.push(queue.splice(index,1)[0]);
+          save();
+        }
         timer=setTimer(()=>{timer=null;flush(false);},nextDelay());
       }
       Promise.resolve().then(()=>{if(inFlight!==ticket)return null;record("sending",event);return send(event,keepalive);}).then(response=>{
@@ -82,8 +90,10 @@
   const events=[];
   function record(stage,event={},response={}){
     events.push({at:new Date().toISOString(),stage,trackId:event.trackId,played:event.played,
-      albumKnown:!!event.albumId,http:response.status,upstreamHttp:response.upstreamStatus});
-    if(events.length>60)events.shift();
+      playId:event.playId,title:event.title,artist:event.artist,duration:event.duration??event.durationHint,
+      albumKnown:!!event.albumId,http:response.status,upstreamHttp:response.upstreamStatus,
+      transportError:response instanceof Error&&response.status===undefined?response.name:undefined});
+    if(events.length>120)events.shift();
   }
   const outbox=createOutbox({
     record,

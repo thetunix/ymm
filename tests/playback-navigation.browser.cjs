@@ -13,11 +13,22 @@ const album = {
 };
 const items = Array.from({ length: 42 }, (_, i) => track(i + 100));
 const requests = [];
+const artistRequests = [];
 
 function api(url) {
   switch (url.pathname) {
     case '/api/me': return { me: { uid: 'fixture' }, stats: {} };
     case '/api/album': return { album, items };
+    case '/api/track': return { track: { ...track(140), albumId: album.id } };
+    case '/api/artist': return { info: {
+      artist: { id: '51', name: 'First' }, albums: [album], similar: [], popularTracks: items.slice(0, 5)
+    } };
+    case '/api/artist/tracks': {
+      const page = Number(url.searchParams.get('page'));
+      artistRequests.push(page);
+      const start = page * 20;
+      return { items: items.slice(start, start + 20), nextOffset: start + 20, hasMore: page < 2 };
+    }
     case '/api/history': {
       const date = url.searchParams.get('date') || dates[0];
       const offset = Number(url.searchParams.get('offset')) || 0;
@@ -37,7 +48,7 @@ function api(url) {
 }
 
 async function run() {
-  const browser = await chromium.launch({ executablePath: process.env.YMM_CHROMIUM });
+  const browser = await chromium.launch({ executablePath: process.env.YMM_CHROMIUM, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const errors = [];
@@ -53,7 +64,21 @@ async function run() {
       }
       return route.fulfill({ path: file });
     });
-    await page.goto('https://ymm.test/');
+    await page.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        const canvas = document.querySelector('.startup-splash.with-shader canvas');
+        if (canvas?.width >= 200) {
+          window.startupShaderRendered = true;
+          observer.disconnect();
+        }
+      });
+      observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    });
+    await page.goto('https://ymm.test/', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.startupShaderRendered);
+    await page.waitForSelector('.startup-splash', { state: 'detached', timeout: 12000 });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    assert.equal(await page.locator('.startup-splash').count(), 0);
     await page.waitForFunction(() => typeof me !== 'undefined' && !!me);
 
     await page.evaluate(() => openHomeHistory());
@@ -121,16 +146,44 @@ async function run() {
         top.getBoundingClientRect().bottom <= document.getElementById('content').getBoundingClientRect().top + 1;
     }));
 
-    await page.evaluate(() => openAlbumTrack('44', '140', false));
+    await page.evaluate(() => renderTracks(document.getElementById('content'), [{ id: '140', title: 'Track 140' }]));
+    await page.locator('.track-title-button').click();
     await page.waitForSelector('.album-track-target[data-id="140"]');
+    assert.equal(new URL(page.url()).hash, '#album/44');
     assert(await page.evaluate(() => audio.paused));
     await page.waitForFunction(() => document.querySelector('.album-cover').src.endsWith('album-fallback.png'));
     const artist = page.locator('.album-artist a').nth(1);
     assert.equal(await artist.getAttribute('href'), '#artist/52');
     await artist.click();
     assert.equal(new URL(page.url()).hash, '#artist/52');
+    await page.waitForSelector('.art-pop-col .tr');
+    assert.equal(await page.locator('.art-pop-col .tr').count(), 5);
+    const fetchCatalog = page.waitForRequest(url => new URL(url.url()).pathname === '/api/artist/tracks');
+    await page.evaluate(() => {
+      playAt = index => { qi = index; if (queuePager && queue.length - index <= 8) prefetchQueuePage(); };
+      window.waveContinuations = 0;
+      startWaveContinuation = () => window.waveContinuations++;
+      shuffle = false;
+      repeat = 0;
+    });
+    await page.locator('.art-pop-col .tr').last().locator('.tcbox').click();
+    await fetchCatalog;
+    await page.evaluate(() => next(true));
+    await page.waitForFunction(() => cur_track()?.id === '105');
+    await page.evaluate(async () => {
+      await prefetchQueuePage();
+      await prefetchQueuePage();
+      await prefetchQueuePage();
+      qi = queue.length - 1;
+      next(true);
+      await new Promise(resolve => setTimeout(resolve, 30));
+    });
+    assert.deepEqual(artistRequests, [0, 1, 2]);
+    assert.equal(await page.evaluate(() => queue.length), 42);
+    assert(await page.evaluate(() => !waveMode && cur_track()?.id === '141'));
+    assert.equal(await page.evaluate(() => window.waveContinuations), 0);
     assert.deepEqual(errors, []);
-    console.log('PASS: history pagination, carousel wheel and arrows, top bar, album track and artwork fallbacks');
+    console.log('PASS: history pagination, carousel wheel and arrows, top bar, album navigation, artwork fallbacks, startup shader and artist queue');
   } finally {
     await browser.close();
   }

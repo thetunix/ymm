@@ -8,32 +8,30 @@ const { send, readBody } = require("../http");
 const { db, save } = require("../store");
 const { applyOverrides } = require("../overrides");
 const { isAdmin } = require("../admin");
+const { uploadedTrack } = require("../uploads");
 const { log } = require("../log");
 
-async function resolveArtists(token, raw) {
-  const names = String(raw || "").split(",").map(x => x.trim()).filter(Boolean);
-  const out = [];
-  for (const nm of names) {
-    let found = null;
-    try { const r = await ya.searchAll(token, nm); if (r && r.artists && r.artists[0] && r.artists[0].id) found = r.artists[0]; } catch (_) {}
-    out.push(found ? { id: String(found.id), name: nm, cover: found.cover || null } : { name: nm });
-  }
-  return out;
-}
-function uplItem(id) {
-  const up = db.uploads[id] || {};
-  const artists = Array.isArray(up.artists) ? up.artists : [];
-  const artist = artists.length ? artists.map(a => a.name).join(", ") : (up.artistName || "Zagruzhennoe");
-  const cover = db.covers[id] ? "/api/cover/" + encodeURIComponent(id) : (up.cover || (artists[0] && artists[0].cover) || null);
-  const replacement = db.replacements[id];
-  return { id: String(id), title: db.renames[id] || up.title || id, artist, artistList: artists, artistId: (artists[0] && artists[0].id) || null, artistCover: (artists[0] && artists[0].cover) || null, album: "Zagruzhennoe", cover, coverHd: cover, durationMs: up.durationMs || 0, explicit: !!up.explicit, available: !!replacement && replacement.enabled !== false, replaced: !!replacement, replacementEnabled: !!replacement && replacement.enabled !== false, renamed: !!db.renames[id], customCover: !!db.covers[id], uploaded: true };
+async function resolveArtists(token, raw, albumArtists = []) {
+  const nameKey = name => String(name || "").trim().normalize("NFC").toLocaleLowerCase("ru");
+  const names = new Map(raw.split(",").map(name => name.trim()).filter(Boolean).map(name => [nameKey(name), name]));
+  if (!names.size) return albumArtists;
+  return Promise.all(Array.from(names).slice(0, 10).map(async ([key, name]) => {
+    const credited = albumArtists.find(artist => nameKey(artist.name) === key);
+    if (credited) return credited;
+    try {
+      const result = await ya.search(token, name, "artist");
+      const artist = result.find(item => item && item.id && nameKey(item.name) === key);
+      if (artist) return { id: String(artist.id), name: artist.name, cover: artist.cover || null };
+    } catch (_) {}
+    return { name };
+  }));
 }
 
 async function handle(ctx) {
   const { req, res, u, p, s } = ctx;
 
   if (p === "/api/uploaded") {
-    send(res, 200, { ok: true, items: Object.keys(db.uploads).map(uplItem) });
+    send(res, 200, { ok: true, items: Object.keys(db.uploads).map(uploadedTrack) });
     return true;
   }
 
@@ -113,7 +111,7 @@ async function handle(ctx) {
         available: true
       });
     }
-    const upl = Object.keys(db.uploads).map(uplItem);
+    const upl = Object.keys(db.uploads).map(uploadedTrack);
     const items = applyOverrides(Array.from(byId.values())).concat(upl);
     send(res, 200, { ok: true, items, counts: { replacements: Object.keys(db.replacements).length, renames: Object.keys(db.renames).length, covers: Object.keys(db.covers).length, uploads: Object.keys(db.uploads).length } });
     return true;
@@ -127,17 +125,23 @@ async function handle(ctx) {
     const artistRaw = (u.searchParams.get("artist") || "").trim();
     const explicit = /^(1|true|yes)$/i.test(u.searchParams.get("explicit") || "");
     const durationMs = parseInt(u.searchParams.get("dur") || "0", 10) || 0;
-    const artists = await resolveArtists(s.token, artistRaw);
+    const albumId = (u.searchParams.get("albumId") || "").trim();
+    if (albumId && !/^\d+$/.test(albumId)) { send(res, 400, { ok: false, error: "Некорректный альбом" }); return true; }
+    const albumResult = albumId ? await ya.albumWithTracks(s.token, albumId) : null;
+    const album = albumResult && albumResult.album;
+    if (albumId && (!album || String(album.id) !== albumId)) { send(res, 404, { ok: false, error: "Альбом не найден" }); return true; }
+    const artists = await resolveArtists(s.token, artistRaw, album && album.artistList || []);
     const artistName = artists.length ? artists.map(a => a.name).join(", ") : artistRaw;
     const id = "u" + Date.now() + Math.floor(Math.random() * 1000);
     const file = encodeURIComponent(id) + ext;
     fs.writeFileSync(path.join(cfg.AUDIO_DIR, file), buf);
     db.replacements[id] = { file, ext, title, addedBy: s.login, addedAt: Date.now(), enabled: true };
-    db.uploads[id] = { trackId: id, artistName, title, durationMs, artists, explicit };
+    const albumMeta = album ? { albumId, album: album.title, cover: album.cover, year: album.year, releaseDate: album.releaseDate, genre: album.genre, albumArtists: album.artists } : {};
+    db.uploads[id] = { trackId: id, artistName, title, durationMs, artists, explicit, ...albumMeta };
     db.renames[id] = title;
     save.replacements(); save.uploads(); save.renames();
     log("UPLOAD", id, buf.length, title, "by", s.login);
-    send(res, 200, { ok: true, id, title, durationMs });
+    send(res, 200, { ok: true, id, title, durationMs, albumId: albumId || null });
     return true;
   }
 

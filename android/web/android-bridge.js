@@ -84,5 +84,5 @@
   getToken:async()=>{const r=await call('getToken');if(!r.ok)throw Error(r.error);return r;},setToken:token=>call('setToken',{token}),clearToken:()=>call('clearToken'),request:(url,options)=>call('request',{url,options:options||{}}),streamInfo:trackId=>call('streamInfo',{trackId:String(trackId)}),lyricsSignature:trackId=>call('lyricsSignature',{trackId:String(trackId)})
  });
  // Compatibility properties used by the shared device labels and version badge.
- window.ymmIOS=Object.freeze({nativeGlass:false,albumHeader:false,audioRoutes:true,audioSessionOwner:'webkit',appVersion:'0.6.11 (Android)',audioRoute:()=>call('route'),haptic:()=>{if(navigator.vibrate)navigator.vibrate(12);}});
+ window.ymmIOS=Object.freeze({nativeGlass:false,albumHeader:false,audioRoutes:true,audioSessionOwner:'webkit',appVersion:'0.7.0 (Android)',audioRoute:()=>call('route'),haptic:()=>{if(navigator.vibrate)navigator.vibrate(12);}});
 })();

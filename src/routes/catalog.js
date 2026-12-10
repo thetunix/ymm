@@ -4,6 +4,7 @@ const ya = require("../yandex");
 const { reportCatalogPlayback, playbackReportMetadata } = require("../yandex/playback-history");
 const { send, readBody } = require("../http");
 const { applyOverrides } = require("../overrides");
+const { uploadedTrack } = require("../uploads");
 const { db, save } = require("../store");
 
 const PAGE_SIZE = 20;
@@ -64,15 +65,6 @@ async function cachedHistoryTracks(s, wanted) {
 // свой текст песни храним отдельно для каждого пользователя
 function customLyricsUid(s) {
   return String((s && (s.uid || s.login)) || "anon");
-}
-
-function uploadedTrack(id) {
-  const up = db.uploads[id] || {};
-  const artists = Array.isArray(up.artists) ? up.artists : [];
-  const artist = artists.length ? artists.map(a => a.name).join(", ") : (up.artistName || "Zagruzhennoe");
-  const cover = db.covers[id] ? "/api/cover/" + encodeURIComponent(id) : (up.cover || (artists[0] && artists[0].cover) || null);
-  const replacement = db.replacements[id];
-  return { id: String(id), title: db.renames[id] || up.title || id, artist, artistList: artists, artistId: (artists[0] && artists[0].id) || null, artistCover: (artists[0] && artists[0].cover) || null, album: up.album || "Загруженное", albumId: up.albumId || null, year: up.year || "", releaseDate: up.releaseDate || "", genre: up.genre || "", label: up.label || "", copyright: up.copyright || "", composers: [].concat(up.composers || []).map(x => typeof x === "string" ? x : x && x.name).filter(Boolean), lyricists: [].concat(up.lyricists || []).map(x => typeof x === "string" ? x : x && x.name).filter(Boolean), phonogramSource: up.phonogramSource || "", cover, coverHd: cover, durationMs: up.durationMs || 0, explicit: !!up.explicit, available: !!replacement && replacement.enabled !== false, replaced: !!replacement, replacementEnabled: !!replacement && replacement.enabled !== false, renamed: !!db.renames[id], customCover: !!db.covers[id], uploaded: true };
 }
 
 function uploadedForArtist(artistId) {
@@ -357,7 +349,15 @@ async function handle(ctx) {
   if (p === "/api/artist") { const id = u.searchParams.get("id"); const info = await ya.artistInfo(s.token, id); if (!info) { send(res, 404, { ok: false }); return true; } info.popularTracks = applyOverrides(mergeUnique(uploadedForArtist(id), info.popularTracks)); send(res, 200, { ok: true, info }); return true; }
   if (p === "/api/artist/tracks") { const id = u.searchParams.get("id"); const page = Math.max(0, parseInt(u.searchParams.get("page") || "0", 10) || 0); const limit = Math.max(1, Math.min(50, parseInt(u.searchParams.get("limit") || "20", 10) || 20)); const items = await ya.artistTracks(s.token, id, page, limit); const merged = page === 0 ? mergeUnique(uploadedForArtist(id), items) : items; send(res, 200, { ok: true, items: applyOverrides(merged), offset: page * limit, nextOffset: (page + 1) * limit, limit, total: null, hasMore: items.length >= limit }); return true; }
   if (p === "/api/artist/albums") { const id = u.searchParams.get("id"); const page = Math.max(0, parseInt(u.searchParams.get("page") || "0", 10) || 0); const limit = Math.max(1, Math.min(50, parseInt(u.searchParams.get("limit") || "20", 10) || 20)); const result = await ya.artistAlbums(s.token, id, page, limit); send(res, 200, { ok: true, items: result.items, offset: page * limit, nextOffset: (page + 1) * limit, limit, total: result.total || null, hasMore: result.hasMore }); return true; }
-  if (p === "/api/album") { const r = await ya.albumWithTracks(s.token, u.searchParams.get("id")); if (!r) { send(res, 404, { ok: false }); return true; } send(res, 200, { ok: true, album: r.album, items: applyOverrides(r.tracks) }); return true; }
+  if (p === "/api/album") {
+    const id = u.searchParams.get("id");
+    const result = await ya.albumWithTracks(s.token, id);
+    if (!result || !result.album) { send(res, 404, { ok: false }); return true; }
+    const uploads = Object.keys(db.uploads).filter(key => String(db.uploads[key].albumId || "") === id).map(uploadedTrack);
+    const items = mergeUnique(applyOverrides(result.tracks), uploads);
+    send(res, 200, { ok: true, album: result.album, items });
+    return true;
+  }
   if (p === "/api/lyrics") { const dur = parseFloat(u.searchParams.get("dur") || "0"); const ly = await ya.getLyrics(s.token, u.searchParams.get("id"), { artist: u.searchParams.get("artist") || "", title: u.searchParams.get("title") || "", album: u.searchParams.get("album") || "", durationSec: dur > 1000 ? dur / 1000 : dur }, u.searchParams.get("source") || "auto"); send(res, 200, { ok: true, lyrics: ly }); return true; }
 
   if (p === "/api/lyrics/variants") {
