@@ -111,7 +111,7 @@ final class ListeningHistory {
         if (listen == null || listen.duration < 1000) return;
         int duration = (int) Math.min(86400, Math.round(listen.duration / 1000.0));
         int played = (int) Math.min(duration, listen.played / 1000);
-        if (!force || played <= listen.queued) return;
+        if (played - listen.queued < (force ? 1 : 45)) return;
         int position = (int) Math.max(0, Math.min(duration, Math.round(listen.position / 1000.0)));
         listen.queued = played;
         record("queued", listen, played, 0);

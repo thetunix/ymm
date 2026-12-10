@@ -651,23 +651,28 @@ function apiReadTtl(path){
 }
 function clearApiReadCache(){apiReadCache.clear();}
 function cloneApiData(value){try{return JSON.parse(JSON.stringify(value));}catch(_){return value;}}
-function decorateApiData(value){var data=cloneApiData(value);return window.ymmLocalAudio?window.ymmLocalAudio.decorate(data):data;}
+function decorateApiData(value,path){
+  const data=cloneApiData(value),local=window.ymmLocalAudio;
+  if(!local)return data;
+  local.decorate(data);
+  return window.ymmDirect&&local.appendUploads?local.appendUploads(data,path):data;
+}
 async function jget(path){
-  var ttl=apiReadTtl(path),isLyrics=/^\/api\/lyrics(?:\?|$)/.test(path);
-  if(!ttl){const {data}=await readApiJson(path,22000);return decorateApiData(data);}
+  var ttl=apiReadTtl(path),isLyrics=/^\/api\/lyrics(?:\?|$)/.test(path),isHistory=/^\/api\/history(?:\?|$)/.test(path);
+  if(!ttl){const {data}=await readApiJson(path,22000);return decorateApiData(data,path);}
   var hit=apiReadCache.get(path),now=Date.now();
-  if(hit&&hit.value!==undefined&&hit.expires>now)return decorateApiData(hit.value);
-  if(hit&&hit.pending)return decorateApiData(await hit.pending);
+  if(hit&&hit.value!==undefined&&hit.expires>now)return decorateApiData(hit.value,path);
+  if(hit&&hit.pending)return decorateApiData(await hit.pending,path);
   var entry={value:undefined,expires:0,pending:null};
   entry.pending=(async function(){
-    const {response:r,data:d}=await readApiJson(path,isLyrics?13500:22000,isLyrics);
+    const {response:r,data:d}=await readApiJson(path,isLyrics?13500:22000,isLyrics||isHistory);
     if(r.ok&&!(d&&d.ok===false)){entry.value=cloneApiData(d);entry.expires=Date.now()+(isLyrics&&!d.lyrics?15000:ttl);}
     entry.pending=null;
     return d;
   })().catch(function(error){if(apiReadCache.get(path)===entry)apiReadCache.delete(path);throw error;});
   apiReadCache.set(path,entry);
   while(apiReadCache.size>100)apiReadCache.delete(apiReadCache.keys().next().value);
-  return decorateApiData(await entry.pending);
+  return decorateApiData(await entry.pending,path);
 }
 async function jgetTimed(path,ms,raw){
   const {data}=await readApiJson(path,Math.max(1000,Number(ms)||10000),true);
@@ -2025,7 +2030,7 @@ function openAlbum(id){
 }
 function browseTrackAlbum(track){
   if(!track)return;
-  if(track.uploaded||(!track.albumId&&!/^\d+$/.test(String(track.id))))return openTrackCard(track);
+  if(!track.albumId&&(track.uploaded||!/^\d+$/.test(String(track.id))))return openTrackCard(track);
   return openAlbumTrack(track.albumId,track.id,false);
 }
 function highlightAlbumTrack(row){
@@ -2079,6 +2084,7 @@ async function renderAlbum(id,trackId,autoplay=true){
       '<button class="album-action album-like'+(albLiked?' on':'')+'" data-album="'+albId+'" onclick="toggleAlbumLike(\''+albId+'\')"><span class="album-action-circle ic">'+svg(albLiked?'heartf':'heart')+'</span><span class="album-action-label">Нравится</span></button>'+
       action('album-download','download','Скачать','downloadCurrentAlbum()')+
       action('album-mix','shuffle','Перемешать','playQueue(shuffleArray((window._alb||[]).slice()),0)')+
+      (canEditTrackLibrary()?action('album-upload','upload','Загрузить трек','uploadToCurrentAlbum()'):'')+
       action('album-play','play','Слушать','playQueue(window._alb||[],0)')+'</div></div></section>'+
       '<div class="album-tracklist" id="lst"></div><section class="album-related" id="albumRelated" hidden><h2>Другие альбомы</h2><div class="album-related-row"></div></section></div>';
     const wanted=String(trackId||''),index=wanted?items.findIndex(t=>t&&String(t.id)===wanted):-1;
@@ -2104,7 +2110,7 @@ async function renderAlbum(id,trackId,autoplay=true){
 async function downloadCurrentAlbum(){
   const list=(window._alb||[]).slice(),meta=window._albumPageMeta||{};
   if(!window.ymmDirectStream){downloadTrackList(list,meta.title||'Альбом');return;}
-  for(const t of list){try{const url=await ensureDirectStream(t.id),link=document.createElement('a');link.href=url;link.download=(t.title||t.id)+'.mp3';document.body.appendChild(link);link.click();link.remove();}catch(_){toast('Не удалось скачать '+(t.title||'трек'));break;}}
+  for(const t of list){try{if(window.ymmLocalAudio?.has(t.id)){await window.ymmLocalAudio.download(t.id);continue;}const url=await ensureDirectStream(t.id),link=document.createElement('a');link.href=url;link.download=(t.title||t.id)+'.mp3';document.body.appendChild(link);link.click();link.remove();}catch(_){toast('Не удалось скачать '+(t.title||'трек'));break;}}
 }
 function searchCurrentAlbum(){
   const rows=Array.from(document.querySelectorAll('.album-tracklist .tr'));
@@ -2165,7 +2171,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.6.11 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.6.11');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.7.0 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.7.0');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
@@ -2346,7 +2352,7 @@ function beginPlaybackEvent(track){
     timestamp:new Date().toISOString(),durationHint:Number(track.durationMs)/1000||0,fromWave:waveMode,playlistId:waveMode?"":queuePlaylistId,historyGroup:waveMode?"":queueHistoryGroup,
     station:waveMode?(track._waveStation||waveStation):undefined,batchId:waveMode?track._waveBatch:undefined,
     local:false,played:0,lastQueued:0,sample:null};
-  if(!window.ymmAndroid)window.ymmListeningHistory?.record('tracking',playbackEvent);
+  if(!window.ymmAndroid)window.ymmListeningHistory?.record('tracking',{...playbackEvent,title:track.title,artist:track.artist});
 }
 function samplePlayback(element){
   if(!playbackEvent||element.seeking)return;
@@ -2359,12 +2365,12 @@ function samplePlayback(element){
   playbackEvent.sample={position,now};
   playbackEvent.local=playbackEvent.local||element.src.startsWith('blob:');
 }
-function checkpointPlayback(keepalive,changedTrack=false){
+function checkpointPlayback(keepalive=false,changedTrack=false,minimumProgress=1){
   const event=playbackEvent;
   if(!event||window.ymmAndroid||!window.ymmListeningHistory||!me||!me.uid)return;
   const duration=Math.min(86400,Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:event.durationHint);
   const played=Math.min(duration,Math.round(event.played*1000)/1000);
-  if(!duration||played<1||played<=event.lastQueued)return;
+  if(!duration||played<1||played<=event.lastQueued||played-event.lastQueued<minimumProgress)return;
   event.lastQueued=played;
   window.ymmListeningHistory.enqueue(String(me.uid),{
     trackId:event.trackId,albumId:event.albumId,playId:event.playId,timestamp:event.timestamp,
@@ -2372,11 +2378,12 @@ function checkpointPlayback(keepalive,changedTrack=false){
     reportedAt:new Date().toISOString(),fromWave:event.fromWave,local:event.local,
     station:event.station,batchId:event.batchId,playlistId:event.playlistId,historyGroup:event.historyGroup,seek:!!event.seek,pause:!!event.pause,changedTrack
   },keepalive);
+  event.pause=false;event.seek=false;
 }
-function finishPlaybackEvent(){
+function finishPlaybackEvent(changedTrack=true){
   if(!playbackEvent)return;
   if(!audio.paused||audio.ended)samplePlayback(audio);
-  checkpointPlayback(true,true);
+  checkpointPlayback(false,changedTrack,0);
   playbackEvent=null;
 }
 window.addEventListener('pagehide',function(){
@@ -2384,7 +2391,7 @@ window.addEventListener('pagehide',function(){
   checkpointPlayback(true);
 });
 document.addEventListener('visibilitychange',function(){
-  if(document.visibilityState==='hidden')checkpointPlayback(true);
+  if(document.visibilityState==='hidden')checkpointPlayback();
 });
 window.addEventListener('ymm-history-synced',function(){
   _feedAll=null;
@@ -2629,11 +2636,15 @@ async function exportHistoryDiagnostics(){
       report.nativeEvents=result.events||[];
     } catch (_) {report.nativeBridge='unavailable';}
   }
-  const accepted=[...(report.nativeEvents||[]),...report.events].reverse().find(event=>event.stage==='accepted');
-  if(accepted?.trackId){
+  const acceptedTracks=[...new Set([...(report.nativeEvents||[]),...report.events]
+    .filter(event=>event.stage==='accepted'&&event.trackId).map(event=>String(event.trackId)))];
+  if(acceptedTracks.length){
     try {
-      const {data}=await readApiJson('/api/history?limit=20',7000,true);
-      report.recentHistory=(data.items||[]).some(item=>String(item.id)===String(accepted.trackId))?'track_found':'track_not_in_recent_20';
+      const {data}=await readApiJson('/api/history?limit=50',7000,true);
+      const recent=new Set((data.items||[]).map(item=>String(item.id)));
+      report.recentHistory={checked:data.items?.length||0,tracks:acceptedTracks.map(trackId=>({
+        trackId,foundInRecentTracks:recent.has(trackId),
+      }))};
     } catch (_) {report.recentHistory='read_failed';}
   }
   const blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
@@ -2817,18 +2828,28 @@ function attachAudio(a){
   samplePlayback(a);audioStablePosition=a.currentTime||0;
   playerAudioStarted();clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);audioSkipPendingId='';var current=cur_track();if(current)failedTrackIds.delete(String(current.id));lastAudioProgress=a.currentTime||0;lastAudioProgressAt=Date.now();startDesktopProgress();setupMS();});
   a.addEventListener('seeking',function(){if(a===audio){if(playbackEvent){playbackEvent.sample=null;playbackEvent.seek=true;}cancelPlayerFade();}});
-  a.addEventListener('pause',function(){if(a!==audio||!a.paused)return;if(playbackEvent){samplePlayback(a);playbackEvent.sample=null;if(!a.ended){playbackEvent.pause=true;checkpointPlayback(true);}}setPP(false);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(false);if(!window.ymmAndroid&&'mediaSession'in navigator)navigator.mediaSession.playbackState='paused';
+  a.addEventListener('pause',function(){if(a!==audio||!a.paused)return;if(playbackEvent){samplePlayback(a);playbackEvent.sample=null;if(!a.ended){playbackEvent.pause=true;checkpointPlayback();}}setPP(false);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(false);if(!window.ymmAndroid&&'mediaSession'in navigator)navigator.mediaSession.playbackState='paused';
     // A hardware pause (headphones, lock screen, Control Center) is a real user
     // pause, not a failed stream. Retrying here made the timer advance silently.
     // Network stalls are handled by waiting/stalled/error handlers instead.
   });
-  a.addEventListener('ended',function(){if(a!==audio||!a.ended||!playbackWanted)return;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);if(waveMode)waveFeedback('trackFinished',cur_track(),a.duration||a.currentTime||0);finishPlaybackEvent();next(true);});
+  a.addEventListener('ended',function(){
+    if(a!==audio||!a.ended)return;
+    finishPlaybackEvent(false);
+    if(!playbackWanted)return;
+    clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);
+    if(waveMode)waveFeedback('trackFinished',cur_track(),a.duration||a.currentTime||0);
+    next(true);
+  });
   a.addEventListener('error',function(){if(a!==audio)return;if(window.ymmDirect&&a.crossOrigin==='anonymous'&&a.error&&a.error.code===4&&!playerFxUnavailable){if(typeof recordAudioEvent==='function')recordAudioEvent('fx-native-fallback');playerFxUnavailable=true;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);audioRecoverCount=0;if(window.ymmEqualizer&&window.ymmEqualizer.disableForStream)window.ymmEqualizer.disableForStream();rebuildPlayerAudio(false);if(playbackWanted)requestAudioPlay();return;}scheduleAudioRecovery('error');});
   ['waiting','stalled'].forEach(function(type){a.addEventListener(type,function(){if(a!==audio||!playbackWanted)return;clearTimeout(audioWaitTimer);var at=a.currentTime||0;audioWaitTimer=setTimeout(function(){if(playbackWanted&&!audio.ended&&(audio.currentTime||0)<=at+.05)scheduleAudioRecovery(type);},7000);});});
   a.addEventListener('loadedmetadata',function(){if(a!==audio)return;refreshPlaybackProgress();updatePos();});
   a.addEventListener('durationchange',function(){if(a!==audio)return;refreshPlaybackProgress();updatePos();});
   a.addEventListener('timeupdate',function(){if(a!==audio)return;const ct=audio.currentTime||0;if(ct>lastAudioProgress+.2){lastAudioProgress=ct;lastAudioProgressAt=Date.now();if(ct-audioStablePosition>=3)audioRecoverCount=0;clearTimeout(audioWaitTimer);}
-    if(!a.paused)samplePlayback(a);
+    if(!a.paused){
+      samplePlayback(a);
+      checkpointPlayback(false,false,45);
+    }
     refreshUpcomingDirectStream(a);
     playerAudioTick();
     refreshPlaybackProgress();
@@ -3893,10 +3914,14 @@ $('fileCov').addEventListener('change',async e=>{
 });
 
 /* ---- upload own track ---- */
-let upArtist='';
+let upAlbum=null;
 let upFile=null,upSubmitting=false;
-function uploadOwn(artist){
-  upArtist=artist||'';const input=$('fileUp');input.value='';input.click();
+function uploadOwn(album=null){
+  upAlbum=album;const input=$('fileUp');input.value='';input.click();
+}
+function uploadToCurrentAlbum(){
+  const album=window._albumPageMeta;
+  if(canEditTrackLibrary()&&album&&/^\d+$/.test(String(album.id)))uploadOwn(album);
 }
 function ownUploadFileLabel(file){
   const mb=file&&file.size?file.size/1024/1024:0;return (file?file.name:'')+(mb?' · '+(mb>=10?mb.toFixed(0):mb.toFixed(1))+' МБ':'');
@@ -3905,7 +3930,10 @@ function openOwnUpload(file){
   upFile=file;upSubmitting=false;
   $('uploadTrackFile').textContent=ownUploadFileLabel(file);
   $('uploadTrackName').value=file.name.replace(/\.[^.]+$/,'');
-  $('uploadTrackArtist').value=upArtist||'';
+  $('uploadTrackArtist').value=upAlbum?.artist||'';
+  const albumLabel=$('uploadTrackAlbum');
+  albumLabel.hidden=!upAlbum;
+  albumLabel.textContent=upAlbum?'Альбом · '+(upAlbum.title||'Без названия'):'';
   $('uploadTrackExplicit').checked=false;$('uploadTrackStatus').textContent='';
   ['uploadTrackName','uploadTrackArtist','uploadTrackExplicit','uploadTrackCancel','uploadTrackSubmit'].forEach(id=>$(id).disabled=false);
   const layer=$('uploadTrackDialog');layer.classList.add('on');layer.setAttribute('aria-hidden','false');
@@ -3914,26 +3942,60 @@ function openOwnUpload(file){
 function closeOwnUpload(){
   if(upSubmitting)return;
   const layer=$('uploadTrackDialog');layer.classList.remove('on');layer.setAttribute('aria-hidden','true');
-  upFile=null;$('fileUp').value='';
+  upFile=null;upAlbum=null;$('fileUp').value='';
 }
 $('fileUp').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)openOwnUpload(f);});
+async function localUploadArtists(value,album){
+  const credited=album?.artistList||[];
+  const nameKey=name=>String(name||'').trim().normalize('NFC').toLocaleLowerCase('ru');
+  const unique=new Map(value.split(',').map(name=>name.trim()).filter(Boolean).map(name=>[nameKey(name),name]));
+  if(!unique.size)return credited;
+  return Promise.all(Array.from(unique).slice(0,10).map(async ([key,name])=>{
+    const existing=credited.find(artist=>nameKey(artist.name)===key);
+    if(existing)return existing;
+    try{
+      const data=await jget('/api/search?type=artist&q='+encodeURIComponent(name));
+      const match=(data.items||[]).find(artist=>artist?.id&&nameKey(artist.name)===key);
+      if(match)return {id:String(match.id),name:match.name,cover:match.cover||null};
+    }catch(_){}
+    return {name};
+  }));
+}
 async function submitOwnUpload(e){
   e.preventDefault();if(upSubmitting||!upFile)return;
-  const file=upFile,title=$('uploadTrackName').value.trim(),artist=$('uploadTrackArtist').value.trim(),explicit=$('uploadTrackExplicit').checked;
+  const file=upFile,album=upAlbum,title=$('uploadTrackName').value.trim(),artist=$('uploadTrackArtist').value.trim(),explicit=$('uploadTrackExplicit').checked;
   if(!title){$('uploadTrackStatus').textContent='Укажите название трека';$('uploadTrackName').focus();return;}
   upSubmitting=true;$('uploadTrackStatus').textContent='Подготавливаем аудиофайл…';
   ['uploadTrackName','uploadTrackArtist','uploadTrackExplicit','uploadTrackCancel','uploadTrackSubmit'].forEach(id=>$(id).disabled=true);
   const ext=(file.name.split('.').pop()||'mp3').toLowerCase();let dur=0;
   try{dur=Math.round((await audioDur(file,5000))*1000);}catch(_){}
-  const q='?ext='+encodeURIComponent(ext)+'&title='+encodeURIComponent(title)+'&artist='+encodeURIComponent(artist)+'&explicit='+(explicit?'1':'0')+'&dur='+dur;
+  const params=new URLSearchParams({ext,title,artist,explicit:explicit?'1':'0',dur:String(dur)});
+  if(album)params.set('albumId',String(album.id));
   try{
     $('uploadTrackStatus').textContent='Загружаем трек…';prog(0,'Загрузка трека');
-    if(window.ymmDirect&&window.ymmLocalAudio){const localId='local-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);await window.ymmLocalAudio.putUpload(localId,file,{title:title,artistName:artist,durationMs:dur,explicit:explicit});$('uploadTrackStatus').textContent='Сохранено на устройстве';prog(100,'Готово');upSubmitting=false;closeOwnUpload();toast('Трек сохранён только на этом устройстве');go('mytracks',false);return;}
-    const rt=await xhrUp('/api/upload'+q,file,p=>{$('uploadTrackStatus').textContent=p<100?'Загружено '+p+'%':'Сохраняем трек…';prog(p,p<100?'Загрузка трека':'Обработка…');});
-    let rp={};try{rp=JSON.parse(rt);}catch(_){}if(rp.ok===false)throw new Error(rp.error||'Сервер не принял файл');
-    upSubmitting=false;closeOwnUpload();toast('Трек добавлен');go('mytracks',false);
+    let id;
+    const local=window.ymmDirect&&window.ymmLocalAudio;
+    if(local){
+      id='local-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);
+      const artists=await localUploadArtists(artist,album);
+      const meta={title,artistName:artists.map(item=>item.name).join(', ')||artist,artists,durationMs:dur,explicit};
+      if(album)Object.assign(meta,{albumId:String(album.id),album:album.title,cover:album.cover,year:album.year});
+      await local.putUpload(id,file,meta);
+    }else{
+      const result=JSON.parse(await xhrUp('/api/upload?'+params,file,p=>{
+        $('uploadTrackStatus').textContent=p<100?'Загружено '+p+'%':'Сохраняем трек…';
+        prog(p,p<100?'Загрузка трека':'Обработка…');
+      }));
+      if(!result.ok||!result.id)throw new Error(result.error||'Сервер не принял файл');
+      id=result.id;
+    }
+    clearApiReadCache();
+    upSubmitting=false;closeOwnUpload();
+    toast(album?(local?'Трек добавлен в альбом на этом устройстве':'Трек добавлен в альбом'):(local?'Трек сохранён на этом устройстве':'Трек добавлен'));
+    if(album)await openAlbumTrack(album.id,id,false);
+    else go('mytracks',false);
   }catch(err){
-    upSubmitting=false;$('uploadTrackStatus').textContent=err&&err.message==='net'?'Нет соединения с сервером':(err&&err.message==='timeout'?'Сервер слишком долго не отвечает':'Не удалось загрузить файл'+(err&&/^HTTP \d+$/.test(err.message)?' ('+err.message+')':''));
+    upSubmitting=false;$('uploadTrackStatus').textContent=err&&err.message==='net'?'Нет соединения с сервером':(err&&err.message==='timeout'?'Сервер слишком долго не отвечает':(err?.message||'Не удалось загрузить файл'));
     ['uploadTrackName','uploadTrackArtist','uploadTrackExplicit','uploadTrackCancel','uploadTrackSubmit'].forEach(id=>$(id).disabled=false);
     toast('Ошибка загрузки');
   }

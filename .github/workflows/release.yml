@@ -321,15 +321,23 @@ jobs:
           cd out/release
           sha256sum *.exe *.apk *.ipa > SHA256SUMS.txt
           cd ../..
-          cat > out/release-notes.md <<EOF
-          ## YMM Music ${version}
+          {
+            printf '## Что изменилось в YMM Music %s\n\n' "$version"
+            awk -v heading="## Что нового в $version" '
+              $0 == heading { section = 1; next }
+              section && /^## / { exit }
+              section { print }
+            ' README.md
+            cat <<'EOF'
+          ## Установщики
 
-          - **Windows:** Rust/Tauri x64 NSIS installer.
-          - **Android:** debug-signed APK for direct installation (not Play Store signed).
-          - **iOS:** unsigned arm64 IPA; sign with ESign/Feather and your certificate.
+          - **Windows** — установщик EXE для x64.
+          - **Android** — APK для установки напрямую.
+          - **iOS** — IPA без подписи для arm64.
 
-          See \`SHA256SUMS.txt\` for asset checksums.
+          Контрольные суммы файлов — в `SHA256SUMS.txt`.
           EOF
+          } > out/release-notes.md
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" out/release/* --clobber
           else

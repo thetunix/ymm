@@ -122,11 +122,39 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
     Object.keys(value).forEach(function(name){if(value[name]&&typeof value[name]==='object')decorate(value[name],seen);});
     return value;
   }
+  function trackMetadata(id) {
+    var record=own(backup.tracks,id)||{},upload=own(backup.uploads,id),catalog=own(backup.catalog,id)||{},artists=upload&&upload.artists||[];
+    return decorate(Object.assign({},catalog,{
+      id:id,title:catalog.title||(upload&&upload.title)||record.title||id,
+      artist:catalog.artist||(upload&&(upload.artistName||upload.artist))||artists.map(a=>a.name).join(', '),
+      artistList:catalog.artistList||artists,artistId:catalog.artistId||artists[0]?.id||null,
+      album:catalog.album||upload?.album||'',albumId:catalog.albumId||upload?.albumId||null,
+      durationMs:Number(catalog.durationMs)||Number(upload?.durationMs)||0,
+      cover:catalog.cover||upload?.cover||'',explicit:!!(catalog.explicit||upload?.explicit),
+      uploaded:!!upload,localMetadataPlaceholder:!upload&&!catalog.title
+    }));
+  }
   function list() {
-    return catalogIds(true).map(function(id){
-      var record=own(backup.tracks,id)||{},upload=own(backup.uploads,id),catalog=own(backup.catalog,id)||{},artists=upload&&upload.artists||[];
-      return decorate(Object.assign({},catalog,{id:id,title:catalog.title||(upload&&upload.title)||record.title||id,artist:catalog.artist||(upload&&(upload.artistName||upload.artist))||artists.map(function(a){return a.name;}).join(', '),artistList:catalog.artistList||artists,durationMs:Number(catalog.durationMs)||Number(upload&&upload.durationMs)||0,cover:catalog.cover||(upload&&upload.cover)||'',uploaded:!!upload,localMetadataPlaceholder:!upload&&!catalog.title}));
-    });
+    return catalogIds(true).map(trackMetadata);
+  }
+  function appendUploads(data, path) {
+    if(!data||data.ok===false||!path||!Object.keys(backup.uploads).length)return data;
+    const url=new URL(path,location.href),id=url.searchParams.get('id');
+    if(!id)return data;
+    const entries=Object.entries(backup.uploads);
+    const matchesArtist=upload=>Array.isArray(upload.artists)&&upload.artists.some(artist=>String(artist?.id||'')===id);
+    const merge=(items,matches)=>{
+      const tracks=items||[],seen=new Set(tracks.map(track=>String(track?.id||'')));
+      return tracks.concat(entries.filter(([key,upload])=>!seen.has(key)&&upload&&matches(upload)).map(([key])=>trackMetadata(key)));
+    };
+    if(url.pathname==='/api/album'&&data.album){
+      data.items=merge(data.items,upload=>String(upload.albumId||'')===id);
+    }else if(url.pathname==='/api/artist'&&data.info){
+      data.info.popularTracks=merge(data.info.popularTracks,matchesArtist);
+    }else if(url.pathname==='/api/artist/tracks'&&Number(url.searchParams.get('page'))===0){
+      data.items=merge(data.items,matchesArtist);
+    }
+    return data;
   }
   function catalogIds(includeUploads){return ymmCollectLocalCatalogIds(backup,ids,includeUploads);}
   async function hydrate(fetchTracks){
@@ -254,7 +282,7 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
     link.href=url;link.download='ymm-device-backup-'+new Date().toISOString().slice(0,10)+'.zip';document.body.appendChild(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(url);},60000);
     return blob;
   }
-  if (typeof window !== 'undefined') window.ymmLocalAudio = { init: init, put: put, resolve: resolve, remove: remove, download: download, importBackup:importBackup, exportBackup:exportBackup, decorate:decorate, list:list,hydrate:hydrate,setEnabled:setEnabled,putUpload:putUpload,deleteTrack:deleteTrack,setRename:setRename,removeRename:removeRename,setCover:setCover,removeCover:removeCover,contains:function(id){return ids.has(String(id))||!!own(backup.tracks,String(id));}, revision:revision,
+  if (typeof window !== 'undefined') window.ymmLocalAudio = { init: init, put: put, resolve: resolve, remove: remove, download: download, importBackup:importBackup, exportBackup:exportBackup, decorate:decorate, appendUploads:appendUploads, list:list,hydrate:hydrate,setEnabled:setEnabled,putUpload:putUpload,deleteTrack:deleteTrack,setRename:setRename,removeRename:removeRename,setCover:setCover,removeCover:removeCover,contains:function(id){return ids.has(String(id))||!!own(backup.tracks,String(id));}, revision:revision,
     counts:function(){return {replacements:new Set(Object.keys(backup.tracks).concat(Array.from(ids))).size,covers:Object.keys(backup.covers).length,renames:Object.keys(backup.renames).length};},
     has: function (id) { return ids.has(String(id)); }, cached: function (id) { return urls.get(String(id)); }, releaseExcept: releaseExcept };
 })();
