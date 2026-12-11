@@ -11,7 +11,7 @@ final class BundledUI {
     private var listener: NWListener?
     private var connections: [UUID: NWConnection] = [:]
 
-    private var audioURLs: [String: (URL, Date, String)] = [:]
+    private var audioURLs: [String: (URL, Date)] = [:]
     private var audioTransfers: [ObjectIdentifier: Task<Void, Never>] = [:]
 
     static func isAlternativeAudio(_ url: URL) -> Bool {
@@ -21,7 +21,7 @@ final class BundledUI {
         return url.path.range(of: pattern, options: .regularExpression) != nil
     }
 
-    func registerAudio(_ url: URL, mime: String, completion: @escaping (String?) -> Void) {
+    func registerAudio(_ url: URL, completion: @escaping (String?) -> Void) {
         queue.async {
             guard AudioRedirects.allowed(url) else { completion(nil); return }
             self.audioURLs = self.audioURLs.filter { Date().timeIntervalSince($0.value.1) < 3600 }
@@ -29,7 +29,7 @@ final class BundledUI {
                 self.audioURLs.removeValue(forKey: oldest.key)
             }
             let key = UUID().uuidString.lowercased()
-            self.audioURLs[key] = (url, Date(), mime)
+            self.audioURLs[key] = (url, Date())
             completion(Self.origin.absoluteString + "/audio/" + key)
         }
     }
@@ -127,10 +127,10 @@ final class BundledUI {
               !path.contains("\\"), !path.contains("\0"), !path.contains("%"),
               !path.split(separator: "/").contains("..") else { send(connection, status: 403); return }
         if path.hasPrefix("/audio/") {
-            guard let (remote, issued, mime) = audioURLs[String(path.dropFirst(7))],
+            guard let (remote, issued) = audioURLs[String(path.dropFirst(7))],
                   Date().timeIntervalSince(issued) < 3600 else { send(connection, status: 404); return }
             let range = lines.first { $0.lowercased().hasPrefix("range:") }?.dropFirst(6).trimmingCharacters(in: .whitespaces)
-            serveAudio(connection, remote: remote, mime: mime, method: method, range: range)
+            serveAudio(connection, remote: remote, method: method, range: range)
             return
         }
         if path.hasPrefix("/api/") { send(connection, status: 404); return }
@@ -146,7 +146,7 @@ final class BundledUI {
         send(connection, status: 200, data: data, mime: mime[file.pathExtension.lowercased()] ?? "application/octet-stream", head: method == "HEAD")
     }
 
-    private func serveAudio(_ connection: NWConnection, remote: URL, mime: String, method: String, range: String?) {
+    private func serveAudio(_ connection: NWConnection, remote: URL, method: String, range: String?) {
         guard audioTransfers.count < 8 else { send(connection, status: 503); return }
         var request = URLRequest(url: remote, timeoutInterval: 20)
         request.httpMethod = method
@@ -180,7 +180,7 @@ final class BundledUI {
                     }
                 }
                 let status = code == 206 ? "206 Partial Content" : code == 416 ? "416 Range Not Satisfiable" : "200 OK"
-                let type = http.mimeType?.hasPrefix("audio/") == true ? http.mimeType! : mime
+                let type = http.mimeType?.hasPrefix("audio/") == true ? http.mimeType! : "audio/mpeg"
                 var header = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\n"
                 if let count = count { header += "Content-Length: \(count)\r\n" }
                 if let contentRange = contentRange { header += "Content-Range: \(contentRange)\r\n" }
