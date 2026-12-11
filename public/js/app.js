@@ -1712,16 +1712,12 @@ async function showMobileCollection(){
     '<h2><button data-route="dislikes">Ваши дизлайки ›</button></h2></section>';
   content.querySelectorAll('[data-route]').forEach(button=>button.onclick=()=>go(button.dataset.route));
   const preview=$('collectionLikedPreview');
-  items._historyPlaylistId=likedPlaylistMeta().id;
-  items._queueAll=()=>jget('/api/library').then(data=>data.items||[]);
-  let nextOffset=Number(liked.nextOffset)||items.length;
-  items._queuePager=async()=>{
-    if(nextOffset>=total)return [];
-    const page=await jget('/api/library?offset='+nextOffset+'&limit=30');
-    nextOffset=page.hasMore?page.nextOffset:total;
-    return page.items||[];
-  };
-  renderTracks(preview,items);
+  if(items.length){
+    pagedTrackList(preview,liked,offset=>jget('/api/library?offset='+offset+'&limit=12'),{
+      historyPlaylistId:likedPlaylistMeta().id,
+      loadAll:()=>jget('/api/library').then(data=>data.items||[])
+    });
+  }else preview.textContent=liked.items?'Пока нет любимых треков':'Не удалось загрузить треки';
   paintIcons(content);content.scrollTop=0;
   const artistRow=content.querySelector('.collection-artists');
   const albumTile=content.querySelector('[data-route="saved-albums"]');
