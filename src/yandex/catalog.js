@@ -372,6 +372,14 @@ async function likedTracks(token, uid) {
   for (let i = 0; i < ids.length; i += 300) { out.push(...(await getTracks(token, ids.slice(i, i + 300)))); }
   return out;
 }
+async function dislikedTracksPage(token, uid, offset, limit) {
+  const result = await api(token, "/users/" + uid + "/dislikes/tracks");
+  const refs = result?.library?.tracks || [];
+  const ids = refs.slice(offset, offset + limit).map(item => String(item.id));
+  const items = ids.length ? await getTracks(token, ids) : [];
+  const nextOffset = offset + ids.length;
+  return { items, total: refs.length, nextOffset, hasMore: nextOffset < refs.length };
+}
 async function likedTrackIds(token, uid) {
   const key = accountCacheKey(uid);
   return cachedAccountList(likedIdsCache, key, LIKED_IDS_TTL, async () => {
@@ -896,7 +904,7 @@ async function setPin(token, type, data, enabled) {
 module.exports = {
   similarTracks, addToPlaylist, removeFromPlaylist, createPlaylist, renamePlaylist, deletePlaylist,
   likedEntityIds, setEntityLike, setEntityDislike, pins, setPin,
-  accountStatus, search, searchAll, searchLanding, chartTracks, feedBlocks, rotorStations, getTracks, trackCredits, likedTracks, likedTrackIds, likeTracks, unlikeTracks, userPlaylists, playlistTracks,
+  accountStatus, search, searchAll, searchLanding, chartTracks, feedBlocks, rotorStations, getTracks, trackCredits, likedTracks, dislikedTracksPage, likedTrackIds, likeTracks, unlikeTracks, userPlaylists, playlistTracks,
   signFileInfo, getStreamInfo, artistInfo, artistTracks, artistAlbums, albumWithTracks, waveTracks, waveFeedback, reportPlayback, musicHistoryTracks, musicHistoryPage,
 };
 
