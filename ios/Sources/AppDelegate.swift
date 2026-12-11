@@ -68,12 +68,17 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
               const id = Math.random().toString(36).slice(2) + Date.now();
               const timeout = setTimeout(function(){pending.delete(id);reject(new Error('Превышено время ожидания устройства'));}, command==='downloadFile'?600000:120000);
               pending.set(id,function(value){clearTimeout(timeout);resolve(value);});
+              if(command==='alternativeStream'){
+                window.webkit.messageHandlers.ymmNative.postMessage({type:command,payload:{id:id,url:payload.url}});
+                return;
+              }
               window.webkit.messageHandlers.ymmDirectAPI.postMessage(Object.assign({id:id,command:command}, payload||{}));
             });
           }
           window.ymmDirect = Object.freeze({
             request: function(url, options){ return call('request',{url:url,method:(options&&options.method)||'GET',headers:(options&&options.headers)||{},body:(options&&options.body)||null}); },
             streamInfo: function(trackId,processed){ return call('streamInfo',{trackId:String(trackId),processed:!!processed}); },
+            alternativeStream: function(url){ return call('alternativeStream',{url:url}); },
             lyricsSignature: function(trackId){ return call('lyricsSignature',{trackId:String(trackId)}); },
             downloadFile: function(url,title,codec){ return call('downloadFile',{url:url,title:title,codec:codec}); },
             getToken: function(){ return call('getToken'); },
@@ -193,6 +198,21 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
     func receive(_ message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, sameOrigin(message.frameInfo.request.url) else { return }
         if let value = message.body as? [String: Any], let payload = value["payload"] as? [String: Any] {
+            if value["type"] as? String == "alternativeStream", let id = payload["id"] as? String {
+                let finish: (String?) -> Void = { local in
+                    let result: [String: Any] = ["ok": local != nil, "url": local ?? ""]
+                    guard let data = try? JSONSerialization.data(withJSONObject: result),
+                          let json = String(data: data, encoding: .utf8) else { return }
+                    DispatchQueue.main.async {
+                        NotificationCenter.default.post(name: .directAPIReply, object: nil,
+                                                        userInfo: ["id": id, "json": json])
+                    }
+                }
+                guard let raw = payload["url"] as? String, let url = URL(string: raw),
+                      BundledUI.isAlternativeAudio(url), let relay = bundledUI else { finish(nil); return }
+                relay.registerAudio(url, completion: finish)
+                return
+            }
             if value["type"] as? String == "notice" { nativeChrome.showNotice(payload) }
             else if value["type"] as? String == "chrome" {
                 nativeChrome.update(payload)
