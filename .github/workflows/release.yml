@@ -1,39 +1,10 @@
-name: Multi-platform release
+name: Windows release
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - 'public/**'
-      - 'src/**'
-      - 'src-tauri/**'
-      - 'android/**'
-      - 'ios/**'
-      - 'scripts/**'
-      - 'tests/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'icons.json'
-      - '.github/workflows/release.yml'
-  pull_request:
-    branches:
-      - main
-    paths:
-      - 'public/**'
-      - 'src/**'
-      - 'src-tauri/**'
-      - 'android/**'
-      - 'ios/**'
-      - 'scripts/**'
-      - 'tests/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/release.yml'
 permissions:
-  contents: write
+  contents: read
 concurrency:
-  group: ymm-release-${{ github.ref }}
+  group: ymm-windows-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -154,153 +125,15 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  android:
-    needs: verify
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools platforms;android-35 build-tools;35.0.0
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
-          cache-read-only: false
-      - uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: ymm-android-debug-signing-v1
-      - name: Enable emulator acceleration
-        run: if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
-      - name: Package shared UI and validate native bridge
-        run: |
-          node scripts/build-ios-direct.cjs
-          node scripts/install-ios-ui-asset.cjs
-          node scripts/package-android.cjs
-          node --check android/app/src/main/assets/www/js/app.js
-          node --check android/web/android-bridge.js
-          node --check android/web/android-player.js
-          node tests/android-player-bridge.cjs
-      - name: Assemble installable APK and Android tests
-        working-directory: android
-        run: |
-          if ! gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug; then
-            report=app/build/reports/lint-results-debug.xml
-            if [ -f "$report" ]; then
-              python3 -c 'import sys, xml.etree.ElementTree as ET; root = ET.parse(sys.argv[1]); [print(issue.attrib["id"] + ": " + issue.attrib["message"]) for issue in root.findall("issue") if issue.attrib["severity"] in {"Error", "Fatal"}]' "$report"
-            fi
-            exit 1
-          fi
-      - name: Test native background queue on Android
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          arch: x86_64
-          disable-animations: true
-          working-directory: android
-          script: gradle --no-daemon :app:connectedDebugAndroidTest
-      - name: Name and verify APK
-        run: |
-          version=$(node -p "require('./package.json').version")
-          mkdir -p out/release
-          cp android/app/build/outputs/apk/debug/app-debug.apk "out/release/YMM-Music-v${version}-Android.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "out/release/YMM-Music-v${version}-Android.apk"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-android
-          path: out/release/*.apk
-          if-no-files-found: error
-          retention-days: 7
-
-  ios:
-    needs: verify
-    runs-on: macos-26-intel
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Generate and test direct API
-        run: |
-          node scripts/build-ios-direct.cjs
-          node --check public/js/app.js
-          node --check public/js/ios-direct-api.js
-          node tests/ios-direct-regression.cjs
-          node tests/ios-local-audio-regression.cjs
-          node tests/ios-playback-guard.cjs
-          node tests/ios-session-owner.cjs
-          node tests/audio-output-recovery.test.cjs
-          node tests/album-native-header.cjs
-          node tests/background-next-track.cjs
-      - name: Install bundled UI dependency
-        run: node scripts/install-ios-ui-asset.cjs
-      - name: Package standalone WebUI
-        run: |
-          node scripts/package-ios-shell.cjs
-          mkdir -p ios/Resources
-          ditto build/ios-shell ios/Resources/WebUI
-      - name: Generate app icons and Xcode project
-        run: |
-          swift scripts/generate-ios-icons.swift ios/Resources/Assets.xcassets
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
-          cd ios
-          xcodegen generate
-      - name: Set unique build number
-        run: /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}" ios/Info.plist
-      - name: Build unsigned arm64 iOS app
-        run: xcodebuild -project ios/YMMMusic.xcodeproj -scheme YMMMusic -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build
-      - name: Package and verify unsigned IPA
-        run: |
-          APP='build/ios/Build/Products/Release-iphoneos/YMM Music.app'
-          test -f "$APP/YMM Music"
-          lipo "$APP/YMM Music" -verify_arch arm64
-          python3 scripts/check-ios-package.py "$APP"
-          test -s "$APP/WebUI/app.html"
-          test -s "$APP/WebUI/js/app.js"
-          test -s "$APP/WebUI/js/ios-direct-api.js"
-          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
-          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
-          DATE=$(TZ=Europe/Moscow date +%Y-%m-%d)
-          mkdir -p out/release/Payload
-          ditto "$APP" 'out/release/Payload/YMM Music.app'
-          cd out/release
-          zip -qry "YMM-Music-v${VERSION}-iOS-arm64-unsigned.ipa" Payload
-          rm -rf Payload
-          printf 'Version: %s\nBuild: %s\nDate (Europe/Moscow): %s\nCommit: %s\nSigning: unsigned\n' "$VERSION" "$BUILD" "$DATE" "$GITHUB_SHA" > BUILD.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-ios
-          path: |
-            out/release/*.ipa
-            out/release/BUILD.txt
-          if-no-files-found: error
-          retention-days: 7
-      - name: Test bundled resources and real WebKit playback
-        env:
-          NO_PROXY: localhost,127.0.0.1
-        run: |
-          swiftc ios/Sources/YandexStreamResolver.swift tests/ios-stream/main.swift -o build-test-ios-stream
-          ./build-test-ios-stream
-          swiftc ios/Sources/BundledUI.swift tests/bundled-ui/main.swift -o build-test-bundled-ui
-          ./build-test-bundled-ui ios/Resources/WebUI
-          python3 scripts/build-webkit-playback-fixture.py
-          probe=build/WebKitPlaybackTest.app/Contents/MacOS/WebKitPlaybackTest
-          swiftc tests/webkit-playback/main.swift -framework AppKit -framework WebKit -o "$probe"
-          python3 scripts/serve-webkit-fixture.py build/webkit-fixture "$probe"
-
   publish:
-    needs: [verify, windows-rust, android, ios]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [verify, windows-rust]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: ymm-release-assets
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -308,39 +141,9 @@ jobs:
           node-version: '22'
       - uses: actions/download-artifact@v4
         with:
-          pattern: release-*
+          name: release-windows-rust
           path: out/release
-          merge-multiple: true
-      - name: Publish one release with all platforms
+      - name: Publish platform assets independently
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          version=$(node -p "require('./package.json').version")
-          tag="v${version}"
-          cd out/release
-          sha256sum *.exe *.apk *.ipa > SHA256SUMS.txt
-          cd ../..
-          {
-            printf '## Что изменилось в YMM Music %s\n\n' "$version"
-            awk -v heading="## Что нового в $version" '
-              $0 == heading { section = 1; next }
-              section && /^## / { exit }
-              section { print }
-            ' README.md
-            cat <<'EOF'
-          ## Установщики
-
-          - **Windows** — установщик EXE для x64.
-          - **Android** — APK для установки напрямую.
-          - **iOS** — IPA без подписи для arm64.
-
-          Контрольные суммы файлов — в `SHA256SUMS.txt`.
-          EOF
-          } > out/release-notes.md
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" out/release/* --clobber
-          else
-            gh release create "$tag" out/release/* --target "$GITHUB_SHA" --title "YMM Music ${version}" --notes-file out/release-notes.md
-          fi
-
+        run: bash scripts/publish-platform-release.sh '*.exe'
