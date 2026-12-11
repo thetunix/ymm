@@ -1,0 +1,145 @@
+name: Android release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'public/**'
+      - 'src/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'icons.json'
+      - 'android/**'
+      - '.github/workflows/android-release.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ymm-android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[repo-cleanup]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate the shared direct API adapter
+        run: node scripts/build-ios-direct.cjs
+      - name: Check JavaScript and run regression tests
+        run: |
+          node --check public/js/app.js
+          node --check public/js/ios-direct-api.js
+          node --check public/js/local-audio.js
+          node --test tests/*.test.cjs
+          node tests/ios-direct-regression.cjs
+          node tests/ios-local-audio-regression.cjs
+          node tests/ios-playback-guard.cjs
+          node tests/ios-session-owner.cjs
+          node tests/album-native-header.cjs
+          node tests/background-next-track.cjs
+          node tests/android-player-bridge.cjs
+      - name: Install Chromium test runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ymm-browser" --no-package-lock playwright
+          "$RUNNER_TEMP/ymm-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Test equalizer and background audio in browser
+        env:
+          YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
+        run: |
+          node tests/equalizer.browser.cjs
+          node tests/audio-session-integration.browser.cjs
+
+  android:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: ymm-android-debug-signing-v1
+      - name: Enable emulator acceleration
+        run: if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
+      - name: Package shared UI and validate native bridge
+        run: |
+          node scripts/build-ios-direct.cjs
+          node scripts/install-ios-ui-asset.cjs
+          node scripts/package-android.cjs
+          node --check android/app/src/main/assets/www/js/app.js
+          node --check android/web/android-bridge.js
+          node --check android/web/android-player.js
+          node tests/android-player-bridge.cjs
+      - name: Assemble installable APK and Android tests
+        working-directory: android
+        run: |
+          if ! gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug; then
+            report=app/build/reports/lint-results-debug.xml
+            if [ -f "$report" ]; then
+              python3 -c 'import sys, xml.etree.ElementTree as ET; root = ET.parse(sys.argv[1]); [print(issue.attrib["id"] + ": " + issue.attrib["message"]) for issue in root.findall("issue") if issue.attrib["severity"] in {"Error", "Fatal"}]' "$report"
+            fi
+            exit 1
+          fi
+      - name: Test native background queue on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          working-directory: android
+          script: gradle --no-daemon :app:connectedDebugAndroidTest
+      - name: Name and verify APK
+        run: |
+          version=$(node -p "require('./package.json').version")
+          mkdir -p out/release
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/release/YMM-Music-v${version}-Android.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "out/release/YMM-Music-v${version}-Android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: out/release/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [verify, android]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: ymm-release-assets
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-android
+          path: out/release
+      - name: Publish platform assets independently
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/publish-platform-release.sh '*.apk'

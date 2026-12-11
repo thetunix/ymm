@@ -1,0 +1,156 @@
+name: iOS release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'public/**'
+      - 'src/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'icons.json'
+      - 'ios/**'
+      - '.github/workflows/ios-release.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ymm-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[repo-cleanup]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate the shared direct API adapter
+        run: node scripts/build-ios-direct.cjs
+      - name: Check JavaScript and run regression tests
+        run: |
+          node --check public/js/app.js
+          node --check public/js/ios-direct-api.js
+          node --check public/js/local-audio.js
+          node --test tests/*.test.cjs
+          node tests/ios-direct-regression.cjs
+          node tests/ios-local-audio-regression.cjs
+          node tests/ios-playback-guard.cjs
+          node tests/ios-session-owner.cjs
+          node tests/album-native-header.cjs
+          node tests/background-next-track.cjs
+          node tests/android-player-bridge.cjs
+      - name: Install Chromium test runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ymm-browser" --no-package-lock playwright
+          "$RUNNER_TEMP/ymm-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Test equalizer and background audio in browser
+        env:
+          YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
+        run: |
+          node tests/equalizer.browser.cjs
+          node tests/audio-session-integration.browser.cjs
+
+  ios:
+    needs: verify
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate and test direct API
+        run: |
+          node scripts/build-ios-direct.cjs
+          node --check public/js/app.js
+          node --check public/js/ios-direct-api.js
+          node tests/ios-direct-regression.cjs
+          node tests/ios-local-audio-regression.cjs
+          node tests/ios-playback-guard.cjs
+          node tests/ios-session-owner.cjs
+          node tests/audio-output-recovery.test.cjs
+          node tests/album-native-header.cjs
+          node tests/background-next-track.cjs
+      - name: Install bundled UI dependency
+        run: node scripts/install-ios-ui-asset.cjs
+      - name: Package standalone WebUI
+        run: |
+          node scripts/package-ios-shell.cjs
+          mkdir -p ios/Resources
+          ditto build/ios-shell ios/Resources/WebUI
+      - name: Generate app icons and Xcode project
+        run: |
+          swift scripts/generate-ios-icons.swift ios/Resources/Assets.xcassets
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          cd ios
+          xcodegen generate
+      - name: Set unique build number
+        run: /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}" ios/Info.plist
+      - name: Build unsigned arm64 iOS app
+        run: xcodebuild -project ios/YMMMusic.xcodeproj -scheme YMMMusic -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build
+      - name: Package and verify unsigned IPA
+        run: |
+          APP='build/ios/Build/Products/Release-iphoneos/YMM Music.app'
+          test -f "$APP/YMM Music"
+          lipo "$APP/YMM Music" -verify_arch arm64
+          python3 scripts/check-ios-package.py "$APP"
+          test -s "$APP/WebUI/app.html"
+          test -s "$APP/WebUI/js/app.js"
+          test -s "$APP/WebUI/js/ios-direct-api.js"
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
+          DATE=$(TZ=Europe/Moscow date +%Y-%m-%d)
+          mkdir -p out/release/Payload
+          ditto "$APP" 'out/release/Payload/YMM Music.app'
+          cd out/release
+          zip -qry "YMM-Music-v${VERSION}-iOS-arm64-unsigned.ipa" Payload
+          rm -rf Payload
+          printf 'Version: %s\nBuild: %s\nDate (Europe/Moscow): %s\nCommit: %s\nSigning: unsigned\n' "$VERSION" "$BUILD" "$DATE" "$GITHUB_SHA" > BUILD.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-ios
+          path: |
+            out/release/*.ipa
+            out/release/BUILD.txt
+          if-no-files-found: error
+          retention-days: 7
+      - name: Test bundled resources and real WebKit playback
+        env:
+          NO_PROXY: localhost,127.0.0.1
+        run: |
+          swiftc ios/Sources/YandexStreamResolver.swift tests/ios-stream/main.swift -o build-test-ios-stream
+          ./build-test-ios-stream
+          swiftc ios/Sources/BundledUI.swift tests/bundled-ui/main.swift -o build-test-bundled-ui
+          ./build-test-bundled-ui ios/Resources/WebUI
+          python3 scripts/build-webkit-playback-fixture.py
+          probe=build/WebKitPlaybackTest.app/Contents/MacOS/WebKitPlaybackTest
+          swiftc tests/webkit-playback/main.swift -framework AppKit -framework WebKit -o "$probe"
+          python3 scripts/serve-webkit-fixture.py build/webkit-fixture "$probe"
+
+  publish:
+    needs: [verify, ios]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: ymm-release-assets
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-ios
+          path: out/release
+      - name: Publish platform assets independently
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/publish-platform-release.sh '*.ipa'

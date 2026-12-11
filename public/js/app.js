@@ -2298,7 +2298,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.8.0 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.8.0');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.8.1 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.8.1');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
