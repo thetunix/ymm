@@ -60,3 +60,25 @@ test('artist links keep a text-sized hit target on mobile', () => {
   assert.match(css, /#bar \.bar-artist-link\{display:inline;width:auto/);
   assert.match(css, /\.tr \.ar a\{display:inline;width:auto/);
 });
+
+
+test('mobile artist popular tracks show up to four pages, three tracks per page, with global queue indices', () => {
+  const vm = require('node:vm');
+  const ctx = vm.createContext({artistMobTrack: (track,index) => '<i data-index="'+index+'">'+track.id+'</i>'});
+  vm.runInContext(app.slice(app.indexOf('const ARTIST_MOB_TRACK_ROWS='), app.indexOf('function artistMobDate(')), ctx);
+  for (const n of [0,1,3,4,10,12,17]) {
+    const tracks = Array.from({length:n}, (_,i) => ({id:i}));
+    const output = ctx.artistMobTrackPages(tracks);
+    const pages = output.match(/<div class="artist-mob-track-page">.*?<\/div>/g) || [];
+    const count = Math.min(n,12);
+    assert.equal(pages.length, Math.ceil(count/3));
+    assert.deepEqual(Array.from(output.matchAll(/data-index="(\d+)"/g), m => Number(m[1])), Array.from({length:count}, (_,i)=>i));
+    for (const page of pages) assert.ok((page.match(/data-index=/g)||[]).length<=3);
+  }
+  assert.match(app, /tracks\.slice\(0,ARTIST_MOB_TRACK_ROWS\*ARTIST_MOB_TRACK_PAGES\)/);
+  assert.match(app, /artistMobTrackPages\(_artistMobTracks\)/);
+  assert.match(app, /carouselSelector\+[^\n]*#artistMobTracks/);
+  assert.match(css, /#artistMobTracks\{[^}]*scroll-snap-type:x mandatory/);
+  assert.match(css, /\.artist-mob-track-copy \.track-title-copy\{[^}]*font:inherit/);
+  assert.match(css, /\.artist-mob-release h2,\.artist-mobile-body h2\{font-family:var\(--font-headline\)/);
+});
