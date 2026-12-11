@@ -209,6 +209,11 @@ async function handle(ctx) {
     } else send(res, 200, { ok: true, items: applyOverrides(items) });
     return true;
   }
+  if (p === "/api/library/dislikes") {
+    const { offset, limit } = pageParams(u);
+    const page = await ya.dislikedTracksPage(s.token, s.uid, offset, limit);
+    send(res, 200, { ok: true, ...page, items: applyOverrides(page.items) }); return true;
+  }
   if (p === "/api/library/entities") {
     const settled = await Promise.allSettled([
       ya.likedEntityIds(s.token, s.uid, "album"),

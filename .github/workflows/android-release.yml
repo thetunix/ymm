@@ -1,18 +1,6 @@
 name: Android release
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'public/**'
-      - 'src/**'
-      - 'scripts/**'
-      - 'tests/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'icons.json'
-      - 'android/**'
-      - '.github/workflows/android-release.yml'
 permissions:
   contents: read
 concurrency:
@@ -121,25 +109,3 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  publish:
-    needs: [verify, android]
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    concurrency:
-      group: ymm-release-assets
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-android
-          path: out/release
-      - name: Publish platform assets independently
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash scripts/publish-platform-release.sh '*.apk'
