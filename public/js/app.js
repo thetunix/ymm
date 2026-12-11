@@ -3491,7 +3491,7 @@ function offReset(){lyOffset=0;$('lyoff').textContent='0 мс';lyCur=-2;lyLastTa
 let mobileTouch=null;
 let carouselTouch=null;
 document.addEventListener('touchstart',event=>{
-  const row=event.target.closest?.(carouselSelector);
+  const row=event.target.closest?.(carouselSelector+',#artistMobTracks');
   const point=event.touches[0];
   carouselTouch=row&&event.touches.length===1?{row,x:point.clientX,y:point.clientY,moved:false}:null;
 },{capture:true,passive:true});
@@ -3532,7 +3532,7 @@ function scrollTargetFrom(node){
   var _fsc=fullMobScroller();
   if(_fsc&&node.closest('#full')&&!node.closest('.row'))return {el:_fsc,axis:'y'};
   const waveList=node.closest('.wave-station-list');if(waveList)return {el:waveList,axis:'x'};
-  const row=node.closest(carouselSelector+',.feed-style-chips,.artist-mobile-slides,.artist-preview-slides');if(row)return {el:row,axis:'x'};
+  const row=node.closest(carouselSelector+',.feed-style-chips,.artist-mobile-slides,.artist-preview-slides,#artistMobTracks');if(row)return {el:row,axis:'x'};
   const el=node.closest('.ly-scroll,.f-body,#content,.lp,#sheet');return el?{el:el,axis:'y'}:null;
 }
 // Swipe the player down to dismiss it. The gesture is limited to the top bar and cover
@@ -5066,6 +5066,15 @@ function artistMobTrack(t,i){return '<div class="artist-mob-track" data-mi="'+i+
  +(t.cover?'<img src="'+esc(t.cover)+'" alt="">':'<span class="artist-mob-track-ph"></span>')
  +'<span class="artist-mob-track-copy"><b><button type="button" class="track-title-copy" onclick="event.stopPropagation();browseTrackAlbum(_artistMobTracks['+i+'])">'+esc(t.title||'')+'</button>'+explicitMarkup(t)+'</b><small>'+esc(artistMobNames(t))+'</small></span>'
  +'<button onclick="event.stopPropagation();openSheet(_artistMobTracks['+i+'],this)">'+svg('more')+'</button></div>';}
+const ARTIST_MOB_TRACK_ROWS=3,ARTIST_MOB_TRACK_PAGES=4;
+function artistMobTrackPages(tracks){
+  const pages=[];
+  for(let i=0;i<Math.min(tracks.length,ARTIST_MOB_TRACK_ROWS*ARTIST_MOB_TRACK_PAGES);i+=ARTIST_MOB_TRACK_ROWS){
+    const rows=tracks.slice(i,i+ARTIST_MOB_TRACK_ROWS).map((track,j)=>artistMobTrack(track,i+j)).join('');
+    pages.push('<div class="artist-mob-track-page">'+rows+'</div>');
+  }
+  return pages.join('');
+}
 function artistMobDate(raw){if(!raw)return '';var m=String(raw).slice(0,10).match(/^(\d{4})-(\d{2})-(\d{2})$/),d;if(m)d=new Date(Number(m[1]),Number(m[2])-1,Number(m[3]));else d=new Date(raw);if(isNaN(d.getTime()))return String(raw);var months=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];return d.getDate()+' '+months[d.getMonth()]+' '+d.getFullYear();}
 function artistMobAlbumMeta(al){var date=albumReleaseLabel(al).replace(/\s*г\.\s*$/i,'');var kind=albumKindLabel(al).toLowerCase();return [date,kind].filter(Boolean).join(' · ');}
 function artistMobRelease(al){if(!al)return '';
@@ -5100,7 +5109,7 @@ function renderArtistMobilePage(c,d,id){
  var info=(d&&d.info)||{},a=info.artist||{},tracks=(info.popularTracks||[]).filter(Boolean),albums=ownArtistAlbums(info.albums||[],id,a.name);
  _artistGallery=(a.photos&&a.photos.length?a.photos:[a.cover]).filter(Boolean);_artistGalleryIndex=0;
  var latest=latestArtistAlbum(albums);
- noteExplicitTracks(tracks);_artistMobTracks=artistQueueSeed(id,tracks.slice(0,4));
+ noteExplicitTracks(tracks);_artistMobTracks=artistQueueSeed(id,tracks.slice(0,ARTIST_MOB_TRACK_ROWS*ARTIST_MOB_TRACK_PAGES));
  var liked=(typeof fmobArtLikeSet==='function'&&fmobArtLikeSet().indexOf(String(id))>=0);
  var likes=artistMobCount(a.likes),listeners=artistMobCount(a.listeners);
  var h='<div class="artist-mobile-page" id="artistMobilePage">'
@@ -5114,7 +5123,7 @@ function renderArtistMobilePage(c,d,id){
    +'<button onclick="playArtist(\''+q1(String(id))+'\')"><span class="listen">'+svg('play')+'</span><b>Слушать</b></button>'
   +'</div></div><div id="artRelease">'+artistMobRelease(latest)+'</div></section>'
   +'<main class="artist-mobile-body">';
- if(_artistMobTracks.length)h+='<section class="artist-mobile-pop"><h2 onclick="openArtistTracks(\''+q1(String(id))+'\',\''+q1(a.name||'')+'\')">Популярные треки '+svg('arrowRight')+'</h2><div id="artistMobTracks">'+_artistMobTracks.map(artistMobTrack).join('')+'</div></section>';
+ if(_artistMobTracks.length)h+='<section class="artist-mobile-pop"><h2 onclick="openArtistTracks(\''+q1(String(id))+'\',\''+q1(a.name||'')+'\')">Популярные треки '+svg('arrowRight')+'</h2><div id="artistMobTracks">'+artistMobTrackPages(_artistMobTracks)+'</div></section>';
  h+='<div id="artFamiliar" class="art-familiar artist-mobile-familiar"></div>'
   +'<section class="artist-mobile-wave"><h2>Моя волна по артисту</h2><button onclick="playArtistWave(\''+q1(String(id))+'\',\''+q1(a.name||'')+'\')"><small>Моя волна по артисту</small><b>'+svg('play')+esc(a.name||'')+'</b></button></section>';
  if(albums.length)h+='<section class="artist-mobile-albums"><h2 onclick="openArtistAlbums(\''+q1(String(id))+'\')">Популярные альбомы '+svg('arrowRight')+'</h2><div class="row" id="alb">'+albums.slice(0,8).map(function(al){return albumCard(al,[al.artist], 'artist-mobile-album');}).join('')+'</div></section>';
