@@ -38,7 +38,7 @@ const wav=Buffer.alloc(44+48000*2*20);wav.write('RIFF');wav.writeUInt32LE(wav.le
  // The settings workspace must remain usable on a phone-sized viewport.
  await page.evaluate(()=>showSettings());
  await page.waitForSelector('.settings-page');
- assert.equal(await page.locator('[data-settings-filter]').count(),5,'all settings categories are available');
+ assert.equal(await page.locator('[data-settings-filter]').count(),6,'all settings categories are available');
  await page.locator('[data-settings-filter="audio"]').click();
  assert.equal(await page.locator('.settings-section[data-settings-category="audio"]:visible').count(),1,'category filter shows only audio settings');
  await page.locator('#settingsSearch').fill('эквалайзер');

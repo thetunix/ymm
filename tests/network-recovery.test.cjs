@@ -56,6 +56,7 @@ test("a stalled audio lookup can retry, never plays the old source, and ignores 
   Object.assign(context, {
     audio,
     playbackWanted: true,
+    getSetting: () => 0,
     IS_IOS: true,
     cur_track: () => ({ id: "5" }),
     requestAudioPlay: () => urls.push(audio.src),

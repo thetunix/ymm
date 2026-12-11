@@ -7,6 +7,7 @@ import Security
 /// and performs requests outside WKWebView, avoiding CORS and server proxying.
 final class DirectAPI: NSObject, WKScriptMessageHandler {
     var allowedOrigin: URL?
+    weak var audioRelay: BundledUI?
     private let service = "com.ymm.music.direct"
     private let account = "yandex-oauth-token"
 
@@ -73,7 +74,19 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
             return
         }
         if command == "streamInfo", let trackId = payload["trackId"] as? String {
-            YandexStreamResolver().resolve(trackID: trackId, token: readToken() ?? "") { [weak self] value in self?.reply(id: id, value: value) }
+            YandexStreamResolver().resolve(trackID: trackId, token: readToken() ?? "") { [weak self] value in
+                guard let self = self else { return }
+                guard payload["processed"] as? Bool == true, let relay = self.audioRelay,
+                      let raw = value["url"] as? String, let url = YandexStreamResolver.mediaURL(raw) else {
+                    self.reply(id: id, value: value)
+                    return
+                }
+                relay.registerAudio(url) { local in
+                    var result = value
+                    if let local = local { result["url"] = local }
+                    self.reply(id: id, value: result)
+                }
+            }
             return
         }
 
