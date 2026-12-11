@@ -11,10 +11,17 @@ final class BundledUI {
     private var listener: NWListener?
     private var connections: [UUID: NWConnection] = [:]
 
-    private var audioURLs: [String: (URL, Date)] = [:]
+    private var audioURLs: [String: (URL, Date, String)] = [:]
     private var audioTransfers: [ObjectIdentifier: Task<Void, Never>] = [:]
 
-    func registerAudio(_ url: URL, completion: @escaping (String?) -> Void) {
+    static func isAlternativeAudio(_ url: URL) -> Bool {
+        guard url.scheme == "https", url.host == "raw.githubusercontent.com", url.user == nil,
+              url.password == nil, url.port == nil, url.query == nil, url.fragment == nil else { return false }
+        let pattern = #"^/(Hazzz895/FckCensorData|fcensor-data/FkCensorData_(0[1-9]|[1-9][0-9])|(artikl95-source|d1343243423234|kotzillac)/FckCensorData|S4YN3X/FkCensorData|seuyh/FckCensorDataAdditional)/(refs/heads/)?main/tracks/[0-9]{1,20}$"#
+        return url.path.range(of: pattern, options: .regularExpression) != nil
+    }
+
+    func registerAudio(_ url: URL, mime: String, completion: @escaping (String?) -> Void) {
         queue.async {
             guard AudioRedirects.allowed(url) else { completion(nil); return }
             self.audioURLs = self.audioURLs.filter { Date().timeIntervalSince($0.value.1) < 3600 }
@@ -22,7 +29,7 @@ final class BundledUI {
                 self.audioURLs.removeValue(forKey: oldest.key)
             }
             let key = UUID().uuidString.lowercased()
-            self.audioURLs[key] = (url, Date())
+            self.audioURLs[key] = (url, Date(), mime)
             completion(Self.origin.absoluteString + "/audio/" + key)
         }
     }
@@ -31,7 +38,7 @@ final class BundledUI {
         static func allowed(_ url: URL) -> Bool {
             guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil,
                   let host = url.host?.lowercased() else { return false }
-            return host.hasSuffix(".yandex.net") || host.hasSuffix(".yandex.ru")
+            return BundledUI.isAlternativeAudio(url) || host.hasSuffix(".yandex.net") || host.hasSuffix(".yandex.ru")
         }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
@@ -120,10 +127,10 @@ final class BundledUI {
               !path.contains("\\"), !path.contains("\0"), !path.contains("%"),
               !path.split(separator: "/").contains("..") else { send(connection, status: 403); return }
         if path.hasPrefix("/audio/") {
-            guard let (remote, issued) = audioURLs[String(path.dropFirst(7))],
+            guard let (remote, issued, mime) = audioURLs[String(path.dropFirst(7))],
                   Date().timeIntervalSince(issued) < 3600 else { send(connection, status: 404); return }
             let range = lines.first { $0.lowercased().hasPrefix("range:") }?.dropFirst(6).trimmingCharacters(in: .whitespaces)
-            serveAudio(connection, remote: remote, method: method, range: range)
+            serveAudio(connection, remote: remote, mime: mime, method: method, range: range)
             return
         }
         if path.hasPrefix("/api/") { send(connection, status: 404); return }
@@ -139,7 +146,7 @@ final class BundledUI {
         send(connection, status: 200, data: data, mime: mime[file.pathExtension.lowercased()] ?? "application/octet-stream", head: method == "HEAD")
     }
 
-    private func serveAudio(_ connection: NWConnection, remote: URL, method: String, range: String?) {
+    private func serveAudio(_ connection: NWConnection, remote: URL, mime: String, method: String, range: String?) {
         guard audioTransfers.count < 8 else { send(connection, status: 503); return }
         var request = URLRequest(url: remote, timeoutInterval: 20)
         request.httpMethod = method
@@ -153,28 +160,46 @@ final class BundledUI {
         audioTransfers[ObjectIdentifier(connection)] = Task {
             do {
                 let (bytes, response) = try await session.bytes(for: request)
-                guard let http = response as? HTTPURLResponse, [200, 206, 416].contains(http.statusCode),
-                      let length = http.value(forHTTPHeaderField: "Content-Length"), let count = Int(length),
-                      count >= 0, count <= 100 * 1024 * 1024 else { send(connection, status: 502); return }
-                let status = http.statusCode == 206 ? "206 Partial Content" : http.statusCode == 416 ? "416 Range Not Satisfiable" : "200 OK"
-                let type = http.mimeType?.hasPrefix("audio/") == true ? http.mimeType! : "application/octet-stream"
-                let contentRange = http.value(forHTTPHeaderField: "Content-Range").map { "Content-Range: " + $0 + "\r\n" } ?? ""
-                let header = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(count)\r\nAccept-Ranges: bytes\r\n\(contentRange)Cache-Control: no-store\r\nConnection: close\r\n\r\n"
+                guard let http = response as? HTTPURLResponse, [200, 206, 416].contains(http.statusCode)
+                else { send(connection, status: 502); return }
+                let limit = 100 * 1024 * 1024
+                let fullLength = http.value(forHTTPHeaderField: "Content-Length").flatMap(Int.init)
+                guard fullLength.map({ (0...limit).contains($0) }) != false else { send(connection, status: 502); return }
+                var count = fullLength, skip = 0, code = http.statusCode
+                var contentRange = http.value(forHTTPHeaderField: "Content-Range")
+                // Some CDNs return the whole object for WebKit's initial bytes=0-1 probe.
+                if code == 200, let range = range, let total = fullLength {
+                    let ends = range.dropFirst(6).split(separator: "-", omittingEmptySubsequences: false)
+                    let first = ends[0].isEmpty ? max(0, total - (Int(ends[1]) ?? 0)) : (Int(ends[0]) ?? total)
+                    let last = ends[0].isEmpty ? total - 1 : min(total - 1, Int(ends[1]) ?? (total - 1))
+                    if first > last {
+                        code = 416; count = 0; contentRange = "bytes */\(total)"
+                    } else {
+                        code = 206; skip = first; count = last - first + 1
+                        contentRange = "bytes \(first)-\(last)/\(total)"
+                    }
+                }
+                let status = code == 206 ? "206 Partial Content" : code == 416 ? "416 Range Not Satisfiable" : "200 OK"
+                let type = http.mimeType?.hasPrefix("audio/") == true ? http.mimeType! : mime
+                var header = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\n"
+                if let count = count { header += "Content-Length: \(count)\r\n" }
+                if let contentRange = contentRange { header += "Content-Range: \(contentRange)\r\n" }
+                header += "Accept-Ranges: bytes\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
                 try await sendAudioChunk(Data(header.utf8), through: connection)
-                if method != "HEAD" {
-                    var chunk = Data()
+                if method != "HEAD", count != 0 {
+                    var chunk = Data(), delivered = 0
                     chunk.reserveCapacity(32768)
-                    var remaining = count
                     for try await byte in bytes {
                         try Task.checkCancellation()
-                        guard remaining > 0 else { break }
-                        remaining -= 1
-                        chunk.append(byte)
-                        if chunk.count >= 32768 || remaining == 0 {
+                        if skip > 0 { skip -= 1; continue }
+                        chunk.append(byte); delivered += 1
+                        if chunk.count >= 32768 || delivered == count {
                             try await sendAudioChunk(chunk, through: connection)
                             chunk.removeAll(keepingCapacity: true)
                         }
+                        if delivered == count || delivered >= limit { break }
                     }
+                    if !chunk.isEmpty { try await sendAudioChunk(chunk, through: connection) }
                 }
             } catch {}
             connection.cancel()
