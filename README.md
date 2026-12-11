@@ -4,7 +4,7 @@
 
 Неофициальный клиент Яндекс Музыки для Windows, Android, iOS и Web.
 
-[![Version](https://img.shields.io/badge/version-0.8.1-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
+[![Version](https://img.shields.io/badge/version-0.8.2-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
 
 **[Скачать приложение](https://github.com/thetunix/ymm/releases) · [Сообщить об ошибке](https://github.com/thetunix/ymm/issues) · [Состояние сборок](https://github.com/thetunix/ymm/actions)**
 
@@ -32,6 +32,13 @@
 | Web | Node.js | Запустить сервер из исходного кода |
 
 Android-сборка CI подписывается debug-ключом и предназначена для ручной установки. При несовпадении подписи с установленной версией Android может потребовать её удалить; предварительно сохраните необходимые данные. IPA распространяется без подписи.
+
+## Что нового в 0.8.2
+
+- Мобильная коллекция получила компактную шапку, горизонтальную ленту избранного и переходы к любимым исполнителям и дизлайкам.
+- Исправлено переключение аудиопотока при включении эквалайзера на iPhone и при смене устройства вывода.
+- Альтернативные MP3-записи на iPhone загружаются через встроенный сервер с поддержкой перемотки.
+- Включены исправления текста, отступов и карусели популярных треков из 0.8.1.
 
 ## Что нового в 0.8.1
 
@@ -187,11 +194,11 @@ npm start
 
 GitHub Actions проверяет код и собирает Windows, Android и iOS. Публикация выполняется из `main` по условиям release workflow.
 
-Файлы релиза 0.8.1:
+Файлы релиза 0.8.2:
 
-- `YMM-Music-v0.8.1-Rust-Windows-x64-Setup.exe`
-- `YMM-Music-v0.8.1-Android.apk`
-- `YMM-Music-v0.8.1-iOS-arm64-unsigned.ipa`
+- `YMM-Music-v0.8.2-Rust-Windows-x64-Setup.exe`
+- `YMM-Music-v0.8.2-Android.apk`
+- `YMM-Music-v0.8.2-iOS-arm64-unsigned.ipa`
 - `SHA256SUMS.txt`
 
 ## Ресурсы проекта

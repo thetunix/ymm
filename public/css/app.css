@@ -4352,3 +4352,31 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
 .album-menu-button { position: absolute; inset: 0 0 auto auto; width: 40px; height: 40px; display: grid; place-items: center; }
 .album-menu-button svg { width: 22px; height: 22px; }
 .native-album-header .album-menu-button { display: none; }
+
+@media (max-width:899px) {
+  #main:has(.collection-mobile) #top { display:none !important; }
+  #main:has(.collection-mobile) #content { padding:0 0 calc(180px + env(safe-area-inset-bottom)) !important; }
+  .collection-mobile { display:block; padding:0 16px 26px; }
+  .collection-mobile header { position:sticky; top:0; z-index:3; height:48px; margin:0 -16px 8px; padding:0 12px; background:#101013f2; backdrop-filter:blur(16px); }
+  .collection-mobile header h1 { font-size:18px; }
+  .collection-mobile header button { width:44px; height:44px; display:grid; place-items:center; }
+  .collection-mobile header svg { width:22px; height:22px; }
+  .collection-mobile .collection-wave { width:100%; min-height:64px; padding:8px; justify-items:center; align-content:center; gap:0; background:radial-gradient(ellipse at 86% 130%,#b83b9e,transparent 58%),linear-gradient(115deg,#51449f,#842e70); }
+  .collection-mobile .collection-liked { margin:28px 0 8px; }
+  .collection-liked img { width:58px; height:58px; object-fit:cover; border-radius:14px; }
+  #collectionLikedPreview { display:grid; grid-auto-flow:column; grid-template-rows:repeat(3,auto); grid-auto-columns:90%; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; scroll-snap-type:x proximity; }
+  #collectionLikedPreview .tr { display:grid; grid-template-columns:46px minmax(0,1fr) 40px; align-items:center; gap:10px; padding:4px; min-height:62px; scroll-snap-align:start; }
+  #collectionLikedPreview .idx,#collectionLikedPreview .row-like,#collectionLikedPreview .du { display:none; }
+  #collectionLikedPreview .tcbox,#collectionLikedPreview .tc { width:46px;height:46px; }
+  #collectionLikedPreview .trend,#collectionLikedPreview .mbtn { display:grid;place-items:center;position:static;opacity:1; }
+  .collection-mobile h2 { margin:26px 0 12px; font-size:21px; }
+  .collection-mobile h2 button { font:inherit; }
+  .collection-mobile .collection-tile { min-height:58px; padding:6px; }
+  .collection-mobile .collection-tile-icon { flex:0 0 38px; height:38px; display:grid;place-items:center; }
+  .collection-tile-icon img { width:38px;height:38px;object-fit:cover;border-radius:8px; }
+  .collection-tile-icon svg { width:24px;height:24px; }
+  .collection-artists { display:flex;gap:14px;overflow-x:auto; color:var(--mut); }
+  .collection-artists button { flex:0 0 35%;min-width:0; }
+  .collection-artists img,.collection-artists .ph { width:100%;aspect-ratio:1;border-radius:50%;object-fit:cover; }
+  .collection-artists b { display:block;margin-top:8px; }
+}
