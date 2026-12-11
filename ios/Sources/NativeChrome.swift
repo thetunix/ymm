@@ -34,7 +34,7 @@ final class NativeChrome: NSObject {
     private let cover = UIImageView()
     private let like = UIButton(type: .system)
     private let play = UIButton(type: .system)
-    private var tabs: [(String, UIButton)] = []
+    private var tabs: [(String, UIButton, String, String)] = []
     private var notice: UIVisualEffectView?
     private var noticeTimer: DispatchWorkItem?
     private var artworkTask: URLSessionDataTask?
@@ -91,7 +91,7 @@ final class NativeChrome: NSObject {
             let button = UIButton(type: .system)
             configure(button, symbol: symbol, label: label, command: key)
             navigation.contentView.addSubview(button)
-            tabs.append((key, button))
+            tabs.append((key, button, symbol, label))
         }
     }
 
@@ -137,8 +137,26 @@ final class NativeChrome: NSObject {
         play.setImage(UIImage(systemName: playing ? "pause.fill" : "play.fill"), for: .normal)
         play.accessibilityLabel = playing ? "Пауза" : "Воспроизведение"
         let selected = state["selected"] as? String ?? "home"
-        for (key, button) in tabs {
-            button.tintColor = key == selected ? .label : .secondaryLabel
+        let visibleTabs = state["tabs"] as? [String] ?? tabs.map { $0.0 }
+        let labels = state["tabLabels"] as? Bool ?? true
+        let imageSize = min(32, (labels ? 20 : 24) + max(0, 6 - visibleTabs.count) * 2)
+        for (key, button, symbol, label) in tabs {
+            button.isHidden = !visibleTabs.contains(key)
+            var style = UIButton.Configuration.plain()
+            style.contentInsets = .zero
+            style.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: CGFloat(imageSize)))
+            style.imagePlacement = .top
+            style.imagePadding = 3
+            style.title = labels ? label : nil
+            style.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+                var attributes = incoming
+                attributes.font = .systemFont(ofSize: 8, weight: .semibold)
+                return attributes
+            }
+            style.baseForegroundColor = key == selected ? .label : .secondaryLabel
+            button.configuration = style
+            button.titleLabel?.numberOfLines = 1
+            button.titleLabel?.adjustsFontSizeToFitWidth = true
             button.accessibilityTraits = key == selected ? [.button, .selected] : .button
         }
         let text = state["cover"] as? String ?? ""
@@ -182,8 +200,9 @@ final class NativeChrome: NSObject {
         artist.frame = CGRect(x: 64, y: 33, width: max(20, width - 164), height: 20)
         like.frame = CGRect(x: width - 96, y: 7, width: 44, height: 48)
         play.frame = CGRect(x: width - 50, y: 7, width: 44, height: 48)
-        let itemWidth = width / CGFloat(tabs.count)
-        for (index, item) in tabs.enumerated() {
+        let shown = tabs.filter { !$0.1.isHidden }
+        let itemWidth = width / CGFloat(max(1, shown.count))
+        for (index, item) in shown.enumerated() {
             item.1.frame = CGRect(x: CGFloat(index) * itemWidth, y: 5, width: itemWidth, height: 48)
         }
     }

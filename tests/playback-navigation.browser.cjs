@@ -78,7 +78,8 @@ async function run() {
     await page.waitForFunction(() => window.startupShaderRendered);
     await page.waitForSelector('.startup-splash', { state: 'detached', timeout: 12000 });
     await page.reload({ waitUntil: 'domcontentloaded' });
-    assert.equal(await page.locator('.startup-splash').count(), 0);
+    await page.waitForFunction(() => window.startupShaderRendered);
+    await page.waitForSelector('.startup-splash', { state: 'detached', timeout: 12000 });
     await page.waitForFunction(() => typeof me !== 'undefined' && !!me);
 
     await page.evaluate(() => openHomeHistory());

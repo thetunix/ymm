@@ -50,6 +50,29 @@
   let nextCheck=0,selection=null,message='',pending=null,installing=false;
   let downloading=false,progress=0,stagedVersion='',dismissed='',banner=null;
 
+  const currentNotes=[
+  "Настраиваемая нижняя панель и новый обзор коллекции на телефоне. Плейлисты оформлены в стиле альбомов.",
+  "Меню трека закрывается свайпом вниз. Подборки в поиске открываются без автовоспроизведения.",
+  "Кнопка «Загрузить трек» перенесена в меню альбома. У треков без обложки серая заглушка с белой нотой.",
+  "База треков без цензуры доступна в настройках iPhone и Android. На iPhone обновлена передача аудио для эквалайзера.",
+  "Анимация логотипа повторяется при перезагрузке. На телефонах в момент распада рамки есть короткий тактильный отклик.",
+  "В настройках обновлений показано, что изменилось в установленной и следующей версии."
+];
+  let latestNotes=[];
+  function releaseNotes(release){
+    return String(release?.body||'').split(/^## Установщики/m)[0].split(/\r?\n/)
+      .filter(line=>/^[-*]\s+/.test(line)).slice(0,12)
+      .map(line=>line.replace(/^[-*]\s+/,'').replace(/[*`]/g,'').slice(0,450));
+  }
+  function showNotes(section,selector,title,items){
+    const panel=section.querySelector(selector);
+    if(!panel)return;
+    panel.hidden=!items.length;
+    panel.querySelector('h3').textContent=title;
+    panel.querySelector('ul').replaceChildren(...items.map(text=>{
+      const item=document.createElement('li');item.textContent=text;return item;
+    }));
+  }
   function ready(){return !!selection&&(!canStage||stagedVersion===selection.version);}
   function renderBanner(){
     const visible=native&&selection&&(downloading||(canStage&&ready()))&&dismissed!==selection.version;
@@ -95,13 +118,16 @@
     const section=document.getElementById('settingsUpdates');
     if(!section)return;
     const status=section.querySelector('[role="status"]');
+    showNotes(section,'.update-current-notes','В вашей версии '+current,currentNotes);
+    const newer=selection&&compareVersions(selection.version,current)>0;
+    showNotes(section,'.update-latest-notes',newer?'Что нового в '+selection.version:'',newer?latestNotes:[]);
     status.textContent=message||(current?'Установлена версия '+current:'');
     const bar=section.querySelector('progress');
     bar.hidden=!downloading;bar.value=progress;
     const check=section.querySelector('.update-check');
     const install=section.querySelector('.update-install');
     const download=section.querySelector('.update-download');
-    check.hidden=platform==='ios';
+    check.hidden=false;
     check.disabled=!!pending||installing;
     install.hidden=!ready()||(!native&&platform!=='web');
     install.disabled=installing||!!pending;
@@ -119,6 +145,8 @@
     section.dataset.settingsCategory='app';
     section.innerHTML='<header><span class="ic" aria-hidden="true">↓</span><div><h2>Обновления</h2><p role="status"></p></div></header>'+
       '<progress class="update-progress" max="100" aria-label="Скачивание обновления" hidden></progress>'+
+      '<div class="setting-row update-notes update-current-notes" data-search="изменения текущей версии"><h3></h3><ul></ul></div>'+
+      '<div class="setting-row update-notes update-latest-notes" data-search="изменения новой версии" hidden><h3></h3><ul></ul></div>'+
       '<div class="setting-row update-actions" data-search="скачать обновление версия ipa apk"><button type="button" class="settings-reset update-check">Проверить обновления</button>'+
       '<button type="button" class="settings-reset update-install" hidden></button>'+
       '<a class="settings-reset update-download" hidden></a></div>';
@@ -146,13 +174,15 @@
         if(platform==='web'){
           const response=await getJson('/api/health');
           selection=compareVersions(response.version,current)>0?{version:response.version}:null;
+          if(selection)latestNotes=releaseNotes(await getJson('https://api.github.com/repos/'+repo+'/releases/tags/v'+selection.version).catch(()=>null));
         }else{
           const releases=await getJson('https://api.github.com/repos/'+repo+'/releases?per_page=12');
           const latest=selectRelease(Array.isArray(releases)?releases:[],platform);
           selection=latest&&(platform==='ios'||compareVersions(latest.version,current)>0)?latest:null;
+          latestNotes=releaseNotes(selection&&releases.find(release=>release.tag_name==='v'+selection.version||release.tag_name==='v'+selection.version+'-ios'));
         }
         if(!selection){message='Установлена версия '+(current||'приложения');return;}
-        message='Доступна версия '+selection.version;
+        message=compareVersions(selection.version,current)>0?'Доступна версия '+selection.version:'Установлена версия '+current;
         if(canStage){
           const version=selection.version;
           if(stagedVersion!==version){
