@@ -82,3 +82,50 @@ test('mobile artist popular tracks show up to four pages, three tracks per page,
   assert.match(css, /\.artist-mob-track-copy \.track-title-copy\{[^}]*font:inherit/);
   assert.match(css, /\.artist-mob-release h2,\.artist-mobile-body h2\{font-family:var\(--font-headline\)/);
 });
+
+test('artist photo opens on a tap or keyboard activation, without opening after a swipe', () => {
+  const handlers = {};
+  const sc = {
+    dataset: {}, scrollLeft: 0, clientWidth: 100,
+    setPointerCapture() {}, hasPointerCapture() { return false; },
+    addEventListener(type, handler) { handlers[type] = handler; },
+  };
+  const photos = [], pages = [];
+  const ctx = require('node:vm').createContext({
+    artistPhotoOpen: index => photos.push(index),
+    artistGalleryGo: index => pages.push(index),
+  });
+  const start = app.indexOf('function artistBindSwipe(');
+  require('node:vm').runInContext(app.slice(start, app.indexOf('function artistMobInitGallery(', start)), ctx);
+  ctx.artistBindSwipe(sc, {}, false);
+
+  const pointer = (type, x, y) => handlers[type]({
+    type, pointerId: 1, button: 0, clientX: x, clientY: y,
+  });
+  const click = detail => handlers.click({
+    detail, target: { closest: () => ({ dataset: { photo: '0' } }) },
+  });
+  pointer('pointerdown', 70, 50);
+  pointer('pointermove', 68, 80);
+  pointer('pointerup', 70, 50);
+  click(1);
+  pointer('pointerdown', 70, 50);
+  pointer('pointerup', 69, 90);
+  click(1);
+  pointer('pointerdown', 70, 50);
+  pointer('pointercancel', 70, 50);
+  click(1);
+  pointer('pointerdown', 70, 50);
+  pointer('pointermove', 20, 52);
+  pointer('pointerup', 20, 52);
+  click(1);
+  assert.deepEqual(photos, []);
+  assert.deepEqual(pages, [1]);
+
+  sc.scrollLeft = 0;
+  pointer('pointerdown', 70, 50);
+  pointer('pointerup', 71, 52);
+  click(1);
+  click(0);
+  assert.deepEqual(photos, [0, 0]);
+});
