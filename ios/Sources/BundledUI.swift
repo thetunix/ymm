@@ -1,8 +1,8 @@
 import Foundation
 import Network
 
-/// Serves only immutable bundle resources to WebKit on this device. No backend,
-/// credentials, uploads or API requests are handled here. A stable loopback origin
+/// Serves bundle resources and registered audio streams to WebKit on this device.
+/// A stable loopback origin
 /// preserves IndexedDB/localStorage and supports root-relative asset paths.
 final class BundledUI {
     static let origin = URL(string: "http://127.0.0.1:18739")!
@@ -10,6 +10,37 @@ final class BundledUI {
     private let queue = DispatchQueue(label: "com.ymm.music.bundled-ui")
     private var listener: NWListener?
     private var connections: [UUID: NWConnection] = [:]
+
+    private var audioURLs: [String: (URL, Date)] = [:]
+    private var audioTransfers: [ObjectIdentifier: Task<Void, Never>] = [:]
+
+    func registerAudio(_ url: URL, completion: @escaping (String?) -> Void) {
+        queue.async {
+            guard AudioRedirects.allowed(url) else { completion(nil); return }
+            self.audioURLs = self.audioURLs.filter { Date().timeIntervalSince($0.value.1) < 3600 }
+            if self.audioURLs.count >= 128, let oldest = self.audioURLs.min(by: { $0.value.1 < $1.value.1 }) {
+                self.audioURLs.removeValue(forKey: oldest.key)
+            }
+            let key = UUID().uuidString.lowercased()
+            self.audioURLs[key] = (url, Date())
+            completion(Self.origin.absoluteString + "/audio/" + key)
+        }
+    }
+
+    private final class AudioRedirects: NSObject, URLSessionTaskDelegate {
+        static func allowed(_ url: URL) -> Bool {
+            guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil,
+                  let host = url.host?.lowercased() else { return false }
+            return host.hasSuffix(".yandex.net") || host.hasSuffix(".yandex.ru")
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(request.url.map(Self.allowed) == true ? request : nil)
+        }
+    }
+
+    private lazy var audioSession = URLSession(configuration: .ephemeral, delegate: AudioRedirects(), delegateQueue: nil)
 
     init(root: URL) { self.root = root.resolvingSymlinksInPath().standardizedFileURL }
 
@@ -45,11 +76,16 @@ final class BundledUI {
         let id = UUID()
         connections[id] = connection
         connection.stateUpdateHandler = { [weak self, weak connection] state in
-            if case .cancelled = state { self?.connections.removeValue(forKey: id) }
+            if case .cancelled = state {
+                self?.connections.removeValue(forKey: id)
+                if let connection = connection { self?.audioTransfers.removeValue(forKey: ObjectIdentifier(connection))?.cancel() }
+            }
             if case .failed = state { connection?.cancel() }
         }
         connection.start(queue: queue)
-        queue.asyncAfter(deadline: .now() + 15) { [weak connection] in connection?.cancel() }
+        queue.asyncAfter(deadline: .now() + 15) { [weak self, weak connection] in
+            if let connection = connection, self?.audioTransfers[ObjectIdentifier(connection)] == nil { connection.cancel() }
+        }
         receive(connection, bytes: Data())
     }
 
@@ -83,6 +119,13 @@ final class BundledUI {
         guard let path = String(raw).removingPercentEncoding, path.hasPrefix("/"),
               !path.contains("\\"), !path.contains("\0"), !path.contains("%"),
               !path.split(separator: "/").contains("..") else { send(connection, status: 403); return }
+        if path.hasPrefix("/audio/") {
+            guard let (remote, issued) = audioURLs[String(path.dropFirst(7))],
+                  Date().timeIntervalSince(issued) < 3600 else { send(connection, status: 404); return }
+            let range = lines.first { $0.lowercased().hasPrefix("range:") }?.dropFirst(6).trimmingCharacters(in: .whitespaces)
+            serveAudio(connection, remote: remote, method: method, range: range)
+            return
+        }
         if path.hasPrefix("/api/") { send(connection, status: 404); return }
         let name = ["/", "/index.html"].contains(path) ? "app.html" : path == "/login" ? "login.html" : String(path.dropFirst())
         let file = root.appendingPathComponent(name).resolvingSymlinksInPath().standardizedFileURL
@@ -94,6 +137,57 @@ final class BundledUI {
                     "webp":"image/webp", "gif":"image/gif", "ico":"image/x-icon", "woff2":"font/woff2",
                     "woff":"font/woff", "ttf":"font/ttf", "wasm":"application/wasm"]
         send(connection, status: 200, data: data, mime: mime[file.pathExtension.lowercased()] ?? "application/octet-stream", head: method == "HEAD")
+    }
+
+    private func serveAudio(_ connection: NWConnection, remote: URL, method: String, range: String?) {
+        guard audioTransfers.count < 8 else { send(connection, status: 503); return }
+        var request = URLRequest(url: remote, timeoutInterval: 20)
+        request.httpMethod = method
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        if let range = range {
+            guard range.range(of: #"^bytes=([0-9]{1,10}-[0-9]{0,10}|-[0-9]{1,10})$"#, options: .regularExpression) != nil
+            else { send(connection, status: 400); return }
+            request.setValue(range, forHTTPHeaderField: "Range")
+        }
+        let session = audioSession
+        audioTransfers[ObjectIdentifier(connection)] = Task {
+            do {
+                let (bytes, response) = try await session.bytes(for: request)
+                guard let http = response as? HTTPURLResponse, [200, 206, 416].contains(http.statusCode),
+                      let length = http.value(forHTTPHeaderField: "Content-Length"), let count = Int(length),
+                      count >= 0, count <= 100 * 1024 * 1024 else { send(connection, status: 502); return }
+                let status = http.statusCode == 206 ? "206 Partial Content" : http.statusCode == 416 ? "416 Range Not Satisfiable" : "200 OK"
+                let type = http.mimeType?.hasPrefix("audio/") == true ? http.mimeType! : "application/octet-stream"
+                let contentRange = http.value(forHTTPHeaderField: "Content-Range").map { "Content-Range: " + $0 + "\r\n" } ?? ""
+                let header = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(count)\r\nAccept-Ranges: bytes\r\n\(contentRange)Cache-Control: no-store\r\nConnection: close\r\n\r\n"
+                try await sendAudioChunk(Data(header.utf8), through: connection)
+                if method != "HEAD" {
+                    var chunk = Data()
+                    chunk.reserveCapacity(32768)
+                    var remaining = count
+                    for try await byte in bytes {
+                        try Task.checkCancellation()
+                        guard remaining > 0 else { break }
+                        remaining -= 1
+                        chunk.append(byte)
+                        if chunk.count >= 32768 || remaining == 0 {
+                            try await sendAudioChunk(chunk, through: connection)
+                            chunk.removeAll(keepingCapacity: true)
+                        }
+                    }
+                }
+            } catch {}
+            connection.cancel()
+        }
+    }
+
+    private func sendAudioChunk(_ data: Data, through connection: NWConnection) async throws {
+        try await withCheckedThrowingContinuation { (completion: CheckedContinuation<Void, Error>) in
+            connection.send(content: data, completion: .contentProcessed { error in
+                if let error = error { completion.resume(throwing: error) }
+                else { completion.resume() }
+            })
+        }
     }
 
     private func send(_ connection: NWConnection, status: Int, data: Data = Data(), mime: String = "text/plain", head: Bool = false) {

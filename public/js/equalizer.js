@@ -68,7 +68,8 @@
     // interruptible Web Audio graph attached to the element.
     if(!profile().enabled&&!getSetting('audioFade')&&playerFxContext)rebuildPlayerAudio();
     ensurePlayerAudioFx();apply();window.dispatchEvent(new Event('ymm-equalizer-changed'));
-    if(playbackWanted&&!audioInterrupted)requestAudioPlay();
+    const changingSource=typeof syncIOSProcessedSource==='function'&&syncIOSProcessedSource();
+    if(!changingSource&&playbackWanted&&!audioInterrupted)requestAudioPlay();
   }
   function render(){
     var sheet=document.getElementById('sheet');sheet.innerHTML=markup();

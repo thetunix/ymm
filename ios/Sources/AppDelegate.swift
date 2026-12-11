@@ -2,6 +2,7 @@ import UIKit
 import WebKit
 import AVFoundation
 import AVKit
+import MediaPlayer
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -34,6 +35,14 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
     private var lastHaptic: TimeInterval = 0
     private var downloadFiles: [ObjectIdentifier: URL] = [:]
     private var nativeChrome: NativeChrome!
+    private var favoriteTarget: Any?
+
+    deinit {
+        if let favoriteTarget = favoriteTarget {
+            MPRemoteCommandCenter.shared().likeCommand.removeTarget(favoriteTarget)
+        }
+    }
+
     private var directAPI: DirectAPI!
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
@@ -64,7 +73,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
           }
           window.ymmDirect = Object.freeze({
             request: function(url, options){ return call('request',{url:url,method:(options&&options.method)||'GET',headers:(options&&options.headers)||{},body:(options&&options.body)||null}); },
-            streamInfo: function(trackId){ return call('streamInfo',{trackId:String(trackId)}); },
+            streamInfo: function(trackId,processed){ return call('streamInfo',{trackId:String(trackId),processed:!!processed}); },
             lyricsSignature: function(trackId){ return call('lyricsSignature',{trackId:String(trackId)}); },
             downloadFile: function(url,title,codec){ return call('downloadFile',{url:url,title:title,codec:codec}); },
             getToken: function(){ return call('getToken'); },
@@ -87,6 +96,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
           notify: function(value){window.webkit.messageHandlers.ymmNative.postMessage({type:'notice',payload:value});},
           chrome: function(value){window.webkit.messageHandlers.ymmNative.postMessage({type:'chrome',payload:value});},
           haptic: function(){window.webkit.messageHandlers.ymmNative.postMessage('haptic');},
+          processedAudio: true,
           bundledUI: true
         })});
         """
@@ -112,6 +122,15 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
                   let data = try? JSONSerialization.data(withJSONObject: [command]),
                   let json = String(data: data, encoding: .utf8) else { return }
             self.web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('ymm-native-action',{detail:" + json + "[0]}))", completionHandler: nil)
+        }
+        let favorite = MPRemoteCommandCenter.shared().likeCommand
+        favorite.localizedTitle = "Мне нравится"
+        favorite.localizedShortTitle = "Избранное"
+        favorite.isEnabled = false
+        favoriteTarget = favorite.addTarget { [weak self] _ in
+            guard let self = self else { return .commandFailed }
+            DispatchQueue.main.async { self.nativeChrome.action?("like") }
+            return .success
         }
         feedback.prepare()
         let notifications = NotificationCenter.default
@@ -141,6 +160,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
             case .success(let origin):
                 self.server = origin
                 self.directAPI.allowedOrigin = origin
+                self.directAPI.audioRelay = ui
                 self.loadBundledUI()
             case .failure(let error): self.showFailure(error)
             }
@@ -174,7 +194,12 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         guard message.frameInfo.isMainFrame, sameOrigin(message.frameInfo.request.url) else { return }
         if let value = message.body as? [String: Any], let payload = value["payload"] as? [String: Any] {
             if value["type"] as? String == "notice" { nativeChrome.showNotice(payload) }
-            else if value["type"] as? String == "chrome" { nativeChrome.update(payload) }
+            else if value["type"] as? String == "chrome" {
+                nativeChrome.update(payload)
+                let favorite = MPRemoteCommandCenter.shared().likeCommand
+                favorite.isEnabled = payload["hasTrack"] as? Bool ?? false
+                favorite.isActive = payload["liked"] as? Bool ?? false
+            }
             else if value["type"] as? String == "activateAudio" {
                 let ok = activateAudio()
                 emitAudio(["type": "activated", "id": payload["id"] ?? "", "ok": ok])

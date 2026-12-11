@@ -38,7 +38,7 @@
   function readMap(key){try{return JSON.parse(localStorage.getItem(key)||'{}');}catch(_){return {};}}
   function storeMap(key,value){localStorage.setItem(key,JSON.stringify(value));}
   function override(items){return local()?local().decorate(items):items;}
-  window.ymmDirectStream=async id=>{const r=await window.ymmDirect.streamInfo(String(id));if(!r.ok)throw Error(r.error||'Яндекс не выдал аудиоссылку');return r.url;};
+  window.ymmDirectStream=async (id,processed)=>{const r=await window.ymmDirect.streamInfo(String(id),processed);if(!r.ok)throw Error(r.error||'Яндекс не выдал аудиоссылку');return r.url;};
   window.ymmDirectApi=async function(path,opts={}){
     const u=new URL(path,location.href),p=u.pathname,q=u.searchParams,method=opts.method||'GET';
     const body=()=>typeof opts.body==='string'?JSON.parse(opts.body||'{}'):{};

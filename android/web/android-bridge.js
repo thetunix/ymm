@@ -34,11 +34,16 @@
  async function playNative(state,intent){
   const gen=++generation;state.gen=gen;
   const list=typeof queue!=='undefined'&&queue.length?queue:[];if(!list.length)return;
-  const tracks=await Promise.all(list.map(async t=>({id:String(t.id),title:t.title||'',artist:t.artist||'',album:t.album||'',cover:t.cover||'',localUri:window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id)?await nativeLocal(t.id):''})));
+  const alternativeCatalog=typeof directAlternative==='function'&&typeof getSetting==='function'&&getSetting('uncensoredTracks');
+  const tracks=await Promise.all(list.map(async t=>{
+   const localUri=window.ymmLocalAudio?.has(t.id)?await nativeLocal(t.id):'';
+   return {id:String(t.id),title:t.title||'',artist:t.artist||'',album:t.album||'',cover:t.cover||'',localUri,
+    alternative:alternativeCatalog&&!localUri?await directAlternative(t.id):''};
+  }));
   if(state.intent!==intent)return;
   const playlistId=typeof queuePlaylistId==='string'&&!(typeof waveMode!=='undefined'&&waveMode)?queuePlaylistId:'';
   const historyGroup=playlistId&&typeof queueHistoryGroup==='string'?queueHistoryGroup:'';
-  const index=typeof qi==='number'?qi:0,key=tracks.map(t=>t.id+'@'+t.localUri).join('|')+(playlistId?'#'+playlistId+'#'+historyGroup:'');lastKey=key;lastQueueIds=list.map(t=>String(t.id)).join('|');
+  const index=typeof qi==='number'?qi:0,key=tracks.map(t=>t.id+'@'+t.localUri+'@'+t.alternative).join('|')+(playlistId?'#'+playlistId+'#'+historyGroup:'');lastKey=key;lastQueueIds=list.map(t=>String(t.id)).join('|');
   const r=await call('player:play',{tracks,index,key,playlistId,historyGroup,generation:gen,repeat:typeof repeat==='number'?repeat:0,position:Math.round(state.time*1000)});if(!r.ok)throw Error(r.error||'Не удалось запустить плеер');
  }
  function createAudio(){
@@ -84,5 +89,5 @@
   getToken:async()=>{const r=await call('getToken');if(!r.ok)throw Error(r.error);return r;},setToken:token=>call('setToken',{token}),clearToken:()=>call('clearToken'),request:(url,options)=>call('request',{url,options:options||{}}),streamInfo:trackId=>call('streamInfo',{trackId:String(trackId)}),lyricsSignature:trackId=>call('lyricsSignature',{trackId:String(trackId)})
  });
  // Compatibility properties used by the shared device labels and version badge.
- window.ymmIOS=Object.freeze({nativeGlass:false,albumHeader:false,audioRoutes:true,audioSessionOwner:'webkit',appVersion:'0.7.0 (Android)',audioRoute:()=>call('route'),haptic:()=>{if(navigator.vibrate)navigator.vibrate(12);}});
+ window.ymmIOS=Object.freeze({nativeGlass:false,albumHeader:false,audioRoutes:true,audioSessionOwner:'webkit',appVersion:'0.8.0 (Android)',audioRoute:()=>call('route'),haptic:()=>call('haptic').catch(()=>{})});
 })();

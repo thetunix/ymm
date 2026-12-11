@@ -4309,3 +4309,34 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
   #main.liked-mode #content{padding-top:0}
   .liked-hero{padding-top:24px}
 }
+
+#nav .nb[hidden] { display: none; }
+#nav.icons-only .nav-caption { display: none; }
+.settings-subheading { margin: 18px 16px 6px; font-size: 15px; }
+.collection-overview { display: grid; gap: 20px; padding: 18px 16px 36px; }
+.collection-overview header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.collection-overview header button { padding: 8px; }
+.collection-overview h1, .collection-overview h2 { margin: 0; }
+.collection-wave { display: grid; gap: 5px; justify-items: start; padding: 18px; border-radius: 22px; background: linear-gradient(125deg,#5638d0,#912370); color: white; }
+.collection-wave strong { font-size: 22px; }
+.collection-liked { display: flex; gap: 14px; align-items: center; text-align: left; }
+.collection-liked svg { width: 40px; height: 40px; color: var(--acc); }
+.collection-liked strong, .collection-liked small, .collection-tile small { display: block; }
+.collection-liked strong { font-size: 22px; }
+.collection-liked small, .collection-tile small { color: var(--mut); margin-top: 4px; }
+.collection-tiles { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.collection-tile { display: flex; gap: 10px; align-items: center; min-width: 0; padding: 10px; background: rgba(128,128,128,.14); border-radius: 14px; text-align: left; }
+.collection-tile > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.collection-tile-icon { flex: 0 0 26px; }
+.collection-entities .card { width: 100%; text-align: left; }
+@media (max-width:899px) {
+  #nav.icons-only .nb[data-v="foryou"] { flex: 1; }
+  body #nav .nb .ic,
+  body:not(.full-open) #nav .nb .ic { width: var(--nav-icon-size,22px); height: var(--nav-icon-size,22px); }
+  #nav .nav-caption { line-height: 1.15; text-align: center; }
+  .album-actions .album-action-label { max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
+}
+.album-info { position: relative; }
+.album-menu-button { position: absolute; inset: 0 0 auto auto; width: 40px; height: 40px; display: grid; place-items: center; }
+.album-menu-button svg { width: 22px; height: 22px; }
+.native-album-header .album-menu-button { display: none; }

@@ -49,6 +49,10 @@ public final class MainActivity extends ComponentActivity {
  private static boolean own(Uri u){return "https".equals(u.getScheme())&&"appassets.androidplatform.net".equals(u.getHost());}
  private void handle(JSONObject p)throws JSONException{String id=p.getString("id"),command=p.getString("command");JSONObject data=p.optJSONObject("data");if(data==null)data=new JSONObject();final JSONObject value=data;
   if(command.startsWith("player:")){runOnUiThread(()->{try{if(PlaybackService.instance==null)throw new IOException("Плеер ещё запускается");PlaybackService.instance.command(command.substring(7),value);resolve(id,new JSONObject().put("ok",true));}catch(Exception e){reject(id,e);}});return;}
+  if(command.equals("haptic")){runOnUiThread(()->{
+   web.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+   resolve(id,new JSONObject());
+  });return;}
   if(command.equals("route")){runOnUiThread(()->{routes();resolve(id,new JSONObject());});return;}
   workers.execute(()->{try{JSONObject r=new JSONObject().put("ok",true);switch(command){
    case "getToken":r.put("token",tokens.get());break;

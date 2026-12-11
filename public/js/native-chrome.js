@@ -22,14 +22,17 @@
     var focused=document.activeElement;
     var keyboard=document.documentElement.classList.contains('keyboard-focus')||
       !!(focused&&focused.matches&&focused.matches('input:not([type="checkbox"]):not([type="radio"]),textarea,[contenteditable="true"]'));
-    var blocked=!!document.querySelector('#sheet.on,dialog[open],.confirm-layer.on,#profileMenu.open');
+    var blocked=!!document.querySelector('.startup-splash,#sheet.on,dialog[open],.confirm-layer.on,#profileMenu.open');
     var visible=wanted&&window.innerWidth<900&&(!full||compact)&&!keyboard&&!blocked;
     var selected=document.querySelector('#nav .nb.act');
     var img=document.getElementById('bcov'),title=document.getElementById('bt'),artist=document.getElementById('ba');
     var like=document.getElementById('mblike');
     var track=typeof cur_track==='function'?cur_track():null;
     var state={visible:visible,navigation:!full,title:track&&track.title||title&&title.textContent||'Нет трека',artist:track&&track.artist||artist&&artist.textContent||'',cover:artwork(img)||img&&img.src||'',selected:selected&&selected.dataset.v||'home',liked:!!(like&&like.classList.contains('on')),playing:typeof audio!=='undefined'&&!audio.paused};
-    var album=document.querySelector('.album-page'),albumTitle=album&&album.querySelector('.album-title'),artistPage=document.querySelector('.artist-mobile-page'),artistHead=artistPage&&artistPage.querySelector('.artist-mobile-head');
+    state.hasTrack=!!track;
+    state.tabs=Array.from(document.querySelectorAll?.('#nav .nb:not([hidden])')||[]).map(button=>button.dataset.v);
+    state.tabLabels=typeof getSetting==='function'&&!!getSetting('mobileNavLabels');
+    var album=document.querySelector('.album-page[data-album-id]'),albumTitle=album&&album.querySelector('.album-title'),artistPage=document.querySelector('.artist-mobile-page'),artistHead=artistPage&&artistPage.querySelector('.artist-mobile-head');
     var artistCapable=!!(bridge.albumHeader&&window.innerWidth<900&&artistHead),albumCapable=!!(bridge.albumHeader&&window.innerWidth<900&&album);
     document.documentElement.classList.toggle('native-artist-header',artistCapable);document.documentElement.classList.toggle('native-album-header',albumCapable);
     var collapsed=!!(albumTitle&&albumTitle.getBoundingClientRect().bottom<110),artistCollapsed=!!(artistPage&&artistPage.classList.contains('head-solid'));
@@ -69,6 +72,7 @@
     if(typeof audio!=='undefined')['play','pause','ended'].forEach(function(name){audio.addEventListener(name,schedule);});
     window.addEventListener('ymm-settings-changed',schedule);
     window.addEventListener('ymm-album-changed',schedule);
+    window.addEventListener('ymm-startup-finished',schedule);
     var content=document.getElementById('content');if(content){observer.observe(content,{childList:true,subtree:true});content.addEventListener('scroll',schedule,{passive:true});}
     sync();
   }

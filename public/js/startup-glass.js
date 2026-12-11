@@ -668,7 +668,8 @@
         if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
             return;
         try {
-            if (sessionStorage.getItem("ymm.startup.shown"))
+            const reload = performance.getEntriesByType("navigation")[0]?.type === "reload";
+            if (!reload && sessionStorage.getItem("ymm.startup.shown"))
                 return;
             sessionStorage.setItem("ymm.startup.shown", "1");
         }
@@ -682,18 +683,32 @@
         const canvas = surface.querySelector("canvas");
         const mark = surface.querySelector("img");
         let renderer = null, frame = 0, closed = false, started;
+        let pulsed = false;
+        function pulse() {
+            if (pulsed || closed || document.visibilityState === "hidden") return;
+            pulsed = true;
+            try {
+                if (localStorage.getItem("ymm.setting.playerHaptics") === "0") return;
+                window.ymmIOS?.haptic?.();
+            } catch (_) {}
+        }
+        const cssPulse = setTimeout(() => {
+            if (!overlay.classList.contains("with-shader")) pulse();
+        }, 1040);
         const deadline = setTimeout(finish, 1800);
         function finish() {
             if (closed)
                 return;
             closed = true;
             clearTimeout(deadline);
+            clearTimeout(cssPulse);
             cancelAnimationFrame(frame);
             overlay.classList.add("leaving");
             setTimeout(() => {
                 canvas.removeEventListener("webglcontextlost", fallback);
                 renderer?.dispose();
                 overlay.remove();
+                window.dispatchEvent(new Event("ymm-startup-finished"));
             }, 190);
         }
         function fallback() {
@@ -715,6 +730,7 @@
             }
             renderer.render(frameAt(time, SETTINGS), width, height, Math.min(width, height) / 1.75);
             overlay.classList.add("with-shader");
+            if (time >= SETTINGS.present + 0.18) pulse();
             if (time >= endOf(SETTINGS))
                 finish();
             else

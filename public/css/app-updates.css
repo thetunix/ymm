@@ -10,3 +10,9 @@
 .app-update-apply{padding:9px 13px;border-radius:9px;background:var(--acc);color:#161616;font-weight:700}
 .app-update-close{width:30px;height:30px;flex:none;border-radius:50%;background:#ffffff13;color:inherit;font-size:20px}
 @media(max-width:899px){.app-update-banner{bottom:calc(138px + env(safe-area-inset-bottom))}}
+
+#settingsUpdates .update-notes { display: block; padding-block: 14px; }
+#settingsUpdates .update-notes[hidden] { display: none; }
+.update-notes h3 { margin: 0 0 8px; font-size: 15px; }
+.update-notes ul { margin: 0; padding-inline-start: 18px; color: var(--mut); line-height: 1.45; }
+.update-notes li + li { margin-top: 5px; }

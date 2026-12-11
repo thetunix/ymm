@@ -23,8 +23,25 @@ public final class PlaybackService extends MediaSessionService {
  private long generation=0;
  private final Handler handler=new Handler(Looper.getMainLooper());
  private final Runnable ticker=new Runnable(){public void run(){history.sample(player);broadcast();handler.postDelayed(this,1000);}};
+ private static android.net.Uri alternativeAudio(String value,String id){
+  if(value==null||id==null||!id.matches("[0-9]{1,20}"))return null;
+  String repo="(?:Hazzz895/FckCensorData|fcensor-data/FkCensorData_(?:0[1-9]|[1-9][0-9])|artikl95-source/FckCensorData|d1343243423234/FckCensorData|kotzillac/FckCensorData|S4YN3X/FkCensorData|seuyh/FckCensorDataAdditional)";
+  if(!value.matches("https://raw[.]githubusercontent[.]com/"+repo+"/(?:refs/heads/)?main/tracks/"+id))return null;
+  java.net.HttpURLConnection connection=null;
+  try{
+   connection=(java.net.HttpURLConnection)new java.net.URL(value).openConnection();
+   connection.setInstanceFollowRedirects(false);
+   connection.setRequestMethod("HEAD");
+   connection.setConnectTimeout(2500);connection.setReadTimeout(2500);
+   if(connection.getResponseCode()==200)return android.net.Uri.parse(value);
+  }catch(java.io.IOException ignored){}finally{if(connection!=null)connection.disconnect();}
+  return null;
+ }
  @Override public void onCreate(){super.onCreate();instance=this;api=new YandexApi(this);history=new ListeningHistory(this,api);
-  ResolvingDataSource.Factory sources=new ResolvingDataSource.Factory(new DefaultDataSource.Factory(this,new DefaultHttpDataSource.Factory().setUserAgent("YMM/0.6.9").setAllowCrossProtocolRedirects(false)),spec->{if("ymm".equals(spec.uri.getScheme())){try{return spec.withUri(android.net.Uri.parse(api.stream(spec.uri.getLastPathSegment()).getString("url")));}catch(Exception e){throw new java.io.IOException(e);}}return spec;});
+  ResolvingDataSource.Factory sources=new ResolvingDataSource.Factory(new DefaultDataSource.Factory(this,new DefaultHttpDataSource.Factory().setUserAgent("YMM/0.6.9").setAllowCrossProtocolRedirects(false)),spec->{if("ymm".equals(spec.uri.getScheme())){try{
+   android.net.Uri alternative=alternativeAudio(spec.uri.getQueryParameter("alternative"),spec.uri.getLastPathSegment());
+   if(alternative!=null)return spec.withUri(alternative);
+   return spec.withUri(android.net.Uri.parse(api.stream(spec.uri.getLastPathSegment()).getString("url")));}catch(Exception e){throw new java.io.IOException(e);}}return spec;});
   player=new ExoPlayer.Builder(this).setMediaSourceFactory(new DefaultMediaSourceFactory(sources)).build();player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),true);player.setHandleAudioBecomingNoisy(true);player.setWakeMode(C.WAKE_MODE_NETWORK);
   Intent openApp = new Intent(this, MainActivity.class)
       .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -58,7 +75,8 @@ public final class PlaybackService extends MediaSessionService {
      String historyGroup=data.optString("historyGroup");
      if(historyGroup.matches("[0-9]{17}-[0-9]{10}"))context.putString("ymm.historyGroup",historyGroup);
      List<MediaItem> items=new ArrayList<>();for(int i=0;i<tracks.length();i++){JSONObject t=tracks.getJSONObject(i);String id=t.getString("id"),uri=t.optString("localUri");if(!uri.isEmpty()){java.io.File own=new java.io.File(android.net.Uri.parse(uri).getPath()).getCanonicalFile();if(!"file".equals(android.net.Uri.parse(uri).getScheme())||!own.getPath().startsWith(getFilesDir().getCanonicalPath()+"/audio-"))throw new IllegalArgumentException("Недопустимый локальный файл");}
-      if(uri.isEmpty()){if(!id.matches("[0-9]+"))throw new IllegalArgumentException("Локальный файл ещё не подготовлен");uri="ymm://track/"+id;}
+      if(uri.isEmpty()){if(!id.matches("[0-9]+"))throw new IllegalArgumentException("Локальный файл ещё не подготовлен");uri="ymm://track/"+id;String alternative=t.optString("alternative");
+       if(!alternative.isEmpty())uri=android.net.Uri.parse(uri).buildUpon().appendQueryParameter("alternative",alternative).build().toString();}
       MediaMetadata.Builder metadata=new MediaMetadata.Builder().setExtras(context).setTitle(t.optString("title")).setArtist(t.optString("artist")).setAlbumTitle(t.optString("album"));String cover=t.optString("cover");if(cover.startsWith("https://"))metadata.setArtworkUri(android.net.Uri.parse(cover));
       items.add(new MediaItem.Builder().setMediaId(id).setUri(uri).setMediaMetadata(metadata.build()).build());}
      player.setMediaItems(items,index,Math.max(0,data.optLong("position")));fingerprint=key;player.prepare();
