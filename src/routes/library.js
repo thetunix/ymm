@@ -96,11 +96,11 @@ async function handle(ctx) {
     const byId = new Map((resolved || []).filter(Boolean).map(track => [String(track.id), track]));
     for (const id of real) {
       if (byId.has(String(id))) continue;
-      const replacement = db.replacements[id];
       const cover = db.covers[id] ? "/api/cover/" + encodeURIComponent(id) : null;
       byId.set(String(id), {
         id: String(id),
-        title: db.renames[id] || (replacement && replacement.title) || id,
+        title: db.renames[id] || (/^\d+$/.test(id) ? "Трек #" + id : db.replacements[id]?.title || id),
+        catalogMetadataMissing: true,
         artist: "",
         artistList: [],
         album: "",
