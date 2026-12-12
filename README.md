@@ -4,7 +4,7 @@
 
 Неофициальный клиент Яндекс Музыки для Windows, Android, iOS и Web.
 
-[![Version](https://img.shields.io/badge/version-0.8.2-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
+[![Version](https://img.shields.io/badge/version-0.9.0-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
 
 **[Скачать приложение](https://github.com/thetunix/ymm/releases) · [Сообщить об ошибке](https://github.com/thetunix/ymm/issues) · [Состояние сборок](https://github.com/thetunix/ymm/actions)**
 
@@ -32,6 +32,15 @@
 | Web | Node.js | Запустить сервер из исходного кода |
 
 Android-сборка CI подписывается debug-ключом и предназначена для ручной установки. При несовпадении подписи с установленной версией Android может потребовать её удалить; предварительно сохраните необходимые данные. IPA распространяется без подписи.
+
+## Что нового в 0.9.0
+
+- Сокращён рост потребления памяти при долгом прослушивании «Моей волны». Ограничены очередь уже сыгранных треков и кэши карточек.
+- Добавлены резервные варианты загрузки обложек треков и альбомов.
+- В режиме повтора одного трека на кнопке появляется «1». Кнопка «Следующий трек» продолжает работать.
+- На компьютере при скрытии текста песни обложка с тенью и данные трека располагаются по центру.
+- Улучшен контраст текста песни и кнопок «Моей волны» на светлом фоне.
+- Прокрутка карточки артиста на телефоне больше не открывает его фото.
 
 ## Что нового в 0.8.2
 
@@ -194,11 +203,11 @@ npm start
 
 GitHub Actions проверяет код и собирает Windows, Android и iOS. Публикация выполняется из `main` по условиям release workflow.
 
-Файлы релиза 0.8.2:
+Файлы релиза 0.9.0:
 
-- `YMM-Music-v0.8.2-Rust-Windows-x64-Setup.exe`
-- `YMM-Music-v0.8.2-Android.apk`
-- `YMM-Music-v0.8.2-iOS-arm64-unsigned.ipa`
+- `YMM-Music-v0.9.0-Rust-Windows-x64-Setup.exe`
+- `YMM-Music-v0.9.0-Android.apk`
+- `YMM-Music-v0.9.0-iOS-arm64-unsigned.ipa`
 - `SHA256SUMS.txt`
 
 ## Ресурсы проекта
