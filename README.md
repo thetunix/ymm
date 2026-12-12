@@ -4,7 +4,7 @@
 
 Неофициальный клиент Яндекс Музыки для Windows, Android, iOS и Web.
 
-[![Version](https://img.shields.io/badge/version-0.9.3-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
+[![Version](https://img.shields.io/badge/version-0.9.4-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
 
 **[Скачать приложение](https://github.com/thetunix/ymm/releases) · [Сообщить об ошибке](https://github.com/thetunix/ymm/issues) · [Состояние сборок](https://github.com/thetunix/ymm/actions)**
 
@@ -32,6 +32,12 @@
 | Web | Node.js | Запустить сервер из исходного кода |
 
 Android-сборка CI подписывается debug-ключом и предназначена для ручной установки. При несовпадении подписи с установленной версией Android может потребовать её удалить; предварительно сохраните необходимые данные. IPA распространяется без подписи.
+
+## Что нового в 0.9.4
+
+- Закрытые списки освобождаются из памяти, а очередь продолжает подгружать треки.
+- Ограничен кэш артистов и сокращены выделения памяти при анимации «Моей волны».
+- Уменьшена тень текста песен. На светло-сером однотонном фоне текст тёмный, на размытой обложке белый.
 
 ## Что нового в 0.9.3
 
@@ -217,11 +223,11 @@ npm start
 
 GitHub Actions проверяет код и собирает Windows, Android и iOS. Публикация выполняется из `main` по условиям release workflow.
 
-Файлы релиза 0.9.3:
+Файлы релиза 0.9.4:
 
-- `YMM-Music-v0.9.3-Rust-Windows-x64-Setup.exe`
-- `YMM-Music-v0.9.3-Android.apk`
-- `YMM-Music-v0.9.3-iOS-arm64-unsigned.ipa`
+- `YMM-Music-v0.9.4-Rust-Windows-x64-Setup.exe`
+- `YMM-Music-v0.9.4-Android.apk`
+- `YMM-Music-v0.9.4-iOS-arm64-unsigned.ipa`
 - `SHA256SUMS.txt`
 
 ## Ресурсы проекта
