@@ -56,7 +56,9 @@ for (const [rgb, surface, measured, expected] of [
   ['rgb(172,162,82)', [172,162,82], true, false],
   ['rgb(186,159,136)', [186,168,152], true, false],
   ['rgb(220,204,192)', [220,220,220], true, false],
-  ['rgb(210,210,210)', [222,222,222], false, false],
+  ['rgb(210,204,205)', [210,210,210], true, true],
+  ['rgb(210,210,210)', [210,210,210], false, true],
+  ['rgb(185,185,185)', [185,185,185], true, false],
 ]) {
   track = {id: 4, cover: rgb, title: 'Contrast'};
   context.getMutedPlayerColor = () => surface;
