@@ -38,7 +38,7 @@
   const tracks=await Promise.all(list.map(async t=>{
    const localUri=window.ymmLocalAudio?.has(t.id)?await nativeLocal(t.id):'';
    return {id:String(t.id),title:t.title||'',artist:t.artist||'',album:t.album||'',cover:t.cover||'',localUri,
-    alternative:alternativeCatalog&&!localUri?await directAlternative(t.id):''};
+    alternative:(alternativeCatalog||window.ymmSharedLibrary)&&!localUri&&typeof directAlternative==='function'?await directAlternative(t.id):''};
   }));
   if(state.intent!==intent)return;
   const playlistId=typeof queuePlaylistId==='string'&&!(typeof waveMode!=='undefined'&&waveMode)?queuePlaylistId:'';

@@ -17,7 +17,7 @@ final class BundledUI {
     static func isAlternativeAudio(_ url: URL) -> Bool {
         guard url.scheme == "https", url.host == "raw.githubusercontent.com", url.user == nil,
               url.password == nil, url.port == nil, url.query == nil, url.fragment == nil else { return false }
-        let pattern = #"^/(Hazzz895/FckCensorData|fcensor-data/FkCensorData_(0[1-9]|[1-9][0-9])|(artikl95-source|d1343243423234|kotzillac)/FckCensorData|S4YN3X/FkCensorData|seuyh/FckCensorDataAdditional|thetunix/FkCensorDataYMM)/(refs/heads/)?main/tracks/[0-9]{1,20}$"#
+        let pattern = #"^/(Hazzz895/FckCensorData|fcensor-data/FkCensorData_(0[1-9]|[1-9][0-9])|(artikl95-source|d1343243423234|kotzillac)/FckCensorData|S4YN3X/FkCensorData|seuyh/FckCensorDataAdditional|thetunix/FkCensorDataYMM)/(refs/heads/)?main/tracks/u?[0-9]{1,20}$"#
         return url.path.range(of: pattern, options: .regularExpression) != nil
     }
 

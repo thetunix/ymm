@@ -1192,7 +1192,7 @@ function parseCustomCatalog(value) {
   if (!tracks || typeof tracks !== "object" || Array.isArray(tracks)) return out;
   for (const [rawId, meta] of Object.entries(tracks)) {
     const id = validId(rawId);
-    if (!id || !meta || typeof meta !== "object" || Array.isArray(meta) || out.size >= 30000) continue;
+    if (!id || !meta || typeof meta !== "object" || Array.isArray(meta) || meta.enabled === false || out.size >= 30000) continue;
     const url = allowedAudioUrl("https://raw.githubusercontent.com/thetunix/FkCensorDataYMM/refs/heads/main/tracks/" + id);
     if (!url) continue;
     const duration = Number(meta.durationMs || 0);

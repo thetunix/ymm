@@ -661,8 +661,9 @@ function apiReadTtl(path){
 }
 function clearApiReadCache(){apiReadCache.clear();}
 function cloneApiData(value){try{return JSON.parse(JSON.stringify(value));}catch(_){return value;}}
-function decorateApiData(value,path){
-  const data=cloneApiData(value),local=window.ymmLocalAudio;
+async function decorateApiData(value,path){
+  let data=cloneApiData(value);const local=window.ymmLocalAudio,shared=window.ymmSharedLibrary;
+  if(shared?.relevant(path))data=shared.decorate(data,path,await shared.load());
   if(!local)return data;
   local.decorate(data);
   return window.ymmDirect&&local.appendUploads?local.appendUploads(data,path):data;
@@ -690,7 +691,7 @@ async function jget(path){
 }
 async function jgetTimed(path,ms,raw){
   const {data}=await readApiJson(path,Math.max(1000,Number(ms)||10000),true);
-  return !raw&&window.ymmLocalAudio?window.ymmLocalAudio.decorate(data):data;
+  return raw?data:decorateApiData(data,path);
 }
 async function jaction(path,method,body){
   const opts={method:method||'POST',headers:{}};
@@ -2448,7 +2449,9 @@ function useIOSAudioRelay(){
 const alternativeRelays=new Map();
 function alternativeRelayUrl(id){return alternativeRelays.get(String(id));}
 async function directAlternative(id){
-  if(!usesUncensoredTrack(id)||unavailableAlternatives.has(String(id)))return '';
+  if(unavailableAlternatives.has(String(id)))return '';
+  const shared=await window.ymmSharedLibrary?.audio(id);if(shared)return shared;
+  if(!usesUncensoredTrack(id))return '';
   try{return (await window.ymmUncensored?.findTrack(id))?.url||'';}catch(_){return '';}
 }
 function directStreamKey(id,processed){
