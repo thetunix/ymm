@@ -50,3 +50,20 @@ context.onCoverTap({target:{closest:()=>({})}});assert.equal(glow(),true,'overla
 assert.ok(auraUpdates>0);
 assert.doesNotMatch(source,/fullPlayerColorReady/);
 console.log('background mode: delayed/failed/missing artwork, rapid clicks, refresh, stale callbacks PASS');
+const nearWhite = () => node('full').classList.contains('near-white-lyrics');
+for (const [rgb, surface, measured, expected] of [
+  ['rgb(246,245,241)', [222,222,222], true, true],
+  ['rgb(172,162,82)', [172,162,82], true, false],
+  ['rgb(186,159,136)', [186,168,152], true, false],
+  ['rgb(220,204,192)', [220,220,220], true, false],
+  ['rgb(210,210,210)', [222,222,222], false, false],
+]) {
+  track = {id: 4, cover: rgb, title: 'Contrast'};
+  context.getMutedPlayerColor = () => surface;
+  context.updateNow();
+  assert.equal(nearWhite(), false, 'clear previous contrast while loading');
+  callbacks.shift()(rgb, measured);
+  assert.equal(nearWhite(), expected, rgb);
+}
+const css=fs.readFileSync(require.resolve('../public/css/app.css'),'utf8');
+assert.match(css, /#full\.lyon\.fs-glow-mode\.near-white-lyrics #lyscroll \.ly-line\s*\{\s*color:#19191c/);

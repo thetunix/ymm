@@ -2381,7 +2381,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.1 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.1');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.2 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.2');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
@@ -2786,6 +2786,11 @@ function setFullTitle(text){
 // Cover decoding is asynchronous.  Keep a request counter so a slow image
 // from the previous track cannot repaint the current player's background.
 var fullPlayerColorRequest=0;
+function isNearWhiteLyricsBackground(artworkRgb, surfaceRgb){
+  const darkestChannel=Math.min(...artworkRgb);
+  const channelSpread=Math.max(...artworkRgb)-darkestChannel;
+  return darkestChannel>=210&&channelSpread<=22&&Math.min(...surfaceRgb)>=215;
+}
 function syncFullBackgroundMode(){
   var full=$('full');if(!full)return;
   // The user's mode is synchronous; image decoding only supplies its palette.
@@ -2795,6 +2800,7 @@ function syncFullBackgroundMode(){
 function updateNow(){const t=cur_track();if(!t)return;if(window.ymmLocalAudio)window.ymmLocalAudio.decorate(t);
   refreshPlaybackProgress();
   var playerColorToken=++fullPlayerColorRequest;
+  $('full')?.classList.remove('near-white-lyrics');
   syncFullBackgroundMode();
   applyLySourceForTrack(t.id);
   setTrackCover($('bcov'),t.cover);setBarTitle(t.title);setBarArtists(t);
@@ -2854,6 +2860,7 @@ function updateNow(){const t=cur_track();if(!t)return;if(window.ymmLocalAudio)wi
         full.classList.toggle('light-mobile-player',mobileLuminance>.42);
         full.style.setProperty('--cover-color',fullColor);
         full.classList.toggle('light-player',relativeLuminance>.179);
+        full.classList.toggle('near-white-lyrics',!!wasMeasured&&isNearWhiteLyricsBackground([r,g,b],playerRgb));
         syncFullBackgroundMode();
       }
     });

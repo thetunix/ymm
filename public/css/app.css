@@ -3686,12 +3686,13 @@ body.artist-preview-open{overflow:hidden}
     transition:opacity .28s ease,filter .28s ease,transform .42s cubic-bezier(.22,1,.36,1),visibility 0s!important;
   }
   #full.lyon.lyhide .f-right{display:none!important}
-  #full.light-player.lyon .ly-scroll .ly-line{
-    color:#19191c!important;
-    text-shadow:0 1px 5px rgba(255,255,255,.72)!important;
+  #full.lyon #lyscroll .ly-line{
+    color:#fff!important;
+    text-shadow:0 2px 6px rgba(0,0,0,.85),0 0 16px rgba(0,0,0,.55)!important;
   }
-  #full.lyon:not(.light-player) .ly-scroll .ly-line{
-    text-shadow:0 2px 6px rgba(0,0,0,.65),0 0 16px rgba(0,0,0,.4)!important;
+  #full.lyon.fs-glow-mode.near-white-lyrics #lyscroll .ly-line{
+    color:#19191c!important;
+    text-shadow:none!important;
   }
 }
 .home-stage.bright-wave .home-wave-title,
