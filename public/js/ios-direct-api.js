@@ -7,7 +7,7 @@ function cover(uri, size) {
   if (!uri) return null;
   if (typeof uri === "object") uri = uri.uri || uri.url;
   if (typeof uri !== "string" || !uri.trim()) return null;
-  const value = String(uri).replace("%%", (size || "400x400"));
+  const value = uri.trim().replace("%%", (size || "400x400"));
   if (/^https?:\/\//i.test(value)) return value;
   if (value.startsWith("//")) return "https:" + value;
   return "https://" + value.replace(/^\/+/, "");
@@ -51,8 +51,8 @@ function normTrack(t) {
     isrc: t.isrc || t.isrcCode || "",
     composers: (t.composers || []).map(x => typeof x === "string" ? x : x && x.name).filter(Boolean),
     bpm: t.bpm || "",
-    cover: cover(t.coverUri || album.coverUri),
-    coverHd: cover(t.coverUri || album.coverUri, "1000x1000"),
+    cover: cover(t.coverUri) || cover(album.coverUri) || cover(t.ogImage) || cover(album.ogImage),
+    coverHd: cover(t.coverUri, "1000x1000") || cover(album.coverUri, "1000x1000") || cover(t.ogImage) || cover(album.ogImage),
     durationMs: t.durationMs || 0,
     available: t.available !== false,
     explicit: t.contentWarning === "explicit" || t.explicit === true,
@@ -88,12 +88,13 @@ function normAlbum(a) {
     artistList: (a.artists || []).filter(x => x && x.name).map(x => ({ id: x.id == null ? null : String(x.id), name: x.name })),
     artistId: primaryArtist ? String(primaryArtist.id) : null,
     artistCover: primaryArtist && primaryArtist.cover && primaryArtist.cover.uri ? cover(primaryArtist.cover.uri, "100x100") : null,
-    cover: cover(a.coverUri), trackCount: a.trackCount || 0,
+    cover: cover(a.coverUri) || cover(a.ogImage), trackCount: a.trackCount || 0,
     discCount: a.volumeCount || (Array.isArray(a.volumes) ? a.volumes.length : 0),
     genre: a.genre || "", label: labels.join(", "), copyright: a.copyright || "",
     type: normAlbumType(a),
   };
 }
+
 
 
 
