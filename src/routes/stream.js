@@ -9,6 +9,7 @@ const { db } = require("../store");
 const { log } = require("../log");
 const { streamLocal, streamRemote } = require("../stream");
 const uncensored = require("../uncensored");
+const shared = require("../../public/js/shared-library");
 
 async function handle(ctx) {
   const { req, res, p, s, u } = ctx;
@@ -31,6 +32,12 @@ async function handle(ctx) {
   const rep = db.replacements[id];
   if (rep && rep.enabled !== false) { const f = path.join(cfg.AUDIO_DIR, rep.file); if (fs.existsSync(f)) { log("stream REPLACED", id); streamLocal(req, res, f, rep.ext || path.extname(rep.file)); return true; } }
   if (!s) { send(res, 401, { ok: false, error: "auth" }); return true; }
+
+  const sharedUrl = await shared.audio(id);
+  if (sharedUrl) {
+    try { if (await streamRemote(req, res, sharedUrl, "mp3", { fallbackOnError: true })) return true; } catch (error) { log("shared audio unavailable", id, error.message); }
+  }
+  if (/^u\d{1,20}$/.test(id)) { send(res, 404, { ok: false, error: "shared audio unavailable" }); return true; }
 
   // Optional external catalog. Local user replacements above always have priority.
   // If an alternative file is missing or unavailable, continue with the normal Yandex stream.
