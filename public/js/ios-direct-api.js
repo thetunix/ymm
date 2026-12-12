@@ -1029,6 +1029,7 @@ window.ymmUncensored=(()=>{
 // are accepted. MP3 files are streamed on demand; they are never downloaded to disk.
 const LEGACY_LIST_URL = "https://raw.githubusercontent.com/Hazzz895/FckCensorData/refs/heads/main/list.json";
 const V2_LIST_URL = "https://raw.githubusercontent.com/fcensor-data/FkCensorData/refs/heads/main/list_v2.json";
+const CUSTOM_LIST_URL = "https://raw.githubusercontent.com/thetunix/FkCensorDataYMM/refs/heads/main/custom_tracks.json";
 const CACHE_TTL = 6 * 60 * 60 * 1000;
 const PARTIAL_CACHE_TTL = 5 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 12000;
@@ -1039,6 +1040,7 @@ const LEGACY_PATH = /^\/Hazzz895\/FckCensorData\/(?:refs\/heads\/)?main\/tracks\
 const V2_PATH = /^\/fcensor-data\/FkCensorData_(?:0[1-9]|[1-9]\d)\/(?:refs\/heads\/)?main\/tracks\/\d{1,20}$/;
 const EXTRA_PATH = /^\/(?:artikl95-source\/FckCensorData|d1343243423234\/FckCensorData|kotzillac\/FckCensorData|S4YN3X\/FkCensorData|seuyh\/FckCensorDataAdditional)\/(?:refs\/heads\/)?main\/tracks\/\d{1,20}$/;
 
+const CUSTOM_PATH = /^\/thetunix\/FkCensorDataYMM\/(?:refs\/heads\/)?main\/tracks\/\d{1,20}$/;
 const SUPPLEMENTAL = Object.freeze([
   { repo: "artikl95-source/FckCensorData", id: "107367770", title: "Смокиш", artists: "Lida, Слава КПСС" },
   { repo: "artikl95-source/FckCensorData", id: "111948550", title: "Кики", artists: "Экспайн" },
@@ -1090,7 +1092,7 @@ function allowedAudioUrl(value) {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.hostname !== "raw.githubusercontent.com" ||
         url.username || url.password || url.port || url.search || url.hash) return "";
-    if (!LEGACY_PATH.test(url.pathname) && !V2_PATH.test(url.pathname) && !EXTRA_PATH.test(url.pathname)) return "";
+    if (!LEGACY_PATH.test(url.pathname) && !V2_PATH.test(url.pathname) && !EXTRA_PATH.test(url.pathname) && !CUSTOM_PATH.test(url.pathname)) return "";
     return url.href;
   } catch (_) {
     return "";
@@ -1184,6 +1186,26 @@ function parseSupplementalCatalog(list = SUPPLEMENTAL) {
   return out;
 }
 
+function parseCustomCatalog(value) {
+  const out = new Map();
+  const tracks = value && value.tracks;
+  if (!tracks || typeof tracks !== "object" || Array.isArray(tracks)) return out;
+  for (const [rawId, meta] of Object.entries(tracks)) {
+    const id = validId(rawId);
+    if (!id || !meta || typeof meta !== "object" || Array.isArray(meta) || out.size >= 30000) continue;
+    const url = allowedAudioUrl("https://raw.githubusercontent.com/thetunix/FkCensorDataYMM/refs/heads/main/tracks/" + id);
+    if (!url) continue;
+    const duration = Number(meta.durationMs || 0);
+    out.set(id, {
+      id, url, source: "custom",
+      title: typeof meta.title === "string" ? meta.title.slice(0, 320) : "",
+      artists: typeof meta.artists === "string" ? meta.artists.slice(0, 320) : "",
+      durationMs: Number.isFinite(duration) && duration > 0 && duration <= 86400000 ? Math.round(duration) : 0
+    });
+  }
+  return out;
+}
+
 async function fetchJson(url) {
   const response = await fetch(url, {
     headers: { Accept: "application/json" },
@@ -1221,32 +1243,37 @@ async function loadCatalog(force = false) {
   lastAttempt = now;
 
   pending = (async () => {
-    const [legacyResult, v2Result] = await Promise.allSettled([
+    const [legacyResult, v2Result, customResult] = await Promise.allSettled([
       fetchJson(LEGACY_LIST_URL),
-      fetchJson(V2_LIST_URL)
+      fetchJson(V2_LIST_URL),
+      fetchJson(CUSTOM_LIST_URL)
     ]);
     const legacy = legacyResult.status === "fulfilled" ? parseLegacyCatalog(legacyResult.value) : new Map();
     const v2 = v2Result.status === "fulfilled" ? parseV2Catalog(v2Result.value) : new Map();
     const supplemental = parseSupplementalCatalog();
+    const custom = customResult.status === "fulfilled" ? parseCustomCatalog(customResult.value) : new Map(cache ? [...cache.entries].filter(([, record]) => record.source === "custom") : []);
     const entries = new Map(legacy);
     for (const [id, record] of v2) entries.set(id, record);
     for (const [id, record] of supplemental) if (!entries.has(id)) entries.set(id, record);
 
+    for (const [id, record] of custom) entries.set(id, { ...entries.get(id), ...record });
+
     if (!entries.size) {
       if (cache) return cache;
-      const errors = [legacyResult, v2Result]
+      const errors = [legacyResult, v2Result, customResult]
         .filter(result => result.status === "rejected")
         .map(result => result.reason && result.reason.message || "источник недоступен");
       throw new Error(errors.join("; ") || "Каталог пуст");
     }
 
-    const partial = legacyResult.status !== "fulfilled" || v2Result.status !== "fulfilled";
+    const partial = legacyResult.status !== "fulfilled" || v2Result.status !== "fulfilled" || customResult.status !== "fulfilled";
     cache = {
       entries,
       count: entries.size,
       legacyCount: legacy.size,
       v2Count: v2.size,
       supplementalCount: supplemental.size,
+      customCount: custom.size,
       updated: Date.now(),
       partial
     };
@@ -1268,6 +1295,7 @@ return {
   parseLegacyCatalog,
   parseV2Catalog,
   parseSupplementalCatalog,
+  parseCustomCatalog,
   allowedAudioUrl
 };
 

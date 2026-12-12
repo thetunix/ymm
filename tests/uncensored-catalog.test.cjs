@@ -6,6 +6,8 @@ const {
   parseLegacyCatalog,
   parseV2Catalog,
   parseSupplementalCatalog,
+  parseCustomCatalog,
+  loadCatalog,
   allowedAudioUrl
 } = require("../src/uncensored");
 
@@ -83,4 +85,26 @@ test("track availability checks only one authenticated catalog entry", async () 
   assert.deepEqual(await check("123", {}), [200, true]);
   assert.deepEqual(await check("124", {}), [200, false]);
   assert.deepEqual(lookedUp, ["123", "124"]);
+});
+
+test("custom catalog restricts audio to own repository and overrides upstream IDs", async () => {
+  const custom = { tracks: { "123": { title: "Better recording", url: "https://evil.example/x" }, "456": {}, "../oops": {} } };
+  const parsed = parseCustomCatalog(custom);
+  assert.deepEqual([...parsed.keys()], ["123", "456"]);
+  assert.equal(parsed.get("123").url, "https://raw.githubusercontent.com/thetunix/FkCensorDataYMM/refs/heads/main/tracks/123");
+  assert.equal(allowedAudioUrl(parsed.get("123").url), parsed.get("123").url);
+  const oldFetch = global.fetch;
+  global.fetch = async url => new Response(JSON.stringify(
+    url.includes("custom_tracks.json") ? custom :
+    url.includes("list_v2.json") ? { sources: [{ tracksStorages: [{
+      urlTemplate: "raw.githubusercontent.com/fcensor-data/FkCensorData_01/refs/heads/main/tracks/%%",
+      trackIds: ["123", "789"]
+    }] }] } : { tracks: {} }
+  ));
+  try {
+    const catalog = await loadCatalog(true);
+    assert.equal(catalog.entries.get("123").source, "custom");
+    assert.equal(catalog.entries.get("456").source, "custom");
+    assert.equal(catalog.entries.get("789").source, "v2");
+  } finally { global.fetch = oldFetch; }
 });
