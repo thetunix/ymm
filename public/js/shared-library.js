@@ -63,7 +63,10 @@
     if(data.ok!==false){
       if(p==='/api/uploaded')data.items=merge(data.items,items);
       if(p==='/api/mytracks'){
-        const replacements=[...c.tracks.values()].filter(t=>/^\d+$/.test(t.id)).map(t=>({id:t.id,title:c.renames.get(t.id)||t.title||t.id,artist:t.artist,durationMs:t.durationMs,available:t.enabled,sharedReplacement:true,replaced:true,replacementEnabled:t.enabled}));
+        const replacements=[...c.tracks.values()].filter(t=>/^\d+$/.test(t.id)).map(t=>({
+          id:t.id,title:'Трек #'+t.id,artist:'',durationMs:t.durationMs,available:t.enabled,
+          sharedReplacement:true,replaced:true,replacementEnabled:t.enabled,catalogMetadataMissing:true
+        }));
         data.items=merge(data.items,replacements);
       }
       if(p==='/api/searchall')data.tracks=merge(data.tracks,search());

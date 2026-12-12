@@ -1661,13 +1661,44 @@ function likedFilterMatch(t,mode){if(!mode||mode==='all')return true;const g=Str
 function setLikedFilter(mode,button){window._likedFilter=mode;document.querySelectorAll('.liked-filters button').forEach(b=>b.classList.toggle('active',b===button));filterLiked($('likedSearch')?$('likedSearch').value:'');}
 function filterLiked(value){const q=String(value||'').trim().toLocaleLowerCase('ru').replace(/ё/g,'е'),all=window._liked||[],mode=window._likedFilter||'all';const items=all.filter(t=>(!q||likedSearchText(t).includes(q))&&likedFilterMatch(t,mode));items._historyPlaylistId=likedPlaylistMeta()?.id;items._queuePager=all._queuePager;if(!q&&mode==='all')items._queueAll=all._queueAll;window._plq=items;const result=$('likedResult'),clear=$('likedClear'),total=Number(window._likedTotal)||all.length;if(result)result.textContent=(q||mode!=='all'?'Найдено среди загруженных: '+items.length:'Загружено '+all.length+' из '+total);if(clear)clear.classList.toggle('show',!!q);const list=$('lst');if(list){renderLikedTracks(list,items);if((q||mode!=='all')&&!items.length)list.innerHTML='<div class="empty liked-empty">В загруженной части совпадений пока нет</div>';if(window._likedPageState)window._likedPageState.arm();}}
 function clearLikedSearch(){const input=$('likedSearch');if(!input)return;input.value='';filterLiked('');input.focus();}
+async function loadReplacementMetadata(rows,isCurrent){
+  const ids=[...new Set(rows.filter(track=>track.catalogMetadataMissing&&/^\d+$/.test(track.id)).map(track=>String(track.id)))];
+  const catalog=new Map();
+  for(let offset=0;offset<ids.length&&isCurrent();offset+=50){
+    try{
+      const data=await jget('/api/tracks?ids='+encodeURIComponent(ids.slice(offset,offset+50).join(',')));
+      for(const track of data.items||[]){
+        if(track?.title)catalog.set(String(track.id),track);
+      }
+    }catch(_){
+      // A catalog outage must not hide a playable replacement.
+    }
+  }
+  return rows.map(row=>{
+    const track=row.catalogMetadataMissing&&catalog.get(String(row.id));
+    if(!track)return row;
+    const merged={...row,...track,id:row.id,catalogMetadataMissing:false,
+      available:(row.replaced&&row.replacementEnabled!==false)||track.available,
+      replaced:row.replaced,replacementEnabled:row.replacementEnabled};
+    if(row.renamed)merged.title=row.title;
+    if(row.customCover){merged.cover=row.cover;merged.coverHd=row.coverHd;}
+    return merged;
+  });
+}
 async function showMyTracks(){
   setActive('mytracks');const c=$('content');c.innerHTML='<div class="spin"></div>';
+  const loading=c.firstElementChild,routeHash=location.hash;
+  const isCurrent=()=>loading.isConnected&&location.hash===routeHash;
   try{const loaded=await Promise.all([jget('/api/mytracks'),jget('/api/uploaded')]),d=loaded[0]||{},up=loaded[1]||{},ct=d.counts||{};
+    if(!isCurrent())return;
     const local=window.ymmLocalAudio;
-    if(local&&local.hydrate)try{await local.hydrate(async function(ids){const data=await jgetTimed('/api/tracks?ids='+encodeURIComponent(ids.join(',')),15000,true);return data.items||[];});}catch(e){toast('Данные каталога пока не загрузились. Локальные файлы сохранены.','error');}
+    if(local&&local.hydrate)try{await local.hydrate(async function(ids){const data=await jgetTimed('/api/tracks?ids='+encodeURIComponent(ids.join(',')),15000,true);return data.items||[];});}catch(e){if(isCurrent())toast('Данные каталога пока не загрузились. Локальные файлы сохранены.','error');}
     const localItems=local?local.list():[],localCounts=local?local.counts():{},localIds=new Set(localItems.map(function(t){return String(t.id);}));
-    const replacements=(d.items||[]).filter(function(t){return !t.uploaded&&!localIds.has(String(t.id));}).concat(localItems.filter(t=>!t.uploaded)),replacementCount=replacements.filter(function(t){return !!(t&&t.replaced);}).length,uploads=(up.items||[]).filter(t=>t&&!localIds.has(String(t.id))).concat(localItems.filter(t=>t.uploaded));
+    const rows=(d.items||[]).filter(t=>t&&!t.uploaded&&!localIds.has(String(t.id))).concat(localItems.filter(t=>!t.uploaded));
+    const replacements=await loadReplacementMetadata(rows,isCurrent);
+    if(!isCurrent())return;
+    const replacementCount=replacements.filter(t=>t.replaced).length;
+    const uploads=(up.items||[]).filter(t=>t&&!localIds.has(String(t.id))).concat(localItems.filter(t=>t.uploaded));
     let h='<div class="mytracks-page"><h1 class="pt">Мои замены</h1>';
     h+='<p class="mytracks-stats">Замен: '+replacementCount+' · переименований: '+((ct.renames||0)+(localCounts.renames||0))+' · обложек: '+((ct.covers||0)+(localCounts.covers||0))+(localItems.length?' · на устройстве: '+localItems.length:'')+'</p>';
     h+='<div class="mtbtns">'+
@@ -1679,7 +1710,7 @@ async function showMyTracks(){
     c.innerHTML=h;paintIcons(c);
     if(replacements.length)renderTracks($('replacementList'),replacements);else $('replacementList').innerHTML='<div class="empty">Замен пока нет</div>';
     if(uploads.length)renderTracks($('uploadedList'),uploads);else $('uploadedList').innerHTML='<div class="empty">Загруженных треков пока нет</div>';
-  }catch(e){c.innerHTML='<div class="empty">Ошибка</div>';}
+  }catch(e){if(isCurrent())c.innerHTML='<div class="empty">Ошибка</div>';}
 }
 async function showPlaylists(){
   setActive('playlists');const c=$('content');c.innerHTML='<div class="spin"></div>';
@@ -2381,7 +2412,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.2 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.2');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.3 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.3');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
