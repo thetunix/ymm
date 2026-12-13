@@ -37,12 +37,14 @@ async function handle(ctx) {
 
   if (p === "/api/img" && req.method === "GET") {
     const raw = u.searchParams.get("u") || "";
-    if (!/^https:\/\/[a-z0-9.-]*yandex\.(net|ru)\//i.test(raw)) { send(res, 400, "bad url"); return true; }
+    const sharedCover = /^https:\/\/raw\.githubusercontent\.com\/thetunix\/FkCensorDataYMM\/(?:refs\/heads\/)?main\/covers\/u?\d{1,20}\.(?:png|jpe?g|webp)$/.test(raw);
+    if (!sharedCover && !/^https:\/\/[a-z0-9.-]*yandex\.(net|ru)\//i.test(raw)) { send(res, 400, "bad url"); return true; }
     try {
-      const up = await fetch(raw);
+      const up = await fetch(raw, sharedCover ? { redirect: "error", signal: AbortSignal.timeout(12000) } : undefined);
+      if (sharedCover && (!/^image\/(?:png|jpeg|webp)(?:;|$)/i.test(up.headers.get("content-type") || "") && !/^application\/octet-stream(?:;|$)/i.test(up.headers.get("content-type") || ""))) { send(res, 502, "bad image type"); return true; }
       if (!up.ok) { send(res, 502, "upstream"); return true; }
       const buf = Buffer.from(await up.arrayBuffer());
-      send(res, 200, buf, { "Content-Type": up.headers.get("content-type") || "image/jpeg", "Cache-Control": "public, max-age=86400", "Access-Control-Allow-Origin": "*" });
+      send(res, 200, buf, { "Content-Type": sharedCover ? imgType(raw.slice(raw.lastIndexOf("."))) : (up.headers.get("content-type") || "image/jpeg"), "Cache-Control": "public, max-age=86400", "Access-Control-Allow-Origin": "*" });
     } catch (e) { send(res, 502, "img fail"); }
     return true;
   }

@@ -8,9 +8,9 @@ test("shared catalog safely merges uploads, audio and names",()=>{
  assert.equal(c.tracks.get("456").enabled,false);
  assert.equal(c.uploads.get("u100").cover,"https://raw.githubusercontent.com/thetunix/FkCensorDataYMM/refs/heads/main/covers/u100.jpg");
  const data=shared.decorate({ok:true,tracks:[{id:"123",title:"Old",durationMs:10}]},'/api/searchall?q=artist',c);
- assert.equal(data.tracks[0].title,"New title");
- assert.equal(data.tracks[0].sharedReplacement,true);
- assert.equal(data.tracks[1].id,"u100");
+ assert.equal(data.tracks[0].id,"u100");
+ assert.equal(data.tracks[1].title,"New title");
+ assert.equal(data.tracks[1].sharedReplacement,true);
  assert.equal(shared.decorate({ok:false},'/api/track?id=u100',c).track.id,"u100");
  assert.equal(shared.decorate({ok:true,items:[]},'/api/artist/tracks?id=42&page=0',c).items.length,1);
 });
@@ -45,4 +45,23 @@ test("replacement cards resolve catalog metadata by ID and survive failed lookup
  assert.equal(result[1].replacementEnabled,false);
  assert.equal(result[50].title,"Трек #51");
  assert.equal(result[50].available,true);
+});
+
+test("shared uploads match either search order and remain visible in artist previews",()=>{
+ const id="u234428085768458";
+ const c=shared.parse({tracks:{[id]:{enabled:true}},uploads:{[id]:{title:"12",artistName:"MORGENSHTERN",artists:[{id:"5781113",name:"MORGENSHTERN"}]}}});
+ const upstream=Array.from({length:20},(_,i)=>({id:String(i+1),title:"Original "+i,durationMs:1000}));
+ for(const q of ["morgenshtern 12","12 MORGENSHTERN","  MORGENSHTERN   12  "]){
+   assert.equal(shared.decorate({ok:true,tracks:upstream.slice()},"/api/searchall?q="+encodeURIComponent(q),c).tracks[0].id,id);
+   assert.equal(shared.decorate({ok:true,items:upstream.slice()},"/api/search?type=track&page=0&q="+encodeURIComponent(q),c).items[0].id,id);
+ }
+ assert.equal(shared.decorate({ok:true,tracks:[]},"/api/searchall?q=12+unknown",c).tracks.length,0);
+ const artist=shared.decorate({ok:true,info:{popularTracks:upstream.slice()}},"/api/artist?id=5781113",c);
+ assert.equal(artist.info.popularTracks.slice(0,5)[0].id,id);
+ assert.equal(artist.info.popularTracks.length,21);
+ const first=shared.decorate({ok:true,items:upstream.slice(),hasMore:true},"/api/artist/tracks?id=5781113&page=0",c);
+ assert.equal(first.items[0].id,id);
+ assert.equal(first.nextOffset,20);
+ assert.equal(shared.decorate({ok:true,items:upstream.slice(),nextOffset:40},"/api/artist/tracks?id=5781113&page=1",c).items.length,20);
+ assert.equal(shared.decorate({ok:true,info:{popularTracks:[]}},"/api/artist?id=1",c).info.popularTracks.length,0);
 });

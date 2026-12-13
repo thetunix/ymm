@@ -36,7 +36,7 @@
     if(pending)return pending;
     pending=(async()=>{
       try{
-        const response=await fetch(base+'custom_tracks.json',{redirect:'error',signal:AbortSignal.timeout(3500),headers:{Accept:'application/json'}});
+        const response=await fetch(base+'custom_tracks.json',{redirect:'error',signal:AbortSignal.timeout(12000),cache:'no-cache',headers:{Accept:'application/json'}});
         if(!response.ok)throw Error('HTTP '+response.status);
         if(Number(response.headers.get('content-length')||0)>2097152)throw Error('catalog size');
         const body=await response.text();
@@ -57,8 +57,17 @@
     const url=new URL(path,'http://localhost'),p=url.pathname,id=url.searchParams.get('id')||'';
     const items=[...c.uploads.values()];
     const merge=(existing,extra)=>{const a=Array.isArray(existing)?existing:[],seen=new Set(a.map(t=>String(t?.id)));return a.concat(extra.filter(t=>!seen.has(String(t.id))).map(t=>({...t})));};
+    const prepend=(existing,extra)=>{const a=Array.isArray(existing)?existing:[],keys=new Set(extra.map(t=>String(t.id)));return extra.map(t=>({...t})).concat(a.filter(t=>!keys.has(String(t?.id))));};
     const getUpload=key=>c.uploads.get(key);
-    const search=()=>{const q=(url.searchParams.get('q')||'').trim().toLowerCase();return q?items.filter(t=>(t.title+' '+t.artist).toLowerCase().includes(q)):[];};
+    const normalize=v=>String(v||'').normalize('NFKC').toLowerCase().replace(/ё/g,'е');
+    const words=v=>normalize(v).split(/\s+/).filter(Boolean);
+    const search=()=>{
+      const q=words(url.searchParams.get('q'));
+      return q.length?items.filter(t=>{
+        const hay=normalize([t.title,t.artist,...t.artistList.map(a=>a.name)].join(' '));
+        return q.every(word=>hay.includes(word));
+      }):[];
+    };
     if((p==='/api/track'||p==='/api/track/info')&&getUpload(id)&&!data.track){data={ok:true,track:{...getUpload(id)},credits:[]};}
     if(data.ok!==false){
       if(p==='/api/uploaded')data.items=merge(data.items,items);
@@ -69,13 +78,17 @@
         }));
         data.items=merge(data.items,replacements);
       }
-      if(p==='/api/searchall')data.tracks=merge(data.tracks,search());
-      if(p==='/api/search'&&(!url.searchParams.get('type')||url.searchParams.get('type')==='track')&&Number(url.searchParams.get('page')||0)===0)data.items=merge(data.items,search());
+      if(p==='/api/searchall')data.tracks=prepend(data.tracks,search());
+      if(p==='/api/search'&&(!url.searchParams.get('type')||url.searchParams.get('type')==='track')&&Number(url.searchParams.get('page')||0)===0)data.items=prepend(data.items,search());
       if(p==='/api/tracks')data.items=merge(data.items,(url.searchParams.get('ids')||'').split(',').map(getUpload).filter(Boolean));
       if(p==='/api/album'&&data.album)data.items=merge(data.items,items.filter(t=>t.albumId===id));
-      const artistItems=()=>items.filter(t=>t.artistList.some(a=>a.id===id));
-      if(p==='/api/artist'&&data.info)data.info.popularTracks=merge(data.info.popularTracks,artistItems());
-      if(p==='/api/artist/tracks'&&Number(url.searchParams.get('page')||0)===0)data.items=merge(data.items,artistItems());
+      const artistItems=()=>items.filter(t=>t.artistList.some(a=>a.id===id)).reverse();
+      if(p==='/api/artist'&&data.info)data.info.popularTracks=prepend(data.info.popularTracks,artistItems());
+      if(p==='/api/artist/tracks'&&Number(url.searchParams.get('page')||0)===0){
+        const original=Array.isArray(data.items)?data.items:[],extra=artistItems();
+        if(extra.length&&data.nextOffset==null)data.nextOffset=original.length;
+        data.items=prepend(original,extra);
+      }
     }
     const seen=new WeakSet();
     function visit(t){
