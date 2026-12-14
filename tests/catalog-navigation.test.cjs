@@ -95,3 +95,34 @@ test('the release tile has a separate album playback action', () => {
   assert.match(html, /class="feed-release-open" onclick="openAlbum/);
   assert.match(html, /class="feed-release-play" onclick="playAlbum/);
 });
+
+test('music selections open actual tracks, skip empty playlists and ignore stale results',async()=>{
+  const header={},tabs={children:[],appendChild(tab){this.children.push(tab);}};
+  const results={lastElementChild:{},querySelector:()=>({})};
+  const page={isConnected:true,querySelector:selector=>({
+    '.selection-playlists':tabs,'.selection-results':results,'.chart-back':header
+  })[selector]};
+  const rendered=[];
+  let finishSlow;
+  const ctx=context({
+    $:()=>({firstElementChild:page}),paintIcons(){},showSearch(){},esc:String,
+    document:{createElement:()=>({setAttribute(){}})},
+    rememberPlaylist:p=>({...p}),
+    jget:async url=>{
+      if(url.includes('type=playlist'))return {items:[1,2,3].map(n=>({id:'42:'+n,title:'List '+n}))};
+      const id=new URL(url,'https://example.org').searchParams.get('id');
+      if(id==='42:1')return {items:[]};
+      if(id==='42:3')return new Promise(resolve=>{finishSlow=resolve;});
+      return {items:[{id:'100'}]};
+    },
+    pagedTrackList(el,data,fetch,options){rendered.push([data.items[0].id,options.historyPlaylistId]);}
+  });
+  vm.runInContext(read('async function showMusicSelection(', 'function openChart('),ctx);
+  await ctx.showMusicSelection({id:'autumn',title:'Осенняя'});
+  assert.deepEqual(rendered,[['100','42:2']]);
+  const slow=tabs.children[2].onclick();
+  await tabs.children[1].onclick();
+  finishSlow({items:[{id:'stale'}]});
+  await slow;
+  assert.deepEqual(rendered,[['100','42:2'],['100','42:2']]);
+});

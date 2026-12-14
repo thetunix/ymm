@@ -1934,20 +1934,73 @@ function openLandingItem(key){
 }
 async function showMusicSelection(item){
   const content=$('content');
-  content.innerHTML='<div class="spin"></div>';
-  const loader=content.firstElementChild;
   const queries={autumn:'осень',moods:'по настроению',activities:'для занятий',genres:'музыкальные жанры',epochs:'хиты десятилетий'};
-  try{
-    const data=await jget('/api/search?type=playlist&q='+encodeURIComponent(queries[item.id]||item.title));
-    if(!loader.isConnected)return;
-    const items=(data.items||[]).filter(playlist=>playlist&&/^\d+:\d+$/.test(String(playlist.id)));
-    content.innerHTML='<section class="collection-overview"><header><button aria-label="Назад" onclick="showSearch()">'+svg('back')+'</button><h1>'+esc(item.title)+'</h1></header>'+
-      '<div class="artgrid collection-entities">'+items.map(raw=>{
-        const playlist=rememberPlaylist(raw);
-        return '<button class="card" onclick="openPlaylist(&quot;'+q1(playlist.id)+'&quot;)">'+cardImg(playlist.cover,'library')+'<b>'+esc(playlist.title)+'</b></button>';
-      }).join('')+'</div>'+(items.length?'':'<div class="empty">Подборки пока недоступны</div>')+'</section>';
-    paintIcons(content);content.scrollTop=0;
-  }catch(_){if(loader.isConnected)content.innerHTML='<button class="playpill" onclick="showSearch()">Вернуться к подборкам</button><div class="empty">Не удалось открыть подборку</div>';}
+  const query=encodeURIComponent(queries[item.id]||item.title);
+  content.innerHTML='<section class="search-page music-selection">'+
+    '<header><button class="chart-back" aria-label="Назад"><span class="ic" data-i="back"></span></button>'+
+    '<h1>'+esc(item.title)+'</h1></header>'+
+    '<div class="selection-playlists" aria-label="Плейлисты"></div>'+
+    '<div class="selection-results"><div class="spin"></div></div></section>';
+  const page=content.firstElementChild;
+  const tabs=page.querySelector('.selection-playlists');
+  const results=page.querySelector('.selection-results');
+  page.querySelector('.chart-back').onclick=showSearch;
+  paintIcons(page);
+  content.scrollTop=0;
+  let request=0;
+  function showError(message,retry){
+    results.innerHTML='<div class="empty">'+message+'<br><button class="playpill">Повторить</button></div>';
+    results.querySelector('button').onclick=retry;
+  }
+  async function select(index,initial=false){
+    const token=++request;
+    results.innerHTML='<div class="spin"></div>';
+    const end=initial?Math.min(playlists.length,3):index+1;
+    for(let i=index;i<end;i++){
+      const playlist=playlists[i];
+      const base='/api/playlist?id='+encodeURIComponent(playlist.id);
+      const fetchPage=offset=>jget(base+'&offset='+offset+'&limit=20');
+      let data;
+      try{data=await fetchPage(0);}catch(_){data=null;}
+      if(!page.isConnected||request!==token)return;
+      if(!data?.items?.length)continue;
+      Array.from(tabs.children).forEach((tab,k)=>tab.setAttribute('aria-pressed',String(i===k)));
+      const meta=rememberPlaylist(playlist);
+      meta.count=data.total||data.items.length;
+      meta.cover=meta.cover||data.items[0].cover;
+      results.innerHTML='<button class="selection-open">'+esc(meta.title)+' ›</button><div class="selection-tracks"></div>';
+      results.querySelector('button').onclick=()=>openPlaylist(playlist.id);
+      pagedTrackList(results.lastElementChild,data,fetchPage,{
+        historyPlaylistId:playlist.id,preserveDuplicates:true,
+        loadAll:async()=> (await jget(base)).items||[]
+      });
+      return;
+    }
+    for(const tab of tabs.children)tab.setAttribute('aria-pressed','false');
+    if(initial){
+      let data;
+      try{data=await jget('/api/search?type=track&q='+query);}catch(_){data=null;}
+      if(!page.isConnected||request!==token)return;
+      if(data?.items?.length){
+        results.innerHTML='<h2>Треки по теме</h2><div class="selection-tracks"></div>';
+        renderTracks(results.lastElementChild,data.items);
+        return;
+      }
+    }
+    showError('Не удалось загрузить треки',initial?()=>showMusicSelection(item):()=>select(index));
+  }
+  let data;
+  try{data=await jget('/api/search?type=playlist&q='+query);}catch(_){data=null;}
+  if(!page.isConnected)return;
+  const playlists=(data?.items||[]).filter(p=>p&&/^\d+:\d+$/.test(p.id));
+  playlists.forEach((playlist,index)=>{
+    const tab=document.createElement('button');
+    tab.textContent=playlist.title;
+    tab.setAttribute('aria-pressed','false');
+    tab.onclick=()=>select(index);
+    tabs.appendChild(tab);
+  });
+  await select(0,true);
 }
 function openChart(id){id=id||'russia';setSearchShell(false);setLikedShell(false);history.pushState(null,'','#chart/'+encodeURIComponent(id));renderChart(id);}
 async function renderChart(id){
