@@ -973,8 +973,8 @@ function route(v){
   else showHome();
   if(['liked','saved-albums','saved-artists','dislikes'].includes(v)){setActive('library');return;}
   setActive(['home','search','library','mytracks','playlists','settings'].includes(v)?v:'');}
-function go(v){if($('full')?.classList.contains('sp-lyrics'))closeFull();if(location.hash!=='#'+v)history.pushState(null,'','#'+v);route(v);}
-function router(){if($('full')?.classList.contains('sp-lyrics'))closeFull();var h=decodeURIComponent(location.hash.replace(/^#/,''));var m;
+function go(v){if(location.hash!=='#'+v)history.pushState(null,'','#'+v);route(v);}
+function router(){var h=decodeURIComponent(location.hash.replace(/^#/,''));var m;
   if(m=h.match(/^artist\/(.+)/)){setHomeShell(false);setSearchShell(false);setLikedShell(false);setActive('');renderArtist(m[1]);return;}
   if(m=h.match(/^playlist\/(.+)/)){openPlaylist(m[1]);return;}
   if(m=h.match(/^album\/(.+)/)){setHomeShell(false);setSearchShell(false);setLikedShell(false);setActive('');renderAlbum(m[1]);return;}

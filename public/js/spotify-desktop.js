@@ -321,6 +321,9 @@
     closeFull();
     togglePanel();
   },true);
+  window.addEventListener('popstate',() => {
+    if ($('full').classList.contains('sp-lyrics')) closeFull();
+  });
   desktop.addEventListener('change',syncLayout);
   window.ymmSpotify = {active,layoutAlbum,syncLayout,refreshLibrary,showTrack,onPlayback,syncLike,syncNext,refreshPreview};
   syncLayout();

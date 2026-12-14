@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   interface:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,8 +18,7 @@ jobs:
         if: always()
         run: |
           npm install --prefix "$RUNNER_TEMP/ymm-ui" playwright@1.56.1
-          "$RUNNER_TEMP/ymm-ui/node_modules/.bin/playwright" install chromium
-          NODE_PATH="$RUNNER_TEMP/ymm-ui/node_modules" node tests/spotify-design.browser.cjs
+          CHROMIUM_PATH="$(command -v google-chrome)" NODE_PATH="$RUNNER_TEMP/ymm-ui/node_modules" node tests/spotify-design.browser.cjs
   windows:
     runs-on: windows-latest
     steps:
