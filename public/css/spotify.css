@@ -287,3 +287,76 @@ html.spotify body #app #main.home-mode #content {
   .spotify #bar .bright {gap:4px}
   .spotify #bar .bctr {width:36vw}
 }
+
+.sp-divider,#spRail {display:none}
+@media(min-width:900px) {
+  html.spotify body,html.spotify body:has(#spNow:not([hidden])) {
+    position:relative;
+    grid-template-columns:var(--sp-left,220px) minmax(0,1fr) var(--sp-right,26px);
+  }
+  .spotify .sp-divider {
+    display:block;position:absolute;grid-row:2;inset-block:0;width:8px;
+    z-index:32;cursor:col-resize;touch-action:none;outline:0;
+  }
+  .spotify #spLeftHandle {grid-column:1;right:-8px}
+  .spotify #spRightHandle {grid-column:3;left:-8px}
+  .spotify .sp-divider:is(:hover,:focus-visible,:active)::after {
+    content:"";position:absolute;inset:5px 3px;border-radius:4px;background:#ffffffa8;
+  }
+  .spotify .sp-sizing {user-select:none;cursor:col-resize}
+  .spotify body:has(#spNow[hidden]) #spRightHandle {display:none}
+  .spotify body:has(#spNow[hidden]) #spRail {
+    grid-area:2/3;display:grid;place-items:center;min-height:0;
+    border-radius:8px;background:#151515;padding:0;color:#ddd;font-size:30px;
+  }
+  .spotify body:has(#spNow[hidden]) #spRail:hover {background:#292929;color:white}
+  #spCollapse {display:grid;place-items:center;flex:none;color:#ccc;padding:4px}
+  #spHideNow svg,#spCollapse[aria-expanded=false] svg {transform:scaleX(-1)}
+  #spAllLists {padding:0;flex:1}
+  #spLibrary {min-width:0;overflow-x:hidden}
+  .sp-library-title {gap:5px}
+  #spNow header {gap:4px}
+  .sp-compact #spLibrary {padding:12px 0;scrollbar-width:none}
+  .sp-compact #spLibrary :is(#spAllLists,.sp-types,#spFilter,.sp-list>span:last-child) {display:none}
+  .sp-compact .sp-library-title {flex-direction:column;gap:14px}
+  .sp-compact #spLibrary .sp-list {justify-content:center;padding:6px 0}
+  .sp-compact #spLoad {font-size:11px;padding:8px 0}
+  html.ymm-window-glass {
+    --glass-face:linear-gradient(135deg,#ffffff15,transparent 35%,#ffffff05 75%,#ffffff0d),
+      color-mix(in srgb,#080c16 var(--window-tint),transparent);
+    --glass-edge:inset 0 1px 0 #ffffff60,inset 1px 0 0 #ffffff20,inset 0 -1px 0 #ffffff23,
+      inset -1px 0 0 #ffffff16,0 6px 22px #0003;
+    background:transparent!important;
+  }
+  html.ymm-window-glass body {
+    background:radial-gradient(ellipse at 4% 2%,#247e9b91,transparent 50%),
+      radial-gradient(ellipse at 75% 92%,#72558caa,transparent 56%),#060b1690!important;
+  }
+  html.ymm-window-glass:not(.ymm-full-translucent) body {background-color:#10141e!important}
+  html.ymm-window-glass body #app :is(#side,#main),
+  html.ymm-window-glass body #mobile-dock #bar,
+  html.ymm-window-glass body :is(#spNow,#spRail,#profileMenu,#sheet,.settings-section) {
+    background:var(--glass-face)!important;border-radius:18px!important;
+    box-shadow:var(--glass-edge)!important;border:0!important;
+    backdrop-filter:blur(var(--window-blur)) saturate(155%);
+  }
+  @supports (backdrop-filter:url("#ymmGlassEdge")) {
+    html.ymm-window-glass body #app :is(#side,#main),
+    html.ymm-window-glass body :is(#spNow,#bar) {
+      backdrop-filter:url("#ymmGlassEdge") blur(var(--window-blur)) saturate(155%);
+    }
+  }
+  html.ymm-window-glass body #app #main #content,
+  html.ymm-window-glass body #app #main.home-mode #content,
+  html.ymm-window-glass body #app #main #content :is(.album-page,.album-tracklist,.search-page,.collection-page,.art-cols) {
+    background:transparent!important;
+  }
+  html.ymm-window-glass :is(.sp-quick,.sp-block:not(#spPreview),#searchbox,#spFilter,.sp-types button,.setting-select) {
+    background:#ffffff12;box-shadow:inset 0 1px #ffffff38,inset 0 -1px #ffffff0f;
+  }
+  html.ymm-window-glass .setting-select option {background:#171923;color:white}
+  html.ymm-window-glass .sp-quick:hover {background:#ffffff28}
+  html.ymm-window-glass #spLibrary {border-radius:inherit}
+}
+html:not(.ymm-window-glass) [data-setting-key="windowGlassBlur"],
+html:not(.ymm-window-glass) [data-setting-key="windowGlassTint"] {display:none!important}

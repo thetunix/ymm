@@ -210,7 +210,7 @@ try{var storedAudioSink=localStorage.getItem('ymm.audioSink');if(storedAudioSink
 const SET_PREFIX='ymm.setting.';
 const SET_DEFAULTS={
   fblur:18,fbright:82,fopacity:86,fdim:36,fsat:150,fmove:18,fzoom:118,fradius:10,fanim:1,
-  flygap:80,fplayerscale:100,lyvertical:-4,lyfont:48,lyfontscale:100,lyactivescale:115,lywrap:100,lylinegap:18,lylinespacing:100,lyinactive:10,lysmooth:450,desktopLyrics:1,desktopBarStyle:1,desktopMaterial:1,desktopFullTranslucent:1,
+  flygap:80,fplayerscale:100,lyvertical:-4,lyfont:48,lyfontscale:100,lyactivescale:115,lywrap:100,lylinegap:18,lylinespacing:100,lyinactive:10,lysmooth:450,desktopLyrics:1,desktopBarStyle:1,desktopMaterial:1,windowGlassBlur:18,windowGlassTint:55,desktopFullTranslucent:1,
   spotifyDesign:0,dockBlur:28,dockOpacity:64,mobileCover:92,mobileBgBlur:48,mobileBgOpacity:68,mobileBgBrightness:62,mobileBgDim:18,mobileFsMode:0,liquidGlass:0,showBadges:1,showExplicit:1,explicitStyle:1,restorePlayback:1,tabNavigation:1,
   waveScale:90,waveEnergy:60,waveReaction:70,waveCoverColor:1,waveMotion:1,waveLite:0,
   mobileNavLabels:1,mobileNavHome:1,mobileNavSearch:1,mobileNavMytracks:1,mobileNavLibrary:1,mobileNavForyou:1,mobileLibraryLiked:0,playerHaptics:1,audioFade:0,audioFadeMs:800,uncensoredTracks:0
@@ -538,7 +538,7 @@ if(window.ymmDesktop&&window.ymmDesktop.getWindowMaterial){
       if(cur==null){
         setSetting('desktopMaterial',res.material);
       }else{
-        window.ymmDesktop.setWindowMaterial(+cur).catch(function(){});
+        window.ymmDesktop.setWindowMaterial(+cur===3?1:+cur).catch(function(){});
       }
     }
   }).catch(function(){});
@@ -1170,7 +1170,17 @@ function showSettings(){
       '<section class="settings-section design-section" data-settings-category="appearance"><header><span class="ic" data-i="settings"></span><div><h2>Дизайн приложения</h2></div></header>'+
         settingSelect('spotifyDesign','Стиль интерфейса','Главная, коллекция, плеер и навигация',[
           {value:0,label:'YMM'},{value:1,label:'Spotify'}
-        ])+'</section>'+
+        ])+
+        (window.innerWidth>=900?
+        settingSelect('desktopMaterial','Оформление окон','Материал панелей и фона окна на ПК',[
+          {value:3, label:'Liquid Glass'},
+          {value:1, label:'Acrylic (полупрозрачный фон, как в Проводнике Windows 11)'},
+          {value:2, label:'Mica (размытие обоев рабочего стола)'},
+          {value:0, label:'Сплошной чёрный фон (без прозрачности)'}
+        ])+
+        settingSwitch('desktopFullTranslucent','Прозрачность всего фона (включая блоки)','Делает полупрозрачным весь фон приложения (поиск, страницы, боковое меню и плеер), а не только рамку вокруг')+
+        settingRange('windowGlassBlur','Размытие Liquid Glass','Степень размытия фона',4,36,1,' px')+
+        settingRange('windowGlassTint','Затемнение Liquid Glass','Плотность тонировки стекла',30,85,1,' %'):'')+'</section>'+
       '<section class="settings-section" data-settings-category="appearance"><header><span class="ic" data-i="image"></span><div><h2>Fullscreen-обложка</h2><p>Фон и основная обложка текущего трека</p></div></header>'+ 
         '<div class="settings-look-preview" id="settingsLookPreview"><div class="settings-look-art"><div class="settings-look-cover"></div></div><div class="settings-look-meta"><span>ПРЕДПРОСМОТР</span><b>Текущий трек</b><small>Как будут выглядеть обложка и фон</small><i><em></em></i></div></div>'+
         settingRange('fblur','Размытие fullscreen-обложки','Мягкость фоновой обложки',0,200,1,' px')+
@@ -1237,12 +1247,6 @@ function showSettings(){
           {value:1,label:'Новый · цвет обложки и полоска сверху'},
           {value:0,label:'Классический · полоска под кнопками'}
         ]):'')+
-        settingSelect('desktopMaterial','Оформление окон Windows 11','Полупрозрачный фон вокруг блоков приложения и в заголовке',[
-          {value:1, label:'Acrylic (полупрозрачный фон, как в Проводнике Windows 11)'},
-          {value:2, label:'Mica (размытие обоев рабочего стола)'},
-          {value:0, label:'Сплошной чёрный фон (без прозрачности)'}
-        ])+
-        settingSwitch('desktopFullTranslucent','Прозрачность всего фона (включая блоки)','Делает полупрозрачным весь фон приложения (поиск, страницы, боковое меню и плеер), а не только рамку вокруг')+
         (rustDesktop?'':settingSwitch('liquidGlass','Liquid Glass',window.ymmIOS&&window.ymmIOS.nativeGlass?'Системное стекло Apple для нативной нижней панели и уведомлений. Размытие обложки не меняется':'WebGL-преломление нижней панели. Для системного стекла Apple нужна новая IPA на iOS 26 или новее'))+
         zoomSettingsMarkup()+
         dataDirectorySettingsMarkup()+
@@ -3598,6 +3602,9 @@ function applySettings(){
   document.documentElement.classList.toggle('tab-navigation-disabled',!getSetting('tabNavigation'));
   var dMat=getSetting('desktopMaterial');
   if(dMat===undefined||dMat===null)dMat=1;
+  document.documentElement.classList.toggle('ymm-window-glass',dMat===3);
+  de.setProperty('--window-blur',getSetting('windowGlassBlur')+'px');
+  de.setProperty('--window-tint',getSetting('windowGlassTint')+'%');
   var dFull=getSetting('desktopFullTranslucent');
   if(dFull===undefined||dFull===null)dFull=1;
   document.documentElement.classList.toggle('ymm-solid-mode',dMat===0);
@@ -3605,7 +3612,7 @@ function applySettings(){
   document.documentElement.classList.toggle('ymm-mica-mode',dMat===2);
   document.documentElement.classList.toggle('ymm-full-translucent',dMat!==0&&dFull===1);
   if(window.ymmDesktop&&window.ymmDesktop.setWindowMaterial){
-    window.ymmDesktop.setWindowMaterial(dMat).catch(function(){});
+    window.ymmDesktop.setWindowMaterial(dMat===3?1:dMat).catch(function(){});
   }
   syncMobileLiquidGlass();
   applyHomeShaderSettings();

@@ -5,6 +5,96 @@
   const active = () => desktop.matches && document.documentElement.classList.contains('spotify');
   const panel = $('spNow');
   let mounted = false;
+  let lastTrack = null;
+  const left = $('spLeftHandle');
+  const right = $('spRightHandle');
+  const sizes = {
+    library: Number(localStorage.getItem('ymm.libraryWidth')) || 0,
+    now: Number(localStorage.getItem('ymm.nowWidth')) || 0,
+    compact: localStorage.getItem('ymm.libraryCompact') === '1'
+  };
+  const clamp = (n,min,max) => Math.round(Math.max(min,Math.min(n,max)));
+
+  function measurePanels() {
+    if (!mounted) return;
+    const available = document.body.clientWidth - 32 - 382;
+    const minLeft = 188, minRight = 240;
+    const rightSpace = panel.hidden ? 26 : minRight;
+    const library = sizes.compact ? 72 :
+      clamp(sizes.library || Math.min(innerWidth*.21,340),minLeft,Math.min(560,available-rightSpace));
+    const now = panel.hidden ? 26 :
+      clamp(sizes.now || Math.min(innerWidth*.25,420),minRight,Math.min(620,available-library));
+    document.body.style.setProperty('--sp-left',library+'px');
+    document.body.style.setProperty('--sp-right',now+'px');
+    document.body.classList.toggle('sp-compact',sizes.compact);
+    const toggle = $('spCollapse');
+    toggle.title = sizes.compact ? 'Открыть мою медиатеку' : 'Закрыть мою медиатеку';
+    toggle.setAttribute('aria-label',toggle.title);
+    toggle.setAttribute('aria-expanded',String(!sizes.compact));
+    for (const [handle,value,min,max] of [
+      [left,library,72,Math.min(560,available-now)],
+      [right,now,minRight,Math.min(620,available-library)]
+    ]) {
+      handle.setAttribute('aria-valuenow',value);
+      handle.setAttribute('aria-valuemin',min);
+      handle.setAttribute('aria-valuemax',max);
+    }
+  }
+
+  function savePanels() {
+    localStorage.setItem('ymm.libraryWidth',sizes.library);
+    localStorage.setItem('ymm.nowWidth',sizes.now);
+    localStorage.setItem('ymm.libraryCompact',sizes.compact ? '1' : '0');
+  }
+  $('spCollapse').onclick = () => {
+    sizes.compact = !sizes.compact;
+    measurePanels();
+    savePanels();
+  };
+  function bindDivider(handle,key,sign) {
+    let drag;
+    const width = () => Number(handle.getAttribute('aria-valuenow'));
+    function resize(value) {
+      if (key === 'library') sizes.compact = value < 135;
+      if (key !== 'library' || !sizes.compact)
+        sizes[key] = clamp(value,key === 'library' ? 188 : 240,Number(handle.getAttribute('aria-valuemax')));
+      measurePanels();
+    }
+    handle.onpointerdown = event => {
+      if (event.button !== 0 || drag) return;
+      event.preventDefault();
+      drag = {x:event.clientX, width:width(), id:event.pointerId};
+      handle.setPointerCapture(event.pointerId);
+      document.body.classList.add('sp-sizing');
+    };
+    handle.onpointermove = event => {
+      if (drag?.id === event.pointerId) resize(drag.width + sign*(event.clientX-drag.x));
+    };
+    handle.onlostpointercapture = () => {
+      drag = null;
+      document.body.classList.remove('sp-sizing');
+      savePanels();
+    };
+    handle.ondblclick = () => {
+      sizes[key] = 0;
+      if (key === 'library') sizes.compact = false;
+      measurePanels();
+      savePanels();
+    };
+    handle.onkeydown = event => {
+      if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+      event.preventDefault();
+      const step = sign * (event.key === 'ArrowRight' ? 16 : -16);
+      if (event.key === 'Home') resize(0);
+      else if (event.key === 'End') resize(1000);
+      else if (key === 'library' && width() === 188 && step < 0) resize(72);
+      else resize(width() === 72 && step > 0 ? 188 : width()+step);
+      savePanels();
+    };
+  }
+  bindDivider(left,'library',1);
+  bindDivider(right,'now',-1);
+  window.addEventListener('resize',measurePanels);
   let selected = null;
   let playingId = '';
   let libraryRequest = 0;
@@ -38,9 +128,11 @@
       $('spAccount').append($('profileWrap'));
       playingId = String(cur_track()?.id || '');
       layoutAlbum(document.querySelector(".album-page[data-album-id]"));
+      measurePanels();
       refreshLibrary();
     } else {
       ++libraryRequest;
+      document.body.classList.remove('sp-compact');
       closePanel();
       $('full').classList.remove('sp-lyrics');
       $('side').querySelector('.side-scroll').prepend($('brandLogo'));
@@ -62,6 +154,7 @@
       const detail = p === liked ? 'Плейлист' : 'Плейлист · '+p.count+' '+ruPlural(p.count,'трек','трека','треков');
       row.innerHTML = cover+'<span><b>'+esc(p.title)+'</b><small>'+detail+'</small></span>';
       row.title = p.title;
+      row.setAttribute('aria-label',p.title);
       row.onclick = () => {
         closeFull();
         if (p === liked) go('library');
@@ -138,10 +231,12 @@
   $('spLists').onclick = $('spAllLists').onclick = () => navigate('playlists');
 
   function closePanel() {
+    if (selected) lastTrack = selected;
     selected = null;
     preview = [];
     nextKey = '';
     panel.hidden = true;
+    measurePanels();
     $('spToggle').setAttribute('aria-expanded','false');
     $('spToggle').classList.remove('on');
   }
@@ -251,6 +346,7 @@
     if (selected === track) { syncNext(); syncLike(); return; }
     selected = track;
     panel.hidden = false;
+    measurePanels();
     $('spToggle').setAttribute('aria-expanded','true');
     $('spToggle').classList.add('on');
     $('spNowScroll').scrollTop = 0;
@@ -287,7 +383,12 @@
     else toast('Сначала выберите трек');
   }
   $('spToggle').onclick = togglePanel;
-  $('spClose').onclick = closePanel;
+  $('spClose').onclick = $('spHideNow').onclick = closePanel;
+  $('spRail').onclick = () => {
+    const track = cur_track() || lastTrack;
+    if (track) showTrack(track);
+    else toast('Сначала выберите трек');
+  };
   $('spMore').onclick = () => openSheet(selected,$('spMore'));
   $('spQueue').onclick = openQueue;
   $('spLike').onclick = () => likeTrack(selected,!_likes.has(String(selected.id)));

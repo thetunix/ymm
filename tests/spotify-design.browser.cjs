@@ -84,7 +84,30 @@ async function check(browser, width) {
     assert.match(await page.locator('#spTitle').textContent(),/Название трека 1/);
     await page.locator('#spClose').click();
     assert.equal(await page.locator('#spNow').isVisible(),false);
+    await page.locator('#spRail').click();
+    await page.locator('#spNow:not([hidden])').waitFor();
+    await page.locator('#spHideNow').click();
+    await page.locator('#spCollapse').click();
+    assert.equal((await page.locator('#side').boundingBox()).width,72);
+    assert.ok(await page.locator('#spListRows .sp-list').first().isVisible());
+    await page.locator('#spCollapse').click();
+    await page.locator('#spRail').click();
+    for (const [handleId,panelId,delta] of [['spLeftHandle','side',35],['spRightHandle','spNow',-32]]) {
+      const box = await page.locator('#'+handleId).boundingBox();
+      const before = (await page.locator('#'+panelId).boundingBox()).width;
+      await page.mouse.move(box.x+4,box.y+60);
+      await page.mouse.down();
+      await page.mouse.move(box.x+4+delta,box.y+60,{steps:4});
+      await page.mouse.up();
+      assert.ok((await page.locator('#'+panelId).boundingBox()).width > before,handleId);
+    }
+    await page.locator('#spCollapse').click();
     await page.locator('#spSettings').click();
+    await page.locator('[data-setting-key="desktopMaterial"] select').selectOption('3');
+    await page.reload();
+    await page.locator('html.ymm-window-glass .sp-compact #spCollapse').waitFor();
+    assert.equal(await page.locator('[data-setting-key="desktopMaterial"] select').inputValue(),'3');
+    await page.locator('[data-setting-key="desktopMaterial"] select').selectOption('1');
   } else {
     await page.evaluate(() => go('settings'));
   }
