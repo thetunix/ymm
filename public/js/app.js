@@ -211,7 +211,7 @@ const SET_PREFIX='ymm.setting.';
 const SET_DEFAULTS={
   fblur:18,fbright:82,fopacity:86,fdim:36,fsat:150,fmove:18,fzoom:118,fradius:10,fanim:1,
   flygap:80,fplayerscale:100,lyvertical:-4,lyfont:48,lyfontscale:100,lyactivescale:115,lywrap:100,lylinegap:18,lylinespacing:100,lyinactive:10,lysmooth:450,desktopLyrics:1,desktopBarStyle:1,desktopMaterial:1,desktopFullTranslucent:1,
-  dockBlur:28,dockOpacity:64,mobileCover:92,mobileBgBlur:48,mobileBgOpacity:68,mobileBgBrightness:62,mobileBgDim:18,mobileFsMode:0,liquidGlass:0,showBadges:1,showExplicit:1,explicitStyle:1,restorePlayback:1,tabNavigation:1,
+  spotifyDesign:0,dockBlur:28,dockOpacity:64,mobileCover:92,mobileBgBlur:48,mobileBgOpacity:68,mobileBgBrightness:62,mobileBgDim:18,mobileFsMode:0,liquidGlass:0,showBadges:1,showExplicit:1,explicitStyle:1,restorePlayback:1,tabNavigation:1,
   waveScale:90,waveEnergy:60,waveReaction:70,waveCoverColor:1,waveMotion:1,waveLite:0,
   mobileNavLabels:1,mobileNavHome:1,mobileNavSearch:1,mobileNavMytracks:1,mobileNavLibrary:1,mobileNavForyou:1,mobileLibraryLiked:0,playerHaptics:1,audioFade:0,audioFadeMs:800,uncensoredTracks:0
 };
@@ -1166,6 +1166,10 @@ function showSettings(){
       '<button type="button" class="settings-filter" data-settings-filter="app" aria-pressed="false">Приложение</button>'+
     '</div><label class="settings-search"><span class="ic" data-i="search"></span><input id="settingsSearch" type="search" autocomplete="off" placeholder="Найти настройку..." aria-label="Поиск по настройкам"><kbd>Ctrl K</kbd></label></div>'+
     '<div class="settings-grid" id="settingsGrid">'+
+      '<section class="settings-section design-section" data-settings-category="appearance"><header><span class="ic" data-i="settings"></span><div><h2>Дизайн приложения</h2></div></header>'+
+        settingSelect('spotifyDesign','Стиль интерфейса','Главная, коллекция, плеер и навигация',[
+          {value:0,label:'YMM'},{value:1,label:'Spotify'}
+        ])+'</section>'+
       '<section class="settings-section" data-settings-category="appearance"><header><span class="ic" data-i="image"></span><div><h2>Fullscreen-обложка</h2><p>Фон и основная обложка текущего трека</p></div></header>'+ 
         '<div class="settings-look-preview" id="settingsLookPreview"><div class="settings-look-art"><div class="settings-look-cover"></div></div><div class="settings-look-meta"><span>ПРЕДПРОСМОТР</span><b>Текущий трек</b><small>Как будут выглядеть обложка и фон</small><i><em></em></i></div></div>'+
         settingRange('fblur','Размытие fullscreen-обложки','Мягкость фоновой обложки',0,200,1,' px')+
@@ -1638,15 +1642,64 @@ function renderHomeHistory(){
   }
   loadMore();
 }
+function spotifyHome(playlists=[],liked=[],recent=[]){
+  const shortcuts=[
+    ['Моя волна','startHomeWave()','wave'],
+    ['Мне нравится',"go('library')",'heart'],
+    ['История','openHomeHistory()','repeat'],
+    ['Коллекция',"go('playlists')",'library']
+  ];
+  const cards=playlists.filter(p=>p&&p.id).map(rememberPlaylist);
+  for(const p of cards.slice(0,4)){
+    shortcuts.push([p.title,"openPlaylist(this.dataset.id)",'library',p]);
+  }
+  const quick=shortcuts.map(([title,action,icon,p])=>
+    '<button class="sp-quick" data-id="'+esc(p?p.id:'')+'" onclick="'+action+'">'+
+    (p&&p.cover?coverImage(p.cover,albumCoverFallback):'<span class="sp-art sp-'+icon+'">'+svg(icon)+'</span>')+
+    '<b>'+esc(title)+'</b><span class="sp-start">'+svg('play')+'</span></button>').join('');
+  function shelf(title,action,items){
+    if(!items.length)return '';
+    return '<section class="sp-shelf"><h2><button onclick="'+action+'">'+title+'</button></h2><div class="row">'+items.join('')+'</div></section>';
+  }
+  function tracks(title,action,list,key){
+    return shelf(title,action,list.map((t,i)=>
+      '<button class="sp-card" onclick="playQueue(window.'+key+','+i+')">'+
+      '<span class="sp-cover">'+coverImage(t.cover,trackCoverFallback)+'<span class="sp-start">'+svg('play')+'</span></span>'+
+      '<b>'+esc(t.title||'Без названия')+'</b><small>'+esc(t.artist||'')+'</small></button>'));
+  }
+  return '<div class="sp-home"><div class="sp-filters">'+
+    '<button aria-current="page" onclick="go(\'home\')">Все</button>'+
+    '<button onclick="homeSelectFeed(\'personal\')">Для вас</button>'+
+    '<button onclick="homeSelectFeed(\'trends\')">Тренды</button>'+
+    '<button class="sp-tune" aria-label="Настроить волну" title="Настроить волну" onclick="openWaveSettings()">'+svg('settings')+'</button></div>'+
+    '<div class="sp-grid">'+quick+'</div>'+waveSettingsMarkup()+
+    tracks('Недавно слушали','openHomeHistory()',recent,'_homeRecent')+
+    shelf('Ваши плейлисты',"go('playlists')",cards.map(p=>
+      '<div class="card playlist-card" onclick="openPlaylist(this.dataset.id)" data-id="'+esc(p.id)+'">'+cardImg(p.cover,'library')+
+      '<button class="playlist-card-more" onclick="event.stopPropagation();openPlaylistActions(this.parentElement.dataset.id,this)" title="Ещё">'+svg('more')+'</button><b>'+esc(p.title)+'</b><span>'+(Number(p.count)||0)+' треков</span></div>'))+
+    tracks('Мне нравится',"go('library')",liked,'_spLiked')+'</div>';
+}
 async function showHome(){
   setActive('home');const token=++homeViewToken,c=$('content');
+  const spotify=getSetting('spotifyDesign')===1;
+  if(spotify){
+    stopHomeShader();
+    c.innerHTML=spotifyHome();paintIcons(c);c.scrollTop=0;
+  }else{
   c.innerHTML='<div class="home-page"><section class="home-stage" id="homeStage" data-feed="personal"><canvas id="homeShader" aria-hidden="true"></canvas><div class="home-shade"></div><div class="home-version">' + esc(appVersionLabel()) + '</div><div class="home-wave-main"><button class="home-wave-title" onclick="startHomeWave()"><span class="ic" data-i="play"></span><strong>Моя волна</strong></button><button class="home-tune" onclick="openWaveSettings()"><span class="ic" data-i="settings"></span>Настроить</button></div>'+waveSettingsMarkup()+'</section></div>';paintIcons(c);startHomeShader();c.scrollTop=0;
+  }
   const preloadChoice=currentWaveChoice();fetchHomeWave(preloadChoice.id).then(function(d){if(token===homeViewToken&&currentWaveChoice().id===preloadChoice.id){window._homeWave=(d&&d.items)||[];window._homeWaveStation=preloadChoice.id;}}).catch(function(){});
-  const loaded=await Promise.allSettled([feedSoft(jget('/api/playlists?offset=0&limit=8'),7000),feedSoft(jget('/api/library?offset=0&limit=3'),7000),feedSoft(jget('/api/history?offset=0&limit=3'),7000)]);if(token!==homeViewToken)return;const keepWavePicker=!!($('waveSettings')&&$('waveSettings').classList.contains('on'));
+  const loaded=await Promise.allSettled([feedSoft(jget('/api/playlists?offset=0&limit=8'),7000),feedSoft(jget('/api/library?offset=0&limit='+(spotify?10:3)),7000),feedSoft(jget('/api/history?offset=0&limit='+(spotify?10:3)),7000)]);if(token!==homeViewToken)return;const keepWavePicker=!!($('waveSettings')&&$('waveSettings').classList.contains('on'));
   const pls=loaded[0].status==='fulfilled'?(loaded[0].value.items||[]):[],liked=loaded[1].status==='fulfilled'?(loaded[1].value.items||[]):[];
   let recent=loaded[2].status==='fulfilled'?(loaded[2].value.items||[]):[];
   const likedTotal=loaded[1].status==='fulfilled'?(Number(loaded[1].value.total)||liked.length):liked.length;
   window._homeRecent=recent;
+  if(spotify){
+    window._spLiked=liked;
+    c.innerHTML=spotifyHome(pls,liked,recent);paintIcons(c);
+    if(keepWavePicker)openWaveSettings();
+    return;
+  }
   const recArtists=[...new Set(recent.map(t=>t.artist).filter(Boolean))].slice(0,2).join(', ')||'Недавние треки';
   const trendCovers=pls.map(p=>({cover:p.cover})).filter(p=>p.cover).slice(0,3);
   let h='<div class="home-page"><section class="home-stage" id="homeStage" data-feed="personal"><canvas id="homeShader" aria-hidden="true"></canvas><div class="home-shade"></div>'+ 
@@ -3246,7 +3299,7 @@ function attachAudio(a){
   });
 }
 /* setPositionState задаёт iOS реальную длительность трека в Dynamic Island (иначе показывает длину тихого keep-alive лупа) */
-if(desktopPlayer)$('bar').classList.toggle('desktop-bar',getSetting('desktopBarStyle')===1);
+if(desktopPlayer)$('bar').classList.toggle('desktop-bar',getSetting('desktopBarStyle')===1&&getSetting('spotifyDesign')!==1);
 attachAudio(audio);
 function fmtS(s){s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
 function setPP(p){const ic=p?svg('pause'):svg('play');$('bpp').innerHTML=ic;$('fpp').innerHTML=ic;$('mpp').innerHTML=ic;var fm=$('fmpp');if(fm)fm.innerHTML=p?svgBigPause():svgBigPlay();var playButton=$('fmplay');if(playButton)playButton.setAttribute('aria-label',p?'Пауза':'Воспроизвести');var full=$('full');if(full)full.classList.toggle('is-paused',!p);scheduleMobileAura(true);document.querySelectorAll('.qplaying').forEach(el=>el.classList.toggle('paused',!p));markPlaying();}
@@ -3263,14 +3316,14 @@ function paintDesktopProgress(fraction){
   }
 }
 function startDesktopProgress(){
-  if(!desktopPlayer||desktopUiSleeping||desktopProgressFrame||getSetting('desktopBarStyle')!==1)return;
+  if(!desktopPlayer||desktopUiSleeping||desktopProgressFrame||getSetting('desktopBarStyle')!==1||getSetting('spotifyDesign')===1)return;
   function frame(){
     desktopProgressFrame=0;
     if(desktopUiSleeping)return;
     const duration=seekDuration();
     if(!seekInteraction)paintDesktopProgress(duration?Math.min(1,Math.max(0,audio.currentTime/duration)):0);
     // Media time stops advancing during buffering and follows the actual playback rate.
-    if(!audio.paused&&!audio.ended&&getSetting('desktopBarStyle')===1)desktopProgressFrame=requestAnimationFrame(frame);
+    if(!audio.paused&&!audio.ended&&getSetting('desktopBarStyle')===1&&getSetting('spotifyDesign')!==1)desktopProgressFrame=requestAnimationFrame(frame);
   }
   desktopProgressFrame=requestAnimationFrame(frame);
 }
@@ -3469,11 +3522,13 @@ function closeFull(){
 
 function showSoon(title,sub){setActive('');const c=$('content');c.innerHTML='<h1 class="pt">'+esc(title)+'</h1><div class="empty">'+esc(sub||'Раздел в разработке')+'</div>';}
 function applySettings(){
+  const spotify=getSetting('spotifyDesign')===1;
+  document.documentElement.classList.toggle('spotify',spotify);
   applyMobileNavigation();
   syncPlayerAudioFx();
   syncIOSProcessedSource();
   if(desktopPlayer){
-    $('bar').classList.toggle('desktop-bar',getSetting('desktopBarStyle')===1);
+    $('bar').classList.toggle('desktop-bar',getSetting('desktopBarStyle')===1&&getSetting('spotifyDesign')!==1);
     refreshPlaybackProgress();
     if(!audio.paused)startDesktopProgress();
   }
