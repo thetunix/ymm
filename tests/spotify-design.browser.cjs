@@ -101,7 +101,23 @@ async function check(browser, width) {
       await page.mouse.up();
       assert.ok((await page.locator('#'+panelId).boundingBox()).width > before,handleId);
     }
-    await page.locator('#spCollapse').click();
+    const icon = page.locator('#spCollapse svg rect');
+    assert.equal(await icon.evaluate(el => getComputedStyle(el).fill),'none');
+    const side = page.locator('#side');
+    const before = (await side.boundingBox()).width;
+    const divider = page.locator('#spLeftHandle');
+    let bounds = await divider.boundingBox();
+    await page.mouse.move(bounds.x+3,bounds.y+75);
+    await page.mouse.down();
+    await page.mouse.move(bounds.x-37,bounds.y+75,{steps:5});
+    await page.mouse.up();
+    assert.equal((await side.boundingBox()).width,before-40);
+    bounds = await divider.boundingBox();
+    await page.mouse.move(bounds.x+3,bounds.y+75);
+    await page.mouse.down();
+    await page.mouse.move(bounds.x+3-((await side.boundingBox()).width-110),bounds.y+75,{steps:5});
+    await page.mouse.up();
+    assert.equal((await side.boundingBox()).width,72);
     await page.locator('#spSettings').click();
     await page.locator('[data-setting-key="desktopMaterial"] select').selectOption('3');
     await page.reload();

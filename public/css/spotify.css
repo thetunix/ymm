@@ -295,13 +295,13 @@ html.spotify body #app #main.home-mode #content {
     grid-template-columns:var(--sp-left,220px) minmax(0,1fr) var(--sp-right,26px);
   }
   .spotify .sp-divider {
-    display:block;position:absolute;grid-row:2;inset-block:0;width:8px;
-    z-index:32;cursor:col-resize;touch-action:none;outline:0;
+    display:block;position:absolute;grid-row:2;inset-block:0;width:16px;
+    z-index:59;cursor:col-resize;touch-action:none;outline:0;
   }
-  .spotify #spLeftHandle {grid-column:1;right:-8px}
-  .spotify #spRightHandle {grid-column:3;left:-8px}
+  .spotify #spLeftHandle {grid-column:1;right:-12px}
+  .spotify #spRightHandle {grid-column:3;left:-12px}
   .spotify .sp-divider:is(:hover,:focus-visible,:active)::after {
-    content:"";position:absolute;inset:5px 3px;border-radius:4px;background:#ffffffa8;
+    content:"";position:absolute;inset:5px 7px;border-radius:4px;background:#ffffffa8;
   }
   .spotify .sp-sizing {user-select:none;cursor:col-resize}
   .spotify body:has(#spNow[hidden]) #spRightHandle {display:none}
@@ -360,3 +360,16 @@ html.spotify body #app #main.home-mode #content {
 }
 html:not(.ymm-window-glass) [data-setting-key="windowGlassBlur"],
 html:not(.ymm-window-glass) [data-setting-key="windowGlassTint"] {display:none!important}
+
+@media (min-width:900px) {
+  #spCollapse svg,
+  #spHideNow svg,
+  #spToggle svg {
+    display:block;
+    width:20px;
+    height:20px;
+    fill:none;
+    pointer-events:none;
+  }
+  #spAllLists {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}

@@ -13,14 +13,16 @@
     now: Number(localStorage.getItem('ymm.nowWidth')) || 0,
     compact: localStorage.getItem('ymm.libraryCompact') === '1'
   };
+  const compactWidth = 72;
+  const minLeft = 148;
+  const minRight = 240;
   const clamp = (n,min,max) => Math.round(Math.max(min,Math.min(n,max)));
 
   function measurePanels() {
     if (!mounted) return;
     const available = document.body.clientWidth - 32 - 382;
-    const minLeft = 188, minRight = 240;
     const rightSpace = panel.hidden ? 26 : minRight;
-    const library = sizes.compact ? 72 :
+    const library = sizes.compact ? compactWidth :
       clamp(sizes.library || Math.min(innerWidth*.21,340),minLeft,Math.min(560,available-rightSpace));
     const now = panel.hidden ? 26 :
       clamp(sizes.now || Math.min(innerWidth*.25,420),minRight,Math.min(620,available-library));
@@ -32,7 +34,7 @@
     toggle.setAttribute('aria-label',toggle.title);
     toggle.setAttribute('aria-expanded',String(!sizes.compact));
     for (const [handle,value,min,max] of [
-      [left,library,72,Math.min(560,available-now)],
+      [left,library,compactWidth,Math.min(560,available-now)],
       [right,now,minRight,Math.min(620,available-library)]
     ]) {
       handle.setAttribute('aria-valuenow',value);
@@ -55,9 +57,9 @@
     let drag;
     const width = () => Number(handle.getAttribute('aria-valuenow'));
     function resize(value) {
-      if (key === 'library') sizes.compact = value < 135;
+      if (key === 'library') sizes.compact = value < minLeft;
       if (key !== 'library' || !sizes.compact)
-        sizes[key] = clamp(value,key === 'library' ? 188 : 240,Number(handle.getAttribute('aria-valuemax')));
+        sizes[key] = clamp(value,key === 'library' ? minLeft : minRight,Number(handle.getAttribute('aria-valuemax')));
       measurePanels();
     }
     handle.onpointerdown = event => {
@@ -87,8 +89,7 @@
       const step = sign * (event.key === 'ArrowRight' ? 16 : -16);
       if (event.key === 'Home') resize(0);
       else if (event.key === 'End') resize(1000);
-      else if (key === 'library' && width() === 188 && step < 0) resize(72);
-      else resize(width() === 72 && step > 0 ? 188 : width()+step);
+      else resize(key === 'library' && width() === compactWidth && step > 0 ? minLeft : width()+step);
       savePanels();
     };
   }
