@@ -124,7 +124,13 @@ async function check(browser, width) {
     await page.locator('html.ymm-window-glass .sp-compact #spCollapse').waitFor();
     assert.equal(await page.locator('[data-setting-key="desktopMaterial"] select').inputValue(),'3');
     await page.locator('#spCollapse').click();
+    await page.evaluate(() => {
+      queue = [{id:'42',title:'Тестовый трек',artist:'Группа',cover:'/img/heart.png'}];
+      qi = 0;
+      updateNow();
+    });
     await page.locator('#spRail').click();
+    await page.locator('#spNow:not([hidden])').waitFor();
     for (const [handleId,panelId,delta] of [['spLeftHandle','side',-18],['spRightHandle','spNow',-20]]) {
       const separator = page.locator('#'+handleId);
       const box = await separator.boundingBox();
