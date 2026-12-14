@@ -4372,3 +4372,14 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
   .collection-artists img,.collection-artists .ph { width:100%;aspect-ratio:1;border-radius:50%;object-fit:cover; }
   .collection-artists b { display:block;margin-top:8px; }
 }
+
+.music-selection{padding:clamp(12px,2vw,28px)}
+.music-selection header{display:flex;align-items:center;gap:14px}
+.music-selection header .chart-back{flex:0 0 44px}
+.music-selection header h1{font:800 clamp(24px,3vw,36px)/1.15 var(--font-headline);margin:0}
+.selection-playlists{display:flex;gap:8px;overflow-x:auto;padding:16px 0;scrollbar-width:thin}
+.selection-playlists:empty{display:none}
+.selection-playlists button{flex:none;padding:10px 16px;border-radius:24px;background:#ffffff14;color:inherit;font-weight:600;white-space:nowrap}
+.selection-playlists button[aria-pressed=true]{background:#fff;color:#161616}
+.selection-open,.selection-results h2{display:block;text-align:left;font-size:19px;font-weight:700;color:inherit;padding:12px 0;margin:0}
+.selection-open:hover{color:var(--acc)}
