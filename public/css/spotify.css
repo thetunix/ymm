@@ -75,8 +75,8 @@ html.spotify body #app #main.home-mode #content {
 .spotify :is(.tr,.tr .tc,.tcbox,.album-cover,.lcov,.bcover,#bcov,.card:not(.artist-card)>img:not(.round),.search-card-cover) {border-radius:5px}
 .spotify .tr.playing :is(.tt,.num),.spotify .pbtn.on,.spotify .cbtn.on {color:var(--acc)!important}
 .spotify :is(.tr .ar,.card-sub,.ba,.album-sub) {color:var(--mut)}
-.spotify :is(.playbig,.playpill,.album-play,.liked-play) {background:var(--acc)!important;color:#000!important;border-radius:99px}
-.spotify :is(.playbig,.playpill,.album-play):hover {background:#3be477!important}
+.spotify :is(.playbig,.playpill,.liked-play) {background:var(--acc)!important;color:#000!important;border-radius:99px}
+.spotify :is(.playbig,.playpill):hover {background:#3be477!important}
 .spotify :is(#bplay,#full .ovb.big,#full #fmplay) {background:white!important;color:black!important;border-radius:50%}
 .spotify :is(.seek .fill,.mobile-progress-fill) {background:#fff!important}
 .spotify .seek:hover .fill {background:var(--acc)!important}
@@ -84,21 +84,12 @@ html.spotify body #app #main.home-mode #content {
 .spotify #full #fcovGlow {opacity:0}
 .spotify #full .f-cover {border-radius:6px}
 @media(min-width:900px) {
-  html.spotify body {grid-template-columns:clamp(210px,21vw,340px) minmax(0,1fr);grid-template-rows:minmax(0,1fr) 80px;gap:8px}
-  .spotify #side #brandLogo {color:white}
-  .spotify #side #logic {color:var(--acc)}
-  .spotify #side .logo-copy {display:none}
-  .spotify #side #brandLogo::after {content:"YMM";font-size:23px;font-weight:800;letter-spacing:-1px}
-  .spotify #side {grid-row:1;padding:12px;border-radius:8px}
-  .spotify #main {border-radius:8px}
-  .spotify #side .navi {font-size:15px;font-weight:700;color:var(--mut);border-radius:6px;background:none}
-  .spotify #side .navi:is(.act,:hover),.spotify #side .side-liked:hover {color:white;background:#ffffff0d}
-  .spotify #side .navi .ic {color:inherit}
-  .spotify #side .side-liked {border-radius:6px;background:#ffffff08}
-  .spotify #main.home-mode #top {opacity:1;visibility:visible;pointer-events:auto;transform:none;background:#121212}
-  html.spotify body #app #main.home-mode #content {padding-top:64px}
+  html.spotify body {grid-template-columns:clamp(210px,21vw,340px) minmax(0,1fr);grid-template-rows:52px minmax(0,1fr) 80px;gap:8px}
+  .spotify #side {grid-row:2;padding:0;border-radius:8px}
+  .spotify #main {grid-row:2;border-radius:8px}
+  html.spotify body #app #main.home-mode #content {padding-top:0}
   html.spotify body #mobile-dock #bar {
-    grid-column:1/-1;grid-row:2;height:80px!important;background:black!important;
+    grid-column:1/-1;grid-row:3;height:80px!important;background:black!important;
     color:white;border:none!important;border-radius:0!important;box-shadow:none;padding:0 10px;
   }
   .spotify #bar #bplay {width:34px;height:34px;flex:0 0 34px}
@@ -138,4 +129,161 @@ html.spotify body #app #main.home-mode #content {
   .spotify #nav .nb {color:var(--mut)!important}
   .spotify #nav .nb.act {color:white!important;background:none!important}
   .spotify #nav .nb.act .ic {color:inherit!important}
+}
+
+/* Only the icon has a fill. Keep the label outside the hit area's circle. */
+.spotify .album-action.album-play {background:none;color:#fff}
+.spotify .album-action.album-play .album-action-circle {background:var(--acc);color:#000}
+.spotify .album-like.on .album-action-circle {color:var(--acc)}
+:is(#spHeader,#spLibrary,#spProfileLinks,#spNow,#spToggle,#spLoad)[hidden] {display:none!important}
+
+@media(min-width:900px) {
+  html.spotify body:has(#spNow:not([hidden])) {
+    grid-template-columns:clamp(210px,20vw,320px) minmax(0,1fr) clamp(270px,25vw,420px);
+  }
+  .spotify #spHeader {
+    grid-area:1/1/2/-1;display:grid;grid-template-columns:1fr minmax(0,min(58vw,740px)) 1fr;
+    align-items:center;min-width:0;position:relative;z-index:62;
+  }
+  #spBrand #brandLogo {display:flex;align-items:center;gap:10px;font-size:21px;font-weight:800;letter-spacing:-1px}
+  #spBrand #brandLogo::after {content:"YMM"}
+  #spBrand #logic {color:var(--acc);width:32px;height:32px}
+  #spBrand .logo-copy,#spAccount #sidefoot .profile-copy {display:none}
+  #spAccount,#spTools {display:flex;align-items:center;gap:8px;min-width:0}
+  #spAccount {justify-content:flex-end}
+  #spAccount #profileWrap {position:relative}
+  #spAccount #sidefoot {background:#202020;border-radius:50%;padding:5px}
+  #spAccount #profileMenu {left:auto;right:0;top:calc(100% + 10px);bottom:auto;width:220px;box-shadow:0 12px 44px #0009}
+  #spAccount .profile-menu-item {display:block;text-align:left;width:100%;padding:12px}
+  #spHeader #top {
+    position:static;display:flex;align-items:center;flex:1;min-width:0;padding:0;
+    background:none;border:none;backdrop-filter:none;gap:8px;
+  }
+  #spHeader #searchbox {max-width:none;min-width:0;height:44px}
+  #spHeader #q {width:100%;min-width:0;font-size:15px}
+  #spHeader :is(#spHome,#spSettings) {display:grid;place-items:center;background:#202020;width:42px;height:42px;border-radius:50%;flex:none}
+  #spHome svg,#spSettings .ic {width:22px;height:22px}
+  #spHeader :is(#spHome,#spSettings,.rnd):hover {background:#333}
+  .spotify #side>:is(.side-scroll,.side-fixed-footer) {display:none!important}
+  #spLibrary {overflow:auto;padding:16px 10px;scrollbar-width:thin;scrollbar-color:#555 transparent}
+  .sp-library-title,.sp-block-title,#spNow header,#spCredits>div,.sp-track-meta {
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+  }
+  .sp-library-title {padding:0 4px 14px}
+  #spAllLists {font-size:16px;font-weight:700;text-align:left}
+  #spCreate {border-radius:50%;background:#272727;width:34px;height:34px;font-size:20px;flex:none}
+  .sp-types {display:flex;gap:6px;flex-wrap:wrap;padding:0 5px}
+  .sp-types button {border-radius:20px;padding:7px 10px;background:#282828;font-size:12px}
+  .sp-types button:hover,#spCreate:hover {background:#404040}
+  #spFilter {display:block;width:calc(100% - 10px);margin:14px 5px 8px;padding:9px 10px;background:#1e1e1e;border:0;border-radius:5px;color:white;font:inherit;font-size:13px}
+  #spFilter::placeholder {color:#b3b3b3}
+  .sp-list {display:flex;align-items:center;gap:12px;padding:8px;width:100%;border-radius:6px;text-align:left;min-width:0}
+  .sp-list:hover {background:#ffffff12}
+  .sp-list :is(img,.sp-art) {width:46px;height:46px;flex:none;object-fit:cover;border-radius:4px}
+  .sp-list .sp-art:not(.sp-heart) {background:#303030;color:#b3b3b3}
+  .sp-list span:last-child,.sp-track-meta>div,#spCredits>div>div {min-width:0}
+  .sp-list b,.sp-list small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sp-list b {font-weight:600;font-size:14px}
+  .sp-list small,#spCredits small {display:block;font-size:13px;color:#b3b3b3;margin-top:5px}
+  #spLoad {width:100%;padding:12px;color:#ccc}
+  .spotify #main {container-type:inline-size}
+  html.spotify body #app #main:not(.home-mode):not(.artist-mode) #content {padding-top:18px;padding-bottom:24px}
+  html.spotify body #app #main #content:has(>.album-page) {padding:0}
+  .spotify #main .album-page {margin:0;background:#121212}
+  .spotify .album-hero {
+    display:grid;grid-template-columns:clamp(120px,24cqw,232px) minmax(0,1fr);
+    grid-template-rows:1fr auto;align-items:end;gap:20px 24px;min-height:0;
+    padding:clamp(28px,6cqw,80px) 24px 12px;
+    background:linear-gradient(180deg,color-mix(in srgb,var(--albumc) 78%,#292929),color-mix(in srgb,var(--albumc) 42%,#111) calc(100% - 90px),#121212);
+  }
+  .spotify .album-cover-wrap {width:100%;height:auto;aspect-ratio:1}
+  .spotify .album-info {display:contents}
+  .spotify .album-aura {display:none}
+  .spotify .album-info .album-menu-button {top:8px;right:8px}
+  .spotify .album-hero .sp-album-copy {min-width:0;align-self:end}
+  .spotify .album-hero .album-title {margin:6px 0 12px;font-size:clamp(25px,6.6cqw,80px);overflow-wrap:anywhere;line-height:1.04}
+  .spotify .album-hero .album-kind {text-transform:none;color:#fff}
+  .spotify .album-hero .album-sub {margin-top:5px;color:#ddd}
+  .spotify .album-hero .album-actions {grid-column:1/-1;display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0;padding:6px 0}
+  .spotify .album-actions .album-action {padding:0;gap:0;position:relative}
+  .spotify .album-actions .album-action-label {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .spotify .album-actions .album-play {order:-1}
+  .spotify .album-actions .album-action:not(.album-play) .album-action-circle {background:none;width:40px;height:40px}
+  .spotify .album-action:hover .album-action-circle {transform:scale(1.05)}
+  .spotify .album-tracklist {background:#121212;padding:10px 16px}
+  .spotify #bar .bright {gap:8px}
+  .spotify #bar .bright .pbtn {padding:0;flex-shrink:0}
+  .spotify #spNow {
+    grid-column:3;grid-row:2;min-height:0;min-width:0;display:flex;flex-direction:column;
+    background:#121212;border-radius:8px;overflow:hidden;
+  }
+  #spNow header {padding:14px 14px 12px;min-height:54px}
+  #spContext {margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+  #spNow header button,#spShare {padding:0;width:26px;height:28px;display:grid;place-items:center;flex:none;color:#bbb;font-size:24px}
+  #spNow .ic {width:19px;height:19px}
+  #spNowScroll {overflow:auto;overscroll-behavior:contain;padding:0 14px 14px;scrollbar-width:thin;scrollbar-color:#555 transparent}
+  #spArtwork,#spCover {display:block;width:100%;padding:0;aspect-ratio:1;border-radius:7px;object-fit:cover}
+  .sp-track-meta {padding:18px 0 8px;gap:6px}
+  .sp-track-meta>div {margin-right:auto}
+  #spTitle,#spArtist {display:block;text-align:left;padding:0;overflow-wrap:anywhere}
+  #spTitle {font-size:clamp(19px,1.55vw,26px);font-weight:750;letter-spacing:-.6px}
+  #spArtist {font-size:14px;color:#bbb;margin-top:4px}
+  #spLike {width:22px;height:22px;border:2px solid currentColor;border-radius:50%;flex:none;padding:0;display:grid;place-content:center;color:#bbb;font-size:18px}
+  #spLike[aria-pressed=true] {border:none;color:#111;background:var(--acc);font-weight:800;font-size:15px}
+  #spNow button:hover {color:white}
+  #spNow :is(#spTitle,#spArtist,.sp-block-title button):hover {text-decoration:underline}
+  .sp-block {display:block;width:100%;border-radius:8px;margin-top:16px;padding:16px;text-align:left;background:#202020;font-size:14px}
+  #spPreview {background:color-mix(in srgb,var(--sp-tone,#6a7284) 37%,#080808)}
+  #spLines {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;margin-top:14px;white-space:pre-line;font-size:clamp(18px,1.35vw,24px);font-weight:750;letter-spacing:-.4px;line-height:1.28;mask-image:linear-gradient(#000 52%,#0004)}
+  .sp-block-title {flex-wrap:wrap}
+  .sp-block-title button {padding:0;font-size:12px;color:#bbb;font-weight:600}
+  #spCredits>div {margin-top:18px;flex-wrap:wrap;overflow-wrap:anywhere}
+  #spCredits>div>div {flex:1 1 98px}
+  #spCredits b {font-weight:500;line-height:1.4}
+  #spCredits button {font-size:12px;font-weight:700;border-radius:20px;border:1px solid #989898;padding:7px 10px}
+  #spNext {margin-top:12px;font-size:13px;color:#bbb}
+  #spNext .sp-list {padding:4px 0;color:#fff}
+  html.spotify body #full.sp-lyrics.on {
+    position:fixed!important;inset:68px 8px 96px!important;height:auto!important;width:auto!important;
+    background:#343434!important;border-radius:8px!important;overflow:hidden!important;
+  }
+  .spotify #full.sp-lyrics :is(#fullbg,.f-left),.spotify #full.sp-lyrics::before,.spotify #full.sp-lyrics::after {display:none!important}
+  .spotify #full.sp-lyrics .f-top {position:absolute;inset:0 0 auto;z-index:6;background:linear-gradient(#141414,transparent);padding:10px 20px 26px}
+  .spotify #full.sp-lyrics .f-body {display:flex!important;width:100%!important;max-width:none!important;padding:0!important;overflow:hidden!important;justify-content:center!important}
+  .spotify #full.sp-lyrics.lyon .f-right {
+    width:min(72%,1240px)!important;max-width:min(72%,1240px)!important;height:100%!important;
+    padding:0!important;transform:none!important;align-self:center;flex:none;
+  }
+  .spotify #full.sp-lyrics.lyon #lyscroll {
+    padding:0!important;margin:0!important;height:100%!important;overflow:hidden!important;text-align:left;
+    mask-image:linear-gradient(transparent,#000 17%,#000 85%,transparent);
+  }
+  .spotify #full.sp-lyrics.lyon #lyscroll.lyrics-plain {overflow-y:auto!important;padding:12vh 0!important}
+  .spotify #full.sp-lyrics.lyon #lyscroll .ly-line {
+    font:800 clamp(32px,3.8vw,72px)/1.22 var(--font-text)!important;letter-spacing:-.035em!important;
+    text-align:left!important;color:white!important;opacity:.46!important;overflow-wrap:anywhere!important;
+    margin-bottom:clamp(24px,3vw,56px)!important;
+  }
+  .spotify #full.sp-lyrics.lyon #lyscroll :is(.ly-line.line_active,.ly-line:hover),
+  .spotify #full.sp-lyrics.lyon #lyscroll.lyrics-plain .ly-line {opacity:1!important}
+  .spotify body:has(.sp-lyrics.on) #barLyrics {color:var(--acc)}
+  @container (max-width:760px) {
+    .sp-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .sp-home {padding:16px}
+    .sp-quick {gap:7px}
+    .sp-quick img,.sp-quick .sp-art {width:42px;height:42px}
+    .sp-quick b {font-size:13px}
+    .spotify .album-hero {padding-inline:16px;gap:16px}
+  }
+  @container (max-width:470px) {
+    .spotify .album-hero {grid-template-columns:1fr;gap:12px}
+    .spotify .album-cover-wrap {width:50%;max-width:180px}
+    .sp-filters {gap:5px}
+    .sp-filters button {padding:7px 10px}
+  }
+}
+@media(min-width:900px) and (max-width:1080px) {
+  html.spotify body:has(#spNow:not([hidden])) {grid-template-columns:188px minmax(0,1fr) 260px}
+  .spotify #bar .bright {gap:4px}
+  .spotify #bar .bctr {width:36vw}
 }
