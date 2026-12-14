@@ -291,22 +291,29 @@ html.spotify body #app #main.home-mode #content {
 .sp-divider,#spRail {display:none}
 @media(min-width:900px) {
   html.spotify body,html.spotify body:has(#spNow:not([hidden])) {
-    position:relative;
-    grid-template-columns:var(--sp-left,220px) minmax(0,1fr) var(--sp-right,26px);
+    column-gap:0;
+    grid-template-columns:var(--sp-left,220px) 12px minmax(0,1fr) 12px var(--sp-right,26px);
   }
+  .spotify #side {grid-column:1}
+  .spotify #main {grid-column:3}
+  .spotify #spNow {grid-column:5}
   .spotify .sp-divider {
-    display:block;position:absolute;grid-row:2;inset-block:0;width:16px;
-    z-index:59;cursor:col-resize;touch-action:none;outline:0;
+    display:block;position:relative;grid-row:2;min-height:0;
+    cursor:col-resize;touch-action:none;outline:0;
   }
-  .spotify #spLeftHandle {grid-column:1;right:-12px}
-  .spotify #spRightHandle {grid-column:3;left:-12px}
+  .spotify #spLeftHandle {grid-column:2}
+  .spotify #spRightHandle {grid-column:4}
+  .spotify .sp-divider::after {
+    content:"";position:absolute;inset:8px 5px;border-radius:4px;
+    background:#ffffff22;pointer-events:none;
+  }
   .spotify .sp-divider:is(:hover,:focus-visible,:active)::after {
-    content:"";position:absolute;inset:5px 7px;border-radius:4px;background:#ffffffa8;
+    background:#ffffffb0;
   }
   .spotify .sp-sizing {user-select:none;cursor:col-resize}
   .spotify body:has(#spNow[hidden]) #spRightHandle {display:none}
   .spotify body:has(#spNow[hidden]) #spRail {
-    grid-area:2/3;display:grid;place-items:center;min-height:0;
+    grid-area:2/5;display:grid;place-items:center;min-height:0;
     border-radius:8px;background:#151515;padding:0;color:#ddd;font-size:30px;
   }
   .spotify body:has(#spNow[hidden]) #spRail:hover {background:#292929;color:white}
@@ -356,6 +363,10 @@ html.spotify body #app #main.home-mode #content {
   }
   html.ymm-window-glass .setting-select option {background:#171923;color:white}
   html.ymm-window-glass .sp-quick:hover {background:#ffffff28}
+  html.ymm-window-glass body.sp-sizing #app :is(#side,#main),
+  html.ymm-window-glass body.sp-sizing :is(#spNow,#bar) {
+    backdrop-filter:blur(var(--window-blur)) saturate(155%);
+  }
   html.ymm-window-glass #spLibrary {border-radius:inherit}
 }
 html:not(.ymm-window-glass) [data-setting-key="windowGlassBlur"],

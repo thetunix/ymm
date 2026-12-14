@@ -20,7 +20,7 @@
 
   function measurePanels() {
     if (!mounted) return;
-    const available = document.body.clientWidth - 32 - 382;
+    const available = document.body.clientWidth - 40 - 382;
     const rightSpace = panel.hidden ? 26 : minRight;
     const library = sizes.compact ? compactWidth :
       clamp(sizes.library || Math.min(innerWidth*.21,340),minLeft,Math.min(560,available-rightSpace));

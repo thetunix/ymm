@@ -123,6 +123,21 @@ async function check(browser, width) {
     await page.reload();
     await page.locator('html.ymm-window-glass .sp-compact #spCollapse').waitFor();
     assert.equal(await page.locator('[data-setting-key="desktopMaterial"] select').inputValue(),'3');
+    await page.locator('#spCollapse').click();
+    await page.locator('#spRail').click();
+    for (const [handleId,panelId,delta] of [['spLeftHandle','side',-18],['spRightHandle','spNow',-20]]) {
+      const separator = page.locator('#'+handleId);
+      const box = await separator.boundingBox();
+      const before = (await page.locator('#'+panelId).boundingBox()).width;
+      const x = box.x+box.width/2, y = box.y+60;
+      assert.equal(await page.evaluate(({x,y}) => document.elementFromPoint(x,y)?.id,{x,y}),handleId);
+      await page.mouse.move(x,y);
+      await page.mouse.down();
+      await page.mouse.move(x+delta,y,{steps:5});
+      await page.mouse.up();
+      const after = (await page.locator('#'+panelId).boundingBox()).width;
+      assert.ok(panelId === 'side' ? after < before : after > before,'Liquid Glass '+handleId);
+    }
     await page.locator('[data-setting-key="desktopMaterial"] select').selectOption('1');
   } else {
     await page.evaluate(() => go('settings'));
