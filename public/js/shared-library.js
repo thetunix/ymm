@@ -9,8 +9,130 @@
   const valid=id=>/^u?\d{1,20}$/.test(String(id));
   const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
   const text=(v,n=320)=>typeof v==='string'?v.slice(0,n):'';
-  const empty=()=>({tracks:new Map(),uploads:new Map(),renames:new Map(),covers:new Map()});
+  const empty=()=>({albums:new Map(),tracks:new Map(),uploads:new Map(),renames:new Map(),covers:new Map()});
   let cache=null, expires=0, pending=null;
+  const custom=id=>/^a\d{1,20}$/.test(String(id));
+  const position=n=>Number.isSafeInteger(n)&&n>0?n:null;
+  const stamp=a=>Date.parse(a.releaseDate)||Date.parse(String(a.year||''))||0;
+  const newest=(a,b)=>stamp(b)-stamp(a);
+  const own=(a,id)=>a.artistList.some(v=>v.id===id);
+  function releases(c,id){
+    return [...c.albums.values()].filter(a=>own(a,id)).map(({trackIds,...a})=>a);
+  }
+  function parseAlbums(c,raw){
+    for(const [id,m] of Object.entries(obj(raw?.albums)).slice(0,30000)){
+      if(!custom(id)||!text(m?.title).trim())continue;
+      const artistList=(Array.isArray(m.artists)?m.artists:[]).slice(0,30)
+        .filter(a=>/^\d{1,20}$/.test(String(a?.id))&&text(a.name).trim())
+        .map(a=>({id:String(a.id),name:text(a.name)}));
+      const artists=artistList.map(a=>a.name);
+      const date=text(m.releaseDate);
+      const releaseDate=/^\d{4}-\d\d-\d\d$/.test(date)&&Number.isFinite(Date.parse(date))&&
+        new Date(date).toISOString().startsWith(date)?date:'';
+      const cover=/^\.(png|jpe?g|webp)$/.test(text(m.cover))?base+'covers/albums/'+id+m.cover:'';
+      const trackIds=[...new Set((Array.isArray(m.trackIds)?m.trackIds:[]).filter(v=>
+        (typeof v==='string'||Number.isSafeInteger(v))&&valid(v)).map(String))];
+      c.albums.set(id,{id,title:text(m.title),artistList,artists,artist:artists.join(', '),artistId:artistList[0]?.id,
+        type:['album','single','ep','compilation'].includes(m.type)?m.type:'album',releaseDate,
+        year:releaseDate.slice(0,4),cover,coverHd:cover,explicit:!!m.explicit,trackIds,sharedAlbum:true});
+    }
+    const fallback=new Map();
+    for(const t of c.uploads.values()){
+      if(!c.albums.has(t.albumId))continue;
+      if(!fallback.has(t.albumId))fallback.set(t.albumId,[]);
+      fallback.get(t.albumId).push(t);
+    }
+    for(const a of c.albums.values()){
+      const extra=(fallback.get(a.id)||[]).sort(byPosition);
+      a.trackIds=[...new Set(a.trackIds.concat(extra.map(t=>t.id)))];
+      for(const key of a.trackIds){
+        const t=c.uploads.get(key);
+        if(!t||(t.albumId&&t.albumId!==a.id))continue;
+        t.albumId=a.id;t.album=a.title;t.releaseDate=a.releaseDate;t.year=a.year;
+        if(!t.cover)t.cover=t.coverHd=a.cover;
+      }
+    }
+  }
+  const byPosition=(a,b)=>(a.discNumber||1)-(b.discNumber||1)||(a.trackNumber||Infinity)-(b.trackNumber||Infinity);
+  function attachUploads(existing,extra,album){
+    const keys=new Set(extra.map(t=>t.id));
+    const rows=existing.filter(t=>!keys.has(String(t.id))||!t.sharedUpload);
+    // Keep unnumbered legacy uploads at the end. Never reorder original tracks.
+    const positions=new Map();
+    for(const t of extra.sort(byPosition)){
+      if(rows.some(row=>!row.sharedUpload&&String(row.id)===t.id))continue;
+      const row={...t,album:album.title||t.album,cover:t.cover||album.cover,coverHd:t.coverHd||album.coverHd||album.cover};
+      if(!t.trackNumber&&!t.discNumber){rows.push(row);continue;}
+      const disc=t.discNumber||1;
+      const start=rows.findIndex(x=>(x.discNumber||1)>=disc);
+      const end=rows.findIndex(x=>(x.discNumber||1)>disc);
+      const index=Math.max(positions.get(disc)||0,(t.trackNumber||Infinity)-1);
+      const at=start<0?rows.length:Math.min(start+index,end<0?rows.length:end);
+      rows.splice(at,0,row);
+      positions.set(disc,at-(start<0?at:start)+1);
+    }
+    return rows;
+  }
+  async function trackList(c,ids,fetchTracks,local){
+    const keys=ids.filter(k=>/^\d+$/.test(k));
+    const rows=keys.length?await fetchTracks(keys):[];
+    const index=new Map(rows.map(t=>[String(t.id),t]));
+    return ids.map(k=>local(k)||c.uploads.get(k)||index.get(k)).filter(Boolean).map(t=>({...t}));
+  }
+  async function albumView(c,id,fetchTracks){
+    const a=c.albums.get(id);
+    if(!a)return {ok:false,error:'Альбом не найден'};
+    const numeric=a.trackIds.filter(k=>/^\d+$/.test(k)), originals=new Map();
+    for(let i=0;i<numeric.length;i+=50){
+      const ids=numeric.slice(i,i+50);
+      for(const t of await fetchTracks(ids))if(t)originals.set(String(t.id),t);
+    }
+    const items=[];
+    for(const key of a.trackIds){
+      const t=c.uploads.get(key)||originals.get(key);
+      if(!t)continue;
+      const copy={...t,albumId:id,album:a.title};
+      if(!t.sharedUpload)copy.originalAlbumId=t.albumId||'';
+      if(!t.cover||(t.sharedUpload&&!c.covers.has(key)))copy.cover=copy.coverHd=a.cover||t.cover;
+      if(t.sharedUpload){
+        copy.releaseDate=a.releaseDate;copy.year=a.year;
+        copy.albumArtists=a.artists;copy.albumArtist=a.artist;
+      }
+      items.push(copy);
+    }
+    const {trackIds,...album}=a;
+    album.trackCount=items.length;
+    album.totalDurationMs=items.reduce((sum,t)=>sum+(Number(t.durationMs)||0),0);
+    return decorate({ok:true,album,items},'/api/album?id='+id,c);
+  }
+
+  // Upstream sorts by year. Read through the boundary year before slicing,
+  // so releases with different dates in that year stay on stable pages.
+  async function discography(c,id,page,limit,read){
+    const extra=releases(c,id);
+    if(!extra.length)return null;
+    const all=new Map(extra.map(a=>[a.id,a])),offset=page*limit,end=offset+limit;
+    const seenPages=new Set();
+    let more=true,total=0;
+    for(let n=0;more;n++){
+      const data=await read(n);
+      if(!data?.ok)throw Error('Дискография недоступна');
+      const rows=data.items||[];
+      const signature=rows.map(a=>a?.id).join(',');
+      if(signature&&seenPages.has(signature)){more=false;break;}
+      seenPages.add(signature);
+      for(const a of rows)if(a?.id)all.set(String(a.id),a);
+      more=!!data.hasMore;total=data.total||0;
+      if(all.size>end&&rows.length){
+        const boundary=[...all.values()].sort(newest)[end-1];
+        if(String(rows.at(-1).year||'')<String(boundary.year||''))break;
+      }
+      if(n>=999)throw Error('Слишком много страниц дискографии');
+    }
+    const sorted=[...all.values()].sort(newest);
+    return {ok:true,items:sorted.slice(offset,end),offset,nextOffset:Math.min(end,sorted.length),
+      limit,hasMore:more||sorted.length>end,total:more&&total?total+extra.length:sorted.length};
+  }
   function parse(raw){
     const c=empty();
     for(const [id,m] of Object.entries(obj(raw?.tracks)).slice(0,30000)){
@@ -27,8 +149,9 @@
       if(!/^u\d{1,20}$/.test(id)||!m||typeof m!=='object'||!c.tracks.get(id)?.enabled)continue;
       const artists=(Array.isArray(m.artists)?m.artists:[]).slice(0,30).filter(a=>a&&typeof a==='object').map(a=>({id:/^\d{1,20}$/.test(String(a.id))?String(a.id):'',name:text(a.name)}));
       const cover=c.covers.get(id)||'';
-      c.uploads.set(id,{id,title:c.renames.get(id)||text(m.title)||c.tracks.get(id).title||id,artist:text(m.artistName||m.artist)||artists.map(a=>a.name).join(', '),artistList:artists,artistId:artists[0]?.id||null,album:text(m.album)||'Загруженное',albumId:/^\d{1,20}$/.test(String(m.albumId))?String(m.albumId):null,durationMs:Math.max(0,Math.min(86400000,Number(m.durationMs)||c.tracks.get(id).durationMs||0)),explicit:!!m.explicit,cover,coverHd:cover,available:true,uploaded:true,sharedUpload:true});
+      c.uploads.set(id,{id,title:c.renames.get(id)||text(m.title)||c.tracks.get(id).title||id,artist:text(m.artistName||m.artist)||artists.map(a=>a.name).join(', '),artistList:artists,artistId:artists[0]?.id||null,album:text(m.album)||'Загруженное',trackNumber:position(m.trackNumber),discNumber:position(m.discNumber),albumId:/^a?\d{1,20}$/.test(String(m.albumId))?String(m.albumId):null,durationMs:Math.max(0,Math.min(86400000,Number(m.durationMs)||c.tracks.get(id).durationMs||0)),explicit:!!m.explicit,cover,coverHd:cover,available:true,uploaded:true,sharedUpload:true});
     }
+    parseAlbums(c,raw);
     return c;
   }
   async function load(){
@@ -52,7 +175,30 @@
     const c=await load(),track=c.tracks.get(String(id));
     return track?.enabled?track.url:'';
   }
-  function decorate(data,path,c){
+  // Numeric parent covers are only fetched for visible shared uploads. Use
+  // the existing album request cache, without catalog-wide prefetches.
+  async function fillParentCovers(rows,read){
+    const groups=new Map();
+    for(const t of rows){
+      if(!groups.has(t.albumId))groups.set(t.albumId,[]);
+      groups.get(t.albumId).push(t);
+    }
+    const pending=groups.entries();
+    async function worker(){
+      for(const [id,tracks] of pending){
+        try{
+          const parent=await read(id);
+          if(!parent?.cover)continue;
+          for(const t of tracks){
+            t.cover=parent.cover;t.coverHd=parent.coverHd||parent.cover;
+            if(parent.title)t.album=parent.title;
+          }
+        }catch(_){/* Missing parent metadata must not block playback. */}
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(groups.size,4)},worker));
+  }
+  function decorate(data,path,c,missingCovers){
     if(!data||typeof data!=='object')return data;
     const url=new URL(path,'http://localhost'),p=url.pathname,id=url.searchParams.get('id')||'';
     const items=[...c.uploads.values()];
@@ -61,9 +207,9 @@
     const getUpload=key=>c.uploads.get(key);
     const normalize=v=>String(v||'').normalize('NFKC').toLowerCase().replace(/ё/g,'е');
     const words=v=>normalize(v).split(/\s+/).filter(Boolean);
-    const search=()=>{
+    const search=(list=items)=>{
       const q=words(url.searchParams.get('q'));
-      return q.length?items.filter(t=>{
+      return q.length?list.filter(t=>{
         const hay=normalize([t.title,t.artist,...t.artistList.map(a=>a.name)].join(' '));
         return q.every(word=>hay.includes(word));
       }):[];
@@ -78,10 +224,17 @@
         }));
         data.items=merge(data.items,replacements);
       }
+      const matches=()=>search([...c.albums.values()]).sort(newest).map(({trackIds,...a})=>a);
+      if(p==='/api/searchall')data.albums=prepend(data.albums,matches());
+      if(p==='/api/search'&&url.searchParams.get('type')==='album'&&!Number(url.searchParams.get('page')))data.items=prepend(data.items,matches());
+      if(p==='/api/artist'&&data.info){
+        const extra=releases(c,id);
+        if(extra.length)data.info.albums=prepend(data.info.albums,extra).sort(newest);
+      }
       if(p==='/api/searchall')data.tracks=prepend(data.tracks,search());
       if(p==='/api/search'&&(!url.searchParams.get('type')||url.searchParams.get('type')==='track')&&Number(url.searchParams.get('page')||0)===0)data.items=prepend(data.items,search());
       if(p==='/api/tracks')data.items=merge(data.items,(url.searchParams.get('ids')||'').split(',').map(getUpload).filter(Boolean));
-      if(p==='/api/album'&&data.album)data.items=merge(data.items,items.filter(t=>t.albumId===id));
+      if(p==='/api/album'&&data.album&&!custom(id))data.items=attachUploads(data.items||[],items.filter(t=>t.albumId===id),data.album);
       const artistItems=()=>items.filter(t=>t.artistList.some(a=>a.id===id)).reverse();
       if(p==='/api/artist'&&data.info)data.info.popularTracks=prepend(data.info.popularTracks,artistItems());
       if(p==='/api/artist/tracks'&&Number(url.searchParams.get('page')||0)===0){
@@ -98,17 +251,18 @@
         if(up&&!t.uploaded)Object.assign(t,up);
         if(!t.renamed&&c.renames.has(key)){t.title=c.renames.get(key);t.renamed=true;}
         if(!t.customCover&&c.covers.has(key)){t.cover=t.coverHd=c.covers.get(key);t.customCover=true;}
+        if(missingCovers&&p!=='/api/album'&&t.sharedUpload&&!t.cover&&/^\d+$/.test(t.albumId))missingCovers.push(t);
         if(rep?.enabled&&!t.uploaded){t.sharedReplacement=true;if(!t.replaced){t.replaced=true;t.replacementEnabled=true;}t.available=true;}
       }
       for(const value of Object.values(t))if(value&&typeof value==='object')visit(value);
     }
     visit(data);return data;
   }
-  const relevant=path=>/^\/api\/(?:track(?:\/info)?|tracks|search(?:all)?|artist(?:\/tracks)?|album|uploaded|mytracks|library|playlist|wave|history|feed|chart|similar)(?:\?|$)/.test(path);
+  const relevant=path=>/^\/api\/(?:track(?:\/info)?|tracks|search(?:all)?|artist(?:\/(?:tracks|albums))?|album|uploaded|mytracks|library|playlist|wave|history|feed|chart|similar)(?:\?|$)/.test(path);
   function cachedChanges(id){
     if(!cache)return null;
     return {uploaded:cache.uploads.has(id),audio:!!cache.tracks.get(id)?.enabled,
       renamed:cache.renames.has(id),cover:cache.covers.has(id)};
   }
-  return {parse,load,audio,decorate,relevant,cachedChanges};
+  return {custom,fillParentCovers,trackList,albumView,discography,parse,load,audio,decorate,relevant,cachedChanges};
 });

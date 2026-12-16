@@ -581,6 +581,7 @@ async function artistAlbums(token, id, page = 0, pageSize = 50) {
   };
 }
 async function albumWithTracks(token, id) {
+  if (!/^\d+$/.test(String(id))) return null;
   const r = await api(token, "/albums/" + id + "/with-tracks");
   if (!r) return null;
   const vols = r.volumes || [];
@@ -847,6 +848,8 @@ async function removeFromPlaylist(token, uid, kind, position) {
 }
 
 async function addToPlaylist(token, uid, kind, trackId, albumId) {
+  if (/^u\d+$/.test(String(trackId))) return false;
+  if (/^a\d+$/.test(String(albumId))) albumId = "";
   const pl = await api(token, "/users/" + uid + "/playlists/" + String(kind));
   if (!pl) return false;
   const diff = JSON.stringify([{ op: "insert", at: 0, tracks: [{ id: String(trackId), albumId: String(albumId || "") }] }]);
@@ -898,6 +901,7 @@ async function likedEntityIds(token, uid, type) {
 }
 
 async function setEntityLike(token, uid, type, id, enabled) {
+  if (type === "album" && !/^\d+$/.test(String(id))) return false;
   if (!new Set(["album", "artist", "playlist"]).has(type)) return false;
   const action = enabled ? "add-multiple" : "remove";
   const r = await api(token, "/users/" + uid + "/likes/" + type + "s/" + action, {
@@ -907,6 +911,7 @@ async function setEntityLike(token, uid, type, id, enabled) {
 }
 
 async function setEntityDislike(token, uid, type, id, enabled) {
+  if (type === "album" && !/^\d+$/.test(String(id))) return false;
   if (!new Set(["track", "artist"]).has(type)) return false;
   const action = enabled ? "add-multiple" : "remove";
   const r = await api(token, "/users/" + uid + "/dislikes/" + type + "s/" + action, {
@@ -935,6 +940,7 @@ async function pins(token) {
 }
 
 async function setPin(token, type, data, enabled) {
+  if (type === "album" && !/^\d+$/.test(String(data.id))) return false;
   if (!new Set(["playlist", "album", "artist", "wave"]).has(type)) return false;
   const body = type === "playlist" ? { uid: data.uid, kind: data.kind } : type === "wave" ? { seeds: data.id } : { id: data.id };
   const r = await api(token, "/pin/" + type, { method: enabled ? "PUT" : "DELETE", json: body });
@@ -1534,12 +1540,26 @@ return {
         else{const key=userKey(uid,'likes'),bag=readMap(key);if(on)bag[tid]=Object.assign({id:tid},body());else delete bag[tid];storeMap(key,bag);}
         return result({liked:on});
       }
+      const library=window.ymmSharedLibrary;
+      if(library&&p==='/api/album'&&library.custom(id)){
+        const view=await library.albumView(await library.load(),id,ids=>catalog.getTracks(token,ids));
+        return response(view.ok?200:404,view);
+      }
+      if(p==='/api/tracks'&&(q.get('ids')||'').includes('u')){
+        const ids=[...new Set(q.get('ids').split(','))];
+        if(!library||ids.length>50||ids.some(k=>!/^u?\d{1,20}$/.test(k)))return response(400,{ok:false});
+        const items=await library.trackList(await library.load(),ids,keys=>catalog.getTracks(token,keys),
+          k=>local()?.list().find(t=>String(t.id)===k));
+        return result({items:override(items)});
+      }
       if(p==='/api/tracks')return result({items:override(await catalog.getTracks(token,(q.get('ids')||'').split(',').filter(Boolean)))});
       if(p==='/api/track'||p==='/api/track/info'){
-        const own=local()?.list().find(t=>String(t.id)===id),track=own||(await catalog.getTracks(token,[id]))[0];
+        const upload=/^u\d+$/.test(id);
+        const own=local()?.list().find(t=>String(t.id)===id)||(upload&&library&&(await library.load()).uploads.get(id));
+        const track=own||(!upload&&(await catalog.getTracks(token,[id]))[0]);
         if(!track)return response(404,{ok:false,error:'Трек не найден'});
         let credits=[];if(p==='/api/track/info'&&!own)try{credits=await catalog.trackCredits(token,id);}catch(_){}
-        return result({track:override(track),credits});
+        return result({track:override({...track}),credits});
       }
       if(p==='/api/searchall'){const data=await catalog.searchAll(token,q.get('q')||'');data.tracks=override(data.tracks);return result(data);}
       if(p==='/api/search')return result({items:override(await catalog.search(token,q.get('q')||'',q.get('type')||'track',Number(q.get('page')||0)))});

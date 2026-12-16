@@ -12,12 +12,16 @@ async function run(){
   const browser=await chromium.launch();
   try{
     const page=await browser.newPage({viewport:{width:1280,height:800}});
-    const errors=[];
+    const errors=[],unexpected=[];
+    const catalog={tracks:{u77:{durationMs:61000}},uploads:{u77:{title:'Песня'}},
+      albums:{a77:{title:'Сборник',artists:[{id:'77',name:'Гость'}],releaseDate:'2026-03-20',trackIds:['u77']}}};
     page.on('pageerror',err=>errors.push(err.message));
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url());
+      if(url.pathname.endsWith('/custom_tracks.json'))return route.fulfill({json:catalog,headers:{'access-control-allow-origin':'*'}});
       if(url.hostname!=='ymm.test')return route.abort();
       if(url.pathname.startsWith('/api/')){
+        if(url.search.includes('a77')||route.request().postData()?.includes('a77'))unexpected.push(url.pathname);
         if(url.pathname==='/api/img')return route.fulfill({path:path.join(root,'img/heart.png')});
         const data={
           '/api/me':{me:{uid:'fixture'},stats:{}},
@@ -95,6 +99,16 @@ async function run(){
     await page.evaluate(()=>showSettings());
     assert.equal(await page.locator('[data-settings-category="mobile"]').count(),1);
     assert.equal(await page.locator('[data-setting-key="desktopMaterial"]').count(),0);
+    await page.evaluate(()=>openAlbum('a77'));
+    assert.equal(await page.locator('.album-title').innerText(),'Сборник');
+    assert.match(await page.locator('.shared-summary').innerText(),/1 трек · 1:01 · 20 марта 2026/);
+    assert.equal(await page.locator('.album-artist a').getAttribute('href'),'#artist/77');
+    assert.equal(await page.locator('.album-tracklist .tr').count(),1);
+    const saved=await page.evaluate(async()=>{
+      await toggleAlbumLike('a77');await toggleAlbumPin('a77');await loadLibraryEntities();
+      return albumLikes.has('a77')&&pinned('album','a77');
+    });
+    assert(saved);assert.deepEqual(unexpected,[]);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 }

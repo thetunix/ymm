@@ -23,6 +23,14 @@ assert.equal(coldLyrics.lyrics.isSynced,true);
 assert(!calls.some(call=>call.url.includes('/account/status')),'Lyrics should work without fetching the profile');
 assert.equal((await(await w.fetch('/api/me')).json()).me.uid,'42');
 assert.equal((await(await w.ymmDirectApi('/api/library')).json()).items.length,320);
+const lib=require('../public/js/shared-library');
+w.ymmSharedLibrary={...lib,load:async()=>lib.parse({
+  tracks:{u42:{}},uploads:{u42:{title:'Uploaded'}},albums:{a91:{title:'Album',trackIds:['u42','9123']}}
+})};
+const view=await(await w.ymmDirectApi('/api/album?id=a91')).json();
+assert.deepEqual(Array.from(view.items,t=>t.id),['u42','9123']);
+assert.equal((await(await w.ymmDirectApi('/api/track?id=u42')).json()).track.albumId,'a91');
+assert(!calls.some(call=>/a91|u42/.test(call.url+' '+call.body)));
 const page=await(await w.ymmDirectApi('/api/library?offset=300&limit=20')).json();
 assert.equal(page.items.length,20);assert.equal(page.hasMore,false);
 await w.ymmDirectApi('/api/playlist/name',{method:'POST',body:JSON.stringify({kind:'9',title:'New'})});
