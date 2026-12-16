@@ -4383,3 +4383,26 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
 .selection-playlists button[aria-pressed=true]{background:#fff;color:#161616}
 .selection-open,.selection-results h2{display:block;text-align:left;font-size:19px;font-weight:700;color:inherit;padding:12px 0;margin:0}
 .selection-open:hover{color:var(--acc)}
+
+/* Keep the lyric picker clear of the player controls. */
+#full #lp.lp {
+  left:auto!important; right:14px!important; bottom:calc(76px + env(safe-area-inset-bottom))!important;
+  width:min(394px,calc(100vw - 28px))!important; max-height:calc(100% - 104px - env(safe-area-inset-bottom));
+  overflow:auto; overscroll-behavior:contain; box-sizing:border-box;
+}
+#full.lyon #lywrap .ly-line {transform:translate(-50%,var(--before-lyric,0px)) scale(1)!important}
+#full.lyon #lywrap .line_active {transform:translate(-50%,0px) scale(var(--lyactivescale,1.15))!important}
+#full.lyon #lywrap .line_active ~ .ly-line {transform:translate(-50%,var(--after-lyric,0px)) scale(1)!important}
+#full.lyon #lywrap.nojump .ly-line {transition:none}
+@media(prefers-reduced-motion:no-preference){
+  #full.lyon #lywrap.wheel-scroll {transition:transform 150ms ease-out}
+}
+.replacement-mark {display:none;align-items:center;justify-content:center;flex:none;width:16px;height:18px;color:var(--mut);cursor:help;vertical-align:middle}
+.replacement-mark svg {width:12px!important;height:12px!important}
+.hide-service-badges .replacement-mark {display:inline-flex}
+.replacement-mark:hover {color:var(--acc)}
+.artist-tabs {display:flex;gap:8px;margin:12px 0 18px}
+.artist-tabs button {color:var(--mut);font-weight:700;border-radius:22px;padding:10px 14px}
+.artist-tabs button[aria-pressed=true] {background:#ffffff20;color:#fff}
+.artist-extras {margin-top:30px}
+.artist-mobile-body .artist-extras {padding-inline:16px}

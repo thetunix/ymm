@@ -75,7 +75,7 @@ test('mobile artist popular tracks show up to four pages, three tracks per page,
     assert.deepEqual(Array.from(output.matchAll(/data-index="(\d+)"/g), m => Number(m[1])), Array.from({length:count}, (_,i)=>i));
     for (const page of pages) assert.ok((page.match(/data-index=/g)||[]).length<=3);
   }
-  assert.match(app, /tracks\.slice\(0,ARTIST_MOB_TRACK_ROWS\*ARTIST_MOB_TRACK_PAGES\)/);
+  assert.match(app, /groups\.popular\.slice\(0,ARTIST_MOB_TRACK_ROWS\*ARTIST_MOB_TRACK_PAGES\)/);
   assert.match(app, /artistMobTrackPages\(_artistMobTracks\)/);
   assert.match(app, /carouselSelector\+[^\n]*#artistMobTracks/);
   assert.match(css, /#artistMobTracks\{[^}]*scroll-snap-type:x mandatory/);
