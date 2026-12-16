@@ -113,6 +113,7 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
     // Albums/artists can share numeric IDs with tracks; only track shapes qualify.
     if(value.id!=null&&Object.prototype.hasOwnProperty.call(value,'durationMs')){
       var id=String(value.id);
+      if(own(backup.uploads,id))value.uploaded=true;
       var catalog=own(backup.catalog,id);
       if(catalog&&value.localMetadataPlaceholder){Object.assign(value,catalog);value.localMetadataPlaceholder=false;}
       if(Object.prototype.hasOwnProperty.call(backup.renames,id)&&typeof backup.renames[id]==='string'){value.title=backup.renames[id];value.renamed=true;}

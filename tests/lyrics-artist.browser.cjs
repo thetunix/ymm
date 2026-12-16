@@ -5,7 +5,7 @@ const { chromium } = require(process.env.YMM_PLAYWRIGHT || 'playwright');
 const root = path.join(__dirname, '../public');
 const tracks = Array.from({length:8}, (_,i)=>({
   id:String(i+1), title:'Трек '+i, artist:'Артист', durationMs:180000,
-  uploaded:i===0, replaced:i===1, sharedReplacement:i===1, customCover:i===1,
+  uploaded:i===0, replaced:i<=1, sharedReplacement:i===1, customCover:i===1,
   cover:'/img/heart.png?v='+i
 }));
 async function run(){
@@ -36,9 +36,27 @@ async function run(){
     assert.equal(await page.locator('[data-settings-category="mobile"]').count(),0);
     await page.evaluate(()=>renderArtistTracks('10','Артист'));
     assert.equal(await page.locator('#lst .tr').first().getAttribute('data-id'),'3');
-    assert.match(await page.locator('#lst .replacement-mark').first().getAttribute('title'),/библиотеки.*обложки/);
+    const star=page.locator('#lst .tr[data-id="2"] .replacement-mark');
+    assert.equal(await star.getAttribute('title'),null);
+    assert.match(await star.getAttribute('aria-label'),/библиотеки.*обложки/);
+    await star.hover();
+    assert.equal(await page.locator('.track-changes .change-line').count(),2);
+    const route=page.url();
+    await star.click();
+    await page.mouse.move(1,1);
+    assert.equal(await page.locator('.track-changes.pinned').count(),1);
+    assert.equal(page.url(),route);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.track-changes').count(),0);
+    await page.evaluate(()=>setSetting('showTrackMarks',0));
+    assert.equal(await star.isVisible(),false);
+    await page.evaluate(()=>setSetting('showTrackMarks',1));
+    assert.equal(await star.isVisible(),true);
     await page.evaluate(()=>document.querySelectorAll('.artist-tabs button')[1].click());
     assert.equal(await page.locator('#artistUploads .tr').count(),1);
+    assert.equal(await page.locator('#artistUploads .replacement-mark').getAttribute('aria-label'),'Загруженный трек');
+    await page.evaluate(items=>{queue=items;qi=1;updateNow();},tracks);
+    assert.equal(await page.locator('.now-track-title .replacement-mark').count(),2);
     await page.evaluate(items=>{
       queue=items;qi=0;
       $('full').classList.add('on','lyon');$('full').classList.remove('lyhide');

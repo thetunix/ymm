@@ -13,6 +13,17 @@ const shared = require("../../public/js/shared-library");
 
 async function handle(ctx) {
   const { req, res, p, s, u } = ctx;
+  // The UI can mark the entire list with one request, without exposing stream URLs.
+  if (p === "/api/uncensored/ids" && req.method === "GET") {
+    if (!s) { send(res, 401, { ok: false, error: "auth" }); return true; }
+    try {
+      const catalog = await uncensored.loadCatalog();
+      send(res, 200, { ok: true, ids: Array.from(catalog.entries.keys()) });
+    } catch (_) {
+      send(res, 503, { ok: false, error: "catalog unavailable" });
+    }
+    return true;
+  }
   if (p === "/api/uncensored/available" && req.method === "GET") {
     if (!s) { send(res, 401, { ok: false, error: "auth" }); return true; }
     const id = u.searchParams.get("id") || "";

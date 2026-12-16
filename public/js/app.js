@@ -211,7 +211,7 @@ const SET_PREFIX='ymm.setting.';
 const SET_DEFAULTS={
   fblur:18,fbright:82,fopacity:86,fdim:36,fsat:150,fmove:18,fzoom:118,fradius:10,fanim:1,
   flygap:80,fplayerscale:100,lyvertical:-4,lyfont:48,lyfontscale:100,lyactivescale:115,lywrap:100,lylinegap:18,lylinespacing:100,lyinactive:10,lysmooth:450,desktopLyrics:1,desktopBarStyle:1,desktopMaterial:1,desktopFullTranslucent:1,
-  dockBlur:28,dockOpacity:64,mobileCover:92,mobileBgBlur:48,mobileBgOpacity:68,mobileBgBrightness:62,mobileBgDim:18,mobileFsMode:0,liquidGlass:0,showBadges:0,externalLyrics:0,lyAbove:18,lyBelow:18,showExplicit:1,explicitStyle:1,restorePlayback:1,tabNavigation:1,
+  dockBlur:28,dockOpacity:64,mobileCover:92,mobileBgBlur:48,mobileBgOpacity:68,mobileBgBrightness:62,mobileBgDim:18,mobileFsMode:0,liquidGlass:0,showBadges:0,showTrackMarks:1,externalLyrics:0,lyAbove:18,lyBelow:18,showExplicit:1,explicitStyle:1,restorePlayback:1,tabNavigation:1,
   waveScale:90,waveEnergy:60,waveReaction:70,waveCoverColor:1,waveMotion:1,waveLite:0,
   mobileNavLabels:1,mobileNavHome:1,mobileNavSearch:1,mobileNavMytracks:1,mobileNavLibrary:1,mobileNavForyou:1,mobileLibraryLiked:0,playerHaptics:1,audioFade:0,audioFadeMs:800,uncensoredTracks:0
 };
@@ -946,6 +946,8 @@ function applyMobileNavigation(){
   nav.style.setProperty('--nav-icon-size',Math.min(34,(labels?22:26)+(6-visible)*2)+'px');
 }
 function route(v){
+  globalThis.ymmTrackMarks?.dismiss();
+
   // Do not carry a bright album/artist dominant colour into the next page's
   // mobile safe-area chrome while that page is still loading its own artwork.
   setMobilePageTop('#0c0c0c');
@@ -1244,7 +1246,8 @@ function showSettings(){
         (rustDesktop?'':settingSwitch('liquidGlass','Liquid Glass',window.ymmIOS&&window.ymmIOS.nativeGlass?'Системное стекло Apple для нативной нижней панели и уведомлений. Размытие обложки не меняется':'WebGL-преломление нижней панели. Для системного стекла Apple нужна новая IPA на iOS 26 или новее'))+
         zoomSettingsMarkup()+
         dataDirectorySettingsMarkup()+
-        settingSwitch('showBadges','Плашки ЗАМЕНА, ИМЯ и ОБЛ','Показывать служебные метки рядом с названием')+
+        settingSwitch('showTrackMarks','Звёздочка у треков','Наведите курсор или нажмите, чтобы узнать о загрузке, замене аудио, названия или обложки')+
+        settingSwitch('showBadges','Плашки ЗАМЕНА, ИМЯ и ОБЛ','Показывать подписи изменений в списке треков')+
         settingSwitch('showExplicit','Значок Explicit','Показывать предупреждение о ненормативной лексике')+
         settingSelect('explicitStyle','Вид значка Explicit','Оба варианта — SVG: буква E или восклицательный знак',[{value:0,label:'Буква E'},{value:1,label:'Восклицательный знак'}])+
         settingSwitch('restorePlayback','Восстанавливать последний трек','Возвращать очередь и позицию после перезапуска')+
@@ -1343,17 +1346,11 @@ function setTrackCover(el,src){
   el.src=src||trackCoverFallback;
 }
 function replacementMark(t){
-  const labels=[];
-  if(t.replaced)labels.push((t.sharedReplacement?'Замена из библиотеки':'Замена аудио')+(t.replacementEnabled===false?' (выкл.)':''));
-  if(t.renamed)labels.push('Замена имени');
-  if(t.customCover)labels.push('Замена обложки');
-  if(!labels.length)return '';
-  const label=labels.join(' · ');
-  return '<span class="replacement-mark" title="'+label+'" aria-label="'+label+'"><svg viewBox="0 0 512 512" aria-hidden="true" fill="currentColor"><polygon points="501.539,169.221 453.886,86.7 303.669,173.449 303.669,0 208.365,0 208.365,173.479 58.114,86.73 10.461,169.261 160.674,255.99 10.501,342.71 58.154,425.231 208.365,338.482 208.365,512 303.669,512 303.669,338.542 453.846,425.271 501.499,342.74 351.267,255.99"/></svg></span>';
+  return globalThis.ymmTrackMarks?.html(t)||'';
 }
 function trackRow(t,i,ctx){
   const replacementBadge=t.replaced?'<span class="badge replacement'+(t.replacementEnabled===false?' off':'')+'">'+(t.replacementEnabled===false?'ЗАМЕНА ВЫКЛ':'ЗАМЕНА')+'</span>':'';
-  const badges=replacementBadge+(t.renamed?'<span class="badge b2">ИМЯ</span>':'')+(t.customCover?'<span class="badge b3">ОБЛ</span>':'');
+  const badges=(t.uploaded||t.sharedUpload||/^u\d+$/.test(t.id))?'<span class="badge">ЗАГРУЖЕН</span>':replacementBadge+(t.renamed?'<span class="badge b2">ИМЯ</span>':'')+(t.customCover?'<span class="badge b3">ОБЛ</span>':'');
   const explicit=explicitMarkup(t);
   const arts=artistLinks(t);
   return '<div class="tr" data-id="'+esc(t.id)+'"><div class="idx"><span class="num">'+(i+1)+'</span><span class="eq"><i></i><i></i><i></i></span></div>'+
@@ -1697,7 +1694,7 @@ function likedTrackRow(t){
   const explicit=explicitMarkup(t);
   const arts=(t.artistList&&t.artistList.length)?t.artistList.map(a=>a.id?'<a href="javascript:;" onclick="event.stopPropagation();openArtist(\''+a.id+'\')">'+esc(a.name)+'</a>':esc(a.name)).join(', '):esc(t.artist||'');
   const cover=coverImage(t.cover,trackCoverFallback,'class="tc" alt="" loading="lazy"');
-  return '<div class="tr liked-tr" data-id="'+esc(t.id)+'"><div class="tcbox">'+cover+'<span class="track-play">'+svg('play')+'</span><span class="pdot" aria-hidden="true"><i></i></span></div><div class="mid"><button class="tt track-title-button" type="button" onclick="event.stopPropagation();browseTrackAlbum(TRK(\''+esc(t.id)+'\'))">'+esc(t.title)+explicit+'</button><div class="ar">'+arts+'</div></div><button class="liked-row-heart on" onclick="event.stopPropagation();removeLikedTrack(\''+esc(t.id)+'\',this)" title="Убрать из «Мне нравится»"><span class="ic" data-i="heartf"></span></button><div class="trend"><span class="du">'+fmt(t.durationMs)+'</span><button class="mbtn" onclick="event.stopPropagation();openSheet(TRK(\''+esc(t.id)+'\'),this)" title="Ещё"><span class="ic" data-i="more">'+svg('more')+'</span></button></div></div>';
+  return '<div class="tr liked-tr" data-id="'+esc(t.id)+'"><div class="tcbox">'+cover+'<span class="track-play">'+svg('play')+'</span><span class="pdot" aria-hidden="true"><i></i></span></div><div class="mid"><button class="tt track-title-button" type="button" onclick="event.stopPropagation();browseTrackAlbum(TRK(\''+esc(t.id)+'\'))"><span class="track-title-copy">'+esc(t.title)+'</span>'+explicit+replacementMark(t)+'</button><div class="ar">'+arts+'</div></div><button class="liked-row-heart on" onclick="event.stopPropagation();removeLikedTrack(\''+esc(t.id)+'\',this)" title="Убрать из «Мне нравится»"><span class="ic" data-i="heartf"></span></button><div class="trend"><span class="du">'+fmt(t.durationMs)+'</span><button class="mbtn" onclick="event.stopPropagation();openSheet(TRK(\''+esc(t.id)+'\'),this)" title="Ещё"><span class="ic" data-i="more">'+svg('more')+'</span></button></div></div>';
 }
 function renderLikedTracks(el,list){
   _rowCtx=Object.assign(list.slice(),{owner:el,_historyPlaylistId:list._historyPlaylistId});
@@ -2903,7 +2900,7 @@ function queueCover(t){return coverImage(t&&t.cover,trackCoverFallback);}
 function queueItemHtml(t,index,current){
   const up=index>qi+1,down=index<queue.length-1;
   return '<div class="qitem'+(current?' current':'')+'" data-index="'+index+'"'+(current?'':' draggable="true" ondragstart="queueDragStart(event,'+index+')" ondragend="queueDragEnd()" ondragover="queueDragOver(event)" ondragleave="queueDragLeave(event)" ondrop="queueDrop(event,'+index+')"')+'>'+ 
-    '<button class="qtrack" onclick="queuePlay('+index+')"><span class="qcover">'+queueCover(t)+'</span><span class="qmeta"><b><span class="qtitle">'+esc(t.title||'Без названия')+'</span>'+explicitMarkup(t)+'</b><small>'+(current?'Сейчас играет':esc(t.artist||'Неизвестный исполнитель'))+'</small></span></button>'+ 
+    '<button class="qtrack" onclick="queuePlay('+index+')"><span class="qcover">'+queueCover(t)+'</span><span class="qmeta"><b><span class="qtitle">'+esc(t.title||'Без названия')+'</span>'+explicitMarkup(t)+replacementMark(t)+'</b><small>'+(current?'Сейчас играет':esc(t.artist||'Неизвестный исполнитель'))+'</small></span></button>'+
     (current?'<span class="qplaying'+(audio.paused?' paused':'')+'"><i></i><i></i><i></i></span>':'<div class="qactions"><button onclick="event.stopPropagation();queueMove('+index+','+(index-1)+')" '+(up?'':'disabled')+' title="Выше">↑</button><button onclick="event.stopPropagation();queueMove('+index+','+(index+1)+')" '+(down?'':'disabled')+' title="Ниже">↓</button><button onclick="event.stopPropagation();queueRemove('+index+')" title="Убрать"><span class="ic" data-i="close"></span></button></div>')+'</div>';
 }
 function renderQueuePanel(){
@@ -2998,8 +2995,9 @@ function updateNow(){const t=cur_track();if(!t)return;if(window.ymmLocalAudio)wi
   syncFullBackgroundMode();
   applyLySourceForTrack(t.id);
   setTrackCover($('bcov'),t.cover);setBarTitle(t.title);setBarArtists(t);
-  {const va=document.getElementById('vibeArtist'),vt=document.getElementById('vibeTrack');if(va)va.textContent=t.artist||'';if(vt)vt.textContent=t.title||'';}
+  {const va=document.getElementById('vibeArtist'),vt=document.getElementById('vibeTrack');if(va)va.textContent=t.artist||'';if(vt){vt.textContent=t.title||'';vt.insertAdjacentHTML?.('beforeend',replacementMark(t));}}
   var _fcv=fullCover(t);setTrackCover($('fcov'),_fcv);setTrackCover($('fcovGlow'),_fcv);setFullTitle(t.title);setFullArtists(t);
+  globalThis.ymmTrackMarks?.player(t);
   ['bexplicit','fexplicit'].forEach(function(id){const el=$(id);if(el)el.classList.toggle('show',!!t.explicit);});
   {const artistId=currentArtistId(t);[$('fa')].forEach(function(el){if(!el)return;el.classList.toggle('is-disabled',!artistId);el.setAttribute('aria-disabled',artistId?'false':'true');el.title=artistId?'Открыть страницу артиста':'Страница артиста недоступна';});}
   updateFullArtistAvatar(t);
@@ -3526,6 +3524,7 @@ function releaseLyricsView(){
 }
 function closeFull(){
   var f=$('full');if(!f||!f.classList.contains('on'))return;
+  globalThis.ymmTrackMarks?.dismiss();
   if(window.innerWidth<900&&!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)){
     if(fullCloseTimer)clearTimeout(fullCloseTimer);
     f.classList.remove('mobile-dragging','mobile-returning');
@@ -3589,6 +3588,7 @@ function applySettings(){
     f.classList.toggle('noanim',!getSetting('fanim'));
     syncFullBackgroundMode();
   }
+  globalThis.ymmTrackMarks?.settings();
   document.documentElement.classList.toggle('hide-service-badges',!getSetting('showBadges'));
   document.documentElement.classList.toggle('hide-explicit',!getSetting('showExplicit'));
   document.querySelectorAll('.explicit-ic,.feed-release-e').forEach(function(el){el.innerHTML=svg('explicit');});
@@ -3959,7 +3959,7 @@ function canEditTrackLibrary(){return !!((me&&me.admin)||(window.ymmDirect&&wind
 function openSheetLegacy(t){if(!t)return;sheetTrack=t;
   const s=$('sheet'),qb=$('bqueue');if(qb)qb.classList.remove('on');
   s.classList.remove('queue-mode','shortcuts-mode');
-  s.innerHTML='<div class="sh-h"><img src="'+esc(t.cover||'')+'"><div style="min-width:0"><div class="bt sheet-track-title" data-mq>'+esc(t.title)+explicitMarkup(t)+'</div><div class="ba sheet-track-artist">'+esc(t.artist||'')+'</div></div></div>'+
+  s.innerHTML='<div class="sh-h"><img src="'+esc(t.cover||'')+'"><div style="min-width:0"><div class="bt sheet-track-title" data-mq>'+esc(t.title)+explicitMarkup(t)+replacementMark(t)+'</div><div class="ba sheet-track-artist">'+esc(t.artist||'')+'</div></div></div>'+
     sit('playNext','Играть следующим','act_playnext')+
     sit('playLast','Добавить в очередь','act_addqueue')+
     sit('trackLyrics','Открыть текст','act_lyrics')+
@@ -3981,7 +3981,7 @@ function openSheet(t,anchor){if(!t)return;sheetTrack=t;
   const s=$('sheet'),veil=$('veil'),qb=$('bqueue');if(qb)qb.classList.remove('on');
   const popover=!!(anchor&&window.matchMedia('(min-width:900px)').matches);
   s.classList.remove('queue-mode','shortcuts-mode','track-popover');s.removeAttribute('style');veil.classList.remove('popover');
-  s.innerHTML='<div class="sh-h"><img src="'+esc(t.cover||'')+'"><div style="min-width:0"><div class="bt sheet-track-title" data-mq>'+esc(t.title)+explicitMarkup(t)+'</div><div class="ba sheet-track-artist">'+esc(t.artist||'')+'</div></div></div>'+
+  s.innerHTML='<div class="sh-h"><img src="'+esc(t.cover||'')+'"><div style="min-width:0"><div class="bt sheet-track-title" data-mq>'+esc(t.title)+explicitMarkup(t)+replacementMark(t)+'</div><div class="ba sheet-track-artist">'+esc(t.artist||'')+'</div></div></div>'+
     (_likes.has(String(t.id))?sit('heartf','Убрать отметку «Нравится»','act_unlike'):sit('heart','Нравится','act_like'))+
     sit('wave','Моя волна по треку','act_wave_track')+
     sit('download','Скачать','act_download')+
@@ -4066,7 +4066,7 @@ async function fillTrackCard(t,requestId){
 function openTrackCard(t){
   if(!t)return;sheetTrack=t;var requestId=++openTrackCard.requestId,s=$('sheet'),veil=$('veil'),liked=_likes.has(String(t.id));
   s.className='track-card on';s.removeAttribute('style');veil.className='on track-card-veil';
-  s.innerHTML='<header class="track-card-head"><span>Трек '+explicitMarkup(t)+'</span><button onclick="closeSheet()" title="Закрыть">'+svg('close')+'</button></header>'+ 
+  s.innerHTML='<header class="track-card-head"><span>Трек '+explicitMarkup(t)+replacementMark(t)+'</span><button onclick="closeSheet()" title="Закрыть">'+svg('close')+'</button></header>'+
     '<section class="track-card-main"><h2>'+esc(t.title||'Без названия')+'</h2><button class="track-card-artist" onclick="act_artist()">'+esc(t.artist||'Неизвестный исполнитель')+'</button><div class="track-card-actions"><button class="track-card-play" onclick="trackCardPlay()">'+svg('play')+'<span>Слушать</span></button><button class="track-card-round'+(liked?' on':'')+'" onclick="trackCardLike(this)" title="Нравится">'+svg(liked?'heartf':'heart')+'</button><button class="track-card-round" onclick="trackCardMore()" title="Ещё">'+svg('more')+'</button></div></section>'+ 
     '<section class="track-card-section"><h3>Альбом</h3><div id="trackCardAlbum"><div class="track-card-loading"></div></div></section>'+ 
     '<section class="track-card-section track-card-lyrics"><h3>Текст</h3><div id="trackCardLyrics"><div class="track-card-loading"></div></div></section>';
@@ -4114,7 +4114,7 @@ async function fillTrackInfo(t,requestId){
 function openTrackInfo(t){
   if(!t)return;sheetTrack=t;var requestId=++openTrackInfo.requestId,s=$('sheet'),veil=$('veil');
   s.className='track-info on';s.removeAttribute('style');veil.className='on track-card-veil';
-  s.innerHTML='<header class="track-info-head"><h2>'+esc(t.title||'Трек')+explicitMarkup(t)+'</h2><button type="button" onclick="closeSheet()" title="Закрыть">'+svg('close')+'</button></header><div class="track-info-list" id="trackInfoBody">'+trackInfoHtml(t,[])+'</div>';
+  s.innerHTML='<header class="track-info-head"><h2>'+esc(t.title||'Трек')+explicitMarkup(t)+replacementMark(t)+'</h2><button type="button" onclick="closeSheet()" title="Закрыть">'+svg('close')+'</button></header><div class="track-info-list" id="trackInfoBody">'+trackInfoHtml(t,[])+'</div>';
   paintIcons(s);fillTrackInfo(t,requestId);
 }
 openTrackInfo.requestId=0;
@@ -4253,6 +4253,7 @@ async function act_toggle_uncensored_track(){
   const id=String(track.id),key=uncensoredDisableKey(id),enable=!usesUncensoredTrack(id);
   closeSheet();
   if(enable)localStorage.removeItem(key);else localStorage.setItem(key,'1');
+  globalThis.ymmTrackMarks?.refreshLibrary();
   clearPreload();
   try{
     if(!window.ymmLocalAudio?.has(id))await refreshLocalPlayback(id);
@@ -4348,8 +4349,8 @@ function updateReplacementState(id,enabled){
   id=String(id);const lists=[queue,_rowCtx,window._liked,window._plq,window._homeWave,window._homeRecent,window._chart,window._searchChart,window._alb];
   lists.forEach(function(list){if(!Array.isArray(list))return;list.forEach(function(t){if(t&&String(t.id)===id){t.replaced=true;t.replacementEnabled=enabled;}});});
   if(sheetTrack&&String(sheetTrack.id)===id){sheetTrack.replaced=true;sheetTrack.replacementEnabled=enabled;}
-  document.querySelectorAll('.tr[data-id]').forEach(function(row){if(String(row.dataset.id)!==id)return;const mark=row.querySelector('.replacement-mark');
-    if(mark){mark.title=mark.title.replace(/^(Замена (?:аудио|из библиотеки))(?: \(выкл\.\))?/,enabled?'$1':'$1 (выкл.)');mark.setAttribute('aria-label',mark.title);}
+  globalThis.ymmTrackMarks?.update(id,enabled);
+  document.querySelectorAll('.tr[data-id]').forEach(function(row){if(String(row.dataset.id)!==id)return;
     const badge=row.querySelector('.badge.replacement');if(!badge)return;badge.classList.toggle('off',!enabled);badge.textContent=enabled?'ЗАМЕНА':'ЗАМЕНА ВЫКЛ';});
 }
 async function act_toggle_replace(){
@@ -4788,7 +4789,7 @@ function feedStyleCard(track){
   return '<div class="card feed-style-track" data-track-id="'+esc(track.id)+'" data-album-id="'+esc(track.albumId||'')+'">'+
     '<button type="button" class="feed-style-play" aria-label="Слушать: '+title+'">'+cardImg(track.cover,'play')+'</button>'+
     '<b class="album-card-title"><button type="button" class="card-name" title="'+esc([track.title,track.version].filter(Boolean).join(' '))+'">'+title+albumVersion(track)+'</button>'+
-    explicitMarkup(track)+'</b><span class="card-sub">'+artistLinks(track)+'</span></div>';
+    explicitMarkup(track)+replacementMark(track)+'</b><span class="card-sub">'+artistLinks(track)+'</span></div>';
 }
 function isTrackInArtistStyle(track,id){
   return String(track.artistId)!==id&&!(track.artistList||[]).some(a=>a&&String(a.id)===id);
@@ -5633,7 +5634,7 @@ function fmobArtistHtml(a,desc,concerts){var id=String(a.id||'');var liked=fmobA
 function fmobTrackRowHtml(t){var art=fmobArtistNames(t);
   return '<div class="fmob-tr" role="button" tabindex="0" aria-label="Воспроизвести '+esc(t.title||'')+'" data-id="'+esc(String(t.id))+'">'
     +(t.cover?'<img class="fmob-tr-c" src="'+esc(t.cover)+'" alt="">':'<div class="fmob-tr-c fmob-tr-ph"></div>')
-    +'<div class="fmob-tr-body"><div class="fmob-tr-t">'+esc(t.title||'')+(t.explicit?'<span class="ic explicit-ic" data-i="explicit"></span>':'')+'</div>'
+    +'<div class="fmob-tr-body"><div class="fmob-tr-t">'+esc(t.title||'')+(t.explicit?'<span class="ic explicit-ic" data-i="explicit"></span>':'')+replacementMark(t)+'</div>'
     +'<div class="fmob-tr-a">'+esc(art)+'</div></div>'
     +'<button class="fmob-tr-more" aria-label="Ещё: '+esc(t.title||'')+'" onclick="fmobSimMore(event,\''+q1(String(t.id))+'\')">'+svg('more')+'</button></div>';}
 function fmobSimMore(e,id){e.stopPropagation();var t=_fmobSimMap[String(id)];if(t)openSheet(t,e.currentTarget);}
