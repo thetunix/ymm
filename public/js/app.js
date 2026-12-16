@@ -666,13 +666,28 @@ async function decorateApiData(value,path){
   if(path==='/api/library/entities'&&data?.ok){
     data.albums=[...new Set([...albumLikes].filter(isLibraryAlbum).concat((data.albums||[]).map(String)))];
   }
-  if(shared?.relevant(path))data=shared.decorate(data,path,await shared.load());
+  if(shared?.relevant(path)){
+    const missing=[];
+    data=shared.decorate(data,path,await shared.load(),missing);
+    if(missing.length)await shared.fillParentCovers(missing,async id=>(await cachedApiGet('/api/album?id='+id)).album);
+  }
   if(!local)return data;
   local.decorate(data);
   return window.ymmDirect&&local.appendUploads?local.appendUploads(data,path):data;
 }
 async function jget(path){
   const library=window.ymmSharedLibrary;
+  if(library&&path.startsWith('/api/album?')){
+    const id=new URLSearchParams(path.split('?')[1]).get('id');
+    if(library.custom(id)){
+      const view=await library.albumView(await library.load(),id,async ids=>{
+        const batch=await cachedApiGet('/api/tracks?ids='+encodeURIComponent(ids.join(',')));
+        if(!batch?.ok)throw Error('Не удалось получить треки альбома');
+        return batch.items||[];
+      });
+      return window.ymmLocalAudio?window.ymmLocalAudio.decorate(view):view;
+    }
+  }
   if(library&&path.startsWith('/api/artist/albums?')){
     const q=new URLSearchParams(path.split('?')[1]),id=q.get('id');
     const page=Math.max(0,parseInt(q.get('page'),10)||0),limit=Math.max(1,Math.min(50,parseInt(q.get('limit'),10)||20));

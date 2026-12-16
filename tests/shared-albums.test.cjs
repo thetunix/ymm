@@ -55,3 +55,27 @@ test('original album positions, old catalogs and number-only batches',async()=>{
   });
   assert.deepEqual(sizes,[50,3]);assert.deepEqual(view.items.map(t=>t.id),ids);
 });
+test('numeric parent cover is resolved once, including outside album views',async()=>{
+  const c=fixture(),missing=[];
+  const data=lib.decorate({items:[]},'/api/tracks?ids=u4',c,missing);
+  let reads=0;
+  await lib.fillParentCovers([...missing,...missing],async id=>{
+    assert.equal(id,'15');reads++;return {title:'Title',cover:'image'};
+  });
+  assert.equal(reads,1);assert.equal(data.items[0].cover,'image');
+  assert.equal(data.items[0].album,'Title');
+  assert.equal(c.uploads.get('u4').cover,'');
+});
+test('image proxy accepts only trusted album paths and rejects redirects',async()=>{
+  const vm=require('node:vm'),fs=require('node:fs'),requests=[],status=[];
+  const context={module:{},Buffer,AbortSignal,require:name=>name==='../http'?
+    {send:(_,code)=>status.push(code),imgType:()=> 'image/webp'}:{},
+    fetch:async(url,opts)=>{requests.push([url,opts.redirect]);return new Response('image',{headers:{'content-type':'image/webp'}});}};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../src/routes/public'),'utf8'),context);
+  const cover=fixture().albums.get('a7').cover;
+  for(const src of [cover,cover+'?x',cover.replace('a7','u7'),cover.replace('thetunix','other'),cover.replace('.webp','.svg')]){
+    const u=new URL('http://localhost/api/img');u.searchParams.set('u',src);
+    await context.module.exports({req:{method:'GET'},res:{},u,p:u.pathname});
+  }
+  assert.deepEqual(status,[200,400,400,400,400]);assert.deepEqual(requests,[[cover,'error']]);
+});

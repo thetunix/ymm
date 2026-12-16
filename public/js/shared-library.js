@@ -13,7 +13,7 @@
   let cache=null, expires=0, pending=null;
   const custom=id=>/^a\d{1,20}$/.test(String(id));
   const position=n=>Number.isSafeInteger(n)&&n>0?n:null;
-  const stamp=a=>Date.parse(a.releaseDate||String(a.year||''))||0;
+  const stamp=a=>Date.parse(a.releaseDate)||Date.parse(String(a.year||''))||0;
   const newest=(a,b)=>stamp(b)-stamp(a);
   const own=(a,id)=>a.artistList.some(v=>v.id===id);
   function releases(c,id){
@@ -48,7 +48,7 @@
       for(const key of a.trackIds){
         const t=c.uploads.get(key);
         if(!t||(t.albumId&&t.albumId!==a.id))continue;
-        t.albumId=a.id;t.album=a.title;
+        t.albumId=a.id;t.album=a.title;t.releaseDate=a.releaseDate;t.year=a.year;
         if(!t.cover)t.cover=t.coverHd=a.cover;
       }
     }
@@ -56,10 +56,11 @@
   const byPosition=(a,b)=>(a.discNumber||1)-(b.discNumber||1)||(a.trackNumber||Infinity)-(b.trackNumber||Infinity);
   function attachUploads(existing,extra,album){
     const keys=new Set(extra.map(t=>t.id));
-    const rows=existing.filter(t=>!keys.has(String(t.id)));
+    const rows=existing.filter(t=>!keys.has(String(t.id))||!t.sharedUpload);
     // Keep unnumbered legacy uploads at the end. Never reorder original tracks.
     const positions=new Map();
     for(const t of extra.sort(byPosition)){
+      if(rows.some(row=>!row.sharedUpload&&String(row.id)===t.id))continue;
       const row={...t,album:album.title||t.album,cover:t.cover||album.cover,coverHd:t.coverHd||album.coverHd||album.cover};
       if(!t.trackNumber&&!t.discNumber){rows.push(row);continue;}
       const disc=t.discNumber||1;
@@ -93,6 +94,10 @@
       const copy={...t,albumId:id,album:a.title};
       if(!t.sharedUpload)copy.originalAlbumId=t.albumId||'';
       if(!t.cover||(t.sharedUpload&&!c.covers.has(key)))copy.cover=copy.coverHd=a.cover||t.cover;
+      if(t.sharedUpload){
+        copy.releaseDate=a.releaseDate;copy.year=a.year;
+        copy.albumArtists=a.artists;copy.albumArtist=a.artist;
+      }
       items.push(copy);
     }
     const {trackIds,...album}=a;
@@ -170,7 +175,30 @@
     const c=await load(),track=c.tracks.get(String(id));
     return track?.enabled?track.url:'';
   }
-  function decorate(data,path,c){
+  // Numeric parent covers are only fetched for visible shared uploads. Use
+  // the existing album request cache, without catalog-wide prefetches.
+  async function fillParentCovers(rows,read){
+    const groups=new Map();
+    for(const t of rows){
+      if(!groups.has(t.albumId))groups.set(t.albumId,[]);
+      groups.get(t.albumId).push(t);
+    }
+    const pending=groups.entries();
+    async function worker(){
+      for(const [id,tracks] of pending){
+        try{
+          const parent=await read(id);
+          if(!parent?.cover)continue;
+          for(const t of tracks){
+            t.cover=parent.cover;t.coverHd=parent.coverHd||parent.cover;
+            if(parent.title)t.album=parent.title;
+          }
+        }catch(_){/* Missing parent metadata must not block playback. */}
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(groups.size,4)},worker));
+  }
+  function decorate(data,path,c,missingCovers){
     if(!data||typeof data!=='object')return data;
     const url=new URL(path,'http://localhost'),p=url.pathname,id=url.searchParams.get('id')||'';
     const items=[...c.uploads.values()];
@@ -199,7 +227,10 @@
       const matches=()=>search([...c.albums.values()]).sort(newest).map(({trackIds,...a})=>a);
       if(p==='/api/searchall')data.albums=prepend(data.albums,matches());
       if(p==='/api/search'&&url.searchParams.get('type')==='album'&&!Number(url.searchParams.get('page')))data.items=prepend(data.items,matches());
-      if(p==='/api/artist'&&data.info)data.info.albums=prepend(data.info.albums,releases(c,id)).sort(newest);
+      if(p==='/api/artist'&&data.info){
+        const extra=releases(c,id);
+        if(extra.length)data.info.albums=prepend(data.info.albums,extra).sort(newest);
+      }
       if(p==='/api/searchall')data.tracks=prepend(data.tracks,search());
       if(p==='/api/search'&&(!url.searchParams.get('type')||url.searchParams.get('type')==='track')&&Number(url.searchParams.get('page')||0)===0)data.items=prepend(data.items,search());
       if(p==='/api/tracks')data.items=merge(data.items,(url.searchParams.get('ids')||'').split(',').map(getUpload).filter(Boolean));
@@ -220,6 +251,7 @@
         if(up&&!t.uploaded)Object.assign(t,up);
         if(!t.renamed&&c.renames.has(key)){t.title=c.renames.get(key);t.renamed=true;}
         if(!t.customCover&&c.covers.has(key)){t.cover=t.coverHd=c.covers.get(key);t.customCover=true;}
+        if(missingCovers&&p!=='/api/album'&&t.sharedUpload&&!t.cover&&/^\d+$/.test(t.albumId))missingCovers.push(t);
         if(rep?.enabled&&!t.uploaded){t.sharedReplacement=true;if(!t.replaced){t.replaced=true;t.replacementEnabled=true;}t.available=true;}
       }
       for(const value of Object.values(t))if(value&&typeof value==='object')visit(value);
@@ -232,5 +264,5 @@
     return {uploaded:cache.uploads.has(id),audio:!!cache.tracks.get(id)?.enabled,
       renamed:cache.renames.has(id),cover:cache.covers.has(id)};
   }
-  return {custom,trackList,albumView,discography,parse,load,audio,decorate,relevant,cachedChanges};
+  return {custom,fillParentCovers,trackList,albumView,discography,parse,load,audio,decorate,relevant,cachedChanges};
 });

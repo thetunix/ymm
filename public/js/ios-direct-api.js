@@ -1559,7 +1559,7 @@ return {
         const track=own||(!upload&&(await catalog.getTracks(token,[id]))[0]);
         if(!track)return response(404,{ok:false,error:'Трек не найден'});
         let credits=[];if(p==='/api/track/info'&&!own)try{credits=await catalog.trackCredits(token,id);}catch(_){}
-        return result({track:override(track),credits});
+        return result({track:override({...track}),credits});
       }
       if(p==='/api/searchall'){const data=await catalog.searchAll(token,q.get('q')||'');data.tracks=override(data.tracks);return result(data);}
       if(p==='/api/search')return result({items:override(await catalog.search(token,q.get('q')||'',q.get('type')||'track',Number(q.get('page')||0)))});
