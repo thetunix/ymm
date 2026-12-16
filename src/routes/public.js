@@ -37,7 +37,7 @@ async function handle(ctx) {
 
   if (p === "/api/img" && req.method === "GET") {
     const raw = u.searchParams.get("u") || "";
-    const sharedCover = /^https:\/\/raw\.githubusercontent\.com\/thetunix\/FkCensorDataYMM\/(?:refs\/heads\/)?main\/covers\/u?\d{1,20}\.(?:png|jpe?g|webp)$/.test(raw);
+    const sharedCover = /^https:\/\/raw\.githubusercontent\.com\/thetunix\/FkCensorDataYMM\/(?:refs\/heads\/)?main\/covers\/(?:u?\d{1,20}|albums\/a\d{1,20})\.(?:png|jpe?g|webp)$/.test(raw);
     if (!sharedCover && !/^https:\/\/[a-z0-9.-]*yandex\.(net|ru)\//i.test(raw)) { send(res, 400, "bad url"); return true; }
     try {
       const up = await fetch(raw, sharedCover ? { redirect: "error", signal: AbortSignal.timeout(12000) } : undefined);

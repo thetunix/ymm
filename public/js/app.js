@@ -663,13 +663,28 @@ function clearApiReadCache(){apiReadCache.clear();}
 function cloneApiData(value){try{return JSON.parse(JSON.stringify(value));}catch(_){return value;}}
 async function decorateApiData(value,path){
   let data=cloneApiData(value);const local=window.ymmLocalAudio,shared=window.ymmSharedLibrary;
+  if(path==='/api/library/entities'&&data?.ok){
+    data.albums=[...new Set([...albumLikes].filter(isLibraryAlbum).concat((data.albums||[]).map(String)))];
+  }
   if(shared?.relevant(path))data=shared.decorate(data,path,await shared.load());
   if(!local)return data;
   local.decorate(data);
   return window.ymmDirect&&local.appendUploads?local.appendUploads(data,path):data;
 }
 async function jget(path){
+  const library=window.ymmSharedLibrary;
+  if(library&&path.startsWith('/api/artist/albums?')){
+    const q=new URLSearchParams(path.split('?')[1]),id=q.get('id');
+    const page=Math.max(0,parseInt(q.get('page'),10)||0),limit=Math.max(1,Math.min(50,parseInt(q.get('limit'),10)||20));
+    const merged=await library.discography(await library.load(),id,page,limit,
+      n=>cachedApiGet('/api/artist/albums?id='+encodeURIComponent(id)+'&page='+n+'&limit=50'));
+    if(merged)return merged;
+  }
+  return cachedApiGet(path);
+}
+async function cachedApiGet(path){
   var ttl=apiReadTtl(path),isLyrics=/^\/api\/lyrics(?:\?|$)/.test(path),isHistory=/^\/api\/history(?:\?|$)/.test(path);
+  if(path.startsWith('/api/artist/albums?'))ttl=60000;
   if(!ttl){const {data}=await readApiJson(path,22000);return decorateApiData(data,path);}
   const now=Date.now();
   for(const [key,item] of apiReadCache){
@@ -785,6 +800,7 @@ function setMqText(el,text){
 }
 
 /* ============ АЛЬБОМЫ: подтеги, explicit, кнопки на обложке ============ */
+function isLibraryAlbum(id){return /^a\d{1,20}$/.test(String(id));}
 const ALBUM_PIN_KEY='ymm.album.pins',ALBUM_LIKE_KEY='ymm.album.likes';
 function lsIdSet(key){try{return new Set((JSON.parse(localStorage.getItem(key)||'[]')||[]).map(String));}catch(_){return new Set();}}
 function lsIdSave(key,set){try{localStorage.setItem(key,JSON.stringify(Array.from(set)));}catch(_){}}
@@ -843,7 +859,7 @@ async function toggleAlbumPin(id){
 }
 async function toggleAlbumLike(id){
   id=String(id);const on=!albumLikes.has(id);
-  try{await jaction('/api/entity/like?type=album&id='+encodeURIComponent(id),on?'POST':'DELETE');}
+  try{if(!isLibraryAlbum(id))await jaction('/api/entity/like?type=album&id='+encodeURIComponent(id),on?'POST':'DELETE');}
   catch(e){toast('Не удалось синхронизировать альбом с Яндекс Музыкой');return;}
   if(on)albumLikes.add(id);else albumLikes.delete(id);lsIdSave(ALBUM_LIKE_KEY,albumLikes);
   document.querySelectorAll('.card[data-album="'+albumSel(id)+'"] .cc.like, .album-like[data-album="'+albumSel(id)+'"]').forEach(function(b){b.classList.toggle('on',on);setButtonIcon(b,on?'heartf':'heart');});
@@ -862,7 +878,7 @@ function openAlbumSheet(id,anchor){
     (liked?sit('heartf','Убрать отметку «Нравится»','act_album_like'):sit('heart','Нравится','act_album_like'))+
     sit('pin',pinned?'Открепить альбом':'Закрепить альбом','act_album_pin')+
     sit('album','Перейти к альбому','act_album_open')+
-    (canEditTrackLibrary()?sit('upload','Загрузить трек','act_album_upload'):'')+
+    (canEditTrackLibrary()&&!isLibraryAlbum(id)?sit('upload','Загрузить трек','act_album_upload'):'')+
     sit('share','Поделиться','act_album_share');
   if(popover)s.classList.add('track-popover');
   paintIcons(s);s.classList.add('on');veil.classList.add('on');
@@ -882,7 +898,7 @@ function act_album_pin(){const a=sheetAlbum;closeSheet();if(a)toggleAlbumPin(a.i
 function act_album_open(){const a=sheetAlbum;closeSheet();if(a)openAlbum(a.id);}
 function act_album_share(){
   const a=sheetAlbum;closeSheet();if(!a)return;
-  const url='https://music.yandex.ru/album/'+encodeURIComponent(a.id);
+  const url=isLibraryAlbum(a.id)?location.origin+location.pathname+'#album/'+encodeURIComponent(a.id):'https://music.yandex.ru/album/'+encodeURIComponent(a.id);
   if(navigator.share&&window.matchMedia('(pointer:coarse)').matches){navigator.share({title:a.title||'Альбом',url:url}).catch(function(){});return;}
   if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(url).then(function(){toast('Ссылка скопирована');},function(){toast(url);});return;}
   toast(url);
@@ -1417,7 +1433,7 @@ function pinMeta(type,id){
 }
 async function setPinItem(meta,on){
   if(!meta||!meta.type||!meta.id)return false;
-  await jaction('/api/pin',on?'POST':'DELETE',meta);
+  if(meta.type!=='album'||!isLibraryAlbum(meta.id))await jaction('/api/pin',on?'POST':'DELETE',meta);
   var key=pinKey(meta);pinnedItems=pinnedItems.filter(function(p){return pinKey(p)!==key;});if(on)pinnedItems.unshift(meta);savePinFallback();renderSidebarPins();
   if(meta.type==='album'){if(on)albumPins.add(String(meta.id));else albumPins.delete(String(meta.id));lsIdSave(ALBUM_PIN_KEY,albumPins);}
   if(meta.type==='artist'){if(on)artistPins.add(String(meta.id));else artistPins.delete(String(meta.id));saveArtistState();}
@@ -1427,7 +1443,7 @@ async function togglePinItem(type,id){var on=!pinned(type,id),meta=pinMeta(type,
 async function loadLibraryEntities(){
   var local=loadPinFallback();
   var settled=await Promise.allSettled([jget('/api/pins'),jget('/api/library/entities')]);
-  if(settled[0].status==='fulfilled'&&settled[0].value&&settled[0].value.ok){pinnedItems=settled[0].value.items||[];savePinFallback();}else pinnedItems=local;
+  if(settled[0].status==='fulfilled'&&settled[0].value&&settled[0].value.ok){pinnedItems=local.filter(p=>p.type==='album'&&isLibraryAlbum(p.id)).concat(settled[0].value.items||[]);savePinFallback();}else pinnedItems=local;
   var entities=settled[1].status==='fulfilled'?settled[1].value:null;
   if(entities&&entities.ok){albumLikes=new Set((entities.albums||[]).map(String));artistLikes=new Set((entities.artists||[]).map(String));}
   albumPins=new Set(pinnedItems.filter(function(p){return p.type==='album';}).map(function(p){return String(p.id);}));
@@ -2134,7 +2150,7 @@ async function renderArtist(id){closeFull();setArtistShell(true);const c=$('cont
     }
     artistExtras(c,groups.extras,id);
     fillArtistRelease(albums);fillArtistFamiliar(id,a.name,d.info.popularTracks||[]);
-    if($('alb'))$('alb').innerHTML=albums.map(al=>albumCard(al,(al.year||'')+(al.type&&al.type!=='album'?' · Сингл':''))).join('');
+    if($('alb'))$('alb').innerHTML=albums.map(al=>albumCard(al,(al.year||'')+(al.type&&al.type!=='album'?' · '+albumKindLabel(al):''))).join('');
     if($('alsoAlb'))$('alsoAlb').innerHTML=alsoAlbums.map(al=>albumCard(al,[al.artist,String(al.year||'')].filter(Boolean))).join('');
     if($('sim'))$('sim').innerHTML=d.info.similar.map(s=>'<div class="card rndc" onclick="openArtist(\''+s.id+'\')">'+cardImg(s.cover,'mic')+'<b>'+esc(s.name)+'</b></div>').join('');
     paintIcons(c);refreshRelease();
@@ -2175,7 +2191,7 @@ async function renderArtistAlbums(id){closeFull();const c=$('content');c.innerHT
     const grid=$('discographyGrid'),seen={},albums=[];let page=0,busy=false,hasMore=first.hasMore!==false,observer=null;
     function appendAlbums(data){
       const old=grid.querySelector('.page-sent');if(old)old.remove();
-      ownArtistAlbums((data&&data.items)||[],id,artist.name).forEach(function(al){if(!al||seen[al.id])return;seen[al.id]=1;albums.push(al);grid.insertAdjacentHTML('beforeend',albumCard(al,(al.year||'')+(al.type&&al.type!=='album'?' · Сингл':' · Альбом')));});
+      ownArtistAlbums((data&&data.items)||[],id,artist.name).forEach(function(al){if(!al||seen[al.id])return;seen[al.id]=1;albums.push(al);grid.insertAdjacentHTML('beforeend',albumCard(al,(al.year||'')+' · '+albumKindLabel(al)));});
       hasMore=!!(data&&data.hasMore);paintIcons(grid);
       if(hasMore){grid.insertAdjacentHTML('beforeend','<button class="page-sent" type="button" aria-label="Загрузить ещё"><span></span></button>');const sent=grid.querySelector('.page-sent');if(observer)observer.observe(sent);sent.onclick=loadMore;}
     }
@@ -2468,8 +2484,9 @@ async function renderAlbum(id,trackId,autoplay=true){
     let h='<div class="album-page" data-album-id="'+albId+'"><section class="album-hero" id="albumHero"><div class="album-aura"></div>'+
       '<div class="album-cover-wrap">'+coverImage(a.cover,albumCoverFallback,'class="album-cover" alt="Обложка альбома"')+'</div>'+
       '<div class="album-info"><button class="album-menu-button" type="button" aria-label="Действия альбома" onclick="openAlbumSheet(&quot;'+albId+'&quot;,this)">'+svg('more')+'</button><div class="album-kind">'+kind+'</div><h1 class="album-title">'+esc(a.title||'Без названия')+(a.version?'<span class="album-version">'+esc(a.version)+'</span>':'')+explicitMarkup(a,'album-explicit')+'</h1>'+
-      '<div class="album-artist">'+(a.artistCover?'<img src="'+esc(a.artistCover)+'" alt="">':'')+'<span>'+(artistLinks(a)||'Неизвестный исполнитель')+'</span>'+(a.year?'<span class="album-year"> · '+esc(a.year)+'</span>':'')+'</div>'+
-      '<div class="album-sub">'+items.length+' '+ruPlural(items.length,'трек','трека','треков')+'</div>'+
+      '<div class="album-artist">'+(a.artistCover?'<img src="'+esc(a.artistCover)+'" alt="">':'')+'<span>'+(artistLinks(a)||'Неизвестный исполнитель')+'</span>'+(a.year&&!a.sharedAlbum?'<span class="album-year"> · '+esc(a.year)+'</span>':'')+'</div>'+
+      '<div class="album-sub'+(a.sharedAlbum?' shared-summary':'')+'">'+items.length+' '+ruPlural(items.length,'трек','трека','треков')+
+      (a.sharedAlbum?' · '+fmt(a.totalDurationMs)+(a.releaseDate?' · '+esc(albumReleaseLabel(a)):''):'')+'</div>'+
       '<div class="album-actions">'+
       '<button class="album-action album-like'+(albLiked?' on':'')+'" data-album="'+albId+'" onclick="toggleAlbumLike(\''+albId+'\')"><span class="album-action-circle ic">'+svg(albLiked?'heartf':'heart')+'</span><span class="album-action-label">Нравится</span></button>'+
       action('album-download','download','Скачать','downloadCurrentAlbum()')+
@@ -2784,7 +2801,7 @@ function playbackEventId(){
 function beginPlaybackEvent(track){
   const trackId=String(track&&track.id||'');
   if(!/^\d+$/.test(trackId)){window.ymmListeningHistory?.record('non_catalog_track');return;}
-  const album=String(track.albumId||(track.album&&track.album.id)||'');
+  const album=String(track.originalAlbumId??(track.albumId||track.album?.id||''));
   playbackEvent={trackId,albumId:/^\d+$/.test(album)?album:'',playId:playbackEventId(),
     timestamp:new Date().toISOString(),durationHint:Number(track.durationMs)/1000||0,fromWave:waveMode,playlistId:waveMode?"":queuePlaylistId,historyGroup:waveMode?"":queueHistoryGroup,
     station:waveMode?(track._waveStation||waveStation):undefined,batchId:waveMode?track._waveBatch:undefined,
@@ -4159,13 +4176,13 @@ async function openPlaylistPicker(){
   }catch(e){picker.innerHTML='<div class="playlist-picker-error">Не удалось загрузить плейлисты</div>';positionSubmenu(picker,$('sheet'));}
 }
 async function playlistPickerLike(button){var t=playlistPickerTrack;if(!t)return;var on=!_likes.has(String(t.id));if(await likeTrack(t,on)){button.classList.toggle('selected',on);var i=button.querySelector('i');if(i)i.textContent=on?'✓':'';toast(on?'Добавлено в «Мне нравится»':'Убрано из «Мне нравится»');}}
-async function playlistPickerAdd(kind,button){var t=playlistPickerTrack;if(!t)return;button.disabled=true;try{await jaction('/api/playlist/add?kind='+encodeURIComponent(kind)+'&track='+encodeURIComponent(t.id)+'&album='+encodeURIComponent(t.albumId||''),'POST');button.classList.add('selected');var i=button.querySelector('i');if(i)i.textContent='✓';toast('Трек добавлен в плейлист');}catch(e){toast(e.message||'Не удалось добавить трек');}button.disabled=false;}
+async function playlistPickerAdd(kind,button){var t=playlistPickerTrack;if(!t)return;button.disabled=true;try{await jaction('/api/playlist/add?kind='+encodeURIComponent(kind)+'&track='+encodeURIComponent(t.id)+'&album='+encodeURIComponent(t.originalAlbumId??t.albumId??''),'POST');button.classList.add('selected');var i=button.querySelector('i');if(i)i.textContent='✓';toast('Трек добавлен в плейлист');}catch(e){toast(e.message||'Не удалось добавить трек');}button.disabled=false;}
 async function createPlaylistAndAdd(){
   var t=playlistPickerTrack,p=null;if(!t)return;
   var result=await askText('Название нового плейлиста','Новый плейлист',async function(title){
     if(!p){var d=await jaction('/api/playlist/create','POST',{title:title,visibility:'private'});p=rememberPlaylist(d.item);if(!p)throw new Error('Плейлист не создан');}
     else if(p.title!==title){await jaction('/api/playlist/name','POST',{kind:p.kind,title:title});p.title=title;}
-    await jaction('/api/playlist/add?kind='+encodeURIComponent(p.kind)+'&track='+encodeURIComponent(t.id)+'&album='+encodeURIComponent(t.albumId||''),'POST');
+    await jaction('/api/playlist/add?kind='+encodeURIComponent(p.kind)+'&track='+encodeURIComponent(t.id)+'&album='+encodeURIComponent(t.originalAlbumId??t.albumId??''),'POST');
   });
   if(!result)return;toast('Плейлист «'+p.title+'» создан, трек добавлен');var picker=$('playlistPicker');if(picker)picker.remove();
 }
@@ -4223,7 +4240,7 @@ function act_playnext(){const t=sheetTrack;closeSheet();enqueueNext(t);}
 function act_addqueue(){const t=sheetTrack;closeSheet();enqueueEnd(t);}
 function act_lyrics(){cancelPlayerFade();closeSheet();const i=queue.findIndex(x=>x.id===sheetTrack.id);if(i>=0)qi=i;else{finishPlaybackEvent();queue=[sheetTrack];queuePlaylistId="";waveMode=false;qi=0;assignPlayerSource(sheetTrack.id);}updateNow();openFull(true);}
 function act_artist(){const id=currentArtistId(sheetTrack);closeSheet();if(id)openArtist(id);}
-function shareTrackUrl(t){const id=String(t&&t.id||'');if(!t||t.uploaded||!/^\d+$/.test(id))return location.origin+location.pathname+'#mytracks';return t.albumId?'https://music.yandex.ru/album/'+encodeURIComponent(t.albumId)+'/track/'+encodeURIComponent(id):'https://music.yandex.ru/track/'+encodeURIComponent(id);}
+function shareTrackUrl(t){const id=String(t&&t.id||'');if(!t||t.uploaded||!/^\d+$/.test(id))return location.origin+location.pathname+'#mytracks';const album=t.originalAlbumId??t.albumId;return album?'https://music.yandex.ru/album/'+encodeURIComponent(album)+'/track/'+encodeURIComponent(id):'https://music.yandex.ru/track/'+encodeURIComponent(id);}
 async function copyText(text){if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);return;}const area=document.createElement('textarea');area.value=text;area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();document.execCommand('copy');area.remove();}
 async function act_share(){const t=sheetTrack,url=shareTrackUrl(t);closeSheet();try{if(navigator.share&&matchMedia('(pointer:coarse)').matches){await navigator.share({title:(t.title||'Трек')+' — '+(t.artist||''),url});toast('Ссылка отправлена');}else{await copyText(url);toast('Ссылка скопирована');}}catch(e){if(e&&e.name!=='AbortError')toast('Не удалось поделиться');}}
 let actTarget=null;
@@ -5110,6 +5127,7 @@ function ownArtistAlbums(list,id,name){
   var src=(list||[]).filter(Boolean);
   var nm=String(name||'').trim().toLowerCase();
   var out=src.filter(function(al){
+    if(al.artistList?.some(a=>String(a.id)===String(id)))return true;
     if(al.artistId&&String(al.artistId)===String(id))return true;
     if(!nm)return false;
     var names=(al.artists&&al.artists.length?al.artists:String(al.artist||'').split(',')).map(function(x){return String(x||'').trim().toLowerCase();});
@@ -5666,7 +5684,7 @@ async function fmobFillPlaylists(){var box=$('fmobPl');if(!box)return;
     paintIcons(box);
   }catch(e){var s2=$('fmobPlSec');if(s2)s2.style.display='none';}}
 async function fmobAddTo(kind,btn){var t=cur_track();if(!t)return;btn.disabled=true;
-  try{var d=await jaction('/api/playlist/add?kind='+encodeURIComponent(kind)+'&track='+encodeURIComponent(t.id)+'&album='+encodeURIComponent(t.albumId||''),'POST');
+  try{var d=await jaction('/api/playlist/add?kind='+encodeURIComponent(kind)+'&track='+encodeURIComponent(t.id)+'&album='+encodeURIComponent(t.originalAlbumId??t.albumId??''),'POST');
     if(d&&d.ok){btn.classList.add('done');toast('Добавлено в плейлист');}else toast('Не удалось добавить');
   }catch(e){toast('Не удалось добавить');}
   btn.disabled=false;}

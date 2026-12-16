@@ -112,9 +112,23 @@
         else{const key=userKey(uid,'likes'),bag=readMap(key);if(on)bag[tid]=Object.assign({id:tid},body());else delete bag[tid];storeMap(key,bag);}
         return result({liked:on});
       }
+      const library=window.ymmSharedLibrary;
+      if(library&&p==='/api/album'&&library.custom(id)){
+        const view=await library.albumView(await library.load(),id,ids=>catalog.getTracks(token,ids));
+        return response(view.ok?200:404,view);
+      }
+      if(p==='/api/tracks'&&(q.get('ids')||'').includes('u')){
+        const ids=[...new Set(q.get('ids').split(','))];
+        if(!library||ids.length>50||ids.some(k=>!/^u?\d{1,20}$/.test(k)))return response(400,{ok:false});
+        const items=await library.trackList(await library.load(),ids,keys=>catalog.getTracks(token,keys),
+          k=>local()?.list().find(t=>String(t.id)===k));
+        return result({items:override(items)});
+      }
       if(p==='/api/tracks')return result({items:override(await catalog.getTracks(token,(q.get('ids')||'').split(',').filter(Boolean)))});
       if(p==='/api/track'||p==='/api/track/info'){
-        const own=local()?.list().find(t=>String(t.id)===id),track=own||(await catalog.getTracks(token,[id]))[0];
+        const upload=/^u\d+$/.test(id);
+        const own=local()?.list().find(t=>String(t.id)===id)||(upload&&library&&(await library.load()).uploads.get(id));
+        const track=own||(!upload&&(await catalog.getTracks(token,[id]))[0]);
         if(!track)return response(404,{ok:false,error:'Трек не найден'});
         let credits=[];if(p==='/api/track/info'&&!own)try{credits=await catalog.trackCredits(token,id);}catch(_){}
         return result({track:override(track),credits});

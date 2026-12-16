@@ -95,6 +95,31 @@ async function handle(ctx) {
   const { req, res, u, p, s } = ctx;
 
   if (p === "/api/search") { const type = u.searchParams.get("type") || "track"; const items = await ya.search(s.token, u.searchParams.get("q") || "", type); send(res, 200, { ok: true, type, items: applyOverrides(items) }); return true; }
+  if (["/api/track", "/api/track/info", "/api/tracks", "/api/album"].includes(p)) {
+    const shared = require("../../public/js/shared-library");
+    const id = u.searchParams.get("id") || "";
+    const numeric = async ids => applyOverrides(await ya.getTracks(s.token, ids));
+    if (p === "/api/album" && shared.custom(id)) {
+      const view = await shared.albumView(await shared.load(), id, numeric);
+      send(res, view.ok ? 200 : 404, view);
+      return true;
+    }
+    if (p === "/api/tracks" && (u.searchParams.get("ids") || "").includes("u")) {
+      const ids = [...new Set(u.searchParams.get("ids").split(","))];
+      if (ids.length > 50 || ids.some(k => !/^u?\d{1,20}$/.test(k))) {
+        send(res, 400, {ok:false, error:"bad track ids"});
+        return true;
+      }
+      const items = await shared.trackList(await shared.load(), ids, numeric, k => db.uploads[k] && uploadedTrack(k));
+      send(res, 200, {ok:true, items});
+      return true;
+    }
+    if (p.startsWith("/api/track") && /^u\d+$/.test(id) && !db.uploads[id]) {
+      const track = (await shared.load()).uploads.get(id);
+      send(res, track ? 200 : 404, track ? {ok:true, track, credits:[]} : {ok:false});
+      return true;
+    }
+  }
   if (p === "/api/track") {
     const id = String(u.searchParams.get("id") || "").trim();
     if (!/^[A-Za-z0-9_.:-]+$/.test(id)) { send(res, 400, { ok: false, error: "bad track id" }); return true; }

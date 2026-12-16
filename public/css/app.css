@@ -4058,6 +4058,7 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
   .album-cover{border-radius:9px;box-shadow:none}
   .album-info{width:100%;padding:0;text-align:center}
   .album-kind,.album-sub{display:none}
+  .album-sub.shared-summary{display:block;color:#ffffffbf}
   .album-title{font-size:clamp(24px,7vw,32px);line-height:1.1;letter-spacing:-.5px;margin:0 0 12px;font-weight:800}
   .album-title .album-explicit{display:none}
   .album-artist{justify-content:center;font-size:15px;font-weight:600;color:#ffffffb8;gap:7px;margin:0 auto;max-width:100%}
