@@ -98,12 +98,17 @@
         if(up&&!t.uploaded)Object.assign(t,up);
         if(!t.renamed&&c.renames.has(key)){t.title=c.renames.get(key);t.renamed=true;}
         if(!t.customCover&&c.covers.has(key)){t.cover=t.coverHd=c.covers.get(key);t.customCover=true;}
-        if(rep?.enabled){t.sharedReplacement=true;if(!t.replaced){t.replaced=true;t.replacementEnabled=true;}t.available=true;}
+        if(rep?.enabled&&!t.uploaded){t.sharedReplacement=true;if(!t.replaced){t.replaced=true;t.replacementEnabled=true;}t.available=true;}
       }
       for(const value of Object.values(t))if(value&&typeof value==='object')visit(value);
     }
     visit(data);return data;
   }
   const relevant=path=>/^\/api\/(?:track(?:\/info)?|tracks|search(?:all)?|artist(?:\/tracks)?|album|uploaded|mytracks|library|playlist|wave|history|feed|chart|similar)(?:\?|$)/.test(path);
-  return {parse,load,audio,decorate,relevant};
+  function cachedChanges(id){
+    if(!cache)return null;
+    return {uploaded:cache.uploads.has(id),audio:!!cache.tracks.get(id)?.enabled,
+      renamed:cache.renames.has(id),cover:cache.covers.has(id)};
+  }
+  return {parse,load,audio,decorate,relevant,cachedChanges};
 });
