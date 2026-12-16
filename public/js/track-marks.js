@@ -11,7 +11,7 @@ window.ymmTrackMarks = (() => {
   };
   const star = '<svg viewBox="0 0 512 512" aria-hidden="true" fill="currentColor"><polygon points="501.539,169.221 453.886,86.7 303.669,173.449 303.669,0 208.365,0 208.365,173.479 58.114,86.73 10.461,169.261 160.674,255.99 10.501,342.71 58.154,425.231 208.365,338.482 208.365,512 303.669,512 303.669,338.542 453.846,425.271 501.499,342.74 351.267,255.99"/></svg>';
   let catalog = new Set(), loading = false, expires = 0;
-  let anchor = null, panel = null, pinned = false;
+  let anchor = null, panel = null, pinned = false, position = null;
 
   function changes(t) {
     const id = String(t.id);
@@ -64,6 +64,7 @@ window.ymmTrackMarks = (() => {
     if(lock)panel.querySelector('button').onclick=()=>{dismiss();el.focus({preventScroll:true});};
     el.setAttribute('aria-expanded','true');
     const box=el.getBoundingClientRect(),size=panel.getBoundingClientRect();
+    position=box;
     const zoom=size.width/panel.offsetWidth;
     const clamp=(v,max)=>Math.max(10,Math.min(max-10,v));
     const top=box.bottom+8+size.height<=innerHeight-10?box.bottom+8:box.top-8-size.height;
@@ -75,7 +76,7 @@ window.ymmTrackMarks = (() => {
   document.addEventListener('pointerover',e=>{
     const el=target(e);
     if(e.pointerType==='mouse'&&el&&el!==anchor)show(el,false);
-  });
+  },true);
   document.addEventListener('pointerout',e=>{
     if(anchor&&!pinned&&target(e)===anchor&&!anchor.contains(e.relatedTarget))dismiss();
   });
@@ -98,7 +99,11 @@ window.ymmTrackMarks = (() => {
   document.addEventListener('focusin',e=>{
     if(anchor&&!panel.contains(e.target)&&target(e)!==anchor)dismiss();
   });
-  document.addEventListener('scroll',e=>{if(anchor&&!panel.contains(e.target))dismiss();},true);
+  document.addEventListener('scroll',e=>{
+    if(!anchor||panel.contains(e.target))return;
+    const rect=anchor.getBoundingClientRect();
+    if(!anchor.isConnected||rect.top!==position.top||rect.left!==position.left)dismiss();
+  },true);
   window.addEventListener('resize',dismiss);
   window.addEventListener('blur',dismiss);
   window.addEventListener('popstate',dismiss);

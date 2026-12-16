@@ -39,7 +39,12 @@ async function run(){
     const star=page.locator('#lst .tr[data-id="2"] .replacement-mark');
     assert.equal(await star.getAttribute('title'),null);
     assert.match(await star.getAttribute('aria-label'),/библиотеки.*обложки/);
+    await star.scrollIntoViewIfNeeded();
     await star.hover();
+    await page.waitForSelector('.track-changes',{timeout:3000}).catch(async error=>{
+      console.error(errors,await star.evaluate(el=>[el.matches(':hover'),el.outerHTML,el.getBoundingClientRect().toJSON()]));
+      throw error;
+    });
     assert.equal(await page.locator('.track-changes .change-line').count(),2);
     const route=page.url();
     await star.click();
