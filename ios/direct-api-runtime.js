@@ -21,6 +21,14 @@
     if(!result.ok){const error=new Error(parsed?.error?.message||result.error||('Яндекс: HTTP '+result.status));error.status=result.status||502;throw error;}
     return parsed?.result??null;
   }
+  const LRCMUX='https://api.lrcmux.dev',LRCLIB='https://lrclib.net',LRCLIB_UA='YMM';
+  async function requestLyrics(url){
+    const res=await shellFetch(url,{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(4000)});
+    const text=await res.text();
+    let json=null;
+    if(url.startsWith(LRCLIB+'/'))try{json=JSON.parse(text);}catch(_){}
+    return {status:res.status,text,json};
+  }
   async function directLyrics(id){
     if(!/^\d+$/.test(String(id)))return null;
     const signed=await window.ymmDirect.lyricsSignature(String(id));
@@ -49,10 +57,23 @@
       const id=q.get('id')||'';
       const result=x=>response(200,Object.assign({ok:true},x));
       if(p==='/api/lyrics'||p==='/api/lyrics/variants'){
-        const source=q.get('source')||'auto';if(!['auto','yandex'].includes(source))return response(409,{ok:false,error:'Внешние источники текстов требуют отдельного согласия'});
-        const lyrics=await directLyrics(id);
-        if(source==='auto'&&lyrics&&isYandexLyricsSubscriptionNotice(lyrics.synced))return p==='/api/lyrics'?result({lyrics:null}):result({items:[]});
-        return p==='/api/lyrics'?result({lyrics}):result({items:lyrics?[{...lyrics,key:'yandex',title:q.get('title')||'',artist:q.get('artist')||'',lineCount:lyrics.synced.length}]:[]});
+        const source=q.get('source')||'auto',variants=p.endsWith('/variants');
+        const allowExternal=localStorage.getItem('ymm.setting.externalLyrics')==='1';
+        if(!['auto','yandex','library'].includes(source)&&!allowExternal)
+          return response(409,{ok:false,error:'Разрешите внешний поиск в настройках текста'});
+        const meta={artist:q.get('artist')||'',title:q.get('title')||'',album:q.get('album')||'',durationSec:Number(q.get('dur'))/1000};
+        const items=[];
+        const sources=['library','yandex',...(allowExternal?['lrcmux','lrclib']:[])];
+        for(const provider of sources){
+          if(!variants&&source!=='auto'&&source!==provider)continue;
+          try{
+            const value=await (provider==='library'?libraryLyrics(id):provider==='yandex'?directLyrics(id):externalLyrics(provider,meta));
+            if(!value||isYandexLyricsSubscriptionNotice(value.synced))continue;
+            if(!variants)return result({lyrics:value});
+            items.push({...value,key:provider,title:meta.title,artist:meta.artist,lineCount:value.synced.length});
+          }catch(error){if(!variants&&source!=='auto')throw error;}
+        }
+        return result(variants?{items}:{lyrics:null});
       }
       const account=await currentAccount(token),uid=String(account.uid||'');
       if(!uid)return response(502,{ok:false,error:'Яндекс временно не вернул данные аккаунта'});

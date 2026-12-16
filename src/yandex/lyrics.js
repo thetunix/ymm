@@ -1,5 +1,5 @@
 "use strict";
-// Тексты песен: Яндекс (если синхронный) → lrcmux/LRCLIB (синхронные) → plain fallback.
+// Авто: Библиотека → Яндекс → внешние каталоги.
 const crypto = require("crypto");
 const { api, curlRaw, LYRICS_SIGN_KEY, LRCLIB, LRCMUX, LRCLIB_UA } = require("./client");
 
@@ -203,9 +203,22 @@ async function externalLyrics(source, meta) {
   return lyricsResult("lrclib", data.syncedLyrics || data.plainLyrics, data.plainLyrics || null);
 }
 
-// Авто: синхронный Яндекс → синхронные внешние → любой найденный plain-текст.
+async function libraryLyrics(trackId) {
+  if (!/^u?\d{1,20}$/.test(String(trackId))) return null;
+  try {
+    const {status, text} = await requestLyrics("https://raw.githubusercontent.com/thetunix/FkCensorDataYMM/main/lyrics/" + trackId + ".lrc");
+    if (status !== 200 || !text || text.length > 512000 || /^\s*(?:<|404:|version https:\/\/git-lfs)/i.test(text)) return null;
+    const value = lyricsResult("library", text.replace(/^\uFEFF/, ""), text);
+    return value && !isYandexLyricsSubscriptionNotice(value.synced) ? value : null;
+  } catch (_) { return null; }
+}
+
 async function getLyrics(token, trackId, meta = {}, source = "auto") {
   const query = { artist: meta.artist, title: meta.title, album: meta.album, durationSec: meta.durationSec };
+  if (source === "auto" || source === "library") {
+    const library = await libraryLyrics(trackId);
+    if (library || source === "library") return library;
+  }
   if (source === "yandex") return yandexLyrics(token, trackId);
   if (source === "lrcmux" || source === "lrclib") {
     try { return await externalLyrics(source, query); } catch (_) { return null; }
@@ -213,7 +226,7 @@ async function getLyrics(token, trackId, meta = {}, source = "auto") {
 
   let yandex = await yandexLyrics(token, trackId);
   if (yandex && isYandexLyricsSubscriptionNotice(yandex.synced)) yandex = null;
-  if (yandex?.isSynced) return yandex;
+  if (yandex) return yandex;
 
   const sources = ["lrcmux", "lrclib"].map(source => externalLyrics(source, query).catch(() => null));
   const lrcmux = await sources[0];
@@ -243,13 +256,15 @@ function makeVariant(source, key, info, raw, plain) {
 // Все найденные тексты, чтобы пользователь выбрал подходящий к треку
 async function getLyricsVariants(token, trackId, meta = {}) {
   const query = { artist: meta.artist, title: meta.title, album: meta.album, durationSec: meta.durationSec };
-  const [yandex, lrcmuxRaw, lrclibList] = await Promise.all([
+  const [library, yandex, lrcmuxRaw, lrclibList] = await Promise.all([
+    libraryLyrics(trackId),
     yandexLyrics(token, trackId).catch(() => null),
     lrcmuxLyrics(query).catch(() => null),
     lrclibSearch(query).catch(() => []),
   ]);
   const out = [];
-  if (yandex && Array.isArray(yandex.synced) && yandex.synced.length) {
+  if (library) out.push({...library, key:"library", title:meta.title, artist:meta.artist, lineCount:library.synced.length});
+  if (yandex && !isYandexLyricsSubscriptionNotice(yandex.synced) && Array.isArray(yandex.synced) && yandex.synced.length) {
     out.push({
       key: "yandex", source: "yandex",
       title: meta.title || "", artist: meta.artist || "", album: meta.album || "",

@@ -14,7 +14,9 @@ function bundle(){
   catalog=catalog.replace('module.exports = {','return {').replace('  signFileInfo, getStreamInfo,',' ');
   if(/require\(|crypto\.|SIGN_KEY/.test(catalog))throw Error('Unported Node dependency in IPA catalog');
   const lyrics=read('src/yandex/lyrics.js');
-  const parser=lyrics.slice(lyrics.indexOf('function parseLrc('),lyrics.indexOf('function normalizeMeta('));
+  const parser=lyrics.slice(lyrics.indexOf('function parseLrc('),lyrics.indexOf('const LYRICS_TIMEOUT'))+
+    lyrics.slice(lyrics.indexOf('async function lrcmuxLyrics('),lyrics.indexOf('async function yandexLyrics('))+
+    lyrics.slice(lyrics.indexOf('async function externalLyrics('),lyrics.indexOf('async function getLyrics('));
   const history=read('src/yandex/playback-history.js').replace(/module\.exports\s*=\s*[^;]+;/,'');
   const alternatives=read('src/uncensored.js')
     .replace('chunks.push(Buffer.from(part.value));','chunks.push(part.value);')
