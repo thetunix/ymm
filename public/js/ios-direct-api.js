@@ -989,6 +989,126 @@ function lyricsResult(source, raw, plain) {
   return { source, synced: lines, plain: plain || raw || null, isSynced: hasTiming(lines) };
 }
 
+function normalizeMeta(value) {
+  return String(value || "")
+    .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/ё/g, "е")
+    .replace(/\b(feat|ft)\.?\s+.*$/i, "")
+    .replace(/[^a-zа-я0-9]+/gi, " ").trim();
+}
+
+function cleanTitle(value) {
+  return String(value || "")
+    .replace(/\s*[([].*?(remaster(?:ed)?|live|version|edit|mix|deluxe|bonus).*?[)\]]\s*/ig, " ")
+    .replace(/\s+[-–—]\s+(remaster(?:ed)?|live|version|edit|mix).*$/ig, "")
+    .replace(/\s+/g, " ").trim();
+}
+
+function firstArtist(value) {
+  return String(value || "").split(/,|&|\bfeat\.?\b|\bft\.?\b/i)[0].trim();
+}
+
+function uniq(values) {
+  return values.filter((value, index) => value && values.indexOf(value) === index);
+}
+
+async function lrcmuxLyrics({ artist, title, album, durationSec }) {
+  if (!artist || !title) return null;
+  const qp = new URLSearchParams({ title, artist, level: "line", format: "lrc" });
+  if (album) qp.set("album", album);
+  if (durationSec) qp.set("duration", String(Math.round(durationSec)));
+  try {
+    const r = await requestLyrics(LRCMUX + "/get?" + qp.toString(), ["Accept: */*"]);
+    if (r.status >= 200 && r.status < 300 && r.text && r.text.trim() && /[\[а-яa-z]/i.test(r.text)) return r.text;
+  } catch (_) {}
+  return null;
+}
+
+function lrclibScore(item, meta) {
+  if (!item) return -Infinity;
+  const lines = parseLrc(item.syncedLyrics || item.plainLyrics || "");
+  const timed = hasTiming(lines);
+  const wantedTitle = normalizeMeta(meta.title);
+  const wantedArtist = normalizeMeta(firstArtist(meta.artist));
+  const gotTitle = normalizeMeta(item.trackName || item.name);
+  const gotArtist = normalizeMeta(item.artistName);
+  let score = timed ? 1000 : 0;
+  if (wantedTitle && gotTitle === wantedTitle) score += 220;
+  else if (wantedTitle && gotTitle && (wantedTitle.includes(gotTitle) || gotTitle.includes(wantedTitle))) score += 100;
+  if (wantedArtist && gotArtist === wantedArtist) score += 160;
+  else if (wantedArtist && gotArtist && (wantedArtist.includes(gotArtist) || gotArtist.includes(wantedArtist))) score += 70;
+  const wantedDuration = Number(meta.durationSec || 0), gotDuration = Number(item.duration || 0);
+  if (wantedDuration && gotDuration) {
+    const diff = Math.abs(wantedDuration - gotDuration);
+    score += diff <= 2 ? 80 : diff <= 5 ? 50 : diff <= 10 ? 20 : diff > 25 ? -100 : 0;
+  }
+  if (meta.album && item.albumName && normalizeMeta(meta.album) === normalizeMeta(item.albumName)) score += 30;
+  return score;
+}
+
+// LRCLIB: точный запрос + несколько вариантов поиска. Всегда предпочитаем запись с syncedLyrics.
+async function lrclibSearch({ artist, title, album, durationSec }) {
+  const hdr = ["User-Agent: " + LRCLIB_UA, "Accept: application/json"];
+  if (!artist || !title) return [];
+  const titleVariants = uniq([String(title).trim(), cleanTitle(title)]);
+  const artistVariants = uniq([String(artist).trim(), firstArtist(artist)]);
+  const urls = [];
+  const exact = new URLSearchParams({ artist_name: artistVariants[0], track_name: titleVariants[0] });
+  if (album) exact.set("album_name", album);
+  if (durationSec) exact.set("duration", String(Math.round(durationSec)));
+  urls.push(LRCLIB + "/api/get?" + exact.toString());
+  for (const tv of titleVariants) {
+    for (const av of artistVariants) {
+      const qp = new URLSearchParams({ track_name: tv, artist_name: av });
+      urls.push(LRCLIB + "/api/search?" + qp.toString());
+      urls.push(LRCLIB + "/api/search?" + new URLSearchParams({ q: av + " " + tv }).toString());
+    }
+    urls.push(LRCLIB + "/api/search?" + new URLSearchParams({ q: tv }).toString());
+  }
+  const responses = await Promise.allSettled(uniq(urls).map(url => requestLyrics(url, hdr)));
+  const candidates = [];
+  for (const response of responses) {
+    if (response.status !== "fulfilled" || !response.value || response.value.status !== 200) continue;
+    const data = response.value.json;
+    if (Array.isArray(data)) candidates.push(...data);
+    else if (data && (data.syncedLyrics || data.plainLyrics)) candidates.push(data);
+  }
+  const seen = new Set();
+  const uniqueCandidates = candidates.filter(item => {
+    const key = String(item.id || "") + "|" + String(item.trackName || "") + "|" + String(item.artistName || "");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  uniqueCandidates.sort((a, b) => lrclibScore(b, { artist, title, album, durationSec }) - lrclibScore(a, { artist, title, album, durationSec }));
+  return uniqueCandidates;
+}
+
+async function lrclibLyrics(meta) {
+  const list = await lrclibSearch(meta);
+  return list[0] || null;
+}
+
+async function externalLyrics(source, meta) {
+  if (source === "lrcmux") {
+    const raw = await lrcmuxLyrics(meta);
+    return raw ? lyricsResult("lrcmux", raw, raw) : null;
+  }
+  const data = await lrclibLyrics(meta);
+  if (!data) return null;
+  return lyricsResult("lrclib", data.syncedLyrics || data.plainLyrics, data.plainLyrics || null);
+}
+
+async function libraryLyrics(trackId) {
+  if (!/^u?\d{1,20}$/.test(String(trackId))) return null;
+  try {
+    const {status, text} = await requestLyrics("https://raw.githubusercontent.com/thetunix/FkCensorDataYMM/main/lyrics/" + trackId + ".lrc");
+    if (status !== 200 || !text || text.length > 512000 || /^\s*(?:<|404:|version https:\/\/git-lfs)/i.test(text)) return null;
+    const value = lyricsResult("library", text.replace(/^\uFEFF/, ""), text);
+    return value && !isYandexLyricsSubscriptionNotice(value.synced) ? value : null;
+  } catch (_) { return null; }
+}
+
 
 "use strict";
 
@@ -1323,6 +1443,14 @@ return {
     if(!result.ok){const error=new Error(parsed?.error?.message||result.error||('Яндекс: HTTP '+result.status));error.status=result.status||502;throw error;}
     return parsed?.result??null;
   }
+  const LRCMUX='https://api.lrcmux.dev',LRCLIB='https://lrclib.net',LRCLIB_UA='YMM';
+  async function requestLyrics(url){
+    const res=await shellFetch(url,{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(4000)});
+    const text=await res.text();
+    let json=null;
+    if(url.startsWith(LRCLIB+'/'))try{json=JSON.parse(text);}catch(_){}
+    return {status:res.status,text,json};
+  }
   async function directLyrics(id){
     if(!/^\d+$/.test(String(id)))return null;
     const signed=await window.ymmDirect.lyricsSignature(String(id));
@@ -1351,10 +1479,23 @@ return {
       const id=q.get('id')||'';
       const result=x=>response(200,Object.assign({ok:true},x));
       if(p==='/api/lyrics'||p==='/api/lyrics/variants'){
-        const source=q.get('source')||'auto';if(!['auto','yandex'].includes(source))return response(409,{ok:false,error:'Внешние источники текстов требуют отдельного согласия'});
-        const lyrics=await directLyrics(id);
-        if(source==='auto'&&lyrics&&isYandexLyricsSubscriptionNotice(lyrics.synced))return p==='/api/lyrics'?result({lyrics:null}):result({items:[]});
-        return p==='/api/lyrics'?result({lyrics}):result({items:lyrics?[{...lyrics,key:'yandex',title:q.get('title')||'',artist:q.get('artist')||'',lineCount:lyrics.synced.length}]:[]});
+        const source=q.get('source')||'auto',variants=p.endsWith('/variants');
+        const allowExternal=localStorage.getItem('ymm.setting.externalLyrics')==='1';
+        if(!['auto','yandex','library'].includes(source)&&!allowExternal)
+          return response(409,{ok:false,error:'Разрешите внешний поиск в настройках текста'});
+        const meta={artist:q.get('artist')||'',title:q.get('title')||'',album:q.get('album')||'',durationSec:Number(q.get('dur'))/1000};
+        const items=[];
+        const sources=['library','yandex',...(allowExternal?['lrcmux','lrclib']:[])];
+        for(const provider of sources){
+          if(!variants&&source!=='auto'&&source!==provider)continue;
+          try{
+            const value=await (provider==='library'?libraryLyrics(id):provider==='yandex'?directLyrics(id):externalLyrics(provider,meta));
+            if(!value||isYandexLyricsSubscriptionNotice(value.synced))continue;
+            if(!variants)return result({lyrics:value});
+            items.push({...value,key:provider,title:meta.title,artist:meta.artist,lineCount:value.synced.length});
+          }catch(error){if(!variants&&source!=='auto')throw error;}
+        }
+        return result(variants?{items}:{lyrics:null});
       }
       const account=await currentAccount(token),uid=String(account.uid||'');
       if(!uid)return response(502,{ok:false,error:'Яндекс временно не вернул данные аккаунта'});

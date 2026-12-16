@@ -71,6 +71,7 @@ jobs:
         run: |
           node tests/equalizer.browser.cjs
           node tests/audio-session-integration.browser.cjs
+          node tests/lyrics-artist.browser.cjs
 
   windows-rust:
     needs: verify

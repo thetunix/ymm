@@ -66,3 +66,22 @@ test('auto skips the Yandex Plus notice and uses an available lyric', async () =
   assert.equal(result.synced[0].text, 'Actual lyric');
   assert.equal((await lyrics.getLyrics('fixture', '12', {}, 'yandex')).source, 'yandex');
 });
+
+test('library wins in auto, missing library falls back to Yandex even for plain lyrics', async () => {
+  let calls = 0;
+  const lyrics = fixture(async () => {
+    calls++;
+    return { downloadUrl: 'https://yandex.example/lyrics' };
+  }, async args => {
+    const url = args.at(-1);
+    if (url === 'https://raw.githubusercontent.com/thetunix/FkCensorDataYMM/main/lyrics/42.lrc')
+      return '[00:02.30]Библиотека\nYMMSTATUS:200';
+    if (url.startsWith('https://yandex.example/')) return 'Без таймкодов\nYMMSTATUS:200';
+    return '\nYMMSTATUS:404';
+  });
+  assert.equal((await lyrics.getLyrics('fixture', '42')).source, 'library');
+  assert.equal(await lyrics.getLyrics('fixture', '43', {}, 'library'), null);
+  assert.equal(calls, 0);
+  assert.equal((await lyrics.getLyrics('fixture', '43')).source, 'yandex');
+  assert.equal(calls, 1);
+});
