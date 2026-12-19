@@ -408,11 +408,70 @@ async function unlikeTracks(token, uid, ids) {
   clearLikedIdsCache(uid);
   return true;
 }
+async function topArtistsMonth(token) {
+  const data = await api(token, "/personal/top/artists/month", {
+    params: { count: 20 }, allowUnwrapped: true, timeout: 8000
+  });
+  const rows = Array.isArray(data) ? data : data?.artists;
+  if (!Array.isArray(rows)) throw Error("Нет данных рейтинга");
+  const items = new Map();
+  for (const [index, row] of rows.entries()) {
+    const artist = row?.artist;
+    const id = String(artist?.id ?? "");
+    if (!/^\d+$/.test(id) || !artist.name || items.has(id)) continue;
+    const position = Number(row.top?.position);
+    const seconds = Number(row.listenTimeSeconds);
+    items.set(id, {
+      id, name: artist.name, cover: cover(artist.cover || artist.ogImage, "400x400"),
+      position: Number.isSafeInteger(position) && position > 0 ? position : index + 1,
+      listenTimeSeconds: Number.isFinite(seconds) && seconds > 0 ? seconds : 0
+    });
+  }
+  return [...items.values()].sort((a,b) => a.position - b.position);
+}
+
+// Only a visible collection block can opt the account in to a year recap.
+// A saved playlist with the same title can outlive the campaign by years.
+async function collectionRecap(token) {
+  const options = { allowUnwrapped: true, timeout: 5000 };
+  const page = await api(token, "/landing/skeleton/web_collection", options);
+  const blocks = Array.isArray(page) ? page : page?.blocks;
+  if (!Array.isArray(blocks)) return [];
+  function findRecap(rows) {
+    for (const block of rows) {
+      const data = block?.data || block;
+      if (!data || data.hidden || data.showPolicy === "HIDDEN") continue;
+      if (/^мой\s+20\d\d\b/i.test(data.title || "") || /(?:^|[-_])(year[-_]?in[-_]?review|year[-_]?results|recap)(?:[-_]|$)/i.test(block.type || "")) return data;
+      if (Array.isArray(data.tabs)) {
+        const tab = data.tabs[data.selectedTabIndex || 0];
+        const nested = Array.isArray(tab?.blocks) && findRecap(tab.blocks);
+        if (nested) return nested;
+      }
+    }
+  }
+  const block = findRecap(blocks);
+  if (!block) return [];
+  let playlist = block.playlist || block.items?.[0]?.playlist;
+  const uri = block.source?.uri || "";
+  const match = uri.match(/^\/?users\/(\d+)\/playlists\/(\d+)$/);
+  if (!playlist && match) playlist = { uid: match[1], kind: match[2], title: block.title };
+  if (!playlist && /^\/?landing-blocks\/collection\/[a-zA-Z0-9_-]+$/.test(uri)) {
+    const source = await api(token, "/" + uri.replace(/^\//, ""), options);
+    playlist = source?.playlist || source?.items?.[0]?.playlist;
+  }
+  if (!playlist) return [];
+  const card = normPlaylistCard({...playlist,uid:playlist.uid ?? playlist.owner?.uid});
+  if (!card || !/^\d+:\d+$/.test(card.id)) return [];
+  return [{...card,title:block.title || card.title,subtitle:block.subtitle || playlist.description || ""}];
+}
+
 // One rich request per shelf, instead of loading each artist and album page.
 async function collectionShelf(token, uid, type) {
-  if (!["albums", "artists", "playlists"].includes(type)) throw Error("Unknown shelf");
+  if (type === "artists") return topArtistsMonth(token);
+  if (type === "recap") return collectionRecap(token);
+  if (!["albums", "playlists"].includes(type)) throw Error("Unknown shelf");
   const rows = await api(token, "/users/" + uid + "/likes/" + type, {
-    params: type === "albums" ? {rich:"true"} : type === "artists" ? {"with-timestamps":"true"} : undefined
+    params: type === "albums" ? {rich:"true"} : undefined
   });
   const result = new Map();
   for (const row of rows || []) {
@@ -425,11 +484,7 @@ async function collectionShelf(token, uid, type) {
     } else {
       const id = entityId(row,type.slice(0,-1));
       if (!/^\d+$/.test(id)) continue;
-      if (type === "albums") {
-        item = raw.title ? {...normAlbum(raw),id,entityType:"album"} : {id};
-      } else {
-        item = {id, name:raw.name || "", cover:cover(raw.cover?.uri,"400x400")};
-      }
+      item = raw.title ? {...normAlbum(raw),id,entityType:"album"} : {id};
     }
     result.set(item.id,item);
   }

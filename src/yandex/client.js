@@ -40,7 +40,7 @@ async function nativeRequest(url, options = {}, timeout = 45000) {
 }
 
 // универсальный JSON-запрос через curl
-async function apiOnce(token, path, { method = "GET", params, form, json: jsonBody, client = CLIENT, userAgent, timeout = 20000 } = {}) {
+async function apiOnce(token, path, { method = "GET", params, form, json: jsonBody, client = CLIENT, userAgent, timeout = 20000, allowUnwrapped = false } = {}) {
   let url = API + path;
   if (params) { const qs = new URLSearchParams(params).toString(); url += (url.indexOf("?") >= 0 ? "&" : "?") + qs; }
   if (NATIVE_FETCH) {
@@ -54,7 +54,7 @@ async function apiOnce(token, path, { method = "GET", params, form, json: jsonBo
       const msg = (r.json && r.json.error && (r.json.error.message || r.json.error.name)) || ("HTTP " + r.status);
       const e = new Error(msg); e.status = r.status; e.body = r.text.slice(0, 400); throw e;
     }
-    return r.json ? r.json.result : null;
+    return r.json?.result ?? (allowUnwrapped ? r.json : null);
   }
   const args = ["-sS", "--compressed", "--connect-timeout", String(Math.min(8, Math.max(3, Math.ceil(timeout / 1000)))), "--max-time", String(Math.max(1, Math.ceil(timeout / 1000))), "-X", method,
     "-H", "Authorization: OAuth " + token,
@@ -74,7 +74,7 @@ async function apiOnce(token, path, { method = "GET", params, form, json: jsonBo
     const msg = (json && json.error && (json.error.message || json.error.name)) || ("HTTP " + status);
     const e = new Error(msg); e.status = status; e.body = text.slice(0, 400); throw e;
   }
-  return json ? json.result : null;
+  return json?.result ?? (allowUnwrapped ? json : null);
 }
 
 async function api(token, path, options = {}) {
