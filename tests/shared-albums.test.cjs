@@ -109,3 +109,14 @@ test('album aliases affect album and player but never a same-ID track or playlis
  delete raw.albumRenames;
  assert.equal(lib.parse(raw).albums.get('a7').title,'Лето');
 });
+
+test('edited original artist, explicit and cover version work without changing audio',()=>{
+  const lib=require('../public/js/shared-library.js');
+  const c=lib.parse({trackMetadata:{42:{artists:[{id:2,name:'A'}],explicit:false}},covers:{42:'.jpg'},trackCoverVersions:{42:5}});
+  const t={id:'42',durationMs:1,explicit:true};
+  lib.decorate({items:[t]},'/api/library',c);
+  assert.equal(t.artist,'A');
+  assert.equal(t.explicit,false);
+  assert.ok(t.cover.endsWith('/42.jpg?v=5'));
+  assert.equal(t.replaced,undefined);
+});

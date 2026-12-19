@@ -63,12 +63,12 @@ function normTrack(t) {
 function normAlbumType(a) {
   const raw = String((a && (a.type || a.releaseType || a.kind || a.metaType)) || "").toLowerCase();
   const count = Number((a && a.trackCount) || 0);
+  if (/podcast|audiobook|audio-book/.test(raw + " " + String(a.metaType || "").toLowerCase())) return "podcast";
   if (raw.includes("single") || raw.includes("сингл")) return "single";
   if (raw === "ep" || raw.includes("extended")) return "ep";
   // Yandex sometimes marks a one-track single as a generic album/music entity.
   if (count === 1) return "single";
   if ((raw === "" || raw === "music") && count > 0 && count <= 3) return "single";
-  if (raw.includes("podcast")) return "podcast";
   if (raw.includes("compilation")) return "compilation";
   return "album";
 }
@@ -82,7 +82,7 @@ function normAlbum(a) {
     version: a.version || "",
     explicit: !!(a.explicit === true || (a.contentWarning && String(a.contentWarning).toLowerCase().indexOf("explicit") >= 0)),
     year: a.year || (a.releaseDate ? String(a.releaseDate).slice(0, 4) : ""),
-    releaseDate: a.releaseDate || "",
+    releaseDate: a.releaseDate || a.originalReleaseDate || "",
     artist: (a.artists || []).map(x => x.name).join(", "),
     artists: (a.artists || []).map(x => x.name).filter(Boolean),
     artistList: (a.artists || []).filter(x => x && x.name).map(x => ({ id: x.id == null ? null : String(x.id), name: x.name })),
@@ -505,6 +505,34 @@ async function unlikeTracks(token, uid, ids) {
   clearLikedIdsCache(uid);
   return true;
 }
+// One rich request per shelf, instead of loading each artist and album page.
+async function collectionShelf(token, uid, type) {
+  if (!["albums", "artists", "playlists"].includes(type)) throw Error("Unknown shelf");
+  const rows = await api(token, "/users/" + uid + "/likes/" + type, {
+    params: type === "albums" ? {rich:"true"} : type === "artists" ? {"with-timestamps":"true"} : undefined
+  });
+  const result = new Map();
+  for (const row of rows || []) {
+    const raw = row?.[type.slice(0,-1)] || row?.item || row;
+    if (!raw) continue;
+    let item;
+    if (type === "playlists") {
+      item = normPlaylistCard({...raw, uid:raw.uid ?? raw.owner?.uid});
+      if (!item || !/^\d+:\d+$/.test(item.id)) continue;
+    } else {
+      const id = entityId(row,type.slice(0,-1));
+      if (!/^\d+$/.test(id)) continue;
+      if (type === "albums") {
+        item = raw.title ? {...normAlbum(raw),id,entityType:"album"} : {id};
+      } else {
+        item = {id, name:raw.name || "", cover:cover(raw.cover?.uri,"400x400")};
+      }
+    }
+    result.set(item.id,item);
+  }
+  return [...result.values()];
+}
+
 async function userPlaylists(token, uid) {
   const key = accountCacheKey(uid);
   return cachedAccountList(playlistListCache, key, PLAYLIST_LIST_TTL, async () => {
@@ -813,9 +841,13 @@ async function loadFeedBlocks(token) {
     for (const ref of releases?.newReleases || []) {
       const id = String(ref?.id ?? ref);
       if (!/^\d+$/.test(id)) continue;
-      if (ref?.title) albums.set(id, normLandingEntity({ type: "album", data: ref }));
-      if (!albums.get(id)?.title) ids.add(id);
+      if (ref?.title && (ref.releaseDate || !albums.has(id))) albums.set(id, normLandingEntity({ type: "album", data: ref }));
+      if (!albums.get(id)?.releaseDate) ids.add(id);
       if (ids.size >= 50) break;
+    }
+    for (const [id, album] of albums) {
+      if (ids.size >= 50) break;
+      if (/^\d+$/.test(id) && !album.releaseDate) ids.add(id);
     }
     if (ids.size) {
       const details = await api(token, "/albums", {
@@ -1003,7 +1035,7 @@ async function setPin(token, type, data, enabled) {
 
 return {
   similarTracks, addToPlaylist, removeFromPlaylist, createPlaylist, renamePlaylist, deletePlaylist,
-  likedEntityIds, setEntityLike, setEntityDislike, pins, setPin,
+  collectionShelf, likedEntityIds, setEntityLike, setEntityDislike, pins, setPin,
   accountStatus, search, searchAll, searchLanding, chartTracks, feedBlocks, rotorStations, getTracks, trackCredits, likedTracks, dislikedTracksPage, likedTrackIds, likeTracks, unlikeTracks, userPlaylists, playlistTracks,
   artistInfo, artistTracks, artistAlbums, albumWithTracks, waveTracks, waveFeedback, reportPlayback, musicHistoryTracks, musicHistoryPage,
 };
@@ -1635,6 +1667,7 @@ return {
       if(p==='/api/feed')return result({blocks:await catalog.feedBlocks(token,q.get('refresh')==='1')});
       if(p==='/api/chart'){const chart=await catalog.chartTracks(token,id||'russia');chart.items=override(chart.items);return result({chart});}
       if(p==='/api/similar')return result({items:override(await catalog.similarTracks(token,id))});
+      if(/^\/api\/collection\/(albums|artists|playlists)$/.test(p))return result({items:await catalog.collectionShelf(token,uid,p.split('/').pop())});
       if(p==='/api/playlists')return result(page(await catalog.userPlaylists(token,uid),q));
       if(p==='/api/playlist'){const [owner,kind]=id.split(':');if(!owner||!kind)return response(400,{ok:false,error:'Неверный плейлист'});const data=page(await catalog.playlistTracks(token,owner,kind),q);return result({...data,items:override(data.items)});}
       if(p==='/api/playlist/create'){const b=body();return result({item:await catalog.createPlaylist(token,uid,b.title,b.visibility)});}
