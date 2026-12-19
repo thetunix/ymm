@@ -195,6 +195,11 @@ async function handle(ctx) {
     send(res, 200, { ok: true, items: local.concat(yandex) });
     return true;
   }
+  if (/^\/api\/collection\/(albums|artists|playlists)$/.test(p)) {
+    const items = await ya.collectionShelf(s.token, s.uid, p.split("/").pop());
+    send(res, 200, { ok: true, items });
+    return true;
+  }
   if (p === "/api/playlists") {
     const items = await ya.userPlaylists(s.token, s.uid);
     if (u.searchParams.has("limit") || u.searchParams.has("offset")) {

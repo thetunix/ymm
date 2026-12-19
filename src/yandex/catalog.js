@@ -408,6 +408,34 @@ async function unlikeTracks(token, uid, ids) {
   clearLikedIdsCache(uid);
   return true;
 }
+// One rich request per shelf, instead of loading each artist and album page.
+async function collectionShelf(token, uid, type) {
+  if (!["albums", "artists", "playlists"].includes(type)) throw Error("Unknown shelf");
+  const rows = await api(token, "/users/" + uid + "/likes/" + type, {
+    params: type === "albums" ? {rich:"true"} : type === "artists" ? {"with-timestamps":"true"} : undefined
+  });
+  const result = new Map();
+  for (const row of rows || []) {
+    const raw = row?.[type.slice(0,-1)] || row?.item || row;
+    if (!raw) continue;
+    let item;
+    if (type === "playlists") {
+      item = normPlaylistCard({...raw, uid:raw.uid ?? raw.owner?.uid});
+      if (!item || !/^\d+:\d+$/.test(item.id)) continue;
+    } else {
+      const id = entityId(row,type.slice(0,-1));
+      if (!/^\d+$/.test(id)) continue;
+      if (type === "albums") {
+        item = raw.title ? {...normAlbum(raw),id,entityType:"album"} : {id};
+      } else {
+        item = {id, name:raw.name || "", cover:cover(raw.cover?.uri,"400x400")};
+      }
+    }
+    result.set(item.id,item);
+  }
+  return [...result.values()];
+}
+
 async function userPlaylists(token, uid) {
   const key = accountCacheKey(uid);
   return cachedAccountList(playlistListCache, key, PLAYLIST_LIST_TTL, async () => {
@@ -773,9 +801,13 @@ async function loadFeedBlocks(token) {
     for (const ref of releases?.newReleases || []) {
       const id = String(ref?.id ?? ref);
       if (!/^\d+$/.test(id)) continue;
-      if (ref?.title) albums.set(id, normLandingEntity({ type: "album", data: ref }));
-      if (!albums.get(id)?.title) ids.add(id);
+      if (ref?.title && (ref.releaseDate || !albums.has(id))) albums.set(id, normLandingEntity({ type: "album", data: ref }));
+      if (!albums.get(id)?.releaseDate) ids.add(id);
       if (ids.size >= 50) break;
+    }
+    for (const [id, album] of albums) {
+      if (ids.size >= 50) break;
+      if (/^\d+$/.test(id) && !album.releaseDate) ids.add(id);
     }
     if (ids.size) {
       const details = await api(token, "/albums", {
@@ -963,7 +995,7 @@ async function setPin(token, type, data, enabled) {
 
 module.exports = {
   similarTracks, addToPlaylist, removeFromPlaylist, createPlaylist, renamePlaylist, deletePlaylist,
-  likedEntityIds, setEntityLike, setEntityDislike, pins, setPin,
+  collectionShelf, likedEntityIds, setEntityLike, setEntityDislike, pins, setPin,
   accountStatus, search, searchAll, searchLanding, chartTracks, feedBlocks, rotorStations, getTracks, trackCredits, likedTracks, dislikedTracksPage, likedTrackIds, likeTracks, unlikeTracks, userPlaylists, playlistTracks,
   signFileInfo, getStreamInfo, artistInfo, artistTracks, artistAlbums, albumWithTracks, waveTracks, waveFeedback, reportPlayback, musicHistoryTracks, musicHistoryPage,
 };

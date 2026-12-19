@@ -60,12 +60,12 @@ function normTrack(t) {
 function normAlbumType(a) {
   const raw = String((a && (a.type || a.releaseType || a.kind || a.metaType)) || "").toLowerCase();
   const count = Number((a && a.trackCount) || 0);
+  if (/podcast|audiobook|audio-book/.test(raw + " " + String(a.metaType || "").toLowerCase())) return "podcast";
   if (raw.includes("single") || raw.includes("сингл")) return "single";
   if (raw === "ep" || raw.includes("extended")) return "ep";
   // Yandex sometimes marks a one-track single as a generic album/music entity.
   if (count === 1) return "single";
   if ((raw === "" || raw === "music") && count > 0 && count <= 3) return "single";
-  if (raw.includes("podcast")) return "podcast";
   if (raw.includes("compilation")) return "compilation";
   return "album";
 }
@@ -79,7 +79,7 @@ function normAlbum(a) {
     version: a.version || "",
     explicit: !!(a.explicit === true || (a.contentWarning && String(a.contentWarning).toLowerCase().indexOf("explicit") >= 0)),
     year: a.year || (a.releaseDate ? String(a.releaseDate).slice(0, 4) : ""),
-    releaseDate: a.releaseDate || "",
+    releaseDate: a.releaseDate || a.originalReleaseDate || "",
     artist: (a.artists || []).map(x => x.name).join(", "),
     artists: (a.artists || []).map(x => x.name).filter(Boolean),
     artistList: (a.artists || []).filter(x => x && x.name).map(x => ({ id: x.id == null ? null : String(x.id), name: x.name })),

@@ -9,7 +9,7 @@
   const valid=id=>/^u?\d{1,20}$/.test(String(id));
   const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
   const text=(v,n=320)=>typeof v==='string'?v.slice(0,n):'';
-  const empty=()=>({artistRenames:new Map(),albumCovers:new Map(),albums:new Map(),tracks:new Map(),uploads:new Map(),renames:new Map(),covers:new Map()});
+  const empty=()=>({trackMetadata:new Map(),albumRenames:new Map(),artistRenames:new Map(),albumCovers:new Map(),albums:new Map(),tracks:new Map(),uploads:new Map(),renames:new Map(),covers:new Map()});
   let cache=null, expires=0, pending=null;
   const custom=id=>/^a\d{1,20}$/.test(String(id));
   const position=n=>Number.isSafeInteger(n)&&n>0?n:null;
@@ -33,6 +33,11 @@
       t.artist=c.artistRenames.get(String(t.artistId));
     }
     const track=t.durationMs!=null;
+    const alias=c.albumRenames.get(String(track?t.albumId:t.id));
+    if(alias){
+      if(track)t.album=alias;
+      else if(t.type==='album'||t.entityType==='album'||t.trackCount!=null||t.sharedAlbum||t.title&&t.artistList)t.title=alias;
+    }
     const cover=c.albumCovers.get(String(track?t.albumId:t.id));
     if(cover&&(track?!t.customCover&&!c.covers.has(String(t.id)):
       (t.trackCount!=null||t.entityType==='album'||(t.title&&t.artistList))))t.cover=t.coverHd=cover;
@@ -160,14 +165,29 @@
     for(const [id,name] of Object.entries(obj(raw?.renames)).slice(0,30000)){
       if(valid(id)&&text(name).trim())c.renames.set(id,text(name));
     }
+    const version=v=>Number.isSafeInteger(v)&&v>0?'?v='+v:'';
     for(const [id,extension] of Object.entries(obj(raw?.covers)).slice(0,30000)){
-      if(valid(id)&&typeof extension==='string'&&/^\.(?:png|jpe?g|webp)$/.test(extension))c.covers.set(id,base+'covers/'+id+extension);
+      if(valid(id)&&typeof extension==='string'&&/^\.(?:png|jpe?g|webp)$/.test(extension))c.covers.set(id,base+'covers/'+id+extension+version(raw.trackCoverVersions?.[id]));
+    }
+    for(const [id,m] of Object.entries(obj(raw?.trackMetadata)).slice(0,30000)){
+      if(!/^\d{1,20}$/.test(id)||!m)continue;
+      const fields={};
+      if(typeof m.explicit==='boolean')fields.explicit=m.explicit;
+      const artists=(Array.isArray(m.artists)?m.artists:[]).slice(0,30)
+        .filter(a=>/^\d{1,20}$/.test(a?.id)&&text(a.name).trim())
+        .map(a=>({id:String(a.id),name:text(a.name)}));
+      if(artists.length)Object.assign(fields,{artistList:artists,artistId:artists[0].id,
+        artists:artists.map(a=>a.name),artist:artists.map(a=>a.name).join(', ')});
+      c.trackMetadata.set(id,fields);
     }
     for(const [id,m] of Object.entries(obj(raw?.uploads)).slice(0,30000)){
       if(!/^u\d{1,20}$/.test(id)||!m||typeof m!=='object'||!c.tracks.get(id)?.enabled)continue;
       const artists=(Array.isArray(m.artists)?m.artists:[]).slice(0,30).filter(a=>a&&typeof a==='object').map(a=>({id:/^\d{1,20}$/.test(String(a.id))?String(a.id):'',name:text(a.name)}));
       const cover=c.covers.get(id)||'';
       c.uploads.set(id,{id,title:c.renames.get(id)||text(m.title)||c.tracks.get(id).title||id,artist:text(m.artistName||m.artist)||artists.map(a=>a.name).join(', '),artistList:artists,artistId:artists[0]?.id||null,album:text(m.album)||'Загруженное',trackNumber:position(m.trackNumber),discNumber:position(m.discNumber),albumId:/^a?\d{1,20}$/.test(String(m.albumId))?String(m.albumId):null,durationMs:Math.max(0,Math.min(86400000,Number(m.durationMs)||c.tracks.get(id).durationMs||0)),explicit:!!m.explicit,cover,coverHd:cover,available:true,uploaded:true,sharedUpload:true});
+    }
+    for(const [id,title] of Object.entries(obj(raw?.albumRenames))){
+      if(/^a?\d{1,20}$/.test(id)&&text(title).trim())c.albumRenames.set(id,text(title).trim());
     }
     for(const [id,name] of Object.entries(obj(raw?.artistRenames))){
       if(/^\d{1,20}$/.test(id)&&text(name,160).trim())c.artistRenames.set(id,text(name,160).trim());
@@ -250,7 +270,20 @@
         }));
         data.items=merge(data.items,replacements);
       }
-      const matches=()=>search([...c.albums.values()]).sort(newest).map(({trackIds,...a})=>a);
+      const matches=()=>{
+        const rows=search([...c.albums.values()]).sort(newest).map(({trackIds,...a})=>a);
+        const existing=new Set((data.albums||data.items||[]).map(a=>String(a.id)));
+        const query=words(url.searchParams.get('q'));
+        for(const [id,title] of c.albumRenames){
+          if(custom(id)||existing.has(id)||!query.length||!query.every(w=>normalize(title).includes(w)))continue;
+          rows.push({id,title,entityType:'album',aliasHit:true});
+        }
+        return rows;
+      };
+      const albumRows=p==='/api/searchall'?data.albums:p==='/api/artist'?data.info?.albums:
+        p==='/api/artist/albums'||(p==='/api/search'&&url.searchParams.get('type')==='album')?data.items:
+        p==='/api/album'?[data.album]:[];
+      for(const row of albumRows||[])if(row&&c.albumRenames.has(String(row.id)))row.title=c.albumRenames.get(String(row.id));
       if(p==='/api/searchall')data.albums=prepend(data.albums,matches());
       if(p==='/api/search'&&url.searchParams.get('type')==='album'&&!Number(url.searchParams.get('page')))data.items=prepend(data.items,matches());
       if(p==='/api/artist'&&data.info){
@@ -270,7 +303,7 @@
       }
     }
     const artistRows=[data.info?.artist,...(data.info?.similar||[]),...(Array.isArray(data.artists)?data.artists:[])];
-    if(p==='/api/search'&&url.searchParams.get('type')==='artist')artistRows.push(...(data.items||[]));
+    if(p==='/api/collection/artists'||p==='/api/search'&&url.searchParams.get('type')==='artist')artistRows.push(...(data.items||[]));
     for(const a of artistRows)if(a&&c.artistRenames.has(String(a.id)))a.name=c.artistRenames.get(String(a.id));
     if((p==='/api/searchall'||(p==='/api/search'&&url.searchParams.get('type')==='artist'))&&!Number(url.searchParams.get('page'))){
       const q=words(url.searchParams.get('q')),key=p==='/api/searchall'?'artists':'items';
@@ -283,6 +316,7 @@
       if(!t||typeof t!=='object'||seen.has(t))return;seen.add(t);
       if(t.id!=null&&Object.prototype.hasOwnProperty.call(t,'durationMs')){
         const key=String(t.id),up=c.uploads.get(key),rep=c.tracks.get(key);
+        if(!t.uploaded&&c.trackMetadata.has(key))Object.assign(t,c.trackMetadata.get(key));
         if(up&&!t.uploaded)Object.assign(t,up);
         if(!t.renamed&&c.renames.has(key)){t.title=c.renames.get(key);t.renamed=true;}
         if(!t.customCover&&c.covers.has(key)){t.cover=t.coverHd=c.covers.get(key);t.customCover=true;}
@@ -294,7 +328,7 @@
     }
     visit(data);return data;
   }
-  const relevant=path=>/^\/api\/(?:track(?:\/info)?|tracks|search(?:all)?|artist(?:\/(?:tracks|albums))?|album|uploaded|mytracks|library|playlist|wave|history|feed|chart|similar)(?:\?|$)/.test(path);
+  const relevant=path=>/^\/api\/(?:track(?:\/info)?|tracks|search(?:all)?|artist(?:\/(?:tracks|albums))?|album|pins|uploaded|mytracks|collection\/(?:albums|artists)|library|playlist|wave|history|feed|chart|similar)(?:\?|$)/.test(path);
   function cachedChanges(id){
     if(!cache)return null;
     return {uploaded:cache.uploads.has(id),audio:!!cache.tracks.get(id)?.enabled,

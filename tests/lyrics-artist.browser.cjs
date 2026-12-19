@@ -174,6 +174,30 @@ async function run(){
       console.log('After '+40*(i+1)+' player updates',await client.send('Runtime.getHeapUsage'),await client.send('Memory.getDOMCounters'));
     }
     assert(await page.evaluate(()=>!lyricsShown()&&!lyLineEls.length&&mediaArtworkCache.size<=6));
+    await page.setViewportSize({width:1280,height:800});
+    const collection=await page.evaluate(async tracks=>{
+      const original=jget;
+      try{
+        jget=async path=>{
+          if(path==='/api/collection/albums')return {items:[{id:'92',title:'Будущий',releaseDate:'2099-01-01'}]};
+          if(path==='/api/collection/artists')return {items:[{id:'5',name:'Артист'}]};
+          if(path==='/api/collection/playlists')return {items:[{id:'99:4',title:'Избранное'}]};
+          if(path==='/api/feed')return {blocks:[]};
+          return {items:path.startsWith('/api/library?')?tracks:[],total:238};
+        };
+        await showDesktopCollection();
+        const section=document.querySelector('.desktop-collection');
+        const tabs=section.querySelectorAll('.dc-tabs');
+        tabs[1].lastChild.click();
+        return [section.querySelectorAll('.dc-tracks .tr').length,section.querySelector('small').textContent,
+          section.querySelector('.dc-artist b').textContent.includes('Артист'),
+          !!section.querySelector('[data-album="92"]'),section.textContent.includes('Избранное')];
+      }finally{jget=original;}
+    },tracks);
+    assert.deepEqual(collection,[8,'238 треков',true,true,true]);
+    await page.evaluate(()=>openAlbum('88'));
+    const rects=await page.evaluate(()=>['.album-title','.album-menu-button'].map(s=>document.querySelector(s).getBoundingClientRect().toJSON()));
+    assert(rects[0].right<=rects[1].left,'album menu has its own column');
     await page.setViewportSize({width:390,height:844});
     await page.evaluate(()=>showSettings());
     assert.equal(await page.locator('[data-settings-category="mobile"]').count(),1);
