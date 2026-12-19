@@ -1,0 +1,39 @@
+name: Publish existing YMM album rename builds
+on:
+  push:
+    branches: [publish/album-renames-50536428264]
+    paths:
+      - '.github/workflows/publish-album-renames.yml'
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download verified artifacts and publish without rebuilding
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p archives out
+          fetch() {
+            local id="$1" digest="$2" asset="$3"
+            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > "archives/${id}.zip"
+            printf '%s  %s\n' "$digest" "archives/${id}.zip" | sha256sum -c -
+            unzip -j "archives/${id}.zip" "*${asset}" -d out
+            test -s "out/${asset}"
+          }
+          fetch 17330145348 332f496ff2129c96b687fd4a6b089d4919b6245d170cecf4a3e954ba85de7d1e YMM-Music-v0.9.11-iOS-arm64-unsigned.ipa
+          fetch 17329406412 ae401e7025f4aa585b3e4fe824fdcfce69bcb65dfd620b7340a159ab8d75ae4c YMM-Music-v0.9.11-Android.apk
+          fetch 17329047515 356aa96c0db741966ccd9962a5bb26bb1827f12deb590adae34dd92927610294 YMM-Music-v0.9.11-Rust-Windows-x64-Setup.exe
+          (cd out && sha256sum *.exe *.apk *.ipa > SHA256SUMS.txt)
+          cat > notes.md <<'EOF'
+          В YMM появилась поддержка переименования альбомов через общую библиотеку. В Uploader 2.8 откройте «Управление библиотекой» → «Название альбома». Можно вернуть исходное название, сохранив обложку.
+
+          [Проверенные сборки PR №35](https://github.com/thetunix/ymm/actions/runs/50536428264). Внутренняя версия 0.9.11. Установите вручную. Для iOS требуется подпись IPA.
+          EOF
+          gh release create v0.9.11-albums out/* --repo "$GITHUB_REPOSITORY" --target 68afd9c64bc8cdc28c1ee482d1a950994ade6827 --title 'YMM Music 0.9.11 — переименование альбомов' --notes-file notes.md --latest
+          gh release view v0.9.11-albums --repo "$GITHUB_REPOSITORY" --json url,assets,isDraft
