@@ -48,7 +48,11 @@ test('feed refresh reads new releases even when landing already contains albums'
 test('desktop shelves normalize nested likes and retain future releases',async()=>{
   request=async(_,path)=>({
     '/users/1/likes/albums':[{album:{...album,releaseDate:'2030-01-01'}},{album:{id:5,title:'Книга',metaType:'audiobook',trackCount:1}}],
-    '/users/1/likes/artists':[{artist:{id:9,name:'A'}}],
+    '/personal/top/artists/month':{artists:[
+      {artist:{id:8,name:'B'},listenTimeSeconds:359,top:{position:2}},
+      {artist:{id:9,name:'A',cover:{uri:'img.example/%%'}},listenTimeSeconds:3900,top:{position:1}},
+      {artist:{id:9,name:'Duplicate'}},{artist:{id:'invalid'}}
+    ]},
     '/users/1/likes/playlists':[{playlist:{owner:{uid:13},kind:3,title:'P'}}],
   })[path];
   const api=require('../src/yandex');
@@ -56,12 +60,42 @@ test('desktop shelves normalize nested likes and retain future releases',async()
   const items=await read('albums');
   assert.equal(items[0].releaseDate,'2030-01-01');
   assert.equal(items[1].type,'podcast');
-  assert.equal((await read('artists'))[0].name,'A');
+  const ranked=await read('artists');
+  assert.deepEqual(ranked.map(a=>[a.name,a.position,a.listenTimeSeconds]),[['A',1,3900],['B',2,359]]);
+  assert.equal(ranked[0].cover,'https://img.example/400x400');
   assert.equal((await read('playlists'))[0].id,'13:3');
 });
 test('release shelf uses seven calendar days and ignores future, invalid and unknown dates',()=>{
   const js=require('node:fs').readFileSync(require.resolve('../public/js/app.js'),'utf8');
-  const recent=Function(js.slice(js.indexOf('function calendarDay('),js.indexOf('function collectionMixes('))+'return recentReleases')();
+  const recent=Function(js.slice(js.indexOf('function calendarDay('),js.indexOf('function trackCountLabel('))+'return recentReleases')();
   const items=['2026-11-29','2026-12-13','2026-12-14','2026-12-20T00:00:00+03:00','2026-12-21','','2026-12-40'].map((releaseDate,id)=>({entityType:'album',releaseDate,id}));
   assert.deepEqual(recent(items,Date.UTC(2026,11,20)).map(a=>a.id),[3,2]);
+});
+
+test('recap follows the active collection layout, never a saved title',async()=>{
+  let blocks=[];
+  request=async(_,path,options)=>{
+    assert.equal(path,'/landing/skeleton/web_collection');
+    assert.equal(options.allowUnwrapped,true);
+    return {blocks};
+  };
+  const read=()=>catalog.collectionShelf('x','1','recap');
+  assert.deepEqual(await read(),[]);
+  const recap={data:{title:'Мой 2027',source:{uri:'/users/7/playlists/8'}}};
+  blocks=[{data:{tabs:[{blocks:[recap]}]}}];
+  assert.equal((await read())[0].id,'7:8');
+  recap.data.hidden=true;
+  assert.deepEqual(await read(),[]);
+  blocks=[{data:{title:'Мой 2027',source:{uri:'https://example.org/'}}}];
+  assert.deepEqual(await read(),[]);
+});
+
+test('Russian track counts include teens, hundreds and zero',()=>{
+  const js=require('node:fs').readFileSync(require.resolve('../public/js/app.js'),'utf8');
+  const label=Function(js.slice(js.indexOf('function trackCountLabel('),js.indexOf('function artistListeningTime('))+
+    js.slice(js.indexOf('function ruPlural('),js.indexOf('function nfmt('))+'return trackCountLabel')();
+  const rules=new Intl.PluralRules('ru');
+  for(let n=0;n<1200;n++){
+    assert.equal(label(n),n+' '+({one:'трек',few:'трека',many:'треков'})[rules.select(n)]);
+  }
 });

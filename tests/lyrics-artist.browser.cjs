@@ -180,7 +180,10 @@ async function run(){
       try{
         jget=async path=>{
           if(path==='/api/collection/albums')return {items:[{id:'92',title:'Будущий',releaseDate:'2099-01-01'}]};
-          if(path==='/api/collection/artists')return {items:[{id:'5',name:'Артист'}]};
+          if(path==='/api/collection/artists')return {items:[{id:'5',name:'Артист',position:1,listenTimeSeconds:5400}]};
+          if(path==='/api/collection/recap')return {items:[]};
+          if(path==='/api/playlists')return {items:[{id:'12:8',title:'Мой 2026'}]};
+          if(path.startsWith('/api/playlist?'))return {items:tracks};
           if(path==='/api/collection/playlists')return {items:[{id:'99:4',title:'Избранное'}]};
           if(path==='/api/feed')return {blocks:[]};
           return {items:path.startsWith('/api/library?')?tracks:[],total:238};
@@ -188,6 +191,7 @@ async function run(){
         await showDesktopCollection();
         const section=document.querySelector('.desktop-collection');
         const tabs=section.querySelectorAll('.dc-tabs');
+        tabs[0].lastChild.click();
         tabs[1].lastChild.click();
         return [section.querySelectorAll('.dc-tracks .tr').length,section.querySelector('small').textContent,
           section.querySelector('.dc-artist b').textContent.includes('Артист'),
@@ -195,6 +199,18 @@ async function run(){
       }finally{jget=original;}
     },tracks);
     assert.deepEqual(collection,[8,'238 треков',true,true,true]);
+    const dc=page.locator('.desktop-collection');
+    assert.equal(await dc.locator('.dc-tracks').count(),1);
+    assert.equal(await dc.locator('.dc-artist span').last().textContent(),'1 час 30 мин');
+    assert.equal(await dc.locator('h2 small').first().evaluate(el=>getComputedStyle(el).fontWeight),'400');
+    assert(!/волна на двоих|Подкасты и книги|музыки есть цвет|Мой 2026/i.test(await dc.innerText()));
+    const title=dc.locator('h1');
+    assert.equal(await title.evaluate(el=>getComputedStyle(el).backdropFilter),'none');
+    await page.evaluate(()=>document.querySelector('#content').scrollTop=160);
+    await dc.locator('h1.dc-stuck').waitFor({timeout:3000});
+    assert(await title.evaluate(el=>Math.abs(el.offsetWidth-document.querySelector('#content').clientWidth)<2));
+    await page.evaluate(()=>document.querySelector('#content').scrollTop=0);
+    await dc.locator('h1.dc-stuck').waitFor({state:'detached',timeout:3000});
     await page.evaluate(()=>openAlbum('88'));
     const rects=await page.evaluate(()=>['.album-title','.album-menu-button'].map(s=>document.querySelector(s).getBoundingClientRect().toJSON()));
     assert(rects[0].right<=rects[1].left,'album menu has its own column');

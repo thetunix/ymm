@@ -4466,11 +4466,27 @@ dialog.album-preview{position:fixed;inset:0;width:100%;height:100%;max-width:non
   .album-info>.album-menu-button{border-radius:50%;background:#0003;transition:background .16s}
   .album-info>.album-menu-button:hover,.album-info>.album-menu-button:focus-visible{background:#ffffff33}
 }
-.desktop-collection{max-width:1450px;margin:auto;padding-bottom:50px;color:var(--text,#fff)}
-.desktop-collection h1{font:800 32px/1.1 var(--font-headline);margin:0;position:sticky;top:0;z-index:5;width:fit-content;padding:6px 12px 4px 0;backdrop-filter:blur(16px);border-radius:8px}
-.desktop-collection p,.dc-note,.desktop-collection small{color:#ffffff99;font-size:14px;font-weight:500;line-height:1.45;margin:0}
-.desktop-collection p span{color:#99ce45}
-.desktop-collection section{margin-top:42px;min-width:0}
+#main:has(.desktop-collection) #top{position:relative;flex:none}
+#main #content:has(>.desktop-collection){padding:0 0 120px}
+.desktop-collection{--dc-inset:max(22px,calc((100% - 1450px)/2));color:var(--tx)}
+.desktop-collection h1{
+  display:flex;align-items:center;position:sticky;top:0;z-index:12;
+  margin:0;padding:0 var(--dc-inset);height:56px;
+  font:800 32px/1.1 var(--font-headline);
+  transition:font-size .16s ease,background-color .16s ease;
+}
+.desktop-collection h1.dc-stuck{
+  font-size:22px;background-color:rgba(16,16,17,.83);
+  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+}
+@media(prefers-reduced-motion:reduce){.desktop-collection h1{transition:none}}
+.desktop-collection section{margin:40px var(--dc-inset) 0;min-width:0}
+.desktop-collection h2 small,.collection-liked small,.home-quick-copy small,.lsub{
+  font-family:var(--font-text);font-weight:400;
+}
+.desktop-collection h2 small{color:#ffffff99;font-size:14px;line-height:1.45}
+.dc-retry{color:var(--acc)}
+.desktop-collection .dc-ranking .dc-artist{width:100%}
 .desktop-collection h2{margin:0 0 16px;font:800 24px/1.15 var(--font-headline)}
 .desktop-collection h2 button{display:flex;align-items:center;text-align:left;gap:12px;font:inherit;max-width:100%}
 .desktop-collection h2 i{font:400 32px/.7 sans-serif;color:#fff8}
@@ -4486,18 +4502,10 @@ dialog.album-preview{position:fixed;inset:0;width:100%;height:100%;max-width:non
 .desktop-collection .dc-artist{text-align:center}
 .dc-artist>img,.dc-artist>.ph{border-radius:50%}
 .dc-artist b{line-height:1.35}
-.dc-note{font-size:13px;margin:6px 0 15px}
 .dc-tabs{display:flex;gap:4px;margin-bottom:16px}
 .dc-tabs button{font-weight:650;font-size:14px;padding:10px 17px;border-radius:24px;transition:background .16s}
 .dc-tabs button:hover{background:#ffffff0d}
 .dc-tabs button[aria-pressed=true]{background:#ffffff1a}
-.dc-pair{position:relative;flex:0 0 178px;text-align:center}
-.dc-pair>button:first-child{width:100%;padding-top:180px;position:relative}
-.dc-pair span{position:absolute;right:0;top:0;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:#222;box-shadow:inset 0 0 18px #ffffff18;width:132px;height:132px}
-.dc-pair span+span{top:43px;left:0;font:300 60px sans-serif;color:#bbb}
-.dc-pair img{width:100%;height:100%;object-fit:cover}
-.dc-pair button+button{position:absolute;right:0;top:0;font-size:21px;width:30px;height:30px;border-radius:50%;background:#333}
-.dc-pair button:hover{color:#ffde35}
 @media(max-width:980px){
   .dc-tracks{display:block}
 }
