@@ -24,6 +24,7 @@ async function run(){
         if(url.search.includes('a77')||route.request().postData()?.includes('a77'))unexpected.push(url.pathname);
         if(url.pathname==='/api/img')return route.fulfill({path:path.join(root,'img/heart.png')});
         const data={
+          '/api/album':{album:{id:'88',title:'Тест',cover:'/img/heart.png',incomplete:true},items:[...tracks,...tracks.map(t=>({...t,id:'9'+t.id}))]},
           '/api/me':{me:{uid:'fixture'},stats:{}},
           '/api/artist':{info:{artist:{id:'10',name:'Артист'},popularTracks:tracks,albums:[],similar:[]}},
           '/api/artist/tracks':{items:tracks,hasMore:false}
@@ -36,6 +37,20 @@ async function run(){
     await page.goto('https://ymm.test/');
     await page.waitForFunction(()=>typeof me!=='undefined'&&!!me);
     await page.waitForSelector('.startup-splash',{state:'detached'});
+    await page.locator('#bmute').hover();
+    const slider=page.locator('#vbar');
+    const box=await slider.boundingBox();
+    await page.mouse.move(box.x+3,box.y+box.height-6,{steps:10});
+    await page.mouse.down();
+    await page.mouse.move(box.x-42,box.y+box.height-3);
+    assert(await page.evaluate(()=>audio.volume>0&&audio.volume<0.002));
+    assert(await page.locator('.vol.adjusting').count());
+    await page.mouse.up();
+    assert(await page.evaluate(()=>{
+      const previous=audio.volume;
+      toggleMute();toggleMute();
+      return !audio.muted&&audio.volume===previous;
+    }));
     await page.evaluate(()=>showSettings());
     assert.equal(await page.locator('[data-settings-category="mobile"]').count(),0);
     await page.evaluate(()=>renderArtistTracks('10','Артист'));
@@ -99,6 +114,15 @@ async function run(){
     await page.evaluate(()=>showSettings());
     assert.equal(await page.locator('[data-settings-category="mobile"]').count(),1);
     assert.equal(await page.locator('[data-setting-key="desktopMaterial"]').count(),0);
+    await page.evaluate(()=>openAlbum('88'));
+    await page.locator('.album-cover-wrap').click({timeout:3000});
+    assert.equal(await page.locator('dialog.album-preview[open]').count(),1);
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>{const el=document.getElementById('content');el.scrollTop=el.scrollHeight;});
+    await page.waitForTimeout(300);
+    const last=await page.locator('.album-tracklist .tr').last().boundingBox();
+    const bar=await page.locator('#bar').boundingBox();
+    assert(last.y+last.height<=bar.y,'last row must be above the mini-player');
     await page.evaluate(()=>openAlbum('a77'));
     assert.equal(await page.locator('.album-title').innerText(),'Сборник');
     assert.match(await page.locator('.shared-summary').innerText(),/1 трек · 1:01 · 20 марта 2026/);

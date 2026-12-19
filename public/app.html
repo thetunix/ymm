@@ -93,7 +93,7 @@
     <button class="pbtn sm" onclick="openFull(true)"><span class="ic" data-i="lyrics"></span></button>
     <button class="pbtn sm" id="bqueue" onclick="openQueue()" title="Очередь (Q)"><span class="ic" data-i="queue"></span></button>
     <button class="pbtn sm" onclick="openSheet(cur_track(),this)" title="Настройки трека"><span class="ic" data-i="settings"></span></button>
-    <div class="vol"><button class="pbtn sm" id="bmute" onclick="toggleMute()"><span class="ic" data-i="vol"></span></button><div class="volpop"><div class="vbar" id="vbar"><div class="vfillv" id="vfill"></div></div></div></div>
+    <div class="vol"><button class="pbtn sm" id="bmute" onclick="toggleMute()"><span class="ic" data-i="vol"></span></button><div class="volpop"><div class="vbar" id="vbar" role="slider" aria-label="Громкость" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" tabindex="0"><div class="vfillv" id="vfill"></div></div></div></div>
   </div>
 </div>
 
@@ -142,7 +142,7 @@
       <div class="f-meta">
         <img class="f-avatar" id="favatar" alt="">
         <div class="f-meta-text">
-          <button class="ft now-track-title" type="button" onclick="event.stopPropagation();browseTrackAlbum(cur_track())"><span class="f-title-group"><span id="ft">—</span><span class="ic explicit-ic now-explicit" id="fexplicit" data-i="explicit" title="Ненормативная лексика" aria-hidden="true"></span></span></button>
+          <button class="ft now-track-title" type="button" onclick="event.stopPropagation();openTrackInfo(cur_track())"><span class="f-title-group"><span id="ft">—</span><span class="ic explicit-ic now-explicit" id="fexplicit" data-i="explicit" title="Ненормативная лексика" aria-hidden="true"></span></span></button>
           <button class="fa artist-link" id="fa" type="button" onclick="faClick(event)"></button>
         </div>
         <button class="f-share" onclick="fmobShare()" title="Поделиться"><span class="ic" data-i="share"></span></button>

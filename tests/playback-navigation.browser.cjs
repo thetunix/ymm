@@ -148,7 +148,16 @@ async function run() {
     }));
 
     await page.evaluate(() => renderTracks(document.getElementById('content'), [{ id: '140', title: 'Track 140' }]));
-    await page.locator('.track-title-button').click();
+    const activated = await page.evaluate(() => {
+      const original = rowActivate;
+      let id;
+      rowActivate = (list, i) => { id = list[i].id; };
+      document.querySelector('.tr .track-title-copy').click();
+      rowActivate = original;
+      return id;
+    });
+    assert.equal(activated, '140');
+    await page.evaluate(() => openAlbumTrack('44', '140', false));
     await page.waitForSelector('.album-track-target[data-id="140"]');
     assert.equal(new URL(page.url()).hash, '#album/44');
     assert(await page.evaluate(() => audio.paused));
