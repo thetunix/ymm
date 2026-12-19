@@ -1415,9 +1415,21 @@ async function fetchJson(url) {
   const decoder = new TextDecoder(); return JSON.parse(chunks.map(part => decoder.decode(part, { stream: true })).join("") + decoder.decode());
 }
 
+let baseEntries, customChecked=0;
+const readCustom=()=>fetchJson(CUSTOM_LIST_URL+"?v="+Math.floor(Date.now()/30000));
 async function loadCatalog(force = false) {
   const now = Date.now();
-  if (!force && cache && now - cache.updated < (cache.partial ? PARTIAL_CACHE_TTL : CACHE_TTL)) return cache;
+  if (pending) return pending;
+  if (!force && cache && now - cache.updated < (cache.partial ? PARTIAL_CACHE_TTL : CACHE_TTL)) {
+    if(now-customChecked<30000)return cache;
+    customChecked=now;
+    pending=readCustom().then(raw=>{
+      const custom=parseCustomCatalog(raw),entries=new Map(baseEntries);
+      for(const [id,record] of custom)entries.set(id,{...entries.get(id),...record});
+      return cache={...cache,entries,count:entries.size,customCount:custom.size};
+    }).catch(()=>cache).finally(()=>{pending=null;});
+    return pending;
+  }
   if (!force && cache && now - lastAttempt < 60000) return cache;
   if (pending) return pending;
   lastAttempt = now;
@@ -1426,7 +1438,7 @@ async function loadCatalog(force = false) {
     const [legacyResult, v2Result, customResult] = await Promise.allSettled([
       fetchJson(LEGACY_LIST_URL),
       fetchJson(V2_LIST_URL),
-      fetchJson(CUSTOM_LIST_URL)
+      readCustom()
     ]);
     const legacy = legacyResult.status === "fulfilled" ? parseLegacyCatalog(legacyResult.value) : new Map();
     const v2 = v2Result.status === "fulfilled" ? parseV2Catalog(v2Result.value) : new Map();
@@ -1436,6 +1448,7 @@ async function loadCatalog(force = false) {
     for (const [id, record] of v2) entries.set(id, record);
     for (const [id, record] of supplemental) if (!entries.has(id)) entries.set(id, record);
 
+    baseEntries=new Map(entries);customChecked=now;
     for (const [id, record] of custom) entries.set(id, { ...entries.get(id), ...record });
 
     if (!entries.size) {
