@@ -9,7 +9,7 @@
   const valid=id=>/^u?\d{1,20}$/.test(String(id));
   const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
   const text=(v,n=320)=>typeof v==='string'?v.slice(0,n):'';
-  const empty=()=>({albums:new Map(),tracks:new Map(),uploads:new Map(),renames:new Map(),covers:new Map()});
+  const empty=()=>({artistRenames:new Map(),albumCovers:new Map(),albums:new Map(),tracks:new Map(),uploads:new Map(),renames:new Map(),covers:new Map()});
   let cache=null, expires=0, pending=null;
   const custom=id=>/^a\d{1,20}$/.test(String(id));
   const position=n=>Number.isSafeInteger(n)&&n>0?n:null;
@@ -18,6 +18,24 @@
   const own=(a,id)=>a.artistList.some(v=>v.id===id);
   function releases(c,id){
     return [...c.albums.values()].filter(a=>own(a,id)).map(({trackIds,...a})=>a);
+  }
+  function albumCover(raw,id,ext){
+    const v=raw.albumCoverVersions?.[id];
+    return base+'covers/albums/'+id+ext+(Number.isSafeInteger(v)&&v>0?'?v='+v:'');
+  }
+  function applyMetadata(t,c){
+    if(Array.isArray(t.artistList)&&t.artistList.some(a=>c.artistRenames.has(String(a?.id)))){
+      t.artistList=t.artistList.map(a=>({...a,name:c.artistRenames.get(String(a?.id))||a?.name}));
+      t.artists=t.artistList.map(a=>a.name);
+      t.artist=t.artists.join(', ');
+      if(t.entityType==='album')t.subtitle=t.artist;
+    }else if(!t.artistList?.length&&t.artistId&&c.artistRenames.has(String(t.artistId))){
+      t.artist=c.artistRenames.get(String(t.artistId));
+    }
+    const track=t.durationMs!=null;
+    const cover=c.albumCovers.get(String(track?t.albumId:t.id));
+    if(cover&&(track?!t.customCover&&!c.covers.has(String(t.id)):
+      (t.trackCount!=null||t.entityType==='album'||(t.title&&t.artistList))))t.cover=t.coverHd=cover;
   }
   function parseAlbums(c,raw){
     for(const [id,m] of Object.entries(obj(raw?.albums)).slice(0,30000)){
@@ -29,7 +47,7 @@
       const date=text(m.releaseDate);
       const releaseDate=/^\d{4}-\d\d-\d\d$/.test(date)&&Number.isFinite(Date.parse(date))&&
         new Date(date).toISOString().startsWith(date)?date:'';
-      const cover=/^\.(png|jpe?g|webp)$/.test(text(m.cover))?base+'covers/albums/'+id+m.cover:'';
+      const cover=/^\.(png|jpe?g|webp)$/.test(text(m.cover))?albumCover(raw,id,m.cover):'';
       const trackIds=[...new Set((Array.isArray(m.trackIds)?m.trackIds:[]).filter(v=>
         (typeof v==='string'||Number.isSafeInteger(v))&&valid(v)).map(String))];
       c.albums.set(id,{id,title:text(m.title),artistList,artists,artist:artists.join(', '),artistId:artistList[0]?.id,
@@ -151,7 +169,15 @@
       const cover=c.covers.get(id)||'';
       c.uploads.set(id,{id,title:c.renames.get(id)||text(m.title)||c.tracks.get(id).title||id,artist:text(m.artistName||m.artist)||artists.map(a=>a.name).join(', '),artistList:artists,artistId:artists[0]?.id||null,album:text(m.album)||'Загруженное',trackNumber:position(m.trackNumber),discNumber:position(m.discNumber),albumId:/^a?\d{1,20}$/.test(String(m.albumId))?String(m.albumId):null,durationMs:Math.max(0,Math.min(86400000,Number(m.durationMs)||c.tracks.get(id).durationMs||0)),explicit:!!m.explicit,cover,coverHd:cover,available:true,uploaded:true,sharedUpload:true});
     }
+    for(const [id,name] of Object.entries(obj(raw?.artistRenames))){
+      if(/^\d{1,20}$/.test(id)&&text(name,160).trim())c.artistRenames.set(id,text(name,160).trim());
+    }
+    for(const [id,ext] of Object.entries(obj(raw?.albumCovers))){
+      if(/^\d{1,20}$/.test(id)&&typeof ext==='string'&&/^\.(png|jpe?g|webp)$/.test(ext))
+        c.albumCovers.set(id,albumCover(raw,id,ext));
+    }
     parseAlbums(c,raw);
+    for(const row of [...c.albums.values(),...c.uploads.values()])applyMetadata(row,c);
     return c;
   }
   async function load(){
@@ -159,12 +185,12 @@
     if(pending)return pending;
     pending=(async()=>{
       try{
-        const response=await fetch(base+'custom_tracks.json',{redirect:'error',signal:AbortSignal.timeout(12000),cache:'no-cache',headers:{Accept:'application/json'}});
+        const response=await fetch(base+'custom_tracks.json?v='+Math.floor(Date.now()/30000),{redirect:'error',signal:AbortSignal.timeout(12000),cache:'no-cache',headers:{Accept:'application/json'}});
         if(!response.ok)throw Error('HTTP '+response.status);
         if(Number(response.headers.get('content-length')||0)>2097152)throw Error('catalog size');
         const body=await response.text();
         if(body.length>2097152)throw Error('catalog size');
-        cache=parse(JSON.parse(body));expires=Date.now()+300000;
+        cache=parse(JSON.parse(body));expires=Date.now()+30000;
       }catch(_){cache=cache||empty();expires=Date.now()+30000;}
       return cache;
     })().finally(()=>{pending=null;});
@@ -243,6 +269,15 @@
         data.items=prepend(original,extra);
       }
     }
+    const artistRows=[data.info?.artist,...(data.info?.similar||[]),...(Array.isArray(data.artists)?data.artists:[])];
+    if(p==='/api/search'&&url.searchParams.get('type')==='artist')artistRows.push(...(data.items||[]));
+    for(const a of artistRows)if(a&&c.artistRenames.has(String(a.id)))a.name=c.artistRenames.get(String(a.id));
+    if((p==='/api/searchall'||(p==='/api/search'&&url.searchParams.get('type')==='artist'))&&!Number(url.searchParams.get('page'))){
+      const q=words(url.searchParams.get('q')),key=p==='/api/searchall'?'artists':'items';
+      const hits=[...c.artistRenames].filter(([,name])=>q.length&&q.every(w=>normalize(name).includes(w)))
+        .map(([id,name])=>({id,name})).filter(a=>!data[key]?.some(x=>String(x.id)===a.id));
+      if(hits.length)data[key]=prepend(data[key],hits);
+    }
     const seen=new WeakSet();
     function visit(t){
       if(!t||typeof t!=='object'||seen.has(t))return;seen.add(t);
@@ -254,6 +289,7 @@
         if(missingCovers&&p!=='/api/album'&&t.sharedUpload&&!t.cover&&/^\d+$/.test(t.albumId))missingCovers.push(t);
         if(rep?.enabled&&!t.uploaded){t.sharedReplacement=true;if(!t.replaced){t.replaced=true;t.replacementEnabled=true;}t.available=true;}
       }
+      applyMetadata(t,c);
       for(const value of Object.values(t))if(value&&typeof value==='object')visit(value);
     }
     visit(data);return data;

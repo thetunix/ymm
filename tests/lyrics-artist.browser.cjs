@@ -46,6 +46,17 @@ async function run(){
     assert(await page.evaluate(()=>audio.volume>0&&audio.volume<0.002));
     assert(await page.locator('.vol.adjusting').count());
     await page.mouse.up();
+    await page.mouse.move(1,1);
+    const popup=page.locator('.volpop');
+    await page.waitForTimeout(1200);
+    assert.equal(await popup.evaluate(el=>getComputedStyle(el).pointerEvents),'auto');
+    await slider.hover({timeout:1500});
+    await page.waitForTimeout(1000);
+    assert.equal(await popup.evaluate(el=>getComputedStyle(el).opacity),'1');
+    await page.mouse.move(1,1);
+    await page.waitForTimeout(1800);
+    assert.equal(await popup.evaluate(el=>getComputedStyle(el).opacity),'1');
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('.volpop')).opacity==='0',null,{timeout:1500});
     assert(await page.evaluate(()=>{
       const previous=audio.volume;
       toggleMute();toggleMute();

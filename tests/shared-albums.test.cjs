@@ -79,3 +79,18 @@ test('image proxy accepts only trusted album paths and rejects redirects',async(
   }
   assert.deepEqual(status,[200,400,400,400,400]);assert.deepEqual(requests,[[cover,'error']]);
 });
+test('artist aliases and album art stay separate from track replacements',()=>{
+ const c=lib.parse({artistRenames:{42:'Новое имя'},albumCovers:{55:'.jpeg',66:'.svg'},albumCoverVersions:{55:123},
+   tracks:{u2:{}},uploads:{u2:{title:'Song',artists:[{id:'42',name:'Old'}]}},
+   albums:{a1:{title:'Song',type:'single',artists:[{id:'42',name:'Old'}],trackIds:['u2'],cover:'.png'}}});
+ const row={id:'55',artistList:[{id:'42',name:'Old'}],title:'Album',trackCount:1};
+ const track={...row,id:'1',albumId:'55',durationMs:10};
+ const data=lib.decorate({info:{artist:{id:42},albums:[row],popularTracks:[track]}},'/api/artist?id=42',c);
+ assert.equal(data.info.artist.name,'Новое имя');
+ assert.equal(track.artist,'Новое имя');
+ assert.equal(track.renamed,undefined);assert.equal(track.customCover,undefined);
+ assert.equal(track.cover,row.cover);assert.match(row.cover,/albums\/55\.jpeg\?v=123$/);
+ assert.equal(c.albumCovers.has('66'),false);
+ assert.equal(c.uploads.get('u2').albumId,'a1');
+ assert.equal(lib.decorate({},'/api/searchall?q=новое',c).albums[0].type,'single');
+});
