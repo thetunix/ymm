@@ -108,7 +108,7 @@ const LIKED_IDS_TTL = 60 * 1000;
 const PLAYLIST_LIST_TTL = 60 * 1000;
 const MUSIC_HISTORY_TTL = 90 * 1000;
 const TRACK_META_TTL = 5 * 60 * 1000;
-const FEED_TTL = 90 * 1000;
+const FEED_TTL = 30 * 1000;
 const CHART_TTL = 90 * 1000;
 const STATIONS_TTL = 10 * 60 * 1000;
 const likedIdsCache = new Map();
@@ -405,7 +405,8 @@ async function chartTracks(token, chartId = "russia") {
   const safeId = String(chartId || "russia").replace(/[^a-z0-9_-]/gi, "") || "russia";
   return cachedValue(chartTracksCache, tokenCacheKey(token) + ":" + safeId, CHART_TTL, () => loadChartTracks(token, safeId));
 }
-async function feedBlocks(token) {
+async function feedBlocks(token, refresh = false) {
+  if (refresh) feedBlocksCache.delete(tokenCacheKey(token));
   return cachedValue(feedBlocksCache, tokenCacheKey(token), FEED_TTL, () => loadFeedBlocks(token));
 }
 async function rotorStations(token) {
@@ -582,12 +583,46 @@ async function artistAlbums(token, id, page = 0, pageSize = 50) {
 }
 async function albumWithTracks(token, id) {
   if (!/^\d+$/.test(String(id))) return null;
-  const r = await api(token, "/albums/" + id + "/with-tracks");
-  if (!r) return null;
-  const vols = r.volumes || [];
-  const tracks = [];
-  for (const v of vols) for (const t of v) { const nt = normTrack(t); if (nt) tracks.push(nt); }
-  const album = normAlbum(r);
+  const result = await api(token, "/albums/" + id + "/with-tracks");
+  if (!result) return null;
+  const raw = result.album || result;
+  const volumes = result.volumes || raw.volumes || [];
+  const entries = volumes.flat().map(entry => entry?.track || entry).filter(Boolean);
+  const embedded = entries.flatMap(track => track.albums || []).find(item => String(item?.id) === String(id));
+  const metadata = { ...raw, id };
+  function completeFrom(source) {
+    if (!source || String(source.id) !== String(id)) return;
+    for (const key of ["title", "coverUri", "ogImage", "releaseDate", "year", "trackCount", "type"]) {
+      if (!metadata[key] && source[key]) metadata[key] = source[key];
+    }
+    if (!metadata.artists?.length && source.artists?.length) metadata.artists = source.artists;
+  }
+  completeFrom(embedded);
+  if (!metadata.title || !metadata.artists?.length || !(metadata.coverUri || metadata.ogImage)) {
+    try {
+      const details = await api(token, "/albums", {
+        method: "POST", form: { "album-ids": String(id) }, timeout: 2500, retry: false,
+      });
+      completeFrom(details?.[0]);
+    } catch (error) {
+      if (error.status === 401) throw error;
+      // The track list is still playable if metadata is temporarily unavailable.
+    }
+  }
+  const tracks = entries.map(normTrack).filter(Boolean);
+  const album = normAlbum(metadata);
+  album.coverHd = cover(metadata.coverUri || metadata.ogImage, "1000x1000");
+  if (!album.cover && embedded) album.cover = tracks.find(t => t.albumId === String(id) && t.cover)?.cover;
+  album.incomplete = !album.title || !album.artist || !album.cover || !tracks.length || album.trackCount > tracks.length;
+  for (const track of tracks) {
+    if (!track.albumId) track.albumId = String(id);
+    if (track.albumId !== String(id)) continue;
+    if (!track.album) track.album = album.title;
+    if (!track.cover) {
+      track.cover = album.cover;
+      track.coverHd = album.coverHd || album.cover;
+    }
+  }
   if (album && !album.explicit && tracks.some(t => t && t.explicit)) album.explicit = true;
   return { album, tracks };
 }
@@ -767,20 +802,39 @@ async function loadFeedBlocks(token) {
     items: (block.entities || []).map(normLandingEntity).filter(item => item && item.id !== "undefined"),
   })).filter(block => block.items.length);
 
-  if (!blocks.some(block => block.type === "new-releases" && block.items.some(item => item.entityType === "album"))) {
-    try {
-      const releases = await api(token, "/landing3/new-releases", { timeout: 2000, retry: false });
-      const ids = ((releases && releases.newReleases) || []).filter(id => /^\d+$/.test(String(id))).slice(0, 16);
-      if (ids.length) {
-        const albums = await api(token, "/albums", {
-          method: "POST", form: { "album-ids": ids.join(",") }, timeout: 2000,
-        });
-        const items = (Array.isArray(albums) ? albums : []).map(album => normLandingEntity({ type: "album", data: album })).filter(item => item && item.id !== "undefined");
-        if (items.length) blocks.unshift({ type: "new-releases", title: releases.title || "Новые релизы", items });
-      }
-    } catch (error) {
-      if (error.status === 401) throw error;
+  // The personalized landing page and the releases index update independently.
+  const current = blocks.find(block => block.type === "new-releases");
+  const albums = new Map((current?.items || []).filter(item => item.entityType === "album").map(item => [item.id, item]));
+  let title = current?.title;
+  try {
+    const releases = await api(token, "/landing3/new-releases", { timeout: 2000, retry: false });
+    title ||= releases?.title;
+    const ids = new Set();
+    for (const ref of releases?.newReleases || []) {
+      const id = String(ref?.id ?? ref);
+      if (!/^\d+$/.test(id)) continue;
+      if (ref?.title) albums.set(id, normLandingEntity({ type: "album", data: ref }));
+      if (!albums.get(id)?.title) ids.add(id);
+      if (ids.size >= 50) break;
     }
+    if (ids.size) {
+      const details = await api(token, "/albums", {
+        method: "POST", form: { "album-ids": [...ids].join(",") }, timeout: 2500,
+      });
+      for (const raw of details || []) {
+        if (raw?.title && ids.has(String(raw.id))) {
+          albums.set(String(raw.id), normLandingEntity({ type: "album", data: raw }));
+        }
+      }
+    }
+  } catch (error) {
+    if (error.status === 401) throw error;
+  }
+  if (albums.size) {
+    const stamp = item => Date.parse(item.releaseDate || String(item.year || "")) || 0;
+    const items = [...albums.values()].sort((a, b) => stamp(b) - stamp(a));
+    if (current) current.items = items;
+    else blocks.unshift({ type: "new-releases", title: title || "Новые релизы", items });
   }
   return blocks;
 }
@@ -1439,6 +1493,7 @@ return {
   const session=()=>window.ymmDirect.getToken().then(r=>r.token||'');
   async function api(token,path,options={}){
     const headers={'X-Yandex-Music-Client':options.client||'YandexMusicDesktopAppWindows/5.13.2',Accept:'*/*'};
+    if(path.endsWith('/with-tracks')||path.startsWith('/landing3'))headers['Cache-Control']='no-cache';
     if(options.userAgent)headers['User-Agent']=options.userAgent;
     let body;
     if(options.form){headers['Content-Type']='application/x-www-form-urlencoded';body=new URLSearchParams(options.form).toString();}
@@ -1564,7 +1619,7 @@ return {
       if(p==='/api/searchall'){const data=await catalog.searchAll(token,q.get('q')||'');data.tracks=override(data.tracks);return result(data);}
       if(p==='/api/search')return result({items:override(await catalog.search(token,q.get('q')||'',q.get('type')||'track',Number(q.get('page')||0)))});
       if(p==='/api/search/landing')return result({blocks:await catalog.searchLanding(token)});
-      if(p==='/api/feed')return result({blocks:await catalog.feedBlocks(token)});
+      if(p==='/api/feed')return result({blocks:await catalog.feedBlocks(token,q.get('refresh')==='1')});
       if(p==='/api/chart'){const chart=await catalog.chartTracks(token,id||'russia');chart.items=override(chart.items);return result({chart});}
       if(p==='/api/similar')return result({items:override(await catalog.similarTracks(token,id))});
       if(p==='/api/playlists')return result(page(await catalog.userPlaylists(token,uid),q));

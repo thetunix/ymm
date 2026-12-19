@@ -94,7 +94,7 @@ async function jsonBody(req, limit = 64 * 1024) {
 async function handle(ctx) {
   const { req, res, u, p, s } = ctx;
 
-  if (p === "/api/search") { const type = u.searchParams.get("type") || "track"; const items = await ya.search(s.token, u.searchParams.get("q") || "", type); send(res, 200, { ok: true, type, items: applyOverrides(items) }); return true; }
+  if (p === "/api/search") { const type = u.searchParams.get("type") || "track"; const items = await ya.search(s.token, u.searchParams.get("q") || "", type, Math.max(0, parseInt(u.searchParams.get("page"), 10) || 0)); send(res, 200, { ok: true, type, items: type === "track" ? applyOverrides(items) : items }); return true; }
   if (["/api/track", "/api/track/info", "/api/tracks", "/api/album"].includes(p)) {
     const shared = require("../../public/js/shared-library");
     const id = u.searchParams.get("id") || "";
@@ -274,7 +274,7 @@ async function handle(ctx) {
     catch (e) { send(res, e.status || 502, { ok: false, error: e.message || "Не удалось изменить закрепление" }); }
     return true;
   }
-  if (p === "/api/feed") { const blocks = await ya.feedBlocks(s.token); for (const block of blocks) block.items = applyOverrides(block.items); send(res, 200, { ok: true, blocks }); return true; }
+  if (p === "/api/feed") { const blocks = await ya.feedBlocks(s.token, u.searchParams.get("refresh") === "1"); for (const block of blocks) block.items = block.items.map(item => item.entityType === "track" ? applyOverrides([item])[0] : item); send(res, 200, { ok: true, blocks }); return true; }
   if (p === "/api/stations") { const items = await ya.rotorStations(s.token); send(res, 200, { ok: true, items }); return true; }
   if (p === "/api/wave") {
     const rawStation = (u.searchParams.get("station") || "user:onyourwave").trim();
@@ -340,7 +340,7 @@ async function handle(ctx) {
     return true;
   }
   if (p === "/api/searchall") { const r = await ya.searchAll(s.token, u.searchParams.get("q") || ""); send(res, 200, { ok: true, tracks: applyOverrides(r.tracks), artists: r.artists, albums: r.albums }); return true; }
-  if (p === "/api/search/landing") { const blocks = await ya.searchLanding(s.token); for (const block of blocks) block.items = applyOverrides(block.items); send(res, 200, { ok: true, blocks }); return true; }
+  if (p === "/api/search/landing") { const blocks = await ya.searchLanding(s.token); for (const block of blocks) block.items = block.items.map(item => item.entityType === "track" ? applyOverrides([item])[0] : item); send(res, 200, { ok: true, blocks }); return true; }
   if (p === "/api/chart") { const chart = await ya.chartTracks(s.token, u.searchParams.get("id") || "russia"); chart.items = applyOverrides(chart.items); send(res, 200, { ok: true, chart }); return true; }
   if (p === "/api/similar") { const id = u.searchParams.get("id"); const items = await ya.similarTracks(s.token, id); send(res, 200, { ok: true, items: applyOverrides(items) }); return true; }
   if (p === "/api/playlist/add" && req.method === "POST") { const kind = u.searchParams.get("kind"); const id = u.searchParams.get("track"); const album = u.searchParams.get("album") || ""; if (!kind || !id) { send(res, 400, { ok: false, error: "Нужны плейлист и трек" }); return true; } try { const ok = await ya.addToPlaylist(s.token, s.uid, kind, id, album); if (ok) invalidatePlaylist(s, String(s.uid) + ":" + kind); send(res, ok ? 200 : 502, { ok }); } catch (e) { send(res, e.status || 502, { ok: false, error: e.message || "Не удалось добавить трек" }); } return true; }

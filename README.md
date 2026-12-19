@@ -4,7 +4,7 @@
 
 Неофициальный клиент Яндекс Музыки для Windows, Android, iOS и Web.
 
-[![Version](https://img.shields.io/badge/version-0.9.9-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
+[![Version](https://img.shields.io/badge/version-0.9.10-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
 
 **[Скачать приложение](https://github.com/thetunix/ymm/releases) · [Сообщить об ошибке](https://github.com/thetunix/ymm/issues) · [Состояние сборок](https://github.com/thetunix/ymm/actions)**
 
@@ -32,6 +32,16 @@
 | Web | Node.js | Запустить сервер из исходного кода |
 
 Android-сборка CI подписывается debug-ключом и предназначена для ручной установки. При несовпадении подписи с установленной версией Android может потребовать её удалить; предварительно сохраните необходимые данные. IPA распространяется без подписи.
+
+## Что нового в 0.9.10
+
+- В «Мне нравится» новые треки появляются без скачков прокрутки. При медленном соединении виден ход загрузки, а после ошибки можно повторить запрос.
+- Очередь больше не пропускает треки, загруженные при прокрутке.
+- В альбомах доступен последний трек, поиск охватывает весь список, а обложка открывается на весь экран.
+- Данные свежих альбомов догружаются с сохранением позиции. Обновлён раздел «Новые релизы».
+- Свайп по списку не открывает сведения о треке. Открыть их по названию можно в полноэкранном плеере.
+- На ПК стало проще настроить тихий звук. Ползунок остаётся видимым при перетаскивании, после отключения звука восстанавливается прежняя громкость.
+- Исправлены загрузка следующих страниц поиска и ошибочное применение замен треков к альбомам.
 
 ## Что нового в 0.9.9
 
@@ -258,11 +268,11 @@ npm start
 
 GitHub Actions проверяет код и собирает Windows, Android и iOS. Публикация выполняется из `main` по условиям release workflow.
 
-Файлы релиза 0.9.9:
+Файлы релиза 0.9.10:
 
-- `YMM-Music-v0.9.9-Rust-Windows-x64-Setup.exe`
-- `YMM-Music-v0.9.9-Android.apk`
-- `YMM-Music-v0.9.9-iOS-arm64-unsigned.ipa`
+- `YMM-Music-v0.9.10-Rust-Windows-x64-Setup.exe`
+- `YMM-Music-v0.9.10-Android.apk`
+- `YMM-Music-v0.9.10-iOS-arm64-unsigned.ipa`
 - `SHA256SUMS.txt`
 
 ## Ресурсы проекта
