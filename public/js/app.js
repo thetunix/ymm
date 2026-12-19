@@ -1940,12 +1940,15 @@ function trackCountLabel(value){
 
 function artistListeningTime(seconds){
   if(!(seconds>0))return '';
-  const minutes=Math.floor(seconds/60),hours=Math.floor(minutes/60);
+  const minutes=Math.floor(seconds/60);
   if(!minutes)return 'Меньше минуты';
-  if(!hours)return minutes+' '+ruPlural(minutes,'минута','минуты','минут');
-  const rest=minutes%60;
-  return hours+' '+ruPlural(hours,'час','часа','часов')+(rest?' '+rest+' мин':'');
+  if(minutes<60)return minutes+' '+ruPlural(minutes,'минута','минуты','минут');
+  const hours=Math.round(seconds/360)/10;
+  const unit=Number.isInteger(hours)?ruPlural(hours,'час','часа','часов'):'часа';
+  return hours.toLocaleString('ru-RU')+' '+unit;
 }
+
+const collectionCrown='<svg class="dc-crown" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="24" height="24" fill="currentColor"><path d="M4 14L3 7.5H4.25C7.75 11.5 9.35 5.5 9.35 5.5H10H10.65C10.65 5.5 12.25 11.5 15.75 7.5H17L16 14H10H4Z"/></svg>';
 
 async function renderMonthlyArtists(target,expanded=false){
   target.innerHTML='<div class="spin"></div>';
@@ -1960,8 +1963,11 @@ async function renderMonthlyArtists(target,expanded=false){
       const button=document.createElement('button');
       button.className='card dc-artist';
       const time=artistListeningTime(a.listenTimeSeconds);
-      button.innerHTML=cardImg(a.cover,'mic')+'<b>'+esc(String(a.position))+
-        (a.position===1?' <em>♛</em>':'')+'<br>'+esc(a.name)+'</b>'+(time?'<span>'+time+'</span>':'');
+      button.innerHTML=cardImg(a.cover,'mic')+
+        '<span class="dc-place">'+esc(String(a.position))+
+        (a.position===1?collectionCrown:'<i aria-hidden="true">—</i>')+'</span>'+
+        '<b class="dc-name">'+esc(a.name)+'</b>'+
+        (time?'<span class="dc-time">'+esc(time)+'</span>':'');
       button.onclick=()=>openArtist(a.id);
       cards.append(button);
     }
@@ -1977,10 +1983,10 @@ async function showDesktopCollection(expanded=false){
   const content=$('content'),root=document.createElement('div');
   root.className='desktop-collection';
   content.replaceChildren(root);content.scrollTop=0;
-  const heading=document.createElement('h1');
+  const heading=$('collection-title');
   heading.textContent=expanded?'Любимые исполнители':'Коллекция';
-  root.append(heading);
   const onScroll=()=>heading.classList.toggle('dc-stuck',content.scrollTop>0);
+  onScroll();
   content.addEventListener('scroll',onScroll,{passive:true});
   watchTrackPage(root,()=>content.removeEventListener('scroll',onScroll),'collection');
   if(expanded){
@@ -2909,7 +2915,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.12 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.12');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.13 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.13');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}

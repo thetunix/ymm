@@ -4466,20 +4466,24 @@ dialog.album-preview{position:fixed;inset:0;width:100%;height:100%;max-width:non
   .album-info>.album-menu-button{border-radius:50%;background:#0003;transition:background .16s}
   .album-info>.album-menu-button:hover,.album-info>.album-menu-button:focus-visible{background:#ffffff33}
 }
-#main:has(.desktop-collection) #top{position:relative;flex:none}
-#main #content:has(>.desktop-collection){padding:0 0 120px}
-.desktop-collection{--dc-inset:max(22px,calc((100% - 1450px)/2));color:var(--tx)}
-.desktop-collection h1{
-  display:flex;align-items:center;position:sticky;top:0;z-index:12;
+/* Keep the title outside the scrollport so the window material stays continuous. */
+#collection-title{display:none}
+#main:has(#content>.desktop-collection){--dc-inset:max(22px,calc((100% - 1450px)/2))}
+#main:has(#content>.desktop-collection) #top{
+  position:relative;flex:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+#main #content:has(>.desktop-collection){padding:0 0 120px;min-height:0}
+.desktop-collection{color:var(--tx)}
+#main:has(#content>.desktop-collection) #collection-title{
+  display:flex;align-items:center;flex:none;
   margin:0;padding:0 var(--dc-inset);height:56px;
   font:800 32px/1.1 var(--font-headline);
-  transition:font-size .16s ease,background-color .16s ease;
+  transition:font-size .16s ease,box-shadow .16s ease;
 }
-.desktop-collection h1.dc-stuck{
-  font-size:22px;background-color:rgba(16,16,17,.83);
-  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+#main:has(#content>.desktop-collection) #collection-title.dc-stuck{
+  font-size:22px;box-shadow:inset 0 -1px 0 rgba(255,255,255,.08);
 }
-@media(prefers-reduced-motion:reduce){.desktop-collection h1{transition:none}}
+@media(prefers-reduced-motion:reduce){#main:has(#content>.desktop-collection) #collection-title{transition:none}}
 .desktop-collection section{margin:40px var(--dc-inset) 0;min-width:0}
 .desktop-collection h2 small,.collection-liked small,.home-quick-copy small,.lsub{
   font-family:var(--font-text);font-weight:400;
@@ -4490,7 +4494,7 @@ dialog.album-preview{position:fixed;inset:0;width:100%;height:100%;max-width:non
 .desktop-collection h2{margin:0 0 16px;font:800 24px/1.15 var(--font-headline)}
 .desktop-collection h2 button{display:flex;align-items:center;text-align:left;gap:12px;font:inherit;max-width:100%}
 .desktop-collection h2 i{font:400 32px/.7 sans-serif;color:#fff8}
-.desktop-collection h2 button:hover i,.dc-artist em{color:#ffdc38}
+.desktop-collection h2 button:hover i{color:#ffdc38}
 .desktop-collection h2 img{height:58px;width:58px;border-radius:7px;object-fit:cover}
 .desktop-collection small{display:block;margin-top:3px}
 .dc-tracks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:column;grid-template-rows:repeat(4,auto);column-gap:24px}
@@ -4499,9 +4503,19 @@ dialog.album-preview{position:fixed;inset:0;width:100%;height:100%;max-width:non
 .dc-tracks .tr .tcbox,.dc-tracks .tr .tc{width:40px;height:40px;flex-basis:40px;border-radius:5px}
 .dc-tracks .tr .tt,.dc-tracks .tr .ar{font-size:14px}
 .desktop-collection .card{width:clamp(145px,17vw,190px);flex:none;text-align:left;min-width:0}
-.desktop-collection .dc-artist{text-align:center}
-.dc-artist>img,.dc-artist>.ph{border-radius:50%}
-.dc-artist b{line-height:1.35}
+.desktop-collection .dc-artist{display:flex;flex-direction:column;align-items:center;text-align:center;padding:0}
+.dc-artist .dc-place,.dc-artist .dc-name,.dc-artist .dc-time{
+  display:block;width:100%;margin:0;text-align:center;line-height:18px;
+  font-family:var(--font-text);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.dc-artist .dc-place{
+  display:flex;align-items:center;justify-content:center;gap:2px;
+  margin-top:10px;font-weight:600;color:var(--tx);font-variant-numeric:tabular-nums;
+}
+.dc-place .dc-crown{width:18px;height:18px;color:var(--acc,#ffdc38)}
+.dc-place i{width:18px;color:var(--mut);font-style:normal;font-weight:400}
+.dc-artist .dc-name{font-weight:600}
+.dc-artist .dc-time{color:var(--mut);font-size:13px;font-weight:400}
 .dc-tabs{display:flex;gap:4px;margin-bottom:16px}
 .dc-tabs button{font-weight:650;font-size:14px;padding:10px 17px;border-radius:24px;transition:background .16s}
 .dc-tabs button:hover{background:#ffffff0d}

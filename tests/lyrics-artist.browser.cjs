@@ -180,7 +180,7 @@ async function run(){
       try{
         jget=async path=>{
           if(path==='/api/collection/albums')return {items:[{id:'92',title:'Будущий',releaseDate:'2099-01-01'}]};
-          if(path==='/api/collection/artists')return {items:[{id:'5',name:'Артист',position:1,listenTimeSeconds:5400}]};
+          if(path==='/api/collection/artists')return {items:[{id:'5',name:'Артист',position:1,listenTimeSeconds:9000,cover:'/img/heart.png'},{id:'10',name:'Второй артист с очень длинным именем',position:2,listenTimeSeconds:2760,cover:'/img/heart.png'}]};
           if(path==='/api/collection/recap')return {items:[]};
           if(path==='/api/playlists')return {items:[{id:'12:8',title:'Мой 2026'}]};
           if(path.startsWith('/api/playlist?'))return {items:tracks};
@@ -201,17 +201,37 @@ async function run(){
     assert.deepEqual(collection,[8,'238 треков',true,true,true]);
     const dc=page.locator('.desktop-collection');
     assert.equal(await dc.locator('.dc-tracks').count(),1);
-    assert.equal(await dc.locator('.dc-artist span').last().textContent(),'1 час 30 мин');
+    assert.deepEqual(await dc.locator('.dc-time').allTextContents(),['2,5 часа','46 минут']);
+    assert.equal(await dc.locator('.dc-artist .dc-crown').count(),1);
+    assert.equal(await dc.locator('.dc-artist').first().locator('.dc-crown path').count(),1);
+    assert(await dc.locator('.dc-artist').evaluateAll(cards=>cards.every(card=>{
+      const rect=selector=>card.querySelector(selector).getBoundingClientRect();
+      const photo=rect('img'),rank=rect('.dc-place'),name=rect('.dc-name'),time=rect('.dc-time');
+      return photo.bottom<=rank.top&&rank.bottom<=name.top&&name.bottom<=time.top&&
+        [rank,name,time].every(r=>Math.abs(r.left+r.width/2-photo.left-photo.width/2)<1)&&
+        getComputedStyle(card.querySelector('.dc-name')).textAlign==='center';
+    })));
     assert.equal(await dc.locator('h2 small').first().evaluate(el=>getComputedStyle(el).fontWeight),'400');
     assert(!/волна на двоих|Подкасты и книги|музыки есть цвет|Мой 2026/i.test(await dc.innerText()));
-    const title=dc.locator('h1');
+    const title=page.locator('#collection-title');
+    const originalClasses=await page.evaluate(()=>{
+      const html=document.documentElement,old=html.className;
+      html.classList.remove('ymm-solid-mode');html.classList.add('ymm-acrylic-mode','ymm-full-translucent');
+      return old;
+    });
     assert.equal(await title.evaluate(el=>getComputedStyle(el).backdropFilter),'none');
     await page.evaluate(()=>document.querySelector('#content').scrollTop=160);
-    await dc.locator('h1.dc-stuck').waitFor({timeout:3000});
-    assert(await title.evaluate(el=>Math.abs(el.offsetWidth-document.querySelector('#content').clientWidth)<2));
+    await page.locator('#collection-title.dc-stuck').waitFor({timeout:3000});
+    assert(await title.evaluate(el=>{
+      const heading=el.getBoundingClientRect(),scroll=document.querySelector('#content').getBoundingClientRect();
+      return Math.abs(heading.width-scroll.width)<2&&Math.abs(heading.bottom-scroll.top)<1&&
+        getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(el).backdropFilter==='none';
+    }),'Acrylic uses the main material and scrolls below the header');
     await page.evaluate(()=>document.querySelector('#content').scrollTop=0);
-    await dc.locator('h1.dc-stuck').waitFor({state:'detached',timeout:3000});
+    await page.locator('#collection-title.dc-stuck').waitFor({state:'detached',timeout:3000});
+    await page.evaluate(classes=>{document.documentElement.className=classes;},originalClasses);
     await page.evaluate(()=>openAlbum('88'));
+    assert(!await title.isVisible());
     const rects=await page.evaluate(()=>['.album-title','.album-menu-button'].map(s=>document.querySelector(s).getBoundingClientRect().toJSON()));
     assert(rects[0].right<=rects[1].left,'album menu has its own column');
     await page.setViewportSize({width:390,height:844});
