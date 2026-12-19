@@ -94,3 +94,29 @@ test('artist aliases and album art stay separate from track replacements',()=>{
  assert.equal(c.uploads.get('u2').albumId,'a1');
  assert.equal(lib.decorate({},'/api/searchall?q=новое',c).albums[0].type,'single');
 });
+test('album aliases affect album and player but never a same-ID track or playlist',async()=>{
+ const raw={albumRenames:{15:'Зима',a7:'Снег'},albums:{a7:{title:'Лето',trackIds:[]}}};
+ const c=lib.parse(raw);
+ const data=lib.decorate({album:{id:15,title:'Old'},items:[{id:15,albumId:15,title:'Track',durationMs:100}]},'/api/album?id=15',c);
+ assert.equal(data.album.title,'Зима');
+ assert.equal(data.items[0].album,'Зима');
+ assert.equal(data.items[0].title,'Track');
+ assert.equal(data.items[0].renamed,undefined);
+ assert.equal(lib.decorate({items:[{id:15,title:'Mix'}]},'/api/search?type=playlist',c).items[0].title,'Mix');
+ assert.equal(lib.decorate({},'/api/searchall?q=зима',c).albums[0].id,'15');
+ assert.equal(lib.decorate({},'/api/searchall?q=снег',c).albums[0].id,'a7');
+ assert.equal((await lib.albumView(c,'a7')).album.title,'Снег');
+ delete raw.albumRenames;
+ assert.equal(lib.parse(raw).albums.get('a7').title,'Лето');
+});
+
+test('edited original artist, explicit and cover version work without changing audio',()=>{
+  const lib=require('../public/js/shared-library.js');
+  const c=lib.parse({trackMetadata:{42:{artists:[{id:2,name:'A'}],explicit:false}},covers:{42:'.jpg'},trackCoverVersions:{42:5}});
+  const t={id:'42',durationMs:1,explicit:true};
+  lib.decorate({items:[t]},'/api/library',c);
+  assert.equal(t.artist,'A');
+  assert.equal(t.explicit,false);
+  assert.ok(t.cover.endsWith('/42.jpg?v=5'));
+  assert.equal(t.replaced,undefined);
+});
