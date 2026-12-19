@@ -505,11 +505,70 @@ async function unlikeTracks(token, uid, ids) {
   clearLikedIdsCache(uid);
   return true;
 }
+async function topArtistsMonth(token) {
+  const data = await api(token, "/personal/top/artists/month", {
+    params: { count: 20 }, allowUnwrapped: true, timeout: 8000
+  });
+  const rows = Array.isArray(data) ? data : data?.artists;
+  if (!Array.isArray(rows)) throw Error("Нет данных рейтинга");
+  const items = new Map();
+  for (const [index, row] of rows.entries()) {
+    const artist = row?.artist;
+    const id = String(artist?.id ?? "");
+    if (!/^\d+$/.test(id) || !artist.name || items.has(id)) continue;
+    const position = Number(row.top?.position);
+    const seconds = Number(row.listenTimeSeconds);
+    items.set(id, {
+      id, name: artist.name, cover: cover(artist.cover || artist.ogImage, "400x400"),
+      position: Number.isSafeInteger(position) && position > 0 ? position : index + 1,
+      listenTimeSeconds: Number.isFinite(seconds) && seconds > 0 ? seconds : 0
+    });
+  }
+  return [...items.values()].sort((a,b) => a.position - b.position);
+}
+
+// Only a visible collection block can opt the account in to a year recap.
+// A saved playlist with the same title can outlive the campaign by years.
+async function collectionRecap(token) {
+  const options = { allowUnwrapped: true, timeout: 5000 };
+  const page = await api(token, "/landing/skeleton/web_collection", options);
+  const blocks = Array.isArray(page) ? page : page?.blocks;
+  if (!Array.isArray(blocks)) return [];
+  function findRecap(rows) {
+    for (const block of rows) {
+      const data = block?.data || block;
+      if (!data || data.hidden || data.showPolicy === "HIDDEN") continue;
+      if (/^мой\s+20\d\d\b/i.test(data.title || "") || /(?:^|[-_])(year[-_]?in[-_]?review|year[-_]?results|recap)(?:[-_]|$)/i.test(block.type || "")) return data;
+      if (Array.isArray(data.tabs)) {
+        const tab = data.tabs[data.selectedTabIndex || 0];
+        const nested = Array.isArray(tab?.blocks) && findRecap(tab.blocks);
+        if (nested) return nested;
+      }
+    }
+  }
+  const block = findRecap(blocks);
+  if (!block) return [];
+  let playlist = block.playlist || block.items?.[0]?.playlist;
+  const uri = block.source?.uri || "";
+  const match = uri.match(/^\/?users\/(\d+)\/playlists\/(\d+)$/);
+  if (!playlist && match) playlist = { uid: match[1], kind: match[2], title: block.title };
+  if (!playlist && /^\/?landing-blocks\/collection\/[a-zA-Z0-9_-]+$/.test(uri)) {
+    const source = await api(token, "/" + uri.replace(/^\//, ""), options);
+    playlist = source?.playlist || source?.items?.[0]?.playlist;
+  }
+  if (!playlist) return [];
+  const card = normPlaylistCard({...playlist,uid:playlist.uid ?? playlist.owner?.uid});
+  if (!card || !/^\d+:\d+$/.test(card.id)) return [];
+  return [{...card,title:block.title || card.title,subtitle:block.subtitle || playlist.description || ""}];
+}
+
 // One rich request per shelf, instead of loading each artist and album page.
 async function collectionShelf(token, uid, type) {
-  if (!["albums", "artists", "playlists"].includes(type)) throw Error("Unknown shelf");
+  if (type === "artists") return topArtistsMonth(token);
+  if (type === "recap") return collectionRecap(token);
+  if (!["albums", "playlists"].includes(type)) throw Error("Unknown shelf");
   const rows = await api(token, "/users/" + uid + "/likes/" + type, {
-    params: type === "albums" ? {rich:"true"} : type === "artists" ? {"with-timestamps":"true"} : undefined
+    params: type === "albums" ? {rich:"true"} : undefined
   });
   const result = new Map();
   for (const row of rows || []) {
@@ -522,11 +581,7 @@ async function collectionShelf(token, uid, type) {
     } else {
       const id = entityId(row,type.slice(0,-1));
       if (!/^\d+$/.test(id)) continue;
-      if (type === "albums") {
-        item = raw.title ? {...normAlbum(raw),id,entityType:"album"} : {id};
-      } else {
-        item = {id, name:raw.name || "", cover:cover(raw.cover?.uri,"400x400")};
-      }
+      item = raw.title ? {...normAlbum(raw),id,entityType:"album"} : {id};
     }
     result.set(item.id,item);
   }
@@ -1547,7 +1602,7 @@ return {
     const result=await window.ymmDirect.request('https://api.music.yandex.net'+path+(query?(path.includes('?')?'&':'?')+query:''),{method:options.method||'GET',headers,body});
     let parsed;try{parsed=JSON.parse(result.body||'null');}catch(_){}
     if(!result.ok){const error=new Error(parsed?.error?.message||result.error||('Яндекс: HTTP '+result.status));error.status=result.status||502;throw error;}
-    return parsed?.result??null;
+    return parsed?.result??(options.allowUnwrapped?parsed:null);
   }
   const LRCMUX='https://api.lrcmux.dev',LRCLIB='https://lrclib.net',LRCLIB_UA='YMM';
   async function requestLyrics(url){
@@ -1667,7 +1722,7 @@ return {
       if(p==='/api/feed')return result({blocks:await catalog.feedBlocks(token,q.get('refresh')==='1')});
       if(p==='/api/chart'){const chart=await catalog.chartTracks(token,id||'russia');chart.items=override(chart.items);return result({chart});}
       if(p==='/api/similar')return result({items:override(await catalog.similarTracks(token,id))});
-      if(/^\/api\/collection\/(albums|artists|playlists)$/.test(p))return result({items:await catalog.collectionShelf(token,uid,p.split('/').pop())});
+      if(/^\/api\/collection\/(albums|artists|playlists|recap)$/.test(p))return result({items:await catalog.collectionShelf(token,uid,p.split('/').pop())});
       if(p==='/api/playlists')return result(page(await catalog.userPlaylists(token,uid),q));
       if(p==='/api/playlist'){const [owner,kind]=id.split(':');if(!owner||!kind)return response(400,{ok:false,error:'Неверный плейлист'});const data=page(await catalog.playlistTracks(token,owner,kind),q);return result({...data,items:override(data.items)});}
       if(p==='/api/playlist/create'){const b=body();return result({item:await catalog.createPlaylist(token,uid,b.title,b.visibility)});}
