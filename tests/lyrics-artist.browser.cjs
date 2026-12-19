@@ -51,6 +51,59 @@ async function run(){
       toggleMute();toggleMute();
       return !audio.muted&&audio.volume===previous;
     }));
+    // Hold page two open, scroll under it, fail page three and retry it.
+    await page.evaluate(async()=>{
+      const original=jget;
+      const batch=offset=>({
+        ok:true,total:60,nextOffset:offset+20,hasMore:offset<40,
+        items:Array.from({length:20},(_,i)=>({id:String(1000+i+offset),title:'Запись '+(offset+i),artist:'Артист'}))
+      });
+      window.pageRequests=[];
+      jget=async path=>{
+        if(!path.startsWith('/api/library?offset='))return original(path);
+        const offset=Number(new URL(path,location.href).searchParams.get('offset'));
+        pageRequests.push(offset);
+        if(offset===20)return new Promise(resolve=>window.finishPage=()=>resolve(batch(20)));
+        if(offset===40&&pageRequests.filter(x=>x===40).length===1)throw Error('offline');
+        return batch(offset);
+      };
+      window.restoreLibrary=()=>{jget=original;};
+      await showList('/api/library','Мне нравится');
+      const list=$('lst'),state=window._likedPageState;
+      window.readQueuePage=state.items._createPager();
+      window.originalRow=list.children[13];
+      $('content').scrollTop=650;
+      state.loadMore();
+      state.loadMore();
+      window.firstPosition=originalRow.getBoundingClientRect().top;
+      window.initialOpacity=getComputedStyle(list.querySelector('.track-more')).opacity;
+    });
+    assert.equal(await page.evaluate(()=>initialOpacity),'0');
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('#lst .track-more')).opacity==='1',null,{timeout:3000});
+    assert.equal(await page.locator('#lst .track-more').textContent(),'Загружаем треки…');
+    assert.equal(await page.locator('#lst .tr').count(),20);
+    const after=await page.evaluate(async()=>{
+      finishPage();
+      await window._likedPageState.pending;
+      return [originalRow===$('lst').children[13],Math.abs(originalRow.getBoundingClientRect().top-firstPosition)<1,
+        $('lst').querySelectorAll('.tr').length, (await readQueuePage()).map(t=>t.id),pageRequests.slice()];
+    });
+    assert.deepEqual(after,[true,true,40,Array.from({length:20},(_,i)=>String(1020+i)),[0,20]]);
+    await page.evaluate(()=>window._likedPageState.loadMore());
+    await page.locator('#lst .track-more').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    assert.deepEqual(await page.evaluate(()=>pageRequests.slice()),[0,20,40]);
+    assert.equal(await page.locator('#lst .track-more').textContent(),'Повторить загрузку');
+    await page.locator('#likedSearch').fill('Запись 5');
+    const match=await page.locator('#lst .tr').first().elementHandle();
+    await page.locator('#lst .track-more').click({timeout:3000});
+    await page.waitForFunction(()=>window._likedPageState.items.length===60);
+    assert(await match.evaluate(row=>row.isConnected));
+    assert.equal(await page.locator('#lst .tr').count(),11);
+    await page.locator('#likedSearch').fill('');
+    assert.equal(await page.locator('#lst .tr').count(),60);
+    assert.equal(await page.locator('#lst .track-more').count(),0);
+    await page.evaluate(()=>restoreLibrary());
     await page.evaluate(()=>showSettings());
     assert.equal(await page.locator('[data-settings-category="mobile"]').count(),0);
     await page.evaluate(()=>renderArtistTracks('10','Артист'));
