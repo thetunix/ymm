@@ -672,6 +672,15 @@ async function decorateApiData(value,path){
   if(shared?.relevant(path)){
     const missing=[];
     data=shared.decorate(data,path,await shared.load(),missing);
+    if(path.startsWith('/api/search')){
+      const hits=(data?.albums||data?.items||[]).filter(a=>a?.aliasHit).slice(0,5);
+      await Promise.all(hits.map(async hit=>{
+        try{
+          const d=await cachedApiGet('/api/album?id='+hit.id);
+          if(d?.album)Object.assign(hit,d.album);
+        }catch(_){/* Keep the searchable title when details are unavailable. */}
+      }));
+    }
     if(missing.length)await shared.fillParentCovers(missing,async id=>(await cachedApiGet('/api/album?id='+id)).album);
   }
   if(!local)return data;
