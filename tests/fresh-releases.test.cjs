@@ -99,3 +99,11 @@ test('Russian track counts include teens, hundreds and zero',()=>{
     assert.equal(label(n),n+' '+({one:'трек',few:'трека',many:'треков'})[rules.select(n)]);
   }
 });
+
+test('monthly artist times use Russian decimal and unit forms',()=>{
+  const js=require('node:fs').readFileSync(require.resolve('../public/js/app.js'),'utf8');
+  const format=Function(js.slice(js.indexOf('function artistListeningTime('),js.indexOf('const collectionCrown='))+
+    js.slice(js.indexOf('function ruPlural('),js.indexOf('function nfmt('))+'return artistListeningTime')();
+  assert.deepEqual([0,31,60,120,660,2760,3600,7200,9000,18000].map(format),
+    ['','Меньше минуты','1 минута','2 минуты','11 минут','46 минут','1 час','2 часа','2,5 часа','5 часов']);
+});
