@@ -11,6 +11,7 @@
   const session=()=>window.ymmDirect.getToken().then(r=>r.token||'');
   async function api(token,path,options={}){
     const headers={'X-Yandex-Music-Client':options.client||'YandexMusicDesktopAppWindows/5.13.2',Accept:'*/*'};
+    if(path.endsWith('/with-tracks')||path.startsWith('/landing3'))headers['Cache-Control']='no-cache';
     if(options.userAgent)headers['User-Agent']=options.userAgent;
     let body;
     if(options.form){headers['Content-Type']='application/x-www-form-urlencoded';body=new URLSearchParams(options.form).toString();}
@@ -136,7 +137,7 @@
       if(p==='/api/searchall'){const data=await catalog.searchAll(token,q.get('q')||'');data.tracks=override(data.tracks);return result(data);}
       if(p==='/api/search')return result({items:override(await catalog.search(token,q.get('q')||'',q.get('type')||'track',Number(q.get('page')||0)))});
       if(p==='/api/search/landing')return result({blocks:await catalog.searchLanding(token)});
-      if(p==='/api/feed')return result({blocks:await catalog.feedBlocks(token)});
+      if(p==='/api/feed')return result({blocks:await catalog.feedBlocks(token,q.get('refresh')==='1')});
       if(p==='/api/chart'){const chart=await catalog.chartTracks(token,id||'russia');chart.items=override(chart.items);return result({chart});}
       if(p==='/api/similar')return result({items:override(await catalog.similarTracks(token,id))});
       if(p==='/api/playlists')return result(page(await catalog.userPlaylists(token,uid),q));
