@@ -9,7 +9,7 @@
   const valid=id=>/^u?\d{1,20}$/.test(String(id));
   const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
   const text=(v,n=320)=>typeof v==='string'?v.slice(0,n):'';
-  const empty=()=>({albumRenames:new Map(),artistRenames:new Map(),albumCovers:new Map(),albums:new Map(),tracks:new Map(),uploads:new Map(),renames:new Map(),covers:new Map()});
+  const empty=()=>({trackMetadata:new Map(),albumRenames:new Map(),artistRenames:new Map(),albumCovers:new Map(),albums:new Map(),tracks:new Map(),uploads:new Map(),renames:new Map(),covers:new Map()});
   let cache=null, expires=0, pending=null;
   const custom=id=>/^a\d{1,20}$/.test(String(id));
   const position=n=>Number.isSafeInteger(n)&&n>0?n:null;
@@ -165,8 +165,20 @@
     for(const [id,name] of Object.entries(obj(raw?.renames)).slice(0,30000)){
       if(valid(id)&&text(name).trim())c.renames.set(id,text(name));
     }
+    const version=v=>Number.isSafeInteger(v)&&v>0?'?v='+v:'';
     for(const [id,extension] of Object.entries(obj(raw?.covers)).slice(0,30000)){
-      if(valid(id)&&typeof extension==='string'&&/^\.(?:png|jpe?g|webp)$/.test(extension))c.covers.set(id,base+'covers/'+id+extension);
+      if(valid(id)&&typeof extension==='string'&&/^\.(?:png|jpe?g|webp)$/.test(extension))c.covers.set(id,base+'covers/'+id+extension+version(raw.trackCoverVersions?.[id]));
+    }
+    for(const [id,m] of Object.entries(obj(raw?.trackMetadata)).slice(0,30000)){
+      if(!/^\d{1,20}$/.test(id)||!m)continue;
+      const fields={};
+      if(typeof m.explicit==='boolean')fields.explicit=m.explicit;
+      const artists=(Array.isArray(m.artists)?m.artists:[]).slice(0,30)
+        .filter(a=>/^\d{1,20}$/.test(a?.id)&&text(a.name).trim())
+        .map(a=>({id:String(a.id),name:text(a.name)}));
+      if(artists.length)Object.assign(fields,{artistList:artists,artistId:artists[0].id,
+        artists:artists.map(a=>a.name),artist:artists.map(a=>a.name).join(', ')});
+      c.trackMetadata.set(id,fields);
     }
     for(const [id,m] of Object.entries(obj(raw?.uploads)).slice(0,30000)){
       if(!/^u\d{1,20}$/.test(id)||!m||typeof m!=='object'||!c.tracks.get(id)?.enabled)continue;
@@ -291,7 +303,7 @@
       }
     }
     const artistRows=[data.info?.artist,...(data.info?.similar||[]),...(Array.isArray(data.artists)?data.artists:[])];
-    if(p==='/api/search'&&url.searchParams.get('type')==='artist')artistRows.push(...(data.items||[]));
+    if(p==='/api/collection/artists'||p==='/api/search'&&url.searchParams.get('type')==='artist')artistRows.push(...(data.items||[]));
     for(const a of artistRows)if(a&&c.artistRenames.has(String(a.id)))a.name=c.artistRenames.get(String(a.id));
     if((p==='/api/searchall'||(p==='/api/search'&&url.searchParams.get('type')==='artist'))&&!Number(url.searchParams.get('page'))){
       const q=words(url.searchParams.get('q')),key=p==='/api/searchall'?'artists':'items';
@@ -304,6 +316,7 @@
       if(!t||typeof t!=='object'||seen.has(t))return;seen.add(t);
       if(t.id!=null&&Object.prototype.hasOwnProperty.call(t,'durationMs')){
         const key=String(t.id),up=c.uploads.get(key),rep=c.tracks.get(key);
+        if(!t.uploaded&&c.trackMetadata.has(key))Object.assign(t,c.trackMetadata.get(key));
         if(up&&!t.uploaded)Object.assign(t,up);
         if(!t.renamed&&c.renames.has(key)){t.title=c.renames.get(key);t.renamed=true;}
         if(!t.customCover&&c.covers.has(key)){t.cover=t.coverHd=c.covers.get(key);t.customCover=true;}
@@ -315,7 +328,7 @@
     }
     visit(data);return data;
   }
-  const relevant=path=>/^\/api\/(?:track(?:\/info)?|tracks|search(?:all)?|artist(?:\/(?:tracks|albums))?|album|pins|uploaded|mytracks|library|playlist|wave|history|feed|chart|similar)(?:\?|$)/.test(path);
+  const relevant=path=>/^\/api\/(?:track(?:\/info)?|tracks|search(?:all)?|artist(?:\/(?:tracks|albums))?|album|pins|uploaded|mytracks|collection\/(?:albums|artists)|library|playlist|wave|history|feed|chart|similar)(?:\?|$)/.test(path);
   function cachedChanges(id){
     if(!cache)return null;
     return {uploaded:cache.uploads.has(id),audio:!!cache.tracks.get(id)?.enabled,

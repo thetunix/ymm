@@ -19,6 +19,7 @@ module.exports = {
   likeTracks: catalog.likeTracks,
   unlikeTracks: catalog.unlikeTracks,
   userPlaylists: catalog.userPlaylists,
+  collectionShelf: catalog.collectionShelf,
   playlistTracks: catalog.playlistTracks,
   addToPlaylist: catalog.addToPlaylist,
   removeFromPlaylist: catalog.removeFromPlaylist,
