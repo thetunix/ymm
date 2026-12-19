@@ -2569,14 +2569,14 @@ function retryIncompleteAlbum(page,id,previous,attempt){
       (!next.album.incomplete||next.items.length>previous.items.length||
        ['title','artist','cover'].some(key=>!previous.album[key]&&next.album[key]));
     if(better){
-      renderAlbum(id,null,false,{data:next,scroll:$('content').scrollTop,attempt:attempt+1});
+      renderAlbum(id,null,false,{data:next,attempt:attempt+1});
     }else retryIncompleteAlbum(page,id,previous,attempt+1);
   },delay);
   watchTrackPage(page,()=>clearTimeout(timer),'albumRetry');
 }
 async function renderAlbum(id,trackId,autoplay=true,refresh=null){
-  if(!refresh)closeFull();
-  const c=$('content');c.innerHTML='<div class="spin"></div>';
+  const c=$('content');
+  if(!refresh){closeFull();c.innerHTML='<div class="spin"></div>';}
   const loader=c.firstElementChild;
   try{const d=refresh?.data||await jget('/api/album?id='+encodeURIComponent(id));
     if(!loader.isConnected)return;
@@ -2603,9 +2603,28 @@ async function renderAlbum(id,trackId,autoplay=true,refresh=null){
       action('album-play','play','Слушать','playQueue(window._alb||[],0)')+'</div></div></section>'+
       '<div class="album-tracklist" id="lst"></div><section class="album-related" id="albumRelated" hidden><h2>Другие альбомы</h2><div class="album-related-row"></div></section></div>';
     const wanted=String(trackId||''),index=wanted?items.findIndex(t=>t&&String(t.id)===wanted):-1;
-    window._alb=items;c.innerHTML=h;c.scrollTop=0;paintIcons(c);renderTracks($('lst'),items,undefined,index+1);
+    if(refresh){
+      // A late header must not take the reader back to the first batch.
+      const list=$('lst'),rows=list.querySelectorAll('.tr'),scroll=c.scrollTop;
+      const top=c.getBoundingClientRect().top;
+      const anchor=Array.from(rows).find(row=>!row.hidden&&row.getBoundingClientRect().bottom>top);
+      const y=anchor?.getBoundingClientRect().top;
+      const hero=document.createRange().createContextualFragment(h).querySelector('.album-hero');
+      $('albumHero').replaceWith(hero);
+      paintIcons(hero);
+      if(JSON.stringify(window._alb)!==JSON.stringify(items)){
+        window._alb=items;
+        const target=anchor?items.findIndex(t=>String(t.id)===anchor.dataset.id):-1;
+        renderTracks(list,items,undefined,Math.max(rows.length,target+1));
+        $('albumTrackSearch')?.oninput();
+      }
+      const current=anchor&&Array.from(list.querySelectorAll('.tr')).find(row=>row.dataset.id===anchor.dataset.id);
+      if(current&&y<=top)c.scrollTop+=current.getBoundingClientRect().top-y;
+      else c.scrollTop=scroll;
+    }else{
+      window._alb=items;c.innerHTML=h;c.scrollTop=0;paintIcons(c);renderTracks($('lst'),items,undefined,index+1);
+    }
     const page=c.firstElementChild;
-    if(refresh)c.scrollTop=refresh.scroll;
     if(a.incomplete)retryIncompleteAlbum(page,id,d,refresh?.attempt||0);
     window.dispatchEvent(new Event('ymm-album-changed'));
     if(a.artistId)jget('/api/artist/albums?id='+encodeURIComponent(a.artistId)+'&page=0&limit=8').then(function(result){
@@ -2622,7 +2641,7 @@ async function renderAlbum(id,trackId,autoplay=true,refresh=null){
       catch(_){if(page.isConnected)toast('Трек не найден в альбоме');}
     }else if(wanted)toast('Трек не найден в альбоме');
     if(a.cover)artColor(plCoverUrl(a.cover),function(col){var hero=$('albumHero');if(!hero||!hero.closest('.album-page')||hero.closest('.album-page').dataset.albumId!==String(a.id||id))return;hero.style.setProperty('--albumc',col);setMobilePageTop(col);});
-  }catch(e){if(loader.isConnected){
+  }catch(e){if(!refresh&&loader.isConnected){
     c.innerHTML='<div class="empty">Не удалось открыть альбом<br><button type="button" class="album-retry">Повторить</button></div>';
     c.querySelector('.album-retry').onclick=()=>renderAlbum(id,trackId,autoplay);
   }}
@@ -2633,11 +2652,24 @@ async function downloadCurrentAlbum(){
   for(const t of list){try{if(window.ymmLocalAudio?.has(t.id)){await window.ymmLocalAudio.download(t.id);continue;}const url=await ensureDirectStream(t.id,false),link=document.createElement('a');link.href=url;link.download=(t.title||t.id)+'.mp3';document.body.appendChild(link);link.click();link.remove();}catch(_){toast('Не удалось скачать '+(t.title||'трек'));break;}}
 }
 function searchCurrentAlbum(){
-  const rows=Array.from(document.querySelectorAll('.album-tracklist .tr'));
-  if(document.getElementById('albumTrackSearch')){document.getElementById('albumTrackSearch').focus();return;}
-  const field=document.createElement('input');field.id='albumTrackSearch';field.type='search';field.placeholder='Поиск в альбоме';field.setAttribute('aria-label','Поиск в альбоме');
-  field.oninput=function(){const query=field.value.trim().toLocaleLowerCase();rows.forEach(function(row){row.hidden=!!query&&!row.textContent.toLocaleLowerCase().includes(query);});};
-  const list=document.querySelector('.album-tracklist');if(list){list.prepend(field);field.scrollIntoView({block:'center',behavior:'smooth'});field.focus();}
+  const list=document.querySelector('.album-tracklist');
+  if(!list)return;
+  if($('albumTrackSearch')){$('albumTrackSearch').focus();return;}
+  const field=document.createElement('input');field.id='albumTrackSearch';field.type='search';
+  field.placeholder='Поиск в альбоме';field.setAttribute('aria-label',field.placeholder);
+  field.oninput=()=>{
+    if(field.value.trim())list._showAllRows?.();
+    filterAlbumRows(list);
+  };
+  list.before(field);field.scrollIntoView({block:'center',behavior:'smooth'});field.focus();
+}
+function filterAlbumRows(list){
+  const field=$('albumTrackSearch');
+  if(!field||field.nextElementSibling!==list)return;
+  const query=field.value.trim().toLocaleLowerCase('ru').replace(/ё/g,'е');
+  list.querySelectorAll('.tr').forEach(row=>{
+    row.hidden=!!query&&!row.querySelector('.mid').textContent.toLocaleLowerCase('ru').replace(/ё/g,'е').includes(query);
+  });
 }
 function currentArtistId(t){if(!t)return'';if(t.artistId!=null&&String(t.artistId))return String(t.artistId);const list=Array.isArray(t.artistList)?t.artistList:[];const artist=list.find(a=>a&&a.id!=null&&String(a.id));return artist?String(artist.id):'';}
 function openArtistFromCurrent(e){if(e){e.preventDefault();e.stopPropagation();}const t=cur_track(),id=currentArtistId(t);if(id)openArtist(id);else toast('Страница артиста недоступна');}
@@ -5493,9 +5525,10 @@ function lazyRows(el,list,make,bind,step,initialCount){
   if(typeof watchTrackPage==='function')watchTrackPage(el,function(){
     el._lazyIo?.disconnect();
     if(el._lazyScroll)el._lazyScrollTarget?.removeEventListener('scroll',el._lazyScroll);
-    el._lazyIo=el._lazyScroll=el._lazyScrollTarget=null;
+    el._showAllRows=el._lazyIo=el._lazyScroll=el._lazyScrollTarget=null;
   },'lazy');
   var shown=0,busy=false;
+  el._showAllRows=()=>{step=list.length;paint();};
   el.innerHTML='';
   var root=(el.closest?el.closest('#content'):null)||null;
   function paint(){
@@ -5512,6 +5545,7 @@ function lazyRows(el,list,make,bind,step,initialCount){
       var sent=el.querySelector('.lazy-sent');
       if(el._lazyIo&&sent)el._lazyIo.observe(sent);
     }else{
+      el._showAllRows=null;
       if(el._lazyIo){try{el._lazyIo.disconnect();}catch(_){}el._lazyIo=null;}
       if(el._lazyScroll&&el._lazyScrollTarget){try{el._lazyScrollTarget.removeEventListener('scroll',el._lazyScroll);}catch(_){}el._lazyScroll=null;}
     }
@@ -5577,6 +5611,7 @@ function pagedTrackList(el,firstPage,fetchPage,options={}){
         row.onclick=()=>rowActivate(list,list.indexOf(track));
       }else bindTrackRow(row,list,i,options.ctxWave);
     },more.isConnected?more:null);
+    if(el.classList.contains('album-tracklist'))filterAlbumRows(el);
     _rowGroups.set(el,list);
     _rowCtx=Object.assign(list.slice(),{owner:el,_historyPlaylistId:list._historyPlaylistId});
     options.onChange?.(state);

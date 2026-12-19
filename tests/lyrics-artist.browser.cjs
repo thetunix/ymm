@@ -176,6 +176,31 @@ async function run(){
     const last=await page.locator('.album-tracklist .tr').last().boundingBox();
     const bar=await page.locator('#bar').boundingBox();
     assert(last.y+last.height<=bar.y,'last row must be above the mini-player');
+    const longAlbum=await page.evaluate(async()=>{
+      const items=Array.from({length:80},(_,i)=>({id:String(300+i),title:'Запись '+i}));
+      const data={album:{id:'88',title:'Длинный альбом'},items};
+      await renderAlbum('88',null,false,{data});
+      $('lst')._showAllRows();
+      const row=$('lst').children[45];
+      $('content').scrollTop+=row.getBoundingClientRect().top+5;
+      const y=row.getBoundingClientRect().top;
+      data.album.title='Обновлённое название';
+      await renderAlbum('88',null,false,{data});
+      const stayed=row.isConnected&&Math.abs(row.getBoundingClientRect().top-y)<1;
+      await renderAlbum('88',null,false,{data:{...data,items:items.slice(1)}});
+      const target=$('lst').querySelector('[data-id="345"]');
+      const anchored=!!target&&Math.abs(target.getBoundingClientRect().top-y)<1;
+      return [stayed,anchored];
+    });
+    assert.deepEqual(longAlbum,[true,true]);
+    await page.evaluate(()=>{
+      renderTracks($('lst'),window._alb);
+      searchCurrentAlbum();
+      $('albumTrackSearch').value='Запись 78';
+      $('albumTrackSearch').oninput();
+    });
+    assert.equal(await page.locator('#lst .tr:not([hidden])').count(),1);
+    assert.equal(await page.locator('#lst .tr:not([hidden])').getAttribute('data-id'),'378');
     await page.evaluate(()=>openAlbum('a77'));
     assert.equal(await page.locator('.album-title').innerText(),'Сборник');
     assert.match(await page.locator('.shared-summary').innerText(),/1 трек · 1:01 · 20 марта 2026/);
