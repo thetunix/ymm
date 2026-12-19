@@ -3547,6 +3547,18 @@ bindSeek($('fseek'),f=>{if(seekDuration())audio.currentTime=f*seekDuration();});
 // Keep the stored value in audio units so updates preserve listening level.
 const volumeSlider=$('vbar');
 const volumeControl=volumeSlider.closest('.vol');
+let volumeHideTimer;
+function keepVolumeOpen(){
+  clearTimeout(volumeHideTimer);
+  volumeControl.classList.add('linger');
+}
+function deferVolumeHide(){
+  clearTimeout(volumeHideTimer);
+  volumeHideTimer=setTimeout(()=>volumeControl.classList.remove('linger'),2000);
+}
+// Enter/leave cover the button, popup and the gap between them as one area.
+volumeControl.addEventListener('pointerenter',keepVolumeOpen);
+volumeControl.addEventListener('pointerleave',deferVolumeHide);
 let lastAudibleVolume=audio.volume||0.01;
 function applyVol(){
   const level=audio.muted?0:Math.sqrt(audio.volume);
@@ -3577,7 +3589,11 @@ volumeSlider.addEventListener('pointerdown',event=>{
 volumeSlider.addEventListener('pointermove',event=>{
   if(volumeSlider.hasPointerCapture(event.pointerId))moveVolumeSlider(event);
 });
-volumeSlider.addEventListener('lostpointercapture',()=>volumeControl.classList.remove('adjusting'));
+volumeSlider.addEventListener('lostpointercapture',()=>{
+  volumeControl.classList.remove('adjusting');
+  keepVolumeOpen();
+  deferVolumeHide();
+});
 function adjustVolume(direction){
   const level=audio.muted?0:Math.sqrt(audio.volume);
   setVolumeLevel(Math.round(level*100+direction*(level<=0.2?1:3))/100);
