@@ -41,3 +41,10 @@ for(const natural of [true,false]){
   const gray=illustratedCover([162,162,162],[162,162,162],[162,162,162],natural);
   assert.equal(gray[0],gray[2],'a small accent must not recolor a neutral cover');
 }
+
+vm.runInContext(source.slice(source.indexOf('function getPlayerSurface('),source.indexOf('function artColor(')),context);
+const reference=[50,85,191];
+const sampled=illustratedCover(reference,reference,[246,219,8],true);
+assert.deepEqual([...context.getPlayerSurface(sampled)],reference);
+assert.equal(context.getMobilePlayerColor(sampled),'rgb(50,85,191)');
+assert.deepEqual([...context.getPlayerSurface([255,255,255])],[222,222,222]);

@@ -2475,6 +2475,7 @@ function extractImageDominantColor(im,fallbackCol,naturalTone){
     // A sliding 30° window keeps nearby shades together even when their
     // hues straddle a bin boundary (including reds around 0°/360°).
     const hueBins=Array.from({length:72},()=>({weight:0,sin:0,cos:0,sat:0,value:0}));
+    const sampleBins=naturalTone?new Uint8Array(sampleSize*sampleSize).fill(255):null;
     var neutralBins=[],saturatedCount=0,totalCount=0,totalLuma=0;
     for(var ni=0;ni<8;ni++)neutralBins.push({score:0,r:0,g:0,b:0,weight:0});
     for(var i=0;i<pixels.length;i+=4){
@@ -2505,7 +2506,9 @@ function extractImageDominantColor(im,fallbackCol,naturalTone){
       if(saturation>.28&&max>.12){
         // Vote primarily by area. Bright lettering shouldn't outweigh a
         // much larger, slightly less saturated background.
-        const bin=hueBins[Math.floor(hue/5)%hueBins.length];
+        const hueIndex=Math.floor(hue/5)%hueBins.length;
+        if(sampleBins)sampleBins[index]=hueIndex;
+        const bin=hueBins[hueIndex];
         const weight=alpha*(1+.5*edge*edge)*(.8+.2*saturation);
         const angle=hue*Math.PI/180;
         bin.weight+=weight;
@@ -2544,6 +2547,23 @@ function extractImageDominantColor(im,fallbackCol,naturalTone){
           // A dark subject is not a dark background: preserve an established
           // mid-bright saturated cluster (red wall, blue artwork, etc.).
           var darkExposure=dominantValue>=.4&&dominantSaturation>=.5?0:Math.max(0,Math.min(1,(.38-meanLuma)/.08));
+          // Edge pixels blended with text can wash out a solid background.
+          // Take the median of each channel within the winning hue window.
+          if(!darkExposure){
+            const channels=[new Uint32Array(256),new Uint32Array(256),new Uint32Array(256)];
+            let mass=0;
+            for(let k=0;k<sampleBins.length;k++){
+              const bin=sampleBins[k];
+              if(bin===255||(bin-winner+hueBins.length)%hueBins.length>=windowSize)continue;
+              const alpha=pixels[4*k+3];
+              mass+=alpha;
+              for(let c=0;c<3;c++)channels[c][pixels[4*k+c]]+=alpha;
+            }
+            return channels.map(hist=>{
+              let sum=0;
+              return hist.findIndex(count=>(sum+=count)*2>=mass);
+            });
+          }
           dominantValue+=(Math.min(dominantValue,meanLuma*.62)-dominantValue)*darkExposure;
           dominantSaturation+=(Math.max(.70,dominantSaturation)-dominantSaturation)*darkExposure;
         }
@@ -2601,36 +2621,10 @@ function getSafePlayerBackground(r,g,b){
   var hr=h/360;
   return 'rgb('+Math.round(hue2rgb(hr+1/3)*255)+','+Math.round(hue2rgb(hr)*255)+','+Math.round(hue2rgb(hr-1/3)*255)+')';
 }
-function getMutedPlayerColor(r,g,b){
-  var r0=r/255,g0=g/255,b0=b/255;
-  var max=Math.max(r0,g0,b0),min=Math.min(r0,g0,b0),diff=max-min;
-  var saturation=max>0?diff/max:0;
-  // Neutral artwork stays neutral, but pure/near white is capped at a soft
-  // light grey so the fullscreen surface never becomes glaring.
-  if(saturation<.18){
-    var neutral=Math.min(222,Math.round(max*255));
-    return [neutral,neutral,neutral];
-  }
-  var hue=0;
-  if(diff>0){
-    if(max===r0)hue=60*(((g0-b0)/diff)%6);
-    else if(max===g0)hue=60*((b0-r0)/diff+2);
-    else hue=60*((r0-g0)/diff+4);
-    if(hue<0)hue+=360;
-  }
-  var targetSaturation=Math.min(.66,saturation*.72);
-  var targetValue=Math.max(.12,Math.min(.66,max*.76));
-  var chroma=targetValue*targetSaturation;
-  var sector=hue/60,second=chroma*(1-Math.abs(sector%2-1));
-  var rr=0,gg=0,bb=0;
-  if(sector<1){rr=chroma;gg=second;}
-  else if(sector<2){rr=second;gg=chroma;}
-  else if(sector<3){gg=chroma;bb=second;}
-  else if(sector<4){gg=second;bb=chroma;}
-  else if(sector<5){rr=second;bb=chroma;}
-  else{rr=chroma;bb=second;}
-  var match=targetValue-chroma;
-  return [Math.round((rr+match)*255),Math.round((gg+match)*255),Math.round((bb+match)*255)];
+function getPlayerSurface(rgb){
+  const max=Math.max(...rgb),min=Math.min(...rgb);
+  if(max-min<.18*max)return Array(3).fill(Math.min(222,max));
+  return rgb;
 }
 function getMobilePlayerColor(rgb){
   var max=Math.max.apply(null,rgb),min=Math.min.apply(null,rgb);
@@ -2638,10 +2632,9 @@ function getMobilePlayerColor(rgb){
   // Almost-black, weakly tinted artwork uses a quiet charcoal surface;
   // tiny blue noise in a dark photo must not make the entire UI pitch black.
   if(max<32&&max-min<20)return 'rgb(25,25,37)';
-  var saturation=(max-min)/max,value=max*.94;
+  var saturation=(max-min)/max;
   if(saturation<.18){var grey=Math.round(Math.min(222,max));return 'rgb('+grey+','+grey+','+grey+')';}
-  var targetSaturation=saturation*.94;
-  return 'rgb('+rgb.map(function(channel){var position=(channel-min)/(max-min);return Math.round(value*(1-targetSaturation+position*targetSaturation));}).join(',')+')';
+  return 'rgb('+rgb.join(',')+')';
 }
 function getMobileWaveAccent(rgb){
   var max=Math.max.apply(null,rgb),min=Math.min.apply(null,rgb);
@@ -2833,7 +2826,9 @@ async function renderAlbum(id,trackId,autoplay=true,refresh=null){
       try{const single=await jget('/api/track?id='+encodeURIComponent(wanted));if(page.isConnected&&single&&single.track)playQueue([single.track],0);}
       catch(_){if(page.isConnected)toast('Трек не найден в альбоме');}
     }else if(wanted)toast('Трек не найден в альбоме');
-    if(a.cover)artColor(plCoverUrl(a.cover),function(col){var hero=$('albumHero');if(!hero||!hero.closest('.album-page')||hero.closest('.album-page').dataset.albumId!==String(a.id||id))return;hero.style.setProperty('--albumc',col);setMobilePageTop(col);});
+    if(a.cover)artColor(plCoverUrl(a.cover),function(col,measured,naturalRgb){
+      if(naturalRgb)col='rgb('+naturalRgb.join(',')+')';
+      var hero=$('albumHero');if(!hero||!hero.closest('.album-page')||hero.closest('.album-page').dataset.albumId!==String(a.id||id))return;hero.style.setProperty('--albumc',col);setMobilePageTop(col);});
   }catch(e){if(!refresh&&loader.isConnected){
     c.innerHTML='<div class="empty">Не удалось открыть альбом<br><button type="button" class="album-retry">Повторить</button></div>';
     c.querySelector('.album-retry').onclick=()=>renderAlbum(id,trackId,autoplay);
@@ -2923,7 +2918,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.14 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.14');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.15 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.15');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
@@ -3370,9 +3365,9 @@ function updateNow(){const t=cur_track();if(!t)return;if(window.ymmLocalAudio)wi
       var m=col.match(/\d+/g);if(!m)return;
       var r=Number(m[0]),g=Number(m[1]),b=Number(m[2]);
       var fullColor='rgb('+r+','+g+','+b+')';
-      var playerRgb=getMutedPlayerColor(r,g,b);
+      var playerRgb=getPlayerSurface(naturalRgb||[r,g,b]);
       var playerColor='rgb('+playerRgb.join(',')+')';
-      // Contrast follows the softened surface colour, while --cover-color
+      // Contrast follows the displayed surface colour, while --cover-color
       // keeps the accurate dominant cluster for the local artwork glow.
       function linearRgb(value){value/=255;return value<=.04045?value/12.92:Math.pow((value+.055)/1.055,2.4);}
       var relativeLuminance=.2126*linearRgb(playerRgb[0])+.7152*linearRgb(playerRgb[1])+.0722*linearRgb(playerRgb[2]);
