@@ -20,7 +20,7 @@ const noop=()=>{};
 const context={$:node,window:{},document:{getElementById:node},desktopPlayer:false,getSetting:()=>mode,
   cur_track:()=>track,fullCover:t=>t.cover,plCoverUrl:u=>u,
   artColor:(u,cb)=>callbacks.push(cb),scheduleMobileAura:()=>auraUpdates++,
-  getMutedPlayerColor:()=>[100,100,100],getMobilePlayerColor:()=> 'rgb(100,100,100)',
+  getPlayerSurface:()=>[100,100,100],getMobilePlayerColor:()=> 'rgb(100,100,100)',
   getMobileWaveAccent:()=> 'rgb(200,200,200)',getSafePlayerBackground:()=> 'rgb(100,100,100)',
   currentArtistId:()=>'',lyricsShown:()=>false,toast:noop,
   setSetting:(key,value)=>{mode=value;context.syncFullBackgroundMode();}
@@ -61,7 +61,7 @@ for (const [rgb, surface, measured, expected] of [
   ['rgb(185,185,185)', [185,185,185], true, false],
 ]) {
   track = {id: 4, cover: rgb, title: 'Contrast'};
-  context.getMutedPlayerColor = () => surface;
+  context.getPlayerSurface = () => surface;
   context.updateNow();
   assert.equal(nearWhite(), false, 'clear previous contrast while loading');
   callbacks.shift()(rgb, measured);
