@@ -2472,8 +2472,10 @@ function extractImageDominantColor(im,fallbackCol,naturalTone){
     cx.imageSmoothingQuality='high';
     cx.drawImage(im,0,0,sampleSize,sampleSize);
     var pixels=cx.getImageData(0,0,sampleSize,sampleSize).data;
-    var hueBins=[],neutralBins=[],samples=[],saturatedCount=0,totalCount=0,totalLuma=0;
-    for(var bi=0;bi<12;bi++)hueBins.push(0);
+    // A sliding 30° window keeps nearby shades together even when their
+    // hues straddle a bin boundary (including reds around 0°/360°).
+    const hueBins=Array.from({length:72},()=>({weight:0,sin:0,cos:0,sat:0,value:0}));
+    var neutralBins=[],saturatedCount=0,totalCount=0,totalLuma=0;
     for(var ni=0;ni<8;ni++)neutralBins.push({score:0,r:0,g:0,b:0,weight:0});
     for(var i=0;i<pixels.length;i+=4){
       var alpha=pixels[i+3]/255;
@@ -2490,8 +2492,6 @@ function extractImageDominantColor(im,fallbackCol,naturalTone){
       }
       var edge=1-Math.min(x,y,sampleSize-1-x,sampleSize-1-y)/(sampleSize/2);
       var edgeWeight=.5+2.5*edge*edge;
-      var hueWeight=alpha*edgeWeight*saturation*saturation*(.3+.7*max);
-      var hueBin=Math.floor((hue+15)/30)%12;
       var luma=.2126*r+.7152*g+.0722*b;
       totalLuma+=luma*alpha;
       var neutralBin=Math.min(7,Math.floor(luma*8));
@@ -2503,25 +2503,33 @@ function extractImageDominantColor(im,fallbackCol,naturalTone){
       neutral.b+=pixels[i+2]*neutralWeight;
       neutral.weight+=neutralWeight;
       if(saturation>.28&&max>.12){
-        hueBins[hueBin]+=hueWeight;
+        // Vote primarily by area. Bright lettering shouldn't outweigh a
+        // much larger, slightly less saturated background.
+        const bin=hueBins[Math.floor(hue/5)%hueBins.length];
+        const weight=alpha*(1+.5*edge*edge)*(.8+.2*saturation);
+        const angle=hue*Math.PI/180;
+        bin.weight+=weight;
+        bin.sin+=Math.sin(angle)*weight;
+        bin.cos+=Math.cos(angle)*weight;
+        bin.sat+=saturation*weight;
+        bin.value+=max*weight;
         saturatedCount++;
       }
-      samples.push({r:pixels[i],g:pixels[i+1],b:pixels[i+2],h:hue,s:saturation,v:max,w:hueWeight,bin:hueBin});
       totalCount++;
     }
     if(totalCount&&saturatedCount/totalCount>.26){
-      var winningHueBin=0;
-      for(var hi=1;hi<hueBins.length;hi++)if(hueBins[hi]>hueBins[winningHueBin])winningHueBin=hi;
-      var sin=0,cos=0,sat=0,value=0,colorWeight=0;
-      samples.forEach(function(pixel){
-        if(pixel.bin!==winningHueBin||pixel.s<=.28||pixel.v<=.12)return;
-        var radians=pixel.h*Math.PI/180;
-        sin+=Math.sin(radians)*pixel.w;
-        cos+=Math.cos(radians)*pixel.w;
-        sat+=pixel.s*pixel.w;
-        value+=pixel.v*pixel.w;
-        colorWeight+=pixel.w;
-      });
+      const windowSize=6;
+      let winner=0,colorWeight=0;
+      for(let start=0;start<hueBins.length;start++){
+        let weight=0;
+        for(let j=0;j<windowSize;j++)weight+=hueBins[(start+j)%hueBins.length].weight;
+        if(weight>colorWeight){winner=start;colorWeight=weight;}
+      }
+      let sin=0,cos=0,sat=0,value=0;
+      for(let j=0;j<windowSize;j++){
+        const bin=hueBins[(winner+j)%hueBins.length];
+        sin+=bin.sin;cos+=bin.cos;sat+=bin.sat;value+=bin.value;
+      }
       if(colorWeight>0){
         var dominantHue=Math.atan2(sin,cos)*180/Math.PI;
         if(dominantHue<0)dominantHue+=360;
@@ -2915,7 +2923,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.13 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.13');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.14 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.14');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
