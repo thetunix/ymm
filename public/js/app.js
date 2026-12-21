@@ -4364,6 +4364,7 @@ document.addEventListener('touchmove',e=>{
     d.axis=Math.abs(d.dx)>Math.abs(d.dy)?'x':'y';
     if(d.axis==='y'){
       if(d.dy<=0){dockDrag=null;return;}
+      document.body.classList.add('dock-lift');
       openFull(false);
       $('full').classList.add('mobile-dragging');
     }
@@ -4371,13 +4372,18 @@ document.addEventListener('touchmove',e=>{
   if(e.cancelable)e.preventDefault();
   if(d.axis==='y'){
     const distance=Math.max(0,Math.min(d.top,d.top-d.dy));
-    $('full').style.transform='translate3d(0,'+distance+'px,0)';
+    $('mobile-dock').style.transform='translate3d(0,'+distance+'px,0)';
+    $('full').style.transform='translate3d(0,'+(distance+56)+'px,0)';
   }else $('bar').style.transform='translate3d('+d.dx*.7+'px,0,0)';
 },{passive:false,capture:true});
 function finishDockDrag(e){
   const d=dockDrag;
   dockDrag=null;
   if(!d?.axis)return;
+  if(d.axis==='y'){
+    document.body.classList.remove('dock-lift');
+    $('mobile-dock').style.removeProperty('transform');
+  }
   const end=e.type==='touchend';
   if(e.cancelable)e.preventDefault();
   if(d.axis==='x'){
