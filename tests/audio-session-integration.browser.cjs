@@ -35,8 +35,31 @@ const wav=Buffer.alloc(44+48000*2*20);wav.write('RIFF');wav.writeUInt32LE(wav.le
  await page.evaluate(async()=>{window.testBlob=URL.createObjectURL(await(await fetch('/api/stream/1')).blob());window.ymmLocalAudio=Object.assign({},window.ymmLocalAudio,{has:()=>true,cached:()=>testBlob,releaseExcept(){}});document.getElementById('testStart').onclick=()=>playQueue([{id:'local-test',title:'Local'}],0);});await context.setOffline(true);await page.locator('#testStart').click();await page.waitForFunction(()=>audio.currentTime>.2&&audio.src.startsWith('blob:'));
  const localPosition=await page.evaluate(()=>audio.currentTime);await page.evaluate(()=>{window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'interruption',began:true}}));window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'interruption',began:false,shouldResume:true}}));});await page.waitForFunction(pos=>audio.currentTime>pos+.2,localPosition);
  await page.evaluate(async()=>{await playerFxContext.close();requestAudioPlay();});await page.waitForFunction(()=>playerFxContext&&playerFxContext.state==='running'&&!audio.paused);assert(await page.evaluate(()=>audio.src.startsWith('blob:')),'context rebuild preserves local source');
+ // iPhone: a voice message took the output, but the media clock still runs.
+ await page.evaluate(()=>{
+   ymmIOS.audioSessionOwner='webkit';
+   window.sendSession=detail=>window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail}));
+   window.oldAudio=audio;
+   sendSession({type:'session-observed',began:true});
+ });
+ const pos=await page.evaluate(()=>audio.currentTime);
+ await page.waitForFunction(t=>audio.currentTime>t+.1,pos);
+ await page.evaluate(()=>{sendSession({type:'foreground'});sendSession({type:'foreground'});});
+ await page.waitForFunction(t=>audio!==oldAudio&&!audio.paused&&audio.currentTime>t&&playerFxContext?.state==='running',pos,{timeout:4000});
+ assert(await page.evaluate(()=>audio.src===testBlob&&cur_track().id==='local-test'));
+ await page.evaluate(()=>{
+   window.oldAudio=audio;
+   sendSession({type:'session-observed',began:true});
+   sendSession({type:'foreground'});pausePlayback();
+ });
+ await page.waitForTimeout(300);
+ assert(await page.evaluate(()=>audio===oldAudio&&audio.paused&&!playbackWanted));
+ await context.setOffline(false);
+ await page.evaluate(()=>{document.getElementById('testStart').remove();go('home');});
+ await page.locator('.home-search').tap({timeout:4000});
+ assert(await page.evaluate(()=>location.hash==='#search'&&document.activeElement===document.querySelector('#q')));
  // The settings workspace must remain usable on a phone-sized viewport.
- await page.evaluate(()=>showSettings());
+ await page.evaluate(()=>go('settings'));
  await page.waitForSelector('.settings-page');
  assert.equal(await page.locator('[data-settings-filter]').count(),6,'all settings categories are available');
  await page.locator('[data-settings-filter="audio"]').click();
