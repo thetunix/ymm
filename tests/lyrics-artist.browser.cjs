@@ -348,7 +348,10 @@ async function run(){
     await page.locator('#full').waitFor({state:'hidden',timeout:2000});
     await page.evaluate(items=>{queue=Array.from({length:40},(_,i)=>items[i%items.length]);qi=0;openQueue();},tracks);
     assert.equal(await page.locator('#sheet .qhint,#queueList [draggable=true]').count(),0);
+    // Measure the touch target after the bottom sheet has finished sliding in.
+    await page.locator('#sheet').evaluate(el=>Promise.all(el.getAnimations().map(anim=>anim.finished)));
     const list=await page.locator('#queueList').boundingBox();
+    assert(await page.evaluate(y=>!!document.elementFromPoint(100,y)?.closest('#queueList'),list.y+list.height-45),JSON.stringify(list));
     await finger('touchStart',list.y+list.height-45);
     for(let y=list.height-65;y>35;y-=22)await finger('touchMove',list.y+y);
     await finger('touchEnd');
