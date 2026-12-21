@@ -195,7 +195,7 @@ async function handle(ctx) {
     send(res, 200, { ok: true, items: local.concat(yandex) });
     return true;
   }
-  if (/^\/api\/collection\/(albums|artists|playlists|recap)$/.test(p)) {
+  if (/^\/api\/collection\/(albums|artists|playlists|recap|mobile)$/.test(p)) {
     const items = await ya.collectionShelf(s.token, s.uid, p.split("/").pop());
     send(res, 200, { ok: true, items });
     return true;
