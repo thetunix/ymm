@@ -74,11 +74,10 @@ final class NativeChrome: NSObject {
         let openGesture = UITapGestureRecognizer(target: self, action: #selector(openPlayer))
         openGesture.cancelsTouchesInView = false
         mini.addGestureRecognizer(openGesture)
-        for direction: UISwipeGestureRecognizer.Direction in [.left, .right, .up] {
-            let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swipePlayer))
-            swipe.direction = direction
-            mini.addGestureRecognizer(swipe)
-        }
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(swipePlayer))
+        pan.maximumNumberOfTouches = 1
+        mini.addGestureRecognizer(pan)
+        openGesture.require(toFail: pan)
         configure(like, symbol: "heart", label: "Мне нравится", command: "like")
         configure(play, symbol: "play.fill", label: "Воспроизведение", command: "play")
         let items = [
@@ -108,11 +107,37 @@ final class NativeChrome: NSObject {
         action?("openPlayer")
     }
 
-    @objc private func swipePlayer(_ gesture: UISwipeGestureRecognizer) {
-        switch gesture.direction {
-        case .left: action?("next")
-        case .right: action?("prev")
-        case .up: action?("openPlayer")
+    private var liftingPlayer = false
+    private var slidingTrack = false
+
+    @objc private func swipePlayer(_ gesture: UIPanGestureRecognizer) {
+        let delta = gesture.translation(in: host)
+        switch gesture.state {
+        case .began:
+            slidingTrack = abs(delta.x) > abs(delta.y)
+            liftingPlayer = !slidingTrack && delta.y < 0 && navVisible
+            fallthrough
+        case .changed:
+            if liftingPlayer {
+                mini.frame.origin.y = max(0, (host?.bounds.height ?? 0) - (host?.safeAreaInsets.bottom ?? 0) - 136 + min(0, delta.y))
+                action?("lift:\(Int(max(0, mini.frame.maxY)))")
+            } else if slidingTrack {
+                mini.contentView.transform = CGAffineTransform(translationX: delta.x * 0.65, y: 0)
+            }
+        case .ended, .cancelled, .failed:
+            if liftingPlayer {
+                let open = gesture.state == .ended && (delta.y < -160 || (delta.y < -40 && gesture.velocity(in: host).y < -480))
+                liftingPlayer = false
+                mini.isHidden = !visible
+                layout()
+                action?(open ? "liftOpen" : "liftCancel")
+            } else if slidingTrack {
+                slidingTrack = false
+                if gesture.state == .ended && abs(delta.x) > 46 { action?(delta.x < 0 ? "next" : "prev") }
+                UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.22) {
+                    self.mini.contentView.transform = .identity
+                }
+            }
         default: break
         }
     }
@@ -125,7 +150,7 @@ final class NativeChrome: NSObject {
         albumBar.backgroundColor = (album["collapsed"] as? Bool ?? false) ? UIColor(white: 0.04, alpha: 0.97) : .clear
         visible = state["visible"] as? Bool ?? false
         navVisible = state["navigation"] as? Bool ?? true
-        mini.isHidden = !visible
+        mini.isHidden = !visible && !liftingPlayer
         navigation.isHidden = !visible || !navVisible
         title.text = state["title"] as? String ?? "Нет трека"
         artist.text = state["artist"] as? String ?? ""
@@ -194,7 +219,7 @@ final class NativeChrome: NSObject {
         let x = (host.bounds.width - width) / 2
         let bottom = host.bounds.height - host.safeAreaInsets.bottom - 8
         navigation.frame = CGRect(x: x, y: bottom - 58, width: width, height: 58)
-        mini.frame = CGRect(x: x, y: bottom - (navVisible ? 128 : 62), width: width, height: 62)
+        if !liftingPlayer { mini.frame = CGRect(x: x, y: bottom - (navVisible ? 128 : 62), width: width, height: 62) }
         cover.frame = CGRect(x: 10, y: 9, width: 44, height: 44)
         title.frame = CGRect(x: 64, y: 9, width: max(20, width - 164), height: 24)
         artist.frame = CGRect(x: 64, y: 33, width: max(20, width - 164), height: 20)

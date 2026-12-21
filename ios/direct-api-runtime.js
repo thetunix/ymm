@@ -140,7 +140,7 @@
       if(p==='/api/feed')return result({blocks:await catalog.feedBlocks(token,q.get('refresh')==='1')});
       if(p==='/api/chart'){const chart=await catalog.chartTracks(token,id||'russia');chart.items=override(chart.items);return result({chart});}
       if(p==='/api/similar')return result({items:override(await catalog.similarTracks(token,id))});
-      if(/^\/api\/collection\/(albums|artists|playlists|recap)$/.test(p))return result({items:await catalog.collectionShelf(token,uid,p.split('/').pop())});
+      if(/^\/api\/collection\/(albums|artists|playlists|recap|mobile)$/.test(p))return result({items:await catalog.collectionShelf(token,uid,p.split('/').pop())});
       if(p==='/api/playlists')return result(page(await catalog.userPlaylists(token,uid),q));
       if(p==='/api/playlist'){const [owner,kind]=id.split(':');if(!owner||!kind)return response(400,{ok:false,error:'Неверный плейлист'});const data=page(await catalog.playlistTracks(token,owner,kind),q);return result({...data,items:override(data.items)});}
       if(p==='/api/playlist/create'){const b=body();return result({item:await catalog.createPlaylist(token,uid,b.title,b.visibility)});}

@@ -46,9 +46,24 @@
     }catch(_){document.documentElement.classList.remove('native-glass-chrome');}
   }
   function schedule(){if(pending)return;pending=true;requestAnimationFrame(sync);}
+  var lifting=false;
   window.addEventListener('ymm-native-action',function(event){
     var command=event.detail;
-    if(command==='albumBack'){if(history.length>1)history.back();else go('home');}
+    if(typeof command==='string'&&/^lift:\d+$/.test(command)){
+      if(!lifting){
+        if(!cur_track()||document.getElementById('full').classList.contains('on'))return;
+        lifting=true;
+        openFull(false);
+        document.getElementById('full').classList.add('mobile-dragging');
+      }
+      document.getElementById('full').style.transform='translate3d(0,'+Number(command.slice(5))+'px,0)';
+    }
+    else if(lifting&&(command==='liftOpen'||command==='liftCancel')){
+      lifting=false;
+      if(command==='liftOpen')returnFullPlayer(document.getElementById('full'));
+      else closeFull();
+    }
+    else if(command==='albumBack'){if(history.length>1)history.back();else go('home');}
     else if(command==='albumSearch'){if(document.querySelector('.artist-mobile-page'))go('search');else if(typeof searchCurrentAlbum==='function')searchCurrentAlbum();}
     else if(command==='albumMore'){var more=document.querySelector('.artist-mobile-head span button:last-child');if(more)more.click();else if(window._albumPageMeta)openAlbumSheet(window._albumPageMeta.id);}
     else if(command==='like'&&typeof toggleLike==='function')toggleLike();
