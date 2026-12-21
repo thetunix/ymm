@@ -971,7 +971,9 @@ function setActive(v){document.querySelectorAll('#side [data-v],#nav .nb').forEa
   if(active)e.setAttribute('aria-current','page');else e.removeAttribute('aria-current');
 });}
 function setMobilePageTop(col){const main=$('main');if(main)main.style.setProperty('--mobile-page-top',col||'#0c0c0c');}
-function setSearchShell(on){const main=$('main');if(main)main.classList.toggle('search-mode',!!on);if(on)setMobilePageTop('#0a0a0b');}
+function setSearchShell(on){
+  if(!on){clearTimeout(searchT);searchLandingToken++;}
+  const main=$('main');if(main)main.classList.toggle('search-mode',!!on);if(on)setMobilePageTop('#0a0a0b');}
 function setLikedShell(on){const main=$('main');if(main)main.classList.toggle('liked-mode',!!on);if(on)setMobilePageTop('#343436');}
 function setArtistShell(on){const main=$('main');if(main)main.classList.toggle('artist-mode',!!on);setMobilePageTop('#0c0c0c');}
 function applyMobileNavigation(){
@@ -2395,15 +2397,15 @@ async function showSearch(){
 }
 $('q').addEventListener('input',()=>{clearTimeout(searchT);const v=$('q').value.trim();if(!v){showSearch();return;}searchLandingToken++;searchT=setTimeout(()=>doSearch(v),350);});
 $('q').addEventListener('focus',()=>{if(!$('q').value)setActive('search');});
-async function doSearch(v){setActive('search');setLikedShell(false);setSearchShell(true);const c=$('content');c.innerHTML='<div class="spin"></div>';
-  try{const d=await jget('/api/searchall?q='+encodeURIComponent(v));let h='';
+async function doSearch(v){const token=++searchLandingToken;setActive('search');setLikedShell(false);setSearchShell(true);const c=$('content');c.innerHTML='<div class="spin"></div>';
+  try{const d=await jget('/api/searchall?q='+encodeURIComponent(v));if(token!==searchLandingToken)return;let h='';
     if(d.artists&&d.artists.length){h+='<h2 class="sh">Исполнители</h2><div class="row">';
       for(const a of d.artists)h+='<div class="card rndc" onclick="openArtist(\''+a.id+'\')">'+cardImg(a.cover,'mic')+'<b>'+esc(a.name)+'</b><span>Исполнитель</span></div>';h+='</div>';}
     if(d.albums&&d.albums.length){h+='<h2 class="sh">Альбомы</h2><div class="row">';
       for(const a of d.albums)h+=albumCard(a,(a.artist||'')+(a.year?' · '+a.year:''));h+='</div>';}
     h+='<h2 class="sh">Треки</h2><div id="lst"></div>';
     c.innerHTML=h;paintIcons(c);renderTracks($('lst'),d.tracks||[]);
-  }catch(e){c.innerHTML='<div class="empty">Ошибка поиска</div>';}
+  }catch(e){if(token===searchLandingToken)c.innerHTML='<div class="empty">Ошибка поиска</div>';}
 }
 
 /* ---- ARTIST ---- */

@@ -59,7 +59,7 @@ const wav=Buffer.alloc(44+48000*2*20);wav.write('RIFF');wav.writeUInt32LE(wav.le
  await page.locator('.home-search').tap({timeout:4000});
  assert(await page.evaluate(()=>location.hash==='#search'&&document.activeElement===document.querySelector('#q')));
  // The settings workspace must remain usable on a phone-sized viewport.
- await page.evaluate(()=>showSettings());
+ await page.evaluate(()=>go('settings'));
  await page.waitForSelector('.settings-page');
  assert.equal(await page.locator('[data-settings-filter]').count(),6,'all settings categories are available');
  await page.locator('[data-settings-filter="audio"]').click();
