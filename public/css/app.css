@@ -4634,3 +4634,13 @@ dialog.album-preview{position:fixed;inset:0;width:100%;height:100%;max-width:non
     @keyframes music-sheet-in{from{transform:translateY(100%)}}
   }
 }
+@media(max-width:899px){
+  body.full-open.dock-lift #mobile-dock{
+    top:0!important;bottom:auto!important;padding:0 16px!important;height:56px!important;
+    opacity:1;transition:none;pointer-events:none;background:transparent!important;
+    -webkit-backdrop-filter:none;backdrop-filter:none
+  }
+  body.full-open.dock-lift #mobile-dock #bar{
+    height:56px;border-radius:12px!important;background:var(--mini-player-color,#333)!important
+  }
+}

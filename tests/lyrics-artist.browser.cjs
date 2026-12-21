@@ -320,6 +320,31 @@ async function run(){
     await page.locator('.liked-find').click();
     await page.locator('#likedSearch').fill('Трек 5');
     assert.equal(await page.locator('.liked-tr').count(),3);
+    await page.locator('.liked-find').click();
+    await page.evaluate(items=>{queue=items;qi=1;updateNow();},tracks);
+    const finger=(type,y)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:y?[{x:100,y}]:[]});
+    const mini=await page.locator('#bar').boundingBox();
+    const startY=mini.y+25;
+    await finger('touchStart',startY);
+    await finger('touchMove',startY-95);
+    await finger('touchMove',startY-150);
+    await page.locator('#full.mobile-dragging').waitFor({timeout:2000});
+    const lifted=await page.locator('#bar').boundingBox();
+    assert(lifted.y<mini.y-100);
+    await finger('touchMove',startY-10);
+    await finger('touchEnd');
+    await page.locator('#full').waitFor({state:'hidden',timeout:2000});
+    await finger('touchStart',startY);
+    await finger('touchMove',startY-150);
+    await finger('touchMove',startY-365);
+    await finger('touchEnd');
+    await page.locator('#full.on:not(.mobile-dragging):not(.mobile-returning)').waitFor({timeout:2000});
+    const art=await page.locator('#full .f-cover').first().boundingBox();
+    await finger('touchStart',art.y+24);
+    await finger('touchMove',art.y+94);
+    await finger('touchMove',art.y+224);
+    await finger('touchEnd');
+    await page.locator('#full').waitFor({state:'hidden',timeout:2000});
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 }

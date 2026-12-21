@@ -119,7 +119,8 @@ final class NativeChrome: NSObject {
             fallthrough
         case .changed:
             if liftingPlayer {
-                action?("lift:\(Int(max(0, mini.frame.maxY + delta.y)))")
+                mini.frame.origin.y = max(0, (host?.bounds.height ?? 0) - (host?.safeAreaInsets.bottom ?? 0) - 136 + min(0, delta.y))
+                action?("lift:\(Int(max(0, mini.frame.maxY)))")
             } else if slidingTrack {
                 mini.contentView.transform = CGAffineTransform(translationX: delta.x * 0.65, y: 0)
             }
@@ -128,6 +129,7 @@ final class NativeChrome: NSObject {
                 let open = gesture.state == .ended && (delta.y < -160 || (delta.y < -40 && gesture.velocity(in: host).y < -480))
                 liftingPlayer = false
                 mini.isHidden = !visible
+                layout()
                 action?(open ? "liftOpen" : "liftCancel")
             } else if slidingTrack {
                 slidingTrack = false
