@@ -432,9 +432,38 @@ async function topArtistsMonth(token) {
 
 // Only a visible collection block can opt the account in to a year recap.
 // A saved playlist with the same title can outlive the campaign by years.
-async function collectionRecap(token) {
+// Do not take a colour from arbitrary playlist covers or promotional cards.
+function collectionMusicColor(page) {
+  function read(node, depth) {
+    if (!node || typeof node !== "object" || depth > 6) return "";
+    const data = node.data || node;
+    if (data.hidden || data.showPolicy === "HIDDEN") return "";
+    const wave = /^(?:my[-_]?wave|collection[-_]?wave|music[-_]?color|vibe|personal[-_]?wave)$/i.test(node.type || "");
+    for (const value of [data.musicColor, data.waveColor, data.vibeColor, data.personalColor,
+      wave && data.color, wave && data.backgroundColor]) {
+      const hex = value?.hex || value?.color || value;
+      if (typeof hex === "string" && /^#?[a-f0-9]{6}$/i.test(hex)) return "#" + hex.replace(/^#/, "");
+    }
+    const rows = Array.isArray(data) ? data : data.blocks || data.tabs?.[data.selectedTabIndex || 0]?.blocks;
+    if (Array.isArray(rows)) for (const row of rows) {
+      const color = read(row, depth + 1);
+      if (color) return color;
+    }
+    return "";
+  }
+  return read(page, 0);
+}
+
+async function collectionLanding(token, mobile) {
+  const page = await api(token, "/landing/skeleton/web_collection", { allowUnwrapped: true, timeout: 5000 });
+  if (!mobile) return collectionRecap(token, page);
+  const recap = await collectionRecap(token, page).catch(() => []);
+  return [{color: collectionMusicColor(page), recap: recap[0] || null}];
+}
+
+async function collectionRecap(token, page) {
   const options = { allowUnwrapped: true, timeout: 5000 };
-  const page = await api(token, "/landing/skeleton/web_collection", options);
+
   const blocks = Array.isArray(page) ? page : page?.blocks;
   if (!Array.isArray(blocks)) return [];
   function findRecap(rows) {
@@ -468,7 +497,7 @@ async function collectionRecap(token) {
 // One rich request per shelf, instead of loading each artist and album page.
 async function collectionShelf(token, uid, type) {
   if (type === "artists") return topArtistsMonth(token);
-  if (type === "recap") return collectionRecap(token);
+  if (type === "recap" || type === "mobile") return collectionLanding(token, type === "mobile");
   if (!["albums", "playlists"].includes(type)) throw Error("Unknown shelf");
   const rows = await api(token, "/users/" + uid + "/likes/" + type, {
     params: type === "albums" ? {rich:"true"} : undefined

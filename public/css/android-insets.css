@@ -20,7 +20,7 @@
   html.ymm-android #full.lyhide .f-body{
     padding-bottom:calc(38px + var(--mobile-safe-bottom))!important;
   }
-  html.ymm-android body.full-open:not(.fmob-dock) #mobile-dock{display:none!important}
+  html.ymm-android body.full-open:not(.fmob-dock):not(.dock-lift) #mobile-dock{display:none!important}
   html.ymm-android #full.on{overflow:hidden}
   html.ymm-android .artist-mobile-page{--artist-color:#252525}
 }
