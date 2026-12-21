@@ -22,7 +22,7 @@ for(const began of [true,false,true,false,false,true,false]){
 }
 send({type:'reset'});send({type:'foreground',interrupted:false});
 assert.equal(pauses,0);assert.equal(plays,0);assert.equal(ctx.playbackWanted,true);assert.equal(ctx.audioInterrupted,false);
-vm.runInContext(app.slice(app.indexOf('function ensureIOSAudioSession(){'),app.indexOf('function setupMS(){')),ctx);
+vm.runInContext(app.slice(app.indexOf('let iosOutputTicket='),app.indexOf('function setupMS(){')),ctx);
 ctx.ensureIOSAudioSession();ctx.ensureIOSAudioSession();
 assert.equal(typeWrites,1,'declare WebKit playback category once');
 session.state='interrupted';audio.paused=true;sessionListener();assert.equal(ctx.audioInterrupted,true);
