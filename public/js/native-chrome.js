@@ -53,10 +53,11 @@
       if(!lifting){
         if(!cur_track()||document.getElementById('full').classList.contains('on'))return;
         lifting=true;
-        openFull(false);
+        openFull(false,true);
         document.getElementById('full').classList.add('mobile-dragging');
       }
       document.getElementById('full').style.transform='translate3d(0,'+Number(command.slice(5))+'px,0)';
+      return; // A drag sample must never trigger haptics.
     }
     else if(lifting&&(command==='liftOpen'||command==='liftCancel')){
       lifting=false;

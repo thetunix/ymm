@@ -339,12 +339,21 @@ async function run(){
     await finger('touchMove',startY-365);
     await finger('touchEnd');
     await page.locator('#full.on:not(.mobile-dragging):not(.mobile-returning)').waitFor({timeout:2000});
+    assert(Math.abs((await page.locator('#full').boundingBox()).y)<1);
     const art=await page.locator('#full .f-cover').first().boundingBox();
     await finger('touchStart',art.y+24);
     await finger('touchMove',art.y+94);
     await finger('touchMove',art.y+224);
     await finger('touchEnd');
     await page.locator('#full').waitFor({state:'hidden',timeout:2000});
+    await page.evaluate(items=>{queue=Array.from({length:40},(_,i)=>items[i%items.length]);qi=0;openQueue();},tracks);
+    assert.equal(await page.locator('#sheet .qhint,#queueList [draggable=true]').count(),0);
+    const list=await page.locator('#queueList').boundingBox();
+    await finger('touchStart',list.y+list.height-45);
+    for(let y=list.height-65;y>35;y-=22)await finger('touchMove',list.y+y);
+    await finger('touchEnd');
+    await page.waitForFunction(()=>document.querySelector('#sheet.on #queueList')?.scrollTop>60,null,{timeout:2500});
+    assert.equal(await page.evaluate(()=>qi),0);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 }

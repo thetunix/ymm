@@ -34,6 +34,31 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
     private let feedback = UIImpactFeedbackGenerator(style: .light)
     private var lastHaptic: TimeInterval = 0
     private var downloadFiles: [ObjectIdentifier: URL] = [:]
+    // Keep at most one position waiting while WebKit paints the player.
+    private var liftInFlight = false
+    private var pendingLift: String?
+
+    private func sendChromeAction(_ command: String) {
+        let moving = command.hasPrefix("lift:")
+        if command == "liftOpen" || command == "liftCancel" { pendingLift = nil }
+        guard sameOrigin(web.url) else { return }
+        if moving && liftInFlight {
+            pendingLift = command
+            return
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: [command]),
+              let json = String(data: data, encoding: .utf8) else { return }
+        if moving { liftInFlight = true }
+        web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('ymm-native-action',{detail:" + json + "[0]}))") { [weak self] _, _ in
+            guard moving, let self = self else { return }
+            self.liftInFlight = false
+            if let next = self.pendingLift {
+                self.pendingLift = nil
+                self.sendChromeAction(next)
+            }
+        }
+    }
+
     private var nativeChrome: NativeChrome!
     private var favoriteTarget: Any?
 
@@ -123,10 +148,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         ])
         nativeChrome = NativeChrome(host: view)
         nativeChrome.action = { [weak self] command in
-            guard let self = self, self.sameOrigin(self.web.url),
-                  let data = try? JSONSerialization.data(withJSONObject: [command]),
-                  let json = String(data: data, encoding: .utf8) else { return }
-            self.web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('ymm-native-action',{detail:" + json + "[0]}))", completionHandler: nil)
+            self?.sendChromeAction(command)
         }
         let favorite = MPRemoteCommandCenter.shared().likeCommand
         favorite.localizedTitle = "Мне нравится"
