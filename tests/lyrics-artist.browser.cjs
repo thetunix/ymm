@@ -282,6 +282,44 @@ async function run(){
       return albumLikes.has('a77')&&pinned('album','a77');
     });
     assert(saved);assert.deepEqual(unexpected,[]);
+    // Phone-only collection. Exercise the touch path, not mouse dragging.
+    await page.evaluate(async tracks=>{
+      setArtistShell(false);setHomeShell(false);setSearchShell(false);setLikedShell(false);
+      jget=async path=>{
+        if(path==='/api/collection/mobile')return {items:[{color:'#51ed0a'}]};
+        if(path==='/api/collection/artists')return {items:tracks.map((t,i)=>({...t,position:i+1,name:'Артист '+i}))};
+        if(path.startsWith('/api/library?'))return {items:Array.from({length:24},(_,i)=>({...tracks[i%8],id:String(i+1)})),total:239,hasMore:false};
+        return {items:[]};
+      };
+      await showMobileCollection();
+    },tracks);
+    assert.equal(await page.locator('.collection-liked small').innerText(),'239 треков');
+    assert.equal(await page.locator('.collection-liked small').evaluate(el=>getComputedStyle(el).fontSize),'16px');
+    assert.equal(await page.locator('.collection-mobile').evaluate(el=>el.style.getPropertyValue('--music-color')),'#51ed0a');
+    const session=await page.context().newCDPSession(page);
+    await session.send('Emulation.setTouchEmulationEnabled',{enabled:true});
+    async function swipe(selector){
+      const rail=page.locator(selector);
+      await rail.evaluate(el=>el.scrollIntoView({block:'center'}));
+      const rect=await rail.boundingBox();
+      const touch=(type,x)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:rect.y+rect.height/2}]:[]});
+      await touch('touchStart',305);
+      for(let x=282;x>40;x-=30)await touch('touchMove',x);
+      await touch('touchEnd');
+      await page.waitForFunction(s=>document.querySelector(s)?.scrollLeft>30,selector,{timeout:2500});
+    }
+    await swipe('#collectionLikedPreview');
+    await swipe('.collection-artists .row');
+    await page.evaluate(async()=>{await showList('/api/library','Мне нравится');$('content').scrollTop=640;});
+    await page.locator('.liked-page.collapsed').waitFor({timeout:3000});
+    const layout=await page.evaluate(()=>['.liked-toolbar','.liked-tools','.liked-tr .tcbox','.liked-tr .mbtn','.liked-tr'].map(s=>document.querySelector(s).getBoundingClientRect().toJSON()));
+    assert.equal(layout[0].bottom,layout[1].top);
+    assert.equal(layout[2].width,52);
+    assert(Math.abs(layout[3].y+layout[3].height/2-layout[4].y-layout[4].height/2)<1);
+    await swipe('.liked-filters');
+    await page.locator('.liked-find').click();
+    await page.locator('#likedSearch').fill('Трек 5');
+    assert.equal(await page.locator('.liked-tr').count(),3);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 }

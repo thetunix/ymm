@@ -1755,7 +1755,28 @@ function plHeader(title,cover,count,owner,wide,id){
     '<div class="lhinfo"><div class="lkind">Плейлист</div><h1 class="pt" style="margin:4px 0 6px">'+esc(title)+'</h1><div class="lsub">'+(owner?esc(owner)+' · ':'')+trackCountLabel(count)+'</div>'+
     '<div class="playlist-head-actions">'+(wide?'<button class="playpill liked-play" title="Слушать" onclick="playQueue(window._plq||[],0)"><span class="ic" data-i="play"></span><span>Слушать</span></button>':'<button class="playbig" title="Слушать" onclick="playQueue(window._plq||[],0)"><span class="ic" data-i="play">'+svg('play')+'</span></button>')+extra+'</div></div></div>';
 }
+function setupLikedToolbar(page){
+  const bar=page.querySelector('.liked-toolbar'),hero=page.querySelector('.liked-hero');
+  const filters=page.querySelector('.liked-filters');
+  filters.insertBefore(filters.children[3],filters.children[2]);
+  bar.querySelector('.liked-find').onclick=()=>{
+    const opened=page.classList.toggle('finding');
+    if(opened){page.parentElement.scrollTop=hero.offsetHeight;$('likedSearch').focus({preventScroll:true});}
+    else { $('likedSearch').value='';filterLiked(''); }
+  };
+  const host=page.parentElement;
+  function sync(){
+    if(!page.isConnected){host.removeEventListener('scroll',sync);return;}
+    const collapsed=host.scrollTop>=hero.offsetHeight-8;
+    page.classList.toggle('collapsed',collapsed);
+  }
+  host.addEventListener('scroll',sync,{passive:true});
+  watchTrackPage(page,()=>host.removeEventListener('scroll',sync),'toolbar');
+  sync();
+}
 function likedHeader(title,cover,count,owner){
+  if(mobileBarMode())return '<header class="liked-toolbar"><button aria-label="Назад" onclick="history.back()">'+svg('back')+'</button><b>'+esc(title)+'</b><button class="liked-find" aria-label="Поиск">'+svg('search')+'</button><button aria-label="Ещё" onclick="openLikedActions(this)">'+svg('more')+'</button></header>'+
+    '<section class="liked-hero"><h1>'+esc(title)+'</h1><div class="liked-actions"><button onclick="downloadTrackList(window._plq||[],&quot;Мне нравится&quot;)"><span>'+svg('download')+'</span>Скачать</button><button onclick="playQueue(window._plq||[],0)"><span>'+svg('play')+'</span>Слушать</button></div></section>';
   return '<section class="liked-hero"><img class="liked-cover" src="'+esc(cover)+'" alt=""><div class="liked-hero-copy"><div class="liked-kind">Плейлист</div><h1>'+esc(title)+'</h1><div class="liked-owner">'+esc(owner||'Яндекс Музыка')+'</div><div class="liked-actions"><button class="liked-listen" onclick="playQueue(window._plq||[],0)"><span class="ic" data-i="play"></span>Слушать</button><button class="liked-action" onclick="toggleLikedPin(this)" title="Закрепить"><span class="ic" data-i="pin">'+svg('pin')+'</span></button><button class="liked-action" onclick="openLikedActions(this)" title="Ещё"><span class="ic" data-i="more">'+svg('more')+'</span></button><button class="liked-action" onclick="downloadTrackList(window._plq||[],\'Мне нравится\')" title="Скачать"><span class="ic" data-i="download"></span></button></div></div></section>';
 }
 function likedPlaylistMeta(){var id=String((me&&me.uid)||'')+':3';return rememberPlaylist({id:id,uid:me&&me.uid,kind:'3',title:'Мне нравится',cover:'/img/heart.png',trackCount:(window._liked||[]).length});}
@@ -1765,7 +1786,7 @@ function likedTrackRow(t){
   const explicit=explicitMarkup(t);
   const arts=(t.artistList&&t.artistList.length)?t.artistList.map(a=>a.id?'<a href="javascript:;" onclick="event.stopPropagation();openArtist(\''+a.id+'\')">'+esc(a.name)+'</a>':esc(a.name)).join(', '):esc(t.artist||'');
   const cover=coverImage(t.cover,trackCoverFallback,'class="tc" alt="" loading="lazy"');
-  return '<div class="tr liked-tr" data-id="'+esc(t.id)+'"><div class="tcbox">'+cover+'<span class="track-play">'+svg('play')+'</span><span class="pdot" aria-hidden="true"><i></i></span></div><div class="mid"><div class="tt"><span class="track-title-copy">'+esc(t.title)+'</span>'+explicit+replacementMark(t)+'</div><div class="ar">'+arts+'</div></div><button class="liked-row-heart on" onclick="event.stopPropagation();removeLikedTrack(\''+esc(t.id)+'\',this)" title="Убрать из «Мне нравится»"><span class="ic" data-i="heartf"></span></button><div class="trend"><span class="du">'+fmt(t.durationMs)+'</span><button class="mbtn" onclick="event.stopPropagation();openSheet(TRK(\''+esc(t.id)+'\'),this)" title="Ещё"><span class="ic" data-i="more">'+svg('more')+'</span></button></div></div>';
+  return '<div class="tr liked-tr" data-id="'+esc(t.id)+'"><div class="tcbox">'+cover+'<span class="track-play">'+svg('play')+'</span><span class="pdot" aria-hidden="true"><i></i></span></div><div class="mid"><div class="tt"><span class="track-title-copy">'+esc(t.title)+'</span>'+explicit+replacementMark(t)+'</div><div class="ar">'+arts+'</div></div>'+(window.ymmLocalAudio?.has?.(t.id)?'<span class="liked-offline" aria-label="Скачано">'+svg('download')+'</span>':'')+'<button class="liked-row-heart on" onclick="event.stopPropagation();removeLikedTrack(\''+esc(t.id)+'\',this)" title="Убрать из «Мне нравится»"><span class="ic" data-i="heartf"></span></button><div class="trend"><span class="du">'+fmt(t.durationMs)+'</span><button class="mbtn" onclick="event.stopPropagation();openSheet(TRK(\''+esc(t.id)+'\'),this)" title="Ещё"><span class="ic" data-i="more">'+svg('more')+'</span></button></div></div>';
 }
 function renderLikedTracks(el,list){
   _rowCtx=Object.assign(list.slice(),{owner:el,_historyPlaylistId:list._historyPlaylistId});
@@ -1797,6 +1818,7 @@ async function showList(url,title){
     const likedTools='<div class="liked-tools"><div class="liked-search"><span class="ic" data-i="search"></span><input id="likedSearch" type="search" placeholder="Поиск среди загруженных треков" autocomplete="off" oninput="filterLiked(this.value)"><button id="likedClear" onclick="clearLikedSearch()" title="Очистить"><span class="ic" data-i="close"></span></button></div><div class="liked-filters"><button class="active" onclick="setLikedFilter(\'all\',this)">Всё</button><button onclick="setLikedFilter(\'energy\',this)">Бодрое</button><button onclick="setLikedFilter(\'happy\',this)">Весёлое</button><button onclick="setLikedFilter(\'rap\',this)">Рэп и хип-хоп</button><button onclick="setLikedFilter(\'pop\',this)">Поп</button><button onclick="setLikedFilter(\'dance\',this)">Танцевальная</button></div><div class="liked-result" id="likedResult">Загружено '+items.length+' из '+total+'</div></div>';
     c.innerHTML=liked?'<div class="liked-page">'+likedHeader(title,cover,total,owner)+likedTools+'<div class="liked-list" id="lst"></div></div>':plHeader(title,cover,total,owner,false)+'<div id="lst"></div>';
     paintIcons(c);if(liked){
+      if(c.querySelector('.liked-toolbar'))setupLikedToolbar(c.firstElementChild);
       window._likedPageState=pagedTrackList($('lst'),d,offset=>jget('/api/library?offset='+offset+'&limit=20'),{
         make:likedTrackRow,historyPlaylistId:likedPlaylistMeta().id,
         loadAll:()=>jget('/api/library').then(full=>full.items||[]),
@@ -2089,6 +2111,42 @@ async function showDesktopCollection(expanded=false){
   if(root.isConnected)paintIcons(root);
 }
 
+async function mobileCollectionExtras(root, items){
+  const info=await jget('/api/collection/mobile').then(d=>d.items?.[0]).catch(()=>null);
+  if(!root.isConnected)return;
+  const setColor=color=>root.style.setProperty('--music-color',color);
+  if(/^#[a-f0-9]{6}$/i.test(info?.color)){
+    setColor(info.color);
+    root.querySelector('.music-caption').dataset.personal='1';
+  }
+  else {
+    const cover=items.find(t=>t.cover)?.cover;
+    if(cover)artColor(cover,(color,ok)=>{if(ok&&root.isConnected)setColor(color);});
+  }
+  const recap=info?.recap;
+  if(!recap||!/^\d+:\d+$/.test(recap.id))return;
+  const data=await jget('/api/playlist?id='+encodeURIComponent(recap.id)+'&offset=0&limit=12').catch(()=>null);
+  if(!root.isConnected||!data?.items?.length)return;
+  rememberPlaylist(recap);
+  const box=root.querySelector('.mobile-recap');
+  box.innerHTML='<button class="collection-liked"><span><strong>'+esc(recap.title)+' ›</strong><small>'+esc(recap.subtitle||'')+'</small></span></button><div class="mobile-tracks"></div>';
+  if(recap.cover)box.firstChild.insertAdjacentHTML('afterbegin',coverImage(recap.cover,albumCoverFallback));
+  box.firstChild.onclick=()=>openPlaylist(recap.id);
+  renderTracks(box.lastChild,data.items);
+}
+function musicColorInfo(button){
+  const dialog=document.createElement('dialog');
+  dialog.className='music-info';
+  dialog.setAttribute('aria-labelledby','music-info-title');
+  dialog.innerHTML='<form method="dialog"><button aria-label="Закрыть">×</button><div>'+svg('library')+'</div><h2 id="music-info-title">Меняется вместе с вами</h2><p>'+
+    (button.dataset.personal?'Ваша музыка задаёт цвет волны в коллекции.':'Когда сервис не передаёт цвет музыки, мы подбираем его по обложке из ваших любимых треков.')+
+    '</p><button>Буду знать</button></form>';
+  button.parentElement.append(dialog);
+  dialog.onclose=()=>dialog.remove();
+  dialog.onclick=e=>{if(e.target===dialog)dialog.close();};
+  bindMobileSwipe(dialog,(dx,dy)=>{if(dy>65&&dy>Math.abs(dx))dialog.close();});
+  dialog.showModal();
+}
 async function showMobileCollection(){
   const content=$('content');
   content.innerHTML='<div class="spin"></div>';
@@ -2104,13 +2162,15 @@ async function showMobileCollection(){
   const total=liked.total??items.length;
   content.innerHTML='<section class="collection-overview collection-mobile"><header><button aria-label="Настройки" onclick="go(&quot;settings&quot;)">'+svg('settings')+'</button><h1>Коллекция</h1><button aria-label="Поиск" onclick="openSearch()">'+svg('search')+'</button></header>'+
     '<button class="collection-wave" onclick="playPlaylistWave(likedPlaylistMeta().id)"><span>Моя волна по коллекции</span><strong>▶ Коллекция</strong></button>'+
+    '<button class="music-caption" onclick="musicColorInfo(this)">У вашей музыки есть <b>цвет</b></button>'+
     '<button class="collection-liked" onclick="go(&quot;liked&quot;)"><img src="/img/heart.png" alt=""><span><strong>Мне нравится ›</strong><small>'+trackCountLabel(total)+'</small></span></button>'+
-    '<div id="collectionLikedPreview"></div><h2>Ещё у вас в коллекции</h2><div class="collection-tiles">'+
+    '<div id="collectionLikedPreview" class="mobile-tracks"></div><div class="mobile-recap"></div>'+
+    '<h2><button data-route="saved-artists">Любимые исполнители ›</button></h2><div class="collection-artists"></div>'+
+    '<h2>Ещё у вас в коллекции</h2><div class="collection-tiles">'+
     card('library','Плейлисты',first?.title||'','playlists',first?.cover)+
     card('album','Альбомы','','saved-albums')+
     card('history','История','','history')+
     card('swap','Мои замены','','mytracks')+'</div>'+
-    '<h2><button data-route="saved-artists">Любимые исполнители ›</button></h2><div class="collection-artists"></div>'+
     '<h2><button data-route="dislikes">Ваши дизлайки ›</button></h2></section>';
   content.querySelectorAll('[data-route]').forEach(button=>button.onclick=()=>go(button.dataset.route));
   const preview=$('collectionLikedPreview');
@@ -2130,17 +2190,23 @@ async function showMobileCollection(){
       if(data.album.cover)albumTile.querySelector('.collection-tile-icon').innerHTML=coverImage(data.album.cover,albumCoverFallback);
     }).catch(()=>{});
   }
-  const results=await Promise.allSettled((entities.artists||[]).slice(0,6).map(id=>jget('/api/artist?id='+encodeURIComponent(id))));
+  mobileCollectionExtras(content.firstElementChild,items);
+  await renderMonthlyArtists(artistRow);
+  if(!artistRow.isConnected||artistRow.querySelector('.dc-artist')||!entities.artists?.length)return;
+  const results=await Promise.allSettled(entities.artists.slice(0,6).map(id=>jget('/api/artist?id='+encodeURIComponent(id))));
   if(!artistRow.isConnected)return;
+  const row=document.createElement('div');
+  row.className='row';
   for(const entry of results){
     const artist=entry.value?.info?.artist;
     if(!artist)continue;
     const button=document.createElement('button');
+    button.className='card dc-artist';
     button.innerHTML=cardImg(artist.cover,'mic')+'<b>'+esc(artist.name)+'</b>';
     button.onclick=()=>openArtist(artist.id);
-    artistRow.append(button);
+    row.append(button);
   }
-  if(!artistRow.childElementCount)artistRow.textContent=results.length?'Исполнители пока недоступны':'Пока нет сохранённых исполнителей';
+  if(row.childElementCount)artistRow.replaceChildren(row);
 }
 async function showCollectionDislikes(){
   const content=$('content');
@@ -2918,7 +2984,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.15 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.15');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.16 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.16');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
@@ -4247,9 +4313,10 @@ function offReset(){lyOffset=0;$('lyoff').textContent='0 мс';lyCur=-2;lyLastTa
 
 /* Жёсткие границы мобильной прокрутки: фиксируем ось жеста и не даём тянуть пустую область. */
 let mobileTouch=null;
+const nativeRails='.mobile-tracks,.collection-artists .row,.liked-filters';
 let carouselTouch=null;
 document.addEventListener('touchstart',event=>{
-  const row=event.target.closest?.(carouselSelector+',#artistMobTracks');
+  const row=event.target.closest?.(carouselSelector+',#artistMobTracks,'+nativeRails);
   const point=event.touches[0];
   carouselTouch=row&&event.touches.length===1?{row,x:point.clientX,y:point.clientY,moved:false}:null;
 },{capture:true,passive:true});
@@ -4277,15 +4344,66 @@ function bindMobileSwipe(node,onSwipe){
   },{passive:true});
   node.addEventListener('touchcancel',function(){start=null;},{passive:true});
 }
-bindMobileSwipe($('bar'),function(dx,dy){
-  if(!cur_track())return;
-  if(-dy>Math.max(38,Math.abs(dx)*1.5))openFull(false);
-  else if(Math.abs(dx)>Math.max(46,Math.abs(dy)*1.5)){if(dx<0)next();else prev();}
-});
+// The dock itself disappears when full-open is set. Keep tracking on the
+// document, including a reversal or an interrupted multi-touch gesture.
+let dockDrag=null;
+$('bar').addEventListener('touchstart',e=>{
+  if(!mobileBarMode()||!cur_track()||e.touches.length!==1||$('full').classList.contains('on'))return;
+  const {clientX:x,clientY:y}=e.touches[0];
+  dockDrag={x,y,top:$('bar').getBoundingClientRect().top,time:e.timeStamp,dy:0,dx:0};
+},{passive:true});
+document.addEventListener('touchmove',e=>{
+  const d=dockDrag;
+  if(!d)return;
+  if(e.touches.length!==1){finishDockDrag(e);return;}
+  const p=e.touches[0];
+  d.dx=p.clientX-d.x;
+  d.dy=d.y-p.clientY;
+  if(!d.axis){
+    if(Math.max(Math.abs(d.dx),Math.abs(d.dy))<8)return;
+    d.axis=Math.abs(d.dx)>Math.abs(d.dy)?'x':'y';
+    if(d.axis==='y'){
+      if(d.dy<=0){dockDrag=null;return;}
+      openFull(false);
+      $('full').classList.add('mobile-dragging');
+    }
+  }
+  if(e.cancelable)e.preventDefault();
+  if(d.axis==='y'){
+    const distance=Math.max(0,Math.min(d.top,d.top-d.dy));
+    $('full').style.transform='translate3d(0,'+distance+'px,0)';
+  }else $('bar').style.transform='translate3d('+d.dx*.7+'px,0,0)';
+},{passive:false,capture:true});
+function finishDockDrag(e){
+  const d=dockDrag;
+  dockDrag=null;
+  if(!d?.axis)return;
+  const end=e.type==='touchend';
+  if(e.cancelable)e.preventDefault();
+  if(d.axis==='x'){
+    const bar=$('bar');
+    bar.style.removeProperty('transform');
+    if(end&&Math.abs(d.dx)>46){if(d.dx<0)next();else prev();}
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      bar.animate([{transform:'translateX('+d.dx*.7+'px)'},{transform:'translateX(0)'}],{duration:210,easing:'ease-out'});
+  }else if(end&&(d.dy>d.top*.32||d.dy>44&&d.dy/Math.max(1,e.timeStamp-d.time)>.48)){
+    returnFullPlayer($('full'));
+  }else closeFull();
+}
+document.addEventListener('touchend',finishDockDrag,{passive:false,capture:true});
+document.addEventListener('touchcancel',finishDockDrag,{passive:true,capture:true});
+function returnFullPlayer(full){
+  full.classList.remove('mobile-dragging');
+  full.classList.add('mobile-returning');
+  full.style.removeProperty('transform');
+  full.style.removeProperty('opacity');
+  clearTimeout(full.returnTimer);
+  full.returnTimer=setTimeout(()=>full.classList.remove('mobile-returning'),430);
+}
 function fullMobScroller(){var f=document.getElementById('full');if(!f||!f.classList.contains('on'))return null;if(f.classList.contains('lyon'))return null;if(window.innerWidth>=900)return null;var b=f.querySelector('.f-body');if(b&&b.scrollHeight-b.clientHeight>1)return b;if(f.scrollHeight-f.clientHeight>1)return f;return b||null;}
 function scrollTargetFrom(node){
   if(!node||!node.closest)return null;
-  if(node.closest('.feed-tabs'))return null;
+  if(node.closest('.feed-tabs,'+nativeRails))return null;
   if(node.closest('input[type="range"],.seek,.vbar,textarea,input'))return null;
   var _fsc=fullMobScroller();
   if(_fsc&&node.closest('#full')&&!node.closest('.row'))return {el:_fsc,axis:'y'};
@@ -4297,11 +4415,11 @@ function scrollTargetFrom(node){
 // so vertical lyric scrolling, queue lists and sliders retain their native behavior.
 var fullSwipeState=null;
 document.addEventListener('touchstart',function(e){
-  if(window.innerWidth>=900||e.touches.length!==1){fullSwipeState=null;return;}
+  if(window.innerWidth>=900||e.touches.length!==1){finishFullSwipe(e);if(dockDrag)finishDockDrag(e);return;}
   var full=$('full'),target=e.target;
   if(!full||!full.classList.contains('on')||!target||!target.closest)return;
-  if(!target.closest('#full .f-top,#full .f-cover,#full .f-meta')){fullSwipeState=null;return;}
-  var p=e.touches[0];fullSwipeState={full:full,startX:p.clientX,startY:p.clientY,lastY:p.clientY,dragging:false};
+  if(dockDrag||fullCloseTimer||!target.closest('#full .f-top,#full .f-cover,#full .f-meta')||target.closest('.f-body')?.scrollTop>0){fullSwipeState=null;return;}
+  var p=e.touches[0];fullSwipeState={time:e.timeStamp,full:full,startX:p.clientX,startY:p.clientY,lastY:p.clientY,dragging:false};
 },{passive:true,capture:true});
 document.addEventListener('touchmove',function(e){
   if(!fullSwipeState||e.touches.length!==1)return;
@@ -4313,25 +4431,16 @@ document.addEventListener('touchmove',function(e){
   fullSwipeState.dragging=true;
   if(e.cancelable)e.preventDefault();
   e.stopPropagation();
-  var distance=Math.max(0,Math.min(dy,360)),scale=1-Math.min(.035,distance/10000),opacity=1-Math.min(.28,distance/850);
   fullSwipeState.full.classList.add('mobile-dragging');
-  fullSwipeState.full.style.transform='translate3d(0,'+distance+'px,0) scale('+scale+')';
-  fullSwipeState.full.style.opacity=String(opacity);
+  fullSwipeState.full.style.transform='translate3d(0,'+Math.max(0,dy)+'px,0)';
 },{passive:false,capture:true});
 function finishFullSwipe(e){
   if(!fullSwipeState)return;
   var state=fullSwipeState,dy=state.lastY-state.startY;
   fullSwipeState=null;
-  if(e.type==='touchend'&&state.dragging&&dy>105){
-    state.full.classList.remove('mobile-dragging');
-    state.full.style.removeProperty('transform');state.full.style.removeProperty('opacity');
-    closeFull();
-  }else if(state.dragging){
-    state.full.classList.remove('mobile-dragging');
-    state.full.classList.add('mobile-returning');
-    state.full.style.removeProperty('transform');state.full.style.removeProperty('opacity');
-    setTimeout(function(){state.full.classList.remove('mobile-returning');},430);
-  }
+  if(!state.dragging)return;
+  if(e.type==='touchend'&&(dy>105||dy>40&&dy/Math.max(1,e.timeStamp-state.time)>.5))closeFull();
+  else returnFullPlayer(state.full);
 }
 document.addEventListener('touchend',finishFullSwipe,{passive:true,capture:true});
 document.addEventListener('touchcancel',finishFullSwipe,{passive:true,capture:true});
