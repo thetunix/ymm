@@ -1729,7 +1729,8 @@ function renderHomeHistory(){
 }
 async function showHome(){
   setActive('home');const token=++homeViewToken,c=$('content');
-  c.innerHTML='<div class="home-page"><section class="home-stage" id="homeStage" data-feed="personal"><canvas id="homeShader" aria-hidden="true"></canvas><div class="home-shade"></div><div class="home-version">' + esc(appVersionLabel()) + '</div><div class="home-wave-main"><button class="home-wave-title" onclick="startHomeWave()"><span class="ic" data-i="play"></span><strong>Моя волна</strong></button><button class="home-tune" onclick="openWaveSettings()"><span class="ic" data-i="settings"></span>Настроить</button></div>'+waveSettingsMarkup()+'</section></div>';paintIcons(c);startHomeShader();c.scrollTop=0;
+  const homeSearch='<button class="home-search" type="button" aria-label="Поиск" onclick="openSearch()">'+svg('search')+'</button>';
+  c.innerHTML='<div class="home-page"><section class="home-stage" id="homeStage" data-feed="personal"><canvas id="homeShader" aria-hidden="true"></canvas><div class="home-shade"></div>'+homeSearch+'<div class="home-version">' + esc(appVersionLabel()) + '</div><div class="home-wave-main"><button class="home-wave-title" onclick="startHomeWave()"><span class="ic" data-i="play"></span><strong>Моя волна</strong></button><button class="home-tune" onclick="openWaveSettings()"><span class="ic" data-i="settings"></span>Настроить</button></div>'+waveSettingsMarkup()+'</section></div>';paintIcons(c);startHomeShader();c.scrollTop=0;
   const preloadChoice=currentWaveChoice();fetchHomeWave(preloadChoice.id).then(function(d){if(token===homeViewToken&&currentWaveChoice().id===preloadChoice.id){window._homeWave=(d&&d.items)||[];window._homeWaveStation=preloadChoice.id;}}).catch(function(){});
   const loaded=await Promise.allSettled([feedSoft(jget('/api/playlists?offset=0&limit=8'),7000),feedSoft(jget('/api/library?offset=0&limit=3'),7000),feedSoft(jget('/api/history?offset=0&limit=3'),7000)]);if(token!==homeViewToken)return;const keepWavePicker=!!($('waveSettings')&&$('waveSettings').classList.contains('on'));
   const pls=loaded[0].status==='fulfilled'?(loaded[0].value.items||[]):[],liked=loaded[1].status==='fulfilled'?(loaded[1].value.items||[]):[];
@@ -1738,7 +1739,7 @@ async function showHome(){
   window._homeRecent=recent;
   const recArtists=[...new Set(recent.map(t=>t.artist).filter(Boolean))].slice(0,2).join(', ')||'Недавние треки';
   const trendCovers=pls.map(p=>({cover:p.cover})).filter(p=>p.cover).slice(0,3);
-  let h='<div class="home-page"><section class="home-stage" id="homeStage" data-feed="personal"><canvas id="homeShader" aria-hidden="true"></canvas><div class="home-shade"></div>'+ 
+  let h='<div class="home-page"><section class="home-stage" id="homeStage" data-feed="personal"><canvas id="homeShader" aria-hidden="true"></canvas><div class="home-shade"></div>'+homeSearch+
     '<div class="home-version">' + esc(appVersionLabel()) + '</div>'+ 
     '<div class="home-wave-main"><button class="home-wave-title" onclick="startHomeWave()"><span class="ic" data-i="play"></span><strong>Моя волна</strong></button><button class="home-tune" onclick="openWaveSettings()"><span class="ic" data-i="settings"></span>Настроить</button></div>'+waveSettingsMarkup()+ 
     '<div class="home-bottom"><div class="home-feeds"><button class="home-feed-chip active" data-mode="personal" onclick="homeSelectFeed(\'personal\')">'+homeCoverStack(liked,2)+'<span><b>Для вас</b><small>'+esc((liked.slice(0,2).map(t=>t.artist).filter(Boolean).join(', '))||'Персональные рекомендации')+'</small></span></button>'+ 
@@ -2984,7 +2985,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.17 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.17');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.18 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.18');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
@@ -3574,7 +3575,7 @@ function requestAudioPlay(nativeReady){
   ticket.promise=Promise.resolve(ticket.promise).finally(function(){if(audioPlayPending===ticket)audioPlayPending=null;});
   return ticket.promise;
 }
-function pausePlayback(){audioPlayEpoch++;if(typeof recordAudioEvent==='function')recordAudioEvent('pause-request');cancelPlayerFade();playbackWanted=false;audio.autoplay=false;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);try{audio.pause();}catch(e){}keepStop();}
+function pausePlayback(){audioPlayEpoch++;if(IS_IOS&&window.ymmIOS?.audioSessionOwner==='webkit'){iosOutputTicket=null;clearTimeout(iosOutputTimer);}if(typeof recordAudioEvent==='function')recordAudioEvent('pause-request');cancelPlayerFade();playbackWanted=false;audio.autoplay=false;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);try{audio.pause();}catch(e){}keepStop();}
 function rememberFailedTrack(id){
   id=String(id||'');if(!id)return;failedTrackIds.add(id);
   if(failedTrackIds.size>200)failedTrackIds.delete(failedTrackIds.values().next().value);
@@ -3695,7 +3696,9 @@ function attachAudio(a){
   samplePlayback(a);audioStablePosition=a.currentTime||0;
   playerAudioStarted();clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);audioSkipPendingId='';var current=cur_track();if(current)failedTrackIds.delete(String(current.id));lastAudioProgress=a.currentTime||0;lastAudioProgressAt=Date.now();startDesktopProgress();setupMS();});
   a.addEventListener('seeking',function(){if(a===audio){if(playbackEvent){playbackEvent.sample=null;playbackEvent.seek=true;}cancelPlayerFade();}});
-  a.addEventListener('pause',function(){if(a!==audio||!a.paused)return;if(playbackEvent){samplePlayback(a);playbackEvent.sample=null;if(!a.ended){playbackEvent.pause=true;checkpointPlayback();}}setPP(false);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(false);if(!window.ymmAndroid&&'mediaSession'in navigator)navigator.mediaSession.playbackState='paused';
+  a.addEventListener('pause',function(){if(a!==audio||!a.paused)return;
+    if(IS_IOS&&window.ymmIOS?.audioSessionOwner==='webkit'&&document.hidden)flagIOSOutput();
+    if(playbackEvent){samplePlayback(a);playbackEvent.sample=null;if(!a.ended){playbackEvent.pause=true;checkpointPlayback();}}setPP(false);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(false);if(!window.ymmAndroid&&'mediaSession'in navigator)navigator.mediaSession.playbackState='paused';
     // A hardware pause (headphones, lock screen, Control Center) is a real user
     // pause, not a failed stream. Retrying here made the timer advance silently.
     // Network stalls are handled by waiting/stalled/error handlers instead.
@@ -3943,6 +3946,45 @@ function updateMediaSession(t){
   }catch(e){}
 }
 function updatePos(){if(window.ymmAndroid||!('mediaSession'in navigator)||!navigator.mediaSession.setPositionState)return;var d=audio.duration,ct=audio.currentTime||0;if(!isFinite(d)||d<=0)return;try{navigator.mediaSession.setPositionState({duration:d,position:Math.min(Math.max(ct,0),d),playbackRate:audio.paused?0:(audio.playbackRate||1)});}catch(e){}}
+// WebKit can lose its output while the media clock continues to advance.
+// Native notifications only flag a suspect output. WebKit retains audio focus.
+let iosOutputTicket=null,iosOutputTimer=0;
+function flagIOSOutput(){
+  if(!IS_IOS||window.ymmAndroid||window.ymmIOS?.audioSessionOwner!=='webkit'||!playbackWanted||!audio.src||audio.ended)return;
+  clearTimeout(iosOutputTimer);
+  iosOutputTicket={element:audio,epoch:audioPlayEpoch,assignment:sourceAssignment};
+}
+function restoreIOSOutput(){
+  if(document.hidden||!IS_IOS||window.ymmAndroid||window.ymmIOS?.audioSessionOwner!=='webkit')return false;
+  if(!iosOutputTicket&&!audio.paused&&navigator.audioSession?.state==='inactive')flagIOSOutput();
+  if(!iosOutputTicket||iosOutputTicket.epoch!==audioPlayEpoch||
+     iosOutputTicket.assignment!==sourceAssignment||iosOutputTicket.element!==audio||
+     audio.ended||audio.error)return false;
+  clearTimeout(iosOutputTimer);
+  iosOutputTimer=setTimeout(()=>{
+    const ticket=iosOutputTicket;
+    if(document.hidden||navigator.audioSession?.state==='interrupted')return;
+    iosOutputTicket=null;
+    if(!ticket||ticket.element!==audio||ticket.epoch!==audioPlayEpoch||
+       ticket.assignment!==sourceAssignment||!playbackWanted||!cur_track()||
+       audio.ended||audio.error||!audio.src)return;
+    audioInterrupted=false;
+    clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);
+    playerFxRecoveryUsed=false;
+    recordAudioEvent('ios-output-restore');
+    rebuildPlayerAudio(audio.crossOrigin==='anonymous');
+    requestAudioPlay();
+  },180);
+  return true;
+}
+window.addEventListener('ymm-audio-session',event=>{
+  if(!IS_IOS||window.ymmAndroid||window.ymmIOS?.audioSessionOwner!=='webkit')return;
+  const detail=event.detail||{};
+  if(detail.type==='session-observed'){
+    if(detail.began||detail.reset)flagIOSOutput();
+    if(detail.reset||(detail.began===false&&iosOutputTicket))restoreIOSOutput();
+  }else if(detail.type==='foreground')restoreIOSOutput();
+});
 let iosAudioSessionBound=false;
 function ensureIOSAudioSession(){
   if(window.ymmIOS&&window.ymmIOS.audioRoutes&&window.ymmIOS.audioSessionOwner!=='webkit')return;
@@ -3956,9 +3998,12 @@ function ensureIOSAudioSession(){
         if(window.ymmIOS&&window.ymmIOS.audioRoutes&&window.ymmIOS.audioSessionOwner!=='webkit')return;
         var wasInterrupted=audioInterrupted;
         if(typeof recordAudioEvent==='function')recordAudioEvent('webkit-session',session.state);
-        if(session.state==='interrupted'){audioInterrupted=true;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);cancelPlayerFade();audio.pause();}
-        else if(session.state==='active'){
+        if(session.state==='interrupted'){
+          flagIOSOutput();
+          audioInterrupted=true;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);cancelPlayerFade();audio.pause();}
+        else if(session.state==='active'||(wasInterrupted&&session.state==='inactive'&&!document.hidden)){
           audioInterrupted=false;
+          if(wasInterrupted&&restoreIOSOutput())return;
           if(wasInterrupted&&playbackWanted&&!audio.ended)requestAudioPlay();
         }
       });
@@ -3980,7 +4025,18 @@ ensureIOSAudioSession();setupMS();
    плеер и отдельный preload-аудио приводили к остановке после блокировки. */
 function keepAlive(){ensureIOSAudioSession();setupMS();}
 function keepStop(){}
-document.addEventListener('visibilitychange',function(){if(window.ymmAndroid)return;ensureIOSAudioSession();if(!playbackWanted||document.visibilityState!=='visible'||audioInterrupted)return;if(audio.ended){next(true);return;}ensurePlayerAudioFx();audioRecoverCount=0;var nowPos=audio.currentTime||0;if(audio.error)recoverAudioStream();else if(audio.paused)requestAudioPlay();else if(Date.now()-lastAudioProgressAt>12000&&nowPos<=lastAudioProgress+.1)recoverAudioStream('visible');else{lastAudioProgress=nowPos;lastAudioProgressAt=Date.now();}});
+document.addEventListener('visibilitychange',function(){
+  if(window.ymmAndroid)return;
+  ensureIOSAudioSession();
+  if(!playbackWanted||document.visibilityState!=='visible'||restoreIOSOutput()||audioInterrupted)return;
+  if(audio.ended){next(true);return;}
+  ensurePlayerAudioFx();audioRecoverCount=0;
+  const nowPos=audio.currentTime||0;
+  if(audio.error)recoverAudioStream();
+  else if(audio.paused)requestAudioPlay();
+  else if(Date.now()-lastAudioProgressAt>12000&&nowPos<=lastAudioProgress+.1)recoverAudioStream('visible');
+  else{lastAudioProgress=nowPos;lastAudioProgressAt=Date.now();}
+});
 window.addEventListener('online',function(){if(playbackWanted&&!audioInterrupted){audioRecoverCount=0;if(audio.ended){next(true);return;}if(window.ymmLocalAudio&&cur_track()&&window.ymmLocalAudio.has(cur_track().id))requestAudioPlay();else recoverAudioStream('online');if(waveMode)feedWave(5);}});
 window.addEventListener('pageshow',function(){ensureIOSAudioSession();if(playbackWanted&&!audioInterrupted){if(audio.ended){next(true);return;}if(audio.paused){audioRecoverCount=0;requestAudioPlay();}}});
 
