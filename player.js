@@ -92,24 +92,25 @@ const yandexCoverCache=new Map();
 async function resolveYandexCover(t){
   if(t.cover!=='live.webp')return t.cover;
   if(yandexCoverCache.has(t.id))return yandexCoverCache.get(t.id);
-  const norm=s=>String(s||'').toLowerCase().replace(/ё/g,'е').replace(/[^a-z0-9а-я]+/g,' ').trim();
-  const wantedTitle=norm(t.title),wantedArtist=norm(t.artist);
-  const searches=[t.artist+' '+t.title,t.title+' '+t.artist.split(',')[0],t.title];
-  for(const term of searches){
-    try{
-      const q=new URLSearchParams({term,entity:'song',country:'ru',limit:'25'});
-      const response=await fetch('https://itunes.apple.com/search?'+q.toString());
-      if(!response.ok)continue;
-      const data=await response.json(),rows=data.results||[];
-      const row=rows.find(x=>norm(x.trackName)===wantedTitle&&norm(x.artistName).includes(wantedArtist.split(' ')[0]))
-        ||rows.find(x=>norm(x.trackName)===wantedTitle)
-        ||rows.find(x=>norm(x.trackName).includes(wantedTitle)&&norm(x.artistName).includes(wantedArtist.split(' ')[0]));
-      if(row?.artworkUrl100){
-        const url=row.artworkUrl100.replace(/100x100bb|100x100/,'600x600');
-        yandexCoverCache.set(t.id,url);return url;
-      }
-    }catch(_){}
-  }
+  const norm=s=>String(s||'').toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/[^a-z0-9а-я]+/g,' ').trim();
+  const wantedTitle=norm(t.title),wantedArtist=norm(t.artist.split(',')[0]);
+  try{
+    const q=new URLSearchParams({artist:t.artist.split(',')[0].trim(),song:t.title,threshold:'0.82'});
+    const response=await fetch('https://api.sv443.net/geniurl/search/top?'+q.toString(),{headers:{Accept:'application/json'}});
+    if(!response.ok)return t.cover;
+    const data=await response.json();
+    if(data.error||!data.top)return t.cover;
+    const result=data.top,meta=result.meta||{};
+    const foundTitle=norm(meta.title||'');
+    const foundArtists=norm(meta.artists||meta.primaryArtist?.name||'');
+    const titleMatch=foundTitle===wantedTitle||foundTitle.includes(wantedTitle)||wantedTitle.includes(foundTitle);
+    const artistMatch=foundArtists.includes(wantedArtist)||wantedArtist.includes(foundArtists);
+    const image=result.resources?.image||result.resources?.thumbnail||'';
+    if(titleMatch&&artistMatch&&image.startsWith('https://images.genius.com/')){
+      yandexCoverCache.set(t.id,image);
+      return image;
+    }
+  }catch(_){}
   return t.cover;
 }
 function setArtwork(t){
