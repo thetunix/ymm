@@ -64,7 +64,7 @@
           return response(409,{ok:false,error:'Разрешите внешний поиск в настройках текста'});
         const meta={artist:q.get('artist')||'',title:q.get('title')||'',album:q.get('album')||'',durationSec:Number(q.get('dur'))/1000};
         const items=[];
-        const sources=['library','yandex',...(allowExternal?['lrcmux','lrclib']:[])];
+        const sources=['library','yandex',...(allowExternal?['lrcmux','lrclib','youtube']:[])];
         for(const provider of sources){
           if(!variants&&source!=='auto'&&source!==provider)continue;
           try{
