@@ -137,7 +137,7 @@ async function loadLyrics(t){
   let synced='';
   try{
     const q=new URLSearchParams({track_name:t.title,artist_name:t.artist});
-    const res=await fetch('https://lrclib.net/api/get?'+q.toString(),{headers:{'Lrclib-Client':'YMM-Demo/1.0'}});
+    const res=await fetch('https://lrclib.net/api/get?'+q.toString());
     if(res.ok){const data=await res.json();synced=data.syncedLyrics||data.plainLyrics||'';}
   }catch(_){}
   if(token!==lyricsToken)return;
@@ -147,7 +147,9 @@ async function loadLyrics(t){
   }
   host.textContent='Текст для этого трека не найден';source.textContent='LRCLIB · библиотека YMM';
 }
+let lastLyricActive=null;
 function renderLyrics(raw){
+  lastLyricActive=null;
   const lines=String(raw).split(/\r?\n/).map(line=>{
     const m=line.match(/^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$/);
     return m?{time:+m[1]*60+(+m[2])+(m[3]?Number('0.'+m[3]):0),text:m[4]}:{time:null,text:line.replace(/^\[[^\]]+\]/,'')};
@@ -178,7 +180,9 @@ async function playTrack(t,autoplay=true,push=true){
 }
 function nextTrack(){
   if(repeat&&current){audio.currentTime=0;audio.play().catch(()=>{});return;}
-  const t=shuffle?chooseRandom():chooseRandom();playTrack(t,true);
+  if(shuffle){playTrack(chooseRandom(),true);return;}
+  const index=catalog.findIndex(t=>t.id===current?.id);
+  playTrack(catalog[(index+1+catalog.length)%catalog.length]||chooseRandom(),true);
 }
 function prevTrack(){
   if(audio.currentTime>3){audio.currentTime=0;return;}
@@ -189,7 +193,7 @@ $('listen').onclick=()=>{if(!current)playTrack(chooseRandom(),true);else $('play
 $('nextSong').onclick=nextTrack;$('prev').onclick=prevTrack;
 $('shuffle').onclick=()=>{shuffle=!shuffle;refreshList()};
 $('repeat').onclick=()=>{repeat=!repeat;refreshList()};
-$('more').onclick=renderTrackInfo;
+$('playerMore').onclick=renderTrackInfo;
 $('trackMark').onclick=renderTrackInfo;
 $('like').onclick=()=>{liked=!liked;refreshList()};
 $('lyricsToggle').onclick=()=>$('words').classList.toggle('lyrics-expanded');
@@ -199,9 +203,8 @@ audio.addEventListener('timeupdate',()=>{
   $('progress').value=duration?time/duration*1000:0;$('time').textContent=fmt(time);
   const lines=[...$('lyricLines').children],timed=lines.filter(x=>x.dataset.time!=='');
   let active=null;for(const line of timed){if(Number(line.dataset.time)<=time)active=line;}
-  for(const line of lines)line.classList.toggle('active',line===active);
-  if(active)active.scrollIntoView({block:'center',behavior:'smooth'});
-  if(time>=DEMO_SECONDS&&!audio.paused){audio.pause();audio.currentTime=DEMO_SECONDS;refreshList();}
+  if(active!==lastLyricActive){for(const line of lines)line.classList.toggle('active',line===active);if(active)active.scrollIntoView({block:'center',behavior:'smooth'});lastLyricActive=active;}
+  if(time>=DEMO_SECONDS&&!audio.paused){if(repeat){audio.currentTime=0;audio.play().catch(()=>{});}else{audio.pause();audio.currentTime=DEMO_SECONDS;}refreshList();}
 });
 audio.addEventListener('ended',()=>{if(repeat){audio.currentTime=0;audio.play().catch(()=>{});}else nextTrack();});
 audio.addEventListener('play',refreshList);audio.addEventListener('pause',refreshList);
