@@ -47,10 +47,23 @@ const wav=Buffer.alloc(44+48000*2*20);wav.write('RIFF');wav.writeUInt32LE(wav.le
  await page.evaluate(()=>{sendSession({type:'foreground'});sendSession({type:'foreground'});});
  await page.waitForFunction(t=>audio!==oldAudio&&!audio.paused&&audio.currentTime>t&&playerFxContext?.state==='running',pos,{timeout:4000});
  assert(await page.evaluate(()=>audio.src===testBlob&&cur_track().id==='local-test'));
+ // No pause, no interruption event, and WebKit reports active on return.
+ for(const state of ['active','interrupted']){
+   const position=await page.evaluate(state=>{
+     Object.defineProperty(navigator,'audioSession',{configurable:true,value:{state,type:'playback'}});
+     window.oldAudio=audio;
+     sendSession({type:'foreground',fromBackground:true});
+     return audio.currentTime;
+   },state);
+   await page.waitForFunction(t=>audio!==oldAudio&&audio.src===testBlob&&!audio.paused&&audio.currentTime>t,position,{timeout:4000});
+ }
+ await page.evaluate(()=>{delete navigator.audioSession;window.oldAudio=audio;openEqualizer();});
+ await page.locator('#iosRestoreAudio').tap({timeout:3000});
+ await page.waitForFunction(()=>audio!==oldAudio&&audio.src===testBlob&&!audio.paused&&audio.currentTime>.1,null,{timeout:4000});
  await page.evaluate(()=>{
    window.oldAudio=audio;
    sendSession({type:'session-observed',began:true});
-   sendSession({type:'foreground'});pausePlayback();
+   sendSession({type:'foreground',fromBackground:true});pausePlayback();sendSession({type:'foreground',fromBackground:true});
  });
  await page.waitForTimeout(300);
  assert(await page.evaluate(()=>audio===oldAudio&&audio.paused&&!playbackWanted));
