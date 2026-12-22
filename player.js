@@ -85,6 +85,7 @@ async function loadLibrary(){
     rows.push(normalizeTrack(id,meta,db));
   }
   catalog=rows.filter(t=>t.title&&t.audioUrl);
+  mode(0);
   if(!catalog.length)throw Error('В библиотеке пока нет доступных треков');
   return catalog;
 }
@@ -156,6 +157,28 @@ function renderLyrics(raw){
   }).filter(x=>x.text.trim());
   $('lyricLines').replaceChildren(...lines.map((l,i)=>{const el=document.createElement('div');el.className='lyric-line';el.textContent=l.text;el.dataset.time=l.time??'';return el;}));
 }
+let activeMode=0;
+function mode(n){
+  activeMode=Math.max(0,Math.min(2,Number(n)||0));
+  all('.modes button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===activeMode)));
+  all('.tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===(activeMode===1?1:0))));
+  const rows=$('rows');rows.replaceChildren();
+  const shown=catalog.filter(t=>activeMode===1?t.isUpload:activeMode===2?!t.isUpload:true).slice(0,8);
+  for(const t of shown){
+    const row=document.createElement('div');row.className='row';
+    const main=document.createElement('button');main.type='button';main.className='row-main';main.dataset.trackId=t.id;
+    const img=document.createElement('img');img.src=t.cover;img.alt='';main.append(img);
+    const copy=document.createElement('span');copy.textContent=t.title;
+    const artist=document.createElement('small');artist.textContent=t.artist;copy.append(artist);main.append(copy);
+    main.onclick=()=>playTrack(t,true);
+    const badge=document.createElement('span');badge.className='badge';badge.textContent=t.isUpload?'Загружен':'Замена из библиотеки';
+    const time=document.createElement('time');time.textContent=fmt(Math.min(DEMO_SECONDS,t.durationMs/1000||DEMO_SECONDS));
+    row.append(main,badge,time);rows.append(row);
+  }
+  if(!shown.length){const empty=document.createElement('p');empty.textContent='В этой категории пока нет треков';rows.append(empty);}
+}
+all('.modes button').forEach((b,i)=>b.onclick=()=>mode(i));
+all('.tabs button').forEach((b,i)=>b.onclick=()=>mode(i===1?1:0));
 function refreshList(){
   const playing=!audio.paused;
   $('play').setAttribute('aria-label',playing?'Пауза':'Воспроизвести');
@@ -163,6 +186,7 @@ function refreshList(){
   $('listen').innerHTML=playing?'Ⅱ　Пауза':'<svg><use href="#playicon"/></svg>Слушать';
   $('shuffle').setAttribute('aria-pressed',String(shuffle));$('repeat').setAttribute('aria-pressed',String(repeat));
   $('like').setAttribute('aria-pressed',String(liked));
+  for(const row of all('.row'))row.classList.toggle('active',row.querySelector('.row-main')?.dataset.trackId===current?.id);
 }
 function chooseRandom(){
   if(!catalog.length)return null;
