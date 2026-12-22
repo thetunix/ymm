@@ -88,11 +88,33 @@ async function loadLibrary(){
   if(!catalog.length)throw Error('В библиотеке пока нет доступных треков');
   return catalog;
 }
+const yandexCoverCache=new Map();
+async function resolveYandexCover(t){
+  if(t.cover!=='live.webp'||t.isUpload)return t.cover;
+  if(yandexCoverCache.has(t.id))return yandexCoverCache.get(t.id);
+  try{
+    const response=await fetch('https://api.music.yandex.net/tracks/'+encodeURIComponent(t.id),{credentials:'omit',headers:{Accept:'application/json'}});
+    if(!response.ok)throw Error('cover lookup');
+    const data=await response.json(),result=data.result;
+    const row=Array.isArray(result)?result[0]:Array.isArray(result?.tracks)?result.tracks[0]:result?.track||result;
+    const uri=row?.coverUri||row?.albums?.[0]?.coverUri||'';
+    const clean=uri.replace('https://','').replace('http://','');
+    const url=clean?'https://'+clean.replace('%%','400x400'):'';
+    if(url&&!(url.startsWith('https://avatars.yandex.net/')||url.startsWith('https://avatars.mds.yandex.net/')))throw Error('unexpected cover host');
+    if(url)yandexCoverCache.set(t.id,url);
+    return url||t.cover;
+  }catch(_){return t.cover;}
+}
 function setArtwork(t){
   $('track').textContent=t.title;$('artistName').textContent=t.artist;
   $('artistTitle').textContent=t.artist;$('artistLabel').textContent='ИСПОЛНИТЕЛЬ';
   $('sleeve').src=t.cover;$('playerBg').style.backgroundImage='url("'+t.cover+'")';
   $('artistArt').style.backgroundImage='linear-gradient(0deg,#141414,transparent),url("'+t.cover+'")';
+  resolveYandexCover(t).then(url=>{
+    if(current!==t||!url)return;
+    t.cover=url;$('sleeve').src=url;$('playerBg').style.backgroundImage='url("'+url+'")';
+    $('artistArt').style.backgroundImage='linear-gradient(0deg,#141414,transparent),url("'+url+'")';
+  });
   $('artistBadge').textContent=t.isUpload?'Загружен в библиотеку':'Замена из библиотеки';
   $('explicitMark').hidden=!t.explicit;
   $('trackMark').hidden=!t.changes.length;
