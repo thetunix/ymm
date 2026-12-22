@@ -44,149 +44,154 @@ for(let i=0;i<22;i++){
   spark.style.cssText='left:'+(32+Math.random()*65)+'%;top:'+(24+Math.random()*55)+'%;animation-delay:-'+Math.random()*7+'s';
   $('sparks').append(spark);
 }
-// Fictional instrumental previews. No tracks, lyrics, artwork or requests from the community database.
-const pictures=['live.webp','voice.webp','crowd.webp'];
-const songs=['Свет сцены','Синий час','Последний ряд'];
-const lines=[
- ['Пока за кулисами тихо','Слышу, как дышит зал','Вспыхнет один прожектор','И я забуду слова','Ты подхватишь припев','Громче, чем все колонки','Я поймаю твой голос','Даже в последнем ряду'],
- ['Гаснет свет на платформе','И последний трамвай','Разрезает туман','Я рисую на стёклах','Всё, что вижу во сне','Синий час над рекой','Где-то там за мостом','Ты уже ждёшь меня'],
- ['Мне достался билет','На последний ряд','С этой высоты','Виден каждый огонь','Словно весь этот город','Помещается здесь','Между взмахом руки','И ударом барабана']
-];
-const notes=[[48,55,62,64,67,62,55,60,45,52,59,64,67,64,59,52],[50,57,65,69,62,65,57,53,46,53,60,65,62,57,53,50],[52,59,62,66,69,66,62,59,48,55,59,62,67,62,59,55]];
-let current=0,ctx,source,started=0,position=0,filters=[],lineIndex=-1;
-const length=32;
-function artwork(){
-  $('track').textContent=songs[current];
-  $('sleeve').src=pictures[current];
-  $('player').style.setProperty('--art','url('+pictures[current]+')');
-  const box=document.createElement('div');
-  lines[current].forEach((s,i)=>{
-    const b=document.createElement('button');b.textContent=s;
-    b.onclick=()=>{stop();position=i*4;play();update()};
-    box.append(b);
-  });
-  $('words').replaceChildren(box);lineIndex=-1;update();
-}
-function syncText(n){
-  if(lineIndex===n)return;
-  lineIndex=n;
-  const box=$('words').firstChild;
-  const line=box.children[n];
-  for(const b of box.children)b.setAttribute('aria-current',b===line);
-  box.style.transform='translateY(-'+(line.offsetTop+line.offsetHeight/2)+'px)';
-}
-new ResizeObserver(()=>{lineIndex=-1;update()}).observe($('words'));
-const likes=new Set();
-let tab=0;
-function mode(n){
-  tab=n;
-  all('.modes button').forEach((b,i)=>b.setAttribute('aria-pressed',i===n));
-  all('.tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',i===Number(n===1)));
-  $('rows').replaceChildren();
-  for(const i of n===1?[1,2]:[0,1,2]){
-    const row=document.createElement('div');row.className='row';row.dataset.track=i;
-    const label=n===2&&i===0?'Моя замена':i===0?'Без цензуры':n===1?'':'Загружен';
-    row.innerHTML='<button><img alt=""><span></span></button>'+(label?'<span class="badge">'+label+'</span>':'')+'<time>0:32</time><button aria-label="Нравится"><svg><use href="#heart"/></svg></button>';
-    row.querySelector('img').src=pictures[i];
-    row.querySelector('button span').textContent=songs[i];
-    const by=document.createElement('small');by.textContent='Северный эфир';row.querySelector('button span').append(by);
-    row.firstChild.onclick=()=>toggle(i);
-    const like=row.lastChild;
-    like.setAttribute('aria-label','Нравится · '+songs[i]);
-    like.setAttribute('aria-pressed',likes.has(i));
-    like.onclick=()=>{if(likes.has(i))likes.delete(i);else likes.add(i);like.setAttribute('aria-pressed',likes.has(i))};
-    $('rows').append(row);
+// Real demo player backed by the public YMM community library.
+const LIB='https://raw.githubusercontent.com/thetunix/FkCensorDataYMM/refs/heads/main/';
+const audio=$('audio');
+const DEMO_SECONDS=30;
+let catalog=[],current=null,history=[],historyPos=-1,shuffle=false,repeat=false,liked=false,markOpen=false,lyricsToken=0;
+const escHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function fmt(sec){sec=Math.max(0,Math.floor(sec||0));return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')}
+function pickCover(id,db){
+  const ext=db.covers?.[id];
+  if(ext&&/^\.(png|jpe?g|webp)$/i.test(ext))return LIB+'covers/'+id+ext;
+  const up=db.uploads?.[id];
+  if(up?.albumId){
+    const album=db.albums?.[up.albumId];
+    if(album?.cover)return LIB+'covers/albums/'+up.albumId+album.cover;
   }
+  return 'live.webp';
+}
+function normalizeTrack(id,meta,db){
+  const upload=db.uploads?.[id]||null, renamed=db.renames?.[id];
+  const title=renamed||upload?.title||meta.title||id;
+  const artist=upload?.artistName||upload?.artist||meta.artist||'Неизвестный исполнитель';
+  const audioUrl=LIB+'tracks/'+id;
+  const isUpload=id.startsWith('u');
+  const cover=pickCover(id,db);
+  const changes=isUpload?['Загруженный трек из библиотеки']:['Замена аудио из библиотеки'];
+  if(renamed)changes.push('Замена названия');
+  if(db.covers?.[id])changes.push('Замена обложки');
+  const lyricsExt=pathsForLyrics.has(id+'.lrc')?'.lrc':pathsForLyrics.has(id+'.txt')?'.txt':'';
+  return {id,title,artist,durationMs:Number(upload?.durationMs||meta.durationMs||0),audioUrl,cover,isUpload,explicit:!!upload?.explicit||!!db.trackMetadata?.[id]?.explicit,changes,lyricsUrl:lyricsExt?LIB+'lyrics/'+id+lyricsExt:''};
+}
+let pathsForLyrics=new Set();
+async function loadLibrary(){
+  const response=await fetch(LIB+'custom_tracks.json',{cache:'no-cache'});
+  if(!response.ok)throw Error('Не удалось загрузить каталог библиотеки');
+  const db=await response.json();
+  const tree=await fetch('https://api.github.com/repos/thetunix/FkCensorDataYMM/git/trees/main?recursive=1',{cache:'force-cache'});
+  if(tree.ok){const t=await tree.json();pathsForLyrics=new Set(t.tree.filter(x=>x.type==='blob'&&x.path.startsWith('lyrics/')).map(x=>x.path.slice(7)));}
+  const rows=[];
+  for(const [id,meta] of Object.entries(db.tracks||{})){
+    if(meta?.enabled===false)continue;
+    if(!/^u?\d{1,20}$/.test(id))continue;
+    rows.push(normalizeTrack(id,meta,db));
+  }
+  catalog=rows.filter(t=>t.title&&t.audioUrl);
+  if(!catalog.length)throw Error('В библиотеке пока нет доступных треков');
+  return catalog;
+}
+function setArtwork(t){
+  $('track').textContent=t.title;$('artistName').textContent=t.artist;
+  $('artistTitle').textContent=t.artist;$('artistLabel').textContent='ИСПОЛНИТЕЛЬ';
+  $('sleeve').src=t.cover;$('playerBg').style.backgroundImage='url("'+t.cover+'")';
+  $('artistArt').style.backgroundImage='linear-gradient(0deg,#141414,transparent),url("'+t.cover+'")';
+  $('artistBadge').textContent=t.isUpload?'Загружен в библиотеку':'Замена из библиотеки';
+  $('explicitMark').hidden=!t.explicit;
+  $('trackMark').hidden=!t.changes.length;
+  $('trackMark').setAttribute('aria-label',t.changes.join(' · '));
+  $('trackMark').title=t.changes.join(' · ');
+  $('trackInfo').hidden=true;$('trackInfo').innerHTML='';
+  $('progress').value=0;$('time').textContent='0:00';$('duration').textContent=fmt(Math.min(DEMO_SECONDS,t.durationMs/1000||DEMO_SECONDS));
+  $('like').setAttribute('aria-pressed','false');liked=false;
+  loadLyrics(t);
   refreshList();
 }
-function toggle(i){
-  if(i===current){if(source)stop();else play()}
-  else{change(i-current);if(!source)play()}
+function renderTrackInfo(){
+  const box=$('trackInfo');
+  box.hidden=!box.hidden;
+  if(!box.hidden)box.innerHTML='<b>О треке</b>'+current.changes.map(x=>'<div>✳ '+escHtml(x)+'</div>').join('');
+}
+async function loadLyrics(t){
+  const token=++lyricsToken,host=$('lyricLines'),source=$('lyricSource');
+  host.textContent='Ищем текст…';source.textContent='LRCLIB';
+  let synced='';
+  try{
+    const q=new URLSearchParams({track_name:t.title,artist_name:t.artist});
+    const res=await fetch('https://lrclib.net/api/get?'+q.toString(),{headers:{'Lrclib-Client':'YMM-Demo/1.0'}});
+    if(res.ok){const data=await res.json();synced=data.syncedLyrics||data.plainLyrics||'';}
+  }catch(_){}
+  if(token!==lyricsToken)return;
+  if(synced){renderLyrics(synced);source.textContent='LRCLIB';return;}
+  if(t.lyricsUrl){
+    try{const r=await fetch(t.lyricsUrl);if(r.ok){const text=await r.text();if(token===lyricsToken&&text.trim()){renderLyrics(text);source.textContent='Библиотека YMM';return;}}}catch(_){}
+  }
+  host.textContent='Текст для этого трека не найден';source.textContent='LRCLIB · библиотека YMM';
+}
+function renderLyrics(raw){
+  const lines=String(raw).split(/\r?\n/).map(line=>{
+    const m=line.match(/^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$/);
+    return m?{time:+m[1]*60+(+m[2])+(m[3]?Number('0.'+m[3]):0),text:m[4]}:{time:null,text:line.replace(/^\[[^\]]+\]/,'')};
+  }).filter(x=>x.text.trim());
+  $('lyricLines').replaceChildren(...lines.map((l,i)=>{const el=document.createElement('div');el.className='lyric-line';el.textContent=l.text;el.dataset.time=l.time??'';return el;}));
 }
 function refreshList(){
-  for(const row of all('.row')){
-    const i=+row.dataset.track,active=!!source&&current===i;
-    row.classList.toggle('active',active);
-    row.firstChild.setAttribute('aria-label',(active?'Пауза · ':'Слушать · ')+songs[i]);
-  }
-  $('listen').innerHTML=source?'Ⅱ　Пауза':'<svg><use href="#playicon"/></svg>Слушать';
+  const playing=!audio.paused;
+  $('play').setAttribute('aria-label',playing?'Пауза':'Воспроизвести');
+  $('play').innerHTML=playing?'Ⅱ':'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 4v16l13-8z"/></svg>';
+  $('listen').innerHTML=playing?'Ⅱ　Пауза':'<svg><use href="#playicon"/></svg>Слушать';
+  $('shuffle').setAttribute('aria-pressed',String(shuffle));$('repeat').setAttribute('aria-pressed',String(repeat));
+  $('like').setAttribute('aria-pressed',String(liked));
 }
-$('listen').onclick=()=>toggle(source?current:tab===1?1:0);
-all('.modes button,.tabs button').forEach((b,i)=>b.onclick=()=>mode(i%3));
-function showEq(open){$('eq').hidden=!open;$('mix').setAttribute('aria-expanded',open)}
-$('mix').onclick=()=>showEq($('eq').hidden);
-const knobs=all('#eq input');
-function equalize(){filters.forEach((f,i)=>f.gain.setTargetAtTime(+knobs[i].value,ctx.currentTime,.01))}
-knobs.forEach(k=>k.oninput=equalize);
-$('reset').onclick=()=>{knobs.forEach(k=>k.value=0);equalize()};
-function init(){
-  ctx=new AudioContext();
-  filters=[120,1100,4800].map((freq,i)=>{
-    const f=ctx.createBiquadFilter();f.type=['lowshelf','peaking','highshelf'][i];f.frequency.value=freq;return f;
-  });
-  const volume=ctx.createGain();volume.gain.value=.45;
-  filters[0].connect(filters[1]).connect(filters[2]).connect(volume).connect(ctx.destination);equalize();
+function chooseRandom(){
+  if(!catalog.length)return null;
+  let pool=catalog.filter(t=>t.id!==current?.id);
+  if(!pool.length)pool=catalog;
+  return pool[Math.floor(Math.random()*pool.length)];
 }
-function synth(){
-  const rate=24000,b=ctx.createBuffer(2,rate*length,rate),notes=notes[current];
-  for(let channel=0;channel<2;channel++){
-    const samples=b.getChannelData(channel);
-    for(let k=0;k<64;k++){
-      const note=notes[k%16]+(k>=32&&k%4===3?12:0);
-      const freq=2*Math.PI*440*2**((note-69)/12)*(1+channel*.001);
-      const offset=k*rate/2;
-      for(let j=0;j<Math.min(rate*2,samples.length-offset);j++){
-        const t=j/rate;
-        const tone=Math.sin(freq*t)+.18*Math.sin(freq*2*t);
-        const bass=k%4?0:.14*Math.sin(freq*t/2)*Math.exp(-1.6*t);
-        const kick=k%2?0:.22*Math.sin(315*t+8*(1-Math.exp(-45*t)))*Math.exp(-16*t);
-        samples[offset+j]+=(.19*tone*Math.exp(-3.2*t)+bass+kick)*Math.min(t*100,1,(2-t)*10,(samples.length-offset-j)/2000);
-      }
-    }
-  }
-  return b;
+async function playTrack(t,autoplay=true,push=true){
+  if(!t)return;
+  audio.pause();audio.src=t.audioUrl;audio.currentTime=0;current=t;
+  if(push){history=history.slice(0,historyPos+1);history.push(t);historyPos=history.length-1;}
+  setArtwork(t);
+  if(autoplay){try{await audio.play();}catch(e){$('lyricSource').textContent='Нажми Play, чтобы начать воспроизведение';}}
+  refreshList();
 }
-function stop(){
-  if(!source)return;
-  position=Math.min(length,ctx.currentTime-started);
-  source.onended=null;source.stop();source.disconnect();source=null;
-  refreshList();document.body.classList.remove('playing');
-  $('play').setAttribute('aria-label','Воспроизвести демо');
-  $('play').querySelector('path').setAttribute('d','M7 4v16l13-8z');
+function nextTrack(){
+  if(repeat&&current){audio.currentTime=0;audio.play().catch(()=>{});return;}
+  const t=shuffle?chooseRandom():chooseRandom();playTrack(t,true);
 }
-let buffer;
-function play(){
-  if(!ctx)init();ctx.resume();
-  buffer??=synth();
-  source=ctx.createBufferSource();source.buffer=buffer;source.connect(filters[0]);
-  if(position>=length)position=0;
-  started=ctx.currentTime-position;source.start(0,position);
-  source.onended=()=>change(1);
-  refreshList();document.body.classList.add('playing');
-  $('play').setAttribute('aria-label','Пауза');
-  $('play').querySelector('path').setAttribute('d','M6 4h4v16H6zM14 4h4v16h-4z');
+function prevTrack(){
+  if(audio.currentTime>3){audio.currentTime=0;return;}
+  if(historyPos>0){historyPos--;playTrack(history[historyPos],true,false);}else playTrack(chooseRandom(),true);
 }
-function change(step){
-  const playing=!!source;stop();position=0;buffer=null;
-  current=(current+step+3)%3;artwork();
-  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
-    document.querySelector('.cover').animate([{transform:'translateX(-5%)',opacity:.6},{transform:'none',opacity:1}],{duration:420});
-  if(playing)play();update();
+$('play').onclick=()=>{if(!current){playTrack(chooseRandom(),true);return;}if(audio.paused)audio.play().catch(()=>{});else audio.pause();};
+$('listen').onclick=()=>{if(!current)playTrack(chooseRandom(),true);else $('play').click();};
+$('nextSong').onclick=nextTrack;$('prev').onclick=prevTrack;
+$('shuffle').onclick=()=>{shuffle=!shuffle;refreshList()};
+$('repeat').onclick=()=>{repeat=!repeat;refreshList()};
+$('more').onclick=renderTrackInfo;
+$('trackMark').onclick=renderTrackInfo;
+$('like').onclick=()=>{liked=!liked;refreshList()};
+$('lyricsToggle').onclick=()=>$('words').classList.toggle('lyrics-expanded');
+$('progress').oninput=()=>{if(Number.isFinite(audio.duration)&&audio.duration>0)audio.currentTime=Math.min(DEMO_SECONDS,audio.duration)*$('progress').value/1000;};
+audio.addEventListener('timeupdate',()=>{
+  const duration=Math.min(DEMO_SECONDS,audio.duration||DEMO_SECONDS),time=Math.min(DEMO_SECONDS,audio.currentTime);
+  $('progress').value=duration?time/duration*1000:0;$('time').textContent=fmt(time);
+  const lines=[...$('lyricLines').children],timed=lines.filter(x=>x.dataset.time!=='');
+  let active=null;for(const line of timed){if(Number(line.dataset.time)<=time)active=line;}
+  for(const line of lines)line.classList.toggle('active',line===active);
+  if(active)active.scrollIntoView({block:'center',behavior:'smooth'});
+  if(time>=DEMO_SECONDS&&!audio.paused){audio.pause();audio.currentTime=DEMO_SECONDS;refreshList();}
+});
+audio.addEventListener('ended',()=>{if(repeat){audio.currentTime=0;audio.play().catch(()=>{});}else nextTrack();});
+audio.addEventListener('play',refreshList);audio.addEventListener('pause',refreshList);
+audio.addEventListener('error',()=>{$('lyricSource').textContent='Не удалось загрузить аудио. Попробуй следующий трек.';});
+async function startDemo(){
+  try{await loadLibrary();const first=chooseRandom();await playTrack(first,false);}
+  catch(e){$('track').textContent='Не удалось загрузить библиотеку';$('artistName').textContent=e.message||'Ошибка загрузки';$('lyricLines').textContent='Проверь доступ к GitHub.';}
 }
-$('play').onclick=()=>source?stop():play();
-$('prev').onclick=()=>change(-1);$('nextSong').onclick=()=>change(1);
-function update(){
-  const fraction=Math.min(1,source?(ctx.currentTime-started)/length:position/length);
-  $('time').textContent='0:'+String(Math.floor(32*fraction)).padStart(2,'0');
-  syncText(Math.min(7,Math.floor(fraction*8)));
-  $('progress').value=fraction*1000;
-  $('progress').style.setProperty('--p',fraction*100+'%');
-}
-let resume=false;
-$('progress').oninput=()=>{resume=resume||!!source;stop();position=length*$('progress').value/1000;update();};
-$('progress').onchange=()=>{if(resume)play();resume=false;};
-setInterval(()=>{if(source&&!document.hidden)update();},100);
-artwork();mode(0);
+startDemo();
 const repo='https://github.com/thetunix/ymm/releases/';
 fetch('https://api.github.com/repos/thetunix/ymm/releases/latest',{credentials:'omit',cache:'no-store'})
   .then(r=>r.json()).then(data=>{
