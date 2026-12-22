@@ -113,9 +113,11 @@ $('progress').oninput=()=>{resume=resume||!!source;stop();position=length*$('pro
 $('progress').onchange=()=>{if(resume)play();resume=false;};
 setInterval(()=>{if(source&&!document.hidden)update();},100);
 const repo='https://github.com/thetunix/ymm/releases/';
-fetch('https://api.github.com/repos/thetunix/ymm/releases/latest',{credentials:'omit'})
+fetch('https://api.github.com/repos/thetunix/ymm/releases/latest',{credentials:'omit',cache:'no-store'})
   .then(r=>r.json()).then(data=>{
     if(!/^v[\d.]+$/.test(data.tag_name))return;
+    const bundled=$('release').textContent.split(' ').pop();
+    if(data.tag_name.slice(1).localeCompare(bundled,'en',{numeric:true})<0)return;
     $('release').textContent='Версия '+data.tag_name.slice(1);
     for(const a of document.querySelectorAll('[data-ext]')){
       const file=data.assets.find(f=>f.name.endsWith(a.dataset.ext));
