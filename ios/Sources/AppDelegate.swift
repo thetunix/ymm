@@ -164,6 +164,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         notifications.addObserver(self, selector: #selector(audioInterruption(_:)), name: AVAudioSession.interruptionNotification, object: nil)
         notifications.addObserver(self, selector: #selector(audioRouteChanged(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
         notifications.addObserver(self, selector: #selector(audioServicesReset), name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        notifications.addObserver(self, selector: #selector(audioBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         notifications.addObserver(self, selector: #selector(audioForeground), name: UIApplication.didBecomeActiveNotification, object: nil)
         startBundledUI()
     }
@@ -307,9 +308,16 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         emitRoute()
     }
 
+    private var returnedFromBackground = false
+
+    @objc private func audioBackground() {
+        returnedFromBackground = true
+    }
+
     @objc private func audioForeground() {
         emitRoute()
-        emitAudio(["type": "foreground", "interrupted": false])
+        emitAudio(["type": "foreground", "fromBackground": returnedFromBackground])
+        returnedFromBackground = false
     }
 
     private func showRoutePicker() {
