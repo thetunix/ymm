@@ -92,33 +92,24 @@ const yandexCoverCache=new Map();
 async function resolveYandexCover(t){
   if(t.cover!=='live.webp')return t.cover;
   if(yandexCoverCache.has(t.id))return yandexCoverCache.get(t.id);
-  const validCover=uri=>{
-    if(!uri)return '';
-    const clean=String(uri).replace('https://','').replace('http://','').replace('%%','400x400');
-    const url='https://'+clean;
-    return url.startsWith('https://avatars.yandex.net/')||url.startsWith('https://avatars.mds.yandex.net/')?url:'';
-  };
-  try{
-    const q=new URLSearchParams({text:t.artist+' '+t.title,type:'track',page:'0',nocorrect:'true'});
-    const response=await fetch('https://api.music.yandex.net/search?'+q.toString(),{credentials:'omit'});
-    if(response.ok){
-      const data=await response.json(),results=data.result?.tracks?.results||[];
-      const row=results.find(x=>String(x.id)===String(t.id))||results[0];
-      const url=validCover(row?.coverUri||row?.albums?.[0]?.coverUri);
-      if(url){yandexCoverCache.set(t.id,url);return url;}
-    }
-  }catch(_){}
-  try{
-    const q=new URLSearchParams({term:t.artist+' '+t.title,entity:'song',limit:'8'});
-    const response=await fetch('https://itunes.apple.com/search?'+q.toString());
-    if(response.ok){
-      const data=await response.json();
-      const norm=s=>String(s||'').toLowerCase().replace(/ё/g,'е').replace(/[^a-z0-9а-я]+/g,' ').trim();
-      const title=norm(t.title),artist=norm(t.artist),rows=data.results||[];
-      const row=rows.find(x=>norm(x.trackName)===title&&norm(x.artistName).includes(artist))||rows.find(x=>norm(x.trackName)===title)||rows[0];
-      if(row?.artworkUrl100){const url=row.artworkUrl100.replace('100x100bb','600x600');yandexCoverCache.set(t.id,url);return url;}
-    }
-  }catch(_){}
+  const norm=s=>String(s||'').toLowerCase().replace(/ё/g,'е').replace(/[^a-z0-9а-я]+/g,' ').trim();
+  const wantedTitle=norm(t.title),wantedArtist=norm(t.artist);
+  const searches=[t.artist+' '+t.title,t.title+' '+t.artist.split(',')[0],t.title];
+  for(const term of searches){
+    try{
+      const q=new URLSearchParams({term,entity:'song',country:'ru',limit:'25'});
+      const response=await fetch('https://itunes.apple.com/search?'+q.toString());
+      if(!response.ok)continue;
+      const data=await response.json(),rows=data.results||[];
+      const row=rows.find(x=>norm(x.trackName)===wantedTitle&&norm(x.artistName).includes(wantedArtist.split(' ')[0]))
+        ||rows.find(x=>norm(x.trackName)===wantedTitle)
+        ||rows.find(x=>norm(x.trackName).includes(wantedTitle)&&norm(x.artistName).includes(wantedArtist.split(' ')[0]));
+      if(row?.artworkUrl100){
+        const url=row.artworkUrl100.replace(/100x100bb|100x100/,'600x600');
+        yandexCoverCache.set(t.id,url);return url;
+      }
+    }catch(_){}
+  }
   return t.cover;
 }
 function setArtwork(t){
@@ -150,29 +141,34 @@ function renderTrackInfo(){
 async function loadLyrics(t){
   const token=++lyricsToken,host=$('lyricLines'),source=$('lyricSource');
   host.textContent='Ищем текст…';source.textContent='LRCLIB';
-  const params={track_name:t.title,artist_name:t.artist};
-  if(t.durationMs>0)params.duration=String(Math.round(t.durationMs/1000));
+  const base={track_name:t.title,artist_name:t.artist.split(',')[0].trim()};
+  if(t.durationMs>0)base.duration=String(Math.round(t.durationMs/1000));
   let records=[];
   try{
-    const q=new URLSearchParams(params);
+    const q=new URLSearchParams(base);
     const res=await fetch('https://lrclib.net/api/get?'+q.toString());
     if(res.ok){const data=await res.json();if(data.syncedLyrics||data.plainLyrics)records=[data];}
   }catch(_){}
   if(token!==lyricsToken)return;
   if(!records.length){
-    try{
-      const q=new URLSearchParams({track_name:t.title,artist_name:t.artist});
-      const res=await fetch('https://lrclib.net/api/search?'+q.toString());
-      if(res.ok)records=await res.json();
-    }catch(_){}
+    const queries=[
+      new URLSearchParams({track_name:t.title,artist_name:t.artist.split(',')[0].trim()}),
+      new URLSearchParams({q:t.title+' '+t.artist.split(',')[0].trim()})
+    ];
+    for(const q of queries){
+      try{
+        const res=await fetch('https://lrclib.net/api/search?'+q.toString());
+        if(res.ok){const data=await res.json();if(Array.isArray(data)&&data.length){records=data;break;}}
+      }catch(_){}
+    }
   }
   if(token!==lyricsToken)return;
   const norm=s=>String(s||'').toLowerCase().replace(/ё/g,'е').replace(/[^a-z0-9а-я]+/g,' ').trim();
-  const wantedTitle=norm(t.title),wantedArtist=norm(t.artist);
+  const wantedTitle=norm(t.title),wantedArtist=norm(t.artist.split(',')[0]);
   const exact=records.find(x=>norm(x.trackName||x.name)===wantedTitle&&norm(x.artistName).includes(wantedArtist));
   const result=exact||records.find(x=>norm(x.trackName||x.name)===wantedTitle)||records[0];
   const text=result?.syncedLyrics||result?.plainLyrics||'';
-  if(text){renderLyrics(text);source.textContent='LRCLIB';return;}
+  if(text){renderLyrics(text);source.textContent=result.syncedLyrics?'LRCLIB · синхронизированный текст':'LRCLIB · обычный текст';return;}
   for(const url of [t.lyricsUrl,t.lyricsUrl.replace('.lrc','.txt')]){
     try{const r=await fetch(url);if(r.ok){const text=await r.text();if(token===lyricsToken&&text.trim()){renderLyrics(text);source.textContent='Библиотека YMM';return;}}}catch(_){}
   }
