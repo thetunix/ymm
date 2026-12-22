@@ -2,55 +2,98 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>YMM Music — Музыка по-твоему</title>
-<meta name="description" content="Неофициальный клиент Яндекс Музыки для Windows, Android и iPhone. Свои версии треков, тексты и эквалайзер.">
-<meta name="theme-color" content="#101011">
-<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=20">
-<script src="player.js?v=20" defer></script>
+<title>YMM Music — Музыка без цензуры</title>
+<meta name="description" content="Неофициальный клиент Яндекс Музыки для Windows, Android и iPhone. Общая база треков без цензуры, удалённые релизы и тексты из нескольких источников.">
+<meta name="theme-color" content="#090909">
+<meta property="og:image" content="https://thetunix.github.io/ymm/live.webp">
+<link rel="icon" href="mark.svg"><link rel="preload" href="headline.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=studio1"><script src="player.js?v=studio1" defer></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
 <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
 <symbol id="next" viewBox="0 0 24 24"><path fill="currentColor" d="M5 5v14l11-7zM18 5v14"/></symbol>
+
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="playicon" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 4v16l14-8z"/></symbol>
+<symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
+<symbol id="heart" viewBox="0 0 24 24"><path d="M12 21C9 18 2 14 2 8a5.3 5.3 0 0 1 10-2 5.3 5.3 0 0 1 10 2c0 6-7 10-10 13Z"/></symbol>
+<symbol id="git" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 1a11 11 0 0 0-3.48 21.43c.55.1.75-.24.75-.53v-2.06c-3.06.67-3.7-1.3-3.7-1.3-.5-1.27-1.22-1.6-1.22-1.6-1-.69.08-.68.08-.68 1.1.08 1.68 1.13 1.68 1.13.98 1.68 2.58 1.2 3.21.92.1-.71.39-1.2.7-1.48-2.44-.28-5-1.22-5-5.44 0-1.2.42-2.18 1.13-2.95-.11-.28-.49-1.4.11-2.92 0 0 .93-.3 3.03 1.13a10.5 10.5 0 0 1 5.52 0c2.1-1.43 3.02-1.13 3.02-1.13.61 1.52.23 2.64.12 2.92.7.77 1.13 1.75 1.13 2.95 0 4.23-2.57 5.16-5.02 5.43.4.34.75 1 .75 2.02v3.06c0 .3.2.64.76.53A11 11 0 0 0 12 1Z"/></symbol>
 </defs></svg>
-<header><a class="brand" href="#"><img src="mark.svg" alt="">YMM Music</a><nav><a href="#features">Возможности</a><a href="#download">Скачать</a></nav><a class="git" href="https://github.com/thetunix/ymm">GitHub <svg><use href="#out"/></svg></a></header>
 <main>
-<section class="hero">
-<div class="copy">
-<a class="tag" href="https://github.com/thetunix/ymm/releases/latest"><i></i><span id="release">Версия 0.9.20</span><span>↗</span></a>
-<h1>Музыка<br><em>по-твоему.</em></h1>
-<p>Неофициальный клиент Яндекс Музыки. Слушай свои версии треков, подпевай по строкам и настраивай звук под себя.</p>
-<a class="cta" href="#download"><svg><use href="#down"/></svg> Скачать YMM</a>
-<div class="platforms">Windows <b>·</b> Android <b>·</b> iOS</div>
+<section id="top" class="hero">
+<div class="photos" aria-hidden="true"><img src="live.webp" class="on" alt="" fetchpriority="high"><img src="voice.webp" alt=""><img src="crowd.webp" alt=""><div id="sparks"></div></div>
+<header class="wrap"><a class="brand" href="#top"><img src="mark.svg" alt="">YMM Music</a>
+<nav id="menu"><a href="#library">Библиотека</a><a href="#lyrics">Тексты</a><a href="#download">Скачать</a><a href="#faq">Вопросы</a></nav>
+<a class="git" href="https://github.com/thetunix/ymm"><svg><use href="#git"/></svg>GitHub<svg><use href="#out"/></svg></a>
+<button id="burger" aria-controls="menu" aria-label="Меню" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M2 8h20M2 16h20"/></svg></button></header>
+<div class="lead wrap">
+<div class="kicker"><span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Неофициальный клиент Яндекс Музыки</div>
+<div id="message" aria-live="polite">
+<h1>Музыка<br><em>без цензуры</em></h1>
+<p>Общая база полных версий треков, удалённые релизы и тексты песен в привычном интерфейсе Яндекс Музыки.</p>
 </div>
-<div class="player" aria-label="Демоплеер">
-<div class="sleeve"><div class="vinyl"><div></div></div>
-<div class="cover"><canvas width="820" height="820" aria-hidden="true"></canvas>
-<div class="print"><span>YMM<br>STUDIO</span><span id="side">SIDE A<br>001</span></div>
-<div class="stamp"><span id="album">Solar<br>Echo</span><i></i></div></div></div>
-<div class="console"><div class="song"><strong id="track" aria-live="polite">Solar Echo</strong><small>YMM Studio · Демо</small></div>
+<div class="actions"><a class="cta" href="#download"><svg><use href="#down"/></svg>Скачать YMM</a><a class="ghost" href="#library" id="more"><svg><use href="#playicon"/></svg>Смотреть демо</a></div>
+</div>
+<div class="strip wrap">
+<div class="choices" aria-label="Возможности YMM">
+<button aria-pressed="true"><img src="live.webp" alt=""><span>Без цензуры</span></button>
+<button aria-pressed="false"><img src="voice.webp" alt=""><span>Тексты песен</span></button>
+<button aria-pressed="false"><img src="crowd.webp" alt=""><span>Удалённые треки</span></button>
+</div>
+<div class="switch"><span><b id="index">01</b> / 03</span><button aria-label="Предыдущий слайд" id="left"><svg><use href="#arrow"/></svg></button><button aria-label="Следующий слайд" id="right"><svg><use href="#arrow"/></svg></button></div>
+</div>
+</section>
+<section class="wrap block" id="library">
+<div class="explain"><div class="label">Библиотека YMM</div>
+<h2>Знакомая<br>Яндекс Музыка</h2>
+<p>Та же логика навигации, «Моя волна», коллекция и страницы артистов. А внутри — ещё и треки из общей библиотеки.</p>
+<div class="modes">
+<button aria-pressed="true">Версии без цензуры<svg><use href="#arrow"/></svg></button>
+<p>Если в базе есть полная запись, YMM подставит её вместо сокращённой. Трек останется на своём месте в плейлисте.</p>
+<button aria-pressed="false">Удалённые треки<svg><use href="#arrow"/></svg></button>
+<p>Некоторым артистам сообщество вернуло пропавшие песни и целые релизы. В списке всех треков открой вкладку «Загруженные».</p>
+<button aria-pressed="false">Свои замены<svg><use href="#arrow"/></svg></button>
+<p>Выбери свой аудиофайл, поменяй название или обложку песни. Личные правки видны только тебе.</p>
+</div></div>
+<div class="app">
+<div class="art"><span class="demo">Демо</span><small>ИСПОЛНИТЕЛЬ</small><h3>Северный эфир</h3>
+<button class="mini" id="listen"><svg><use href="#playicon"/></svg>Слушать</button></div>
+<div class="list"><div class="tabs"><button aria-pressed="true">Все треки</button><button aria-pressed="false">Загруженные</button></div><div id="rows"></div></div>
+</div>
+</section>
+<section class="wrap block" id="lyrics">
+<div class="label">Полноэкранный плеер</div>
+<h2>Есть песня. А где слова?</h2>
+<p>Если в Яндекс Музыке нет текста, YMM может найти его в общей библиотеке, lrcmux, LRCLIB или YouTube Music. Можно добавить свой текст и подстроить время появления строк.</p>
+<div id="player">
+<div class="deck">
+<div class="cover"><img src="live.webp" id="sleeve" alt=""></div>
+<strong id="track">Свет сцены</strong><small>Северный эфир · Инструментальное демо</small>
+<input id="progress" type="range" min="0" max="1000" value="0" aria-label="Позиция в демотреке"><div class="times"><span id="time">0:00</span><span>0:32</span></div>
+<div class="transport">
 <button id="prev" aria-label="Предыдущий трек"><svg><use href="#next"/></svg></button>
 <button id="play" aria-label="Воспроизвести демо"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 4v16l13-8z"/></svg></button>
 <button id="nextSong" aria-label="Следующий трек"><svg><use href="#next"/></svg></button>
-<input aria-label="Позиция трека" type="range" min="0" max="1000" value="0" id="progress"></div>
-</div>
-</section>
-<section id="features"><div class="label">Возможности</div><h2>Сделай музыку своей</h2>
-<div class="grid">
-<article><div class="art lyric"><span>Пока звучит мотив</span><strong>Лови этот момент</strong><span>И город засыпает</span></div><h3>Тексты в ритме трека</h3><p>Следи за строками, меняй источник и подгоняй тайминг. Можно добавить и свой текст.</p></article>
-<article><div class="art eq" aria-hidden="true"></div><h3>Эквалайзер</h3><p>Выбери пресет или настрой частоты вручную. Сохрани отдельный звук для колонок и наушников.</p></article>
-<article><div class="art covers" aria-hidden="true"><canvas width="250" height="250"></canvas><canvas width="250" height="250"></canvas><canvas width="250" height="250"></canvas></div><h3>Своя библиотека</h3><p>Добавляй локальные файлы, меняй обложки и выбирай любимые версии песен.</p></article>
+</div></div>
+<div id="words" aria-label="Пример синхронного текста"></div>
+<button id="mix" aria-label="Эквалайзер" aria-expanded="false" aria-controls="eq"><svg><use href="#sliders"/></svg></button>
+<div id="eq" hidden><strong>Эквалайзер</strong><label>Бас<input type="range" min="-10" max="10" value="0"></label><label>Середина<input type="range" min="-10" max="10" value="0"></label><label>Верх<input type="range" min="-10" max="10" value="0"></label><button id="reset">Сбросить</button></div>
 </div></section>
-<section id="download"><div class="label">Установка</div><h2>Где будешь слушать?</h2>
+<section class="wrap block" id="download"><a class="label" href="https://github.com/thetunix/ymm/releases/latest"><span id="release">Версия 0.9.20</span> ↗</a>
+<h2>Где будешь слушать?</h2>
 <div class="grid">
 <a data-ext=".exe" href="https://github.com/thetunix/ymm/releases/download/v0.9.20/YMM-Music-v0.9.20-Rust-Windows-x64-Setup.exe"><strong>Windows</strong><small>EXE · 64 бита</small><svg><use href="#down"/></svg></a>
 <a data-ext=".apk" href="https://github.com/thetunix/ymm/releases/download/v0.9.20/YMM-Music-v0.9.20-Android.apk"><strong>Android</strong><small>APK · прямая установка</small><svg><use href="#down"/></svg></a>
 <a data-ext=".ipa" href="https://github.com/thetunix/ymm/releases/download/v0.9.20/YMM-Music-v0.9.20-iOS-arm64-unsigned.ipa"><strong>iPhone</strong><small>IPA · нужна подпись</small><svg><use href="#down"/></svg></a>
 </div>
 <p id="status">Файлы для установки доступны в GitHub Releases.</p>
+<div id="faq"><h3>Частые вопросы</h3>
+<details><summary>Что входит в общую библиотеку?</summary>Полные версии песен, дополнительные треки и альбомы, обложки и тексты. Записи добавляет сообщество, поэтому они есть не у каждого артиста. Для загрузки нужен доступ к GitHub и хранилищам аудио.</details>
+<details><summary>Где включить поиск текста на телефоне?</summary>В настройках YMM включи «Внешний поиск текста». В плеере открой текст песни и выбери «Авто» или нужный источник. Результат зависит от трека и доступности сервиса.</details>
 <details><summary>Как установить на iPhone?</summary>Скачай IPA, открой его в приложении для подписи и подпиши своим сертификатом. Затем установи YMM. Сборка не публикуется в App Store.</details>
 <details><summary>Нужна ли подписка?</summary>Для прослушивания каталога нужен аккаунт Яндекса с доступом к Яндекс Музыке. YMM не предоставляет подписку.</details>
-</section></main>
-<footer><span>YMM Music · Независимый проект</span><a href="https://github.com/thetunix/ymm/issues">Сообщить об ошибке ↗</a></footer>
+</div></section></main>
+<footer class="wrap"><a class="brand" href="#top"><img src="mark.svg" alt="">YMM Music</a><span>YMM Music · Независимый проект</span><a href="https://github.com/thetunix/ymm/issues">Сообщить об ошибке ↗</a></footer>
 </body></html>
