@@ -68,7 +68,7 @@ function normalizeTrack(id,meta,db){
   const audioUrl=LIB+'tracks/'+id;
   const isUpload=id.startsWith('u');
   const cover=pickCover(id,db);
-  const changes=isUpload?['Загруженный трек из библиотеки']:['Замена аудио из библиотеки'];
+  const changes=isUpload?['Загруженный трек из библиотеки']:['Замена из библиотеки'];
   if(renamed)changes.push('Замена названия');
   if(db.covers?.[id])changes.push('Замена обложки');
   const lyricsExt=pathsForLyrics.has(id+'.lrc')?'.lrc':pathsForLyrics.has(id+'.txt')?'.txt':'';
@@ -116,7 +116,7 @@ function setArtwork(t){
     t.cover=url;$('sleeve').src=url;$('playerBg').style.backgroundImage='url("'+url+'")';
     $('artistArt').style.backgroundImage='linear-gradient(0deg,#141414,transparent),url("'+url+'")';
   });
-  $('artistBadge').textContent=t.isUpload?'Загружен в библиотеку':'Замена из библиотеки';
+  $('artistBadge').textContent=t.isUpload?'Загруженный трек из библиотеки':'Замена из библиотеки';
   $('explicitMark').hidden=!t.explicit;
   $('trackMark').hidden=!t.changes.length;
   $('trackMark').setAttribute('aria-label',t.changes.join(' · '));
