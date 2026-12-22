@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#090909">
 <meta property="og:image" content="https://thetunix.github.io/ymm/live.webp">
 <link rel="icon" href="mark.svg"><link rel="preload" href="headline.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=studio1"><script src="player.js?v=studio1" defer></script>
+<link rel="stylesheet" href="style.css?v=studio1"><script src="player.js?v=library-demo-1" defer></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -58,7 +58,7 @@
 <p>Выбери свой аудиофайл, поменяй название или обложку песни. Личные правки видны только тебе.</p>
 </div></div>
 <div class="app">
-<div class="art"><span class="demo">Демо</span><small>ИСПОЛНИТЕЛЬ</small><h3>Северный эфир</h3>
+<div class="art" id="artistArt"><span class="demo" id="artistBadge">Библиотека YMM</span><small id="artistLabel">СЛУЧАЙНЫЙ ТРЕК</small><h3 id="artistTitle">Загрузка библиотеки…</h3>
 <button class="mini" id="listen"><svg><use href="#playicon"/></svg>Слушать</button></div>
 <div class="list"><div class="tabs"><button aria-pressed="true">Все треки</button><button aria-pressed="false">Загруженные</button></div><div id="rows"></div></div>
 </div>
@@ -67,19 +67,33 @@
 <div class="label">Полноэкранный плеер</div>
 <h2>Есть песня. А где слова?</h2>
 <p>Если в Яндекс Музыке нет текста, YMM может найти его в общей библиотеке, lrcmux, LRCLIB или YouTube Music. Можно добавить свой текст и подстроить время появления строк.</p>
-<div id="player">
-<div class="deck">
-<div class="cover"><img src="live.webp" id="sleeve" alt=""></div>
-<strong id="track">Свет сцены</strong><small>Северный эфир · Инструментальное демо</small>
-<input id="progress" type="range" min="0" max="1000" value="0" aria-label="Позиция в демотреке"><div class="times"><span id="time">0:00</span><span>0:32</span></div>
-<div class="transport">
-<button id="prev" aria-label="Предыдущий трек"><svg><use href="#next"/></svg></button>
-<button id="play" aria-label="Воспроизвести демо"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 4v16l13-8z"/></svg></button>
-<button id="nextSong" aria-label="Следующий трек"><svg><use href="#next"/></svg></button>
-</div></div>
-<div id="words" aria-label="Пример синхронного текста"></div>
-<button id="mix" aria-label="Эквалайзер" aria-expanded="false" aria-controls="eq"><svg><use href="#sliders"/></svg></button>
-<div id="eq" hidden><strong>Эквалайзер</strong><label>Бас<input type="range" min="-10" max="10" value="0"></label><label>Середина<input type="range" min="-10" max="10" value="0"></label><label>Верх<input type="range" min="-10" max="10" value="0"></label><button id="reset">Сбросить</button></div>
+<div id="player" class="demo-player">
+  <div class="demo-player-bg" id="playerBg"></div>
+  <div class="demo-player-main">
+    <div class="demo-cover-wrap">
+      <img src="live.webp" id="sleeve" alt="Обложка трека">
+      <div class="cover-controls">
+        <div class="cover-top"><button id="more" aria-label="Информация о треке">•••</button></div>
+        <div class="cover-middle">
+          <button id="shuffle" aria-label="Перемешать" aria-pressed="false">⤨</button>
+          <button id="prev" aria-label="Предыдущий трек">|◀</button>
+          <button id="play" class="play-main" aria-label="Воспроизвести"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 4v16l13-8z"/></svg></button>
+          <button id="nextSong" aria-label="Следующий трек">▶|</button>
+          <button id="repeat" aria-label="Повтор" aria-pressed="false">⟲</button>
+        </div>
+        <div class="cover-bottom"><span></span><button id="lyricsToggle" aria-label="Текст песни">T≡</button><button id="like" aria-label="Мне нравится" aria-pressed="false">♡</button></div>
+      </div>
+    </div>
+    <div class="demo-meta">
+      <div class="demo-titleline"><strong id="track">Загрузка…</strong><span id="explicitMark" hidden title="Ненормативная лексика">Ⓔ</span><button id="trackMark" class="replacement-mark" hidden aria-label="Информация об изменениях трека">✳</button></div>
+      <small id="artistName">Загружаем библиотеку YMM</small>
+    </div>
+    <div class="demo-progress"><span id="time">0:00</span><input id="progress" type="range" min="0" max="1000" value="0" aria-label="Позиция в демофрагменте"><span id="duration">0:30</span></div>
+    <div id="trackInfo" class="track-info" hidden></div>
+  </div>
+  <div class="demo-lyrics" id="words"><div class="lyrics-heading">ТЕКСТ ПЕСНИ</div><div id="lyricLines" class="lyric-lines">Выбери трек, чтобы загрузить текст</div><small id="lyricSource">LRCLIB · библиотека YMM</small></div>
+  <audio id="audio" preload="none"></audio>
+  <div id="eq" hidden></div>
 </div></section>
 <section class="wrap block" id="download"><a class="label" href="https://github.com/thetunix/ymm/releases/latest"><span id="release">Версия 0.9.20</span> ↗</a>
 <h2>Где будешь слушать?</h2>
