@@ -71,8 +71,7 @@ function normalizeTrack(id,meta,db){
   const changes=isUpload?['Загруженный трек из библиотеки']:['Замена из библиотеки'];
   if(renamed)changes.push('Замена названия');
   if(db.covers?.[id])changes.push('Замена обложки');
-  const lyricsExt=pathsForLyrics.has(id+'.lrc')?'.lrc':pathsForLyrics.has(id+'.txt')?'.txt':'';
-  return {id,title,artist,durationMs:Number(upload?.durationMs||meta.durationMs||0),audioUrl,cover,isUpload,explicit:!!upload?.explicit||!!db.trackMetadata?.[id]?.explicit,changes,lyricsUrl:lyricsExt?LIB+'lyrics/'+id+lyricsExt:''};
+  return {id,title,artist,durationMs:Number(upload?.durationMs||meta.durationMs||0),audioUrl,cover,isUpload,explicit:!!upload?.explicit||!!db.trackMetadata?.[id]?.explicit,changes,lyricsUrl:LIB+'lyrics/'+id+'.lrc'};
 }
 async function loadLibrary(){
   const response=await fetch(LIB+'custom_tracks.json',{cache:'no-cache'});
