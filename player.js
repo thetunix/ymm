@@ -74,13 +74,10 @@ function normalizeTrack(id,meta,db){
   const lyricsExt=pathsForLyrics.has(id+'.lrc')?'.lrc':pathsForLyrics.has(id+'.txt')?'.txt':'';
   return {id,title,artist,durationMs:Number(upload?.durationMs||meta.durationMs||0),audioUrl,cover,isUpload,explicit:!!upload?.explicit||!!db.trackMetadata?.[id]?.explicit,changes,lyricsUrl:lyricsExt?LIB+'lyrics/'+id+lyricsExt:''};
 }
-let pathsForLyrics=new Set();
 async function loadLibrary(){
   const response=await fetch(LIB+'custom_tracks.json',{cache:'no-cache'});
   if(!response.ok)throw Error('Не удалось загрузить каталог библиотеки');
   const db=await response.json();
-  const tree=await fetch('https://api.github.com/repos/thetunix/FkCensorDataYMM/git/trees/main?recursive=1',{cache:'force-cache'});
-  if(tree.ok){const t=await tree.json();pathsForLyrics=new Set(t.tree.filter(x=>x.type==='blob'&&x.path.startsWith('lyrics/')).map(x=>x.path.slice(7)));}
   const rows=[];
   for(const [id,meta] of Object.entries(db.tracks||{})){
     if(meta?.enabled===false)continue;
@@ -123,8 +120,8 @@ async function loadLyrics(t){
   }catch(_){}
   if(token!==lyricsToken)return;
   if(synced){renderLyrics(synced);source.textContent='LRCLIB';return;}
-  if(t.lyricsUrl){
-    try{const r=await fetch(t.lyricsUrl);if(r.ok){const text=await r.text();if(token===lyricsToken&&text.trim()){renderLyrics(text);source.textContent='Библиотека YMM';return;}}}catch(_){}
+  for(const url of [t.lyricsUrl,t.lyricsUrl.replace(/\\.lrc$/i,'.txt')]){
+    try{const r=await fetch(url);if(r.ok){const text=await r.text();if(token===lyricsToken&&text.trim()){renderLyrics(text);source.textContent='Библиотека YMM';return;}}}catch(_){}
   }
   host.textContent='Текст для этого трека не найден';source.textContent='LRCLIB · библиотека YMM';
 }
