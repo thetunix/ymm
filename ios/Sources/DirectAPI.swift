@@ -94,7 +94,10 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
               let urlText = payload["url"] as? String,
               let url = URL(string: urlText),
               url.scheme?.lowercased() == "https",
-              isAllowedHost(url.host?.lowercased() ?? ""),
+              (isAllowedHost(url.host?.lowercased() ?? "") ||
+                (url.host == "music.youtube.com" && url.port == nil &&
+                 payload["method"] as? String == "POST" &&
+                 ["/youtubei/v1/search","/youtubei/v1/next","/youtubei/v1/browse"].contains(url.path))),
               url.user == nil, url.password == nil else {
             reply(id: id, value: ["ok": false, "error": "invalid_request"])
             return
@@ -102,7 +105,8 @@ final class DirectAPI: NSObject, WKScriptMessageHandler {
 
         var request = URLRequest(url: url)
         request.httpMethod = String(payload["method"] as? String ?? "GET").uppercased()
-        request.timeoutInterval = 45
+        request.timeoutInterval = url.host == "music.youtube.com" ? 8 : 45
+        if url.host == "music.youtube.com" { request.httpShouldHandleCookies = false }
         if let headers = payload["headers"] as? [String: String] {
             for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
         }

@@ -19,8 +19,11 @@ final class YandexApi {
  static boolean allowed(String host){return host!=null&&(host.equals("api.music.yandex.net")||host.equals("login.yandex.ru")||host.equals("storage.yandex.net")||host.endsWith(".storage.yandex.net")||host.equals("storage.mds.yandex.net"));}
  static boolean media(String raw){try{Uri u=Uri.parse(raw);String h=u.getHost();return "https".equals(u.getScheme())&&u.getUserInfo()==null&&h!=null&&(h.endsWith(".yandex.net")||h.endsWith(".yandex.ru"));}catch(Exception e){return false;}}
  JSONObject request(String raw,JSONObject opts) throws Exception {
-  URL url=new URL(raw);if(!"https".equals(url.getProtocol())||!allowed(url.getHost())||url.getUserInfo()!=null)throw new IOException("Недопустимый адрес API");
-  HttpURLConnection c=(HttpURLConnection)url.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(30000);c.setRequestMethod(opts.optString("method","GET"));
+  URL url=new URL(raw);
+  boolean yt="music.youtube.com".equals(url.getHost())&&url.getPort()==-1&&"POST".equals(opts.optString("method"))&&
+    Arrays.asList("/youtubei/v1/search","/youtubei/v1/next","/youtubei/v1/browse").contains(url.getPath());
+  if(!"https".equals(url.getProtocol())||(!yt&&!allowed(url.getHost()))||url.getUserInfo()!=null)throw new IOException("Недопустимый адрес API");
+  HttpURLConnection c=(HttpURLConnection)url.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(yt?4000:15000);c.setReadTimeout(yt?8000:30000);c.setRequestMethod(opts.optString("method","GET"));
   JSONObject headers=opts.optJSONObject("headers");if(headers!=null)for(Iterator<String> it=headers.keys();it.hasNext();){String k=it.next();c.setRequestProperty(k,headers.getString(k));}
   if(url.getHost().equals("api.music.yandex.net")&&c.getRequestProperty("Authorization")==null){String t=tokens.get();if(!t.isEmpty())c.setRequestProperty("Authorization","OAuth "+t);}
   String body=opts.optString("body","");if(!body.isEmpty()&&!opts.isNull("body")){c.setDoOutput(true);try(OutputStream out=c.getOutputStream()){out.write(body.getBytes(StandardCharsets.UTF_8));}}

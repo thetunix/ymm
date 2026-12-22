@@ -1243,7 +1243,7 @@ function showSettings(){
         settingRange('lywrap','Ширина строк текста','Чем больше значение, тем реже текст переносится на новую строку',50,250,1,' %')+
         settingRange('lyAbove','Отступ над текущей строкой','Дополнительное расстояние до предыдущей фразы',0,96,1,' px')+
         settingRange('lyBelow','Отступ под текущей строкой','Дополнительное расстояние до следующей фразы',0,96,1,' px')+
-        (window.ymmDirect?settingSwitch('externalLyrics','Внешний поиск текста','Если текста нет в Библиотеке и Яндекс Музыке, отправлять название, исполнителя, альбом и длительность в lrcmux и LRCLIB'):'')+
+        (window.ymmDirect?settingSwitch('externalLyrics','Внешний поиск текста','Если текста нет в Библиотеке и Яндекс Музыке, отправлять название, исполнителя, альбом и длительность в lrcmux, LRCLIB и YouTube Music'):'')+
         settingRange('lylinespacing','Межстрочный интервал внутри фразы','Процент от адаптивного межстрочного интервала',30,350,1,' %')+
         settingRange('lyinactive','Видимость соседних строк','Прозрачность неактивного текста',0,100,1,' %')+
         settingRange('lysmooth','Плавность прокрутки','Длительность перехода к новой строке',50,3000,25,' мс')+
@@ -2987,7 +2987,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.19 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.19');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.20 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.20');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
@@ -4214,7 +4214,7 @@ function toggleLp(){$('lp').classList.toggle('on');}
 function setSrcTabs(){document.querySelectorAll('.lp .tab').forEach(t=>t.classList.toggle('on',t.dataset.s===lySource));if(typeof syncCustomBox==='function')syncCustomBox();}
 document.querySelectorAll('.lp .tab').forEach(t=>t.addEventListener('click',()=>{
   const s=t.dataset.s,track=cur_track(),trackId=track&&track.id;
-  if(window.ymmDirect&&['lrcmux','lrclib'].includes(s)&&!getSetting('externalLyrics')){
+  if(window.ymmDirect&&['lrcmux','lrclib','youtube'].includes(s)&&!getSetting('externalLyrics')){
     toast('Разрешите внешний поиск в настройках текста');return;
   }
   if(s==='custom'){openCustomEditor();return;}
@@ -4268,7 +4268,7 @@ async function loadLyrics(){
     if(sameRequest())$('lyscroll').innerHTML='<div class="ly-empty">Не удалось загрузить текст. Попробуйте ещё раз.</div>';
   }
 }
-function lySourceLabel(source){return source==='library'?'Библиотека':source==='yandex'?'Яндекс Музыка':source==='lrclib'?'LRCLIB':source==='lrcmux'?'lrcmux':source==='custom'?'Свой текст':'Авто';}
+function lySourceLabel(source){return source==='library'?'Библиотека':source==='yandex'?'Яндекс Музыка':source==='youtube'?'YouTube Music':source==='lrclib'?'LRCLIB':source==='lrcmux'?'lrcmux':source==='custom'?'Свой текст':'Авто';}
 const LY_GAP_MIN=4,LY_COUNT_FROM=3,LY_DOT_COUNT=4;
 function lyricLineEnd(lines,index){
   const line=lines[index],next=lines[index+1],provided=Number(line&&line.end);
