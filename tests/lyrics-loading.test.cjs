@@ -85,3 +85,37 @@ test('library wins in auto, missing library falls back to Yandex even for plain 
   assert.equal((await lyrics.getLyrics('fixture', '43')).source, 'yandex');
   assert.equal(calls, 1);
 });
+
+test('YouTube Music matches artist, title and duration, preserves timing and supports plain fallback',async()=>{
+  const calls=[];
+  let plain=false;
+  const row=(name,len,id)=>({musicResponsiveListItemRenderer:{
+    playlistItemData:{videoId:id},flexColumns:[['Песня'],[name,' • ',len]].map(values=>({
+      musicResponsiveListItemFlexColumnRenderer:{text:{runs:values.map(text=>({text}))}}
+    }))
+  }});
+  const fetch=async(url,options)=>{
+    const route=new URL(url).pathname.split('/').pop(),body=JSON.parse(options.body);
+    assert.equal(new URL(url).hostname,'music.youtube.com');
+    assert(!JSON.stringify(options).includes('secret-token'));
+    calls.push(route);
+    let response;
+    if(route==='search')response={items:[row('Другой','3:00','11111111111'),row('Автор','4:00','22222222222'),row('Автор','3:01','33333333333')]};
+    if(route==='next'){assert.equal(body.videoId,'33333333333');response={tabs:[{browseEndpoint:{browseId:'MPLYt_XY'}}]};}
+    if(route==='browse'){
+      assert.equal(body.browseId,'MPLYt_XY');
+      response=plain?{musicDescriptionShelfRenderer:{description:{runs:[{text:'Текст без времени'}]}}}:
+        {timedLyricsData:[{lyricLine:'Строка',cueRange:{startTimeMilliseconds:'1200',endTimeMilliseconds:'2900'}}]};
+    }
+    return {ok:true,text:async()=>JSON.stringify(response)};
+  };
+  const mod={exports:{}};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../src/yandex/lyrics'),'utf8'),{module:mod,fetch,AbortSignal,require:()=>({})});
+  const get=(artist='Автор')=>mod.exports.getLyrics('secret-token','1',{artist,title:'Песня',durationSec:180},'youtube');
+  const value=await get();
+  assert.equal(value.source,'youtube');assert.equal(value.synced[0].t,1.2);assert.equal(value.synced[0].end,2.9);
+  assert.deepEqual(calls,['search','next','browse']);
+  plain=true;assert.equal((await get()).plain,'Текст без времени');
+  assert.equal(await get('Незнакомый'),null);
+  assert.equal(calls.at(-1),'search');
+});
