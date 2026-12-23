@@ -66,6 +66,9 @@ async function visualModes(b){
      a.equal(await pg.locator('.desktop-wave-stage canvas').count(),1,'one existing wave canvas; the right hand glow is not a GPU effect');
      a.match(await pg.locator('.dws-wash').evaluate(el=>getComputedStyle(el).backgroundImage),/^radial-gradient/);
      a.equal(await pg.locator('.dws-cover:visible').count(),1);
+     const metadata=await pg.evaluate(()=>({artist:cur_track().artist,title:cur_track().title}));
+     a.equal(await pg.locator('.dws-stage-name strong').innerText(),v==='cover'?metadata.title:metadata.artist);
+     a.equal(await pg.locator('.dws-artist-credit:visible').count(),v==='cover'?1:0);
      if(v==='portrait'){await pg.locator('.has-portrait .dws-portrait').waitFor();a.ok(geom.coverPx<geom.stageHeight*.14);}
      else {a.ok(!(await pg.locator('.dws-portrait').isVisible()));a.equal(await pg.locator('.dws-portrait').getAttribute('src'),null);}
      if(v==='cover'){
@@ -83,6 +86,36 @@ async function visualModes(b){
    a.deepEqual(errors,[]);
  }finally{await ctx.close();}
 }
+// A cover preview and the actual queue may have different songs, including guests.
+async function coverCredits(b){
+ const {ctx,pg,errors}=await setup(b,'desktop');try{
+   const first='Тестовый трек',long='Название песни с очень длинным подзаголовком: '+('ещё восемь слов '.repeat(7)).trim();
+   const artists=[{id:'811',name:'Первый'},{id:'812',name:'Вторая'}],items=[first,long].map((title,i)=>({
+     id:String(600+i),title,artist:i?'Первый, Вторая':'Первый',artistList:artists.slice(0,i+1),cover:'/img/test-stage-a',durationMs:170000
+   }));
+   await pg.route('**/api/wave?**',r=>r.fulfill({json:{ok:true,station:'user:onyourwave',batchId:'credit',items}}));
+   await pg.goto('https://ymm.test/');const nav=k=>pg.locator('#side [data-v='+k+']').click();
+   await pg.locator('.home-quicks').waitFor();await nav('settings');await pg.locator('#setDesktopWaveStage').check();
+   await pg.locator('#setDesktopWaveVisual').selectOption('cover');await nav('home');
+   const title=pg.locator('.dws-stage-name strong'),by=pg.locator('.dws-artist-credit');
+   await pg.waitForFunction(s=>document.querySelector('.dws-stage-name strong')?.textContent===s,first);
+   a.equal(await by.innerText(),'Первый');a.equal(await pg.locator('.dws-label:visible').count(),0);
+   await pg.locator('.dws-play').click();await pg.waitForFunction(()=>!!cur_track());await pg.locator('.dws-next').click();
+   await pg.waitForFunction(s=>document.querySelector('.dws-stage-name strong')?.textContent===s,long);
+   a.equal(await title.getAttribute('title'),long);a.deepEqual(await by.locator('a').allTextContents(),['Первый','Вторая']);
+   for(const [width,height] of [[2048,990],[1000,620]]){
+     await pg.setViewportSize({width,height});await pg.evaluate(()=>document.fonts.ready);
+     const [t,c,a1,s]=await Promise.all([title,pg.locator('.dws-cover'),by,pg.locator('.dws-time')].map(e=>e.boundingBox()));
+     a.ok(t.y+t.height<=c.y+1&&c.y+c.height<=a1.y+1&&a1.y+a1.height<s.y&&c.height>height*.24,JSON.stringify([t,c,a1,s]));
+     a.ok(t.x>=0&&t.x+t.width<=width&&a1.x+a1.width<=width);
+     a.ok(await pg.locator('.dws-clock').isVisible());a.ok(!await pg.locator('#bar').isVisible());
+   }
+   const artistRequest=pg.waitForRequest(r=>new URL(r.url()).pathname==='/api/artist'&&new URL(r.url()).searchParams.get('id')==='812');
+   await by.getByRole('link',{name:'Вторая'}).click();await artistRequest;await pg.locator('#bar').waitFor();
+   await nav('home');await pg.waitForFunction(s=>document.querySelector('.dws-stage-name strong')?.textContent===s,long);
+   a.deepEqual(errors,[]);
+ }finally{await ctx.close();}
+}
 async function edge(b){
  const h=await setup(b,'desktop'),{pg,ctx}=h;try{h.offline=true;await pg.addInitScript(()=>localStorage.setItem('ymm.desktop-wave.v1.12','1'));await pg.goto('https://ymm.test/');await pg.locator('.dws-retry').waitFor();a.match(await pg.locator('.dws-status').innerText(),/Не удалось/);h.offline=false;await pg.locator('.dws-retry').click();await pg.locator('.dws-label:has-text("Берег")').waitFor();
  await pg.locator('#side [data-v=search]').click();await pg.locator('.search-page').waitFor();a.equal(await pg.locator('html').evaluate(x=>x.classList.contains('ymm-desktop-wave')),false);
@@ -90,4 +123,4 @@ async function edge(b){
  }finally{await ctx.close();}
  const m=await setup(b,'iphone');try{await m.pg.addInitScript(()=>localStorage.setItem('ymm.desktop-wave.v1.12','1'));await m.pg.goto('https://ymm.test/');await m.pg.locator('.home-quicks').waitFor();a.equal(await m.pg.locator('.desktop-wave-stage').count(),0);await m.pg.locator('#nav [data-v=settings]').click();a.equal(await m.pg.locator('#setDesktopWaveStage').count(),0);}finally{await m.ctx.close();}
 }
-(async()=>{const engine=process.env.YMM_TEST_ENGINE||'chromium',executablePath=engine==='webkit'?process.env.YMM_WEBKIT:process.env.YMM_CHROMIUM;const b=await pw[engine].launch(executablePath?{executablePath}:{});try{await basic(b);await visualModes(b);await edge(b);console.log('PASS desktop wave: opt-in + persistence + mobile guard, actual station/queue/transport, SVG, seek, volume, art, reduced motion, offline/retry, resize, light/dark/acrylic');}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{const engine=process.env.YMM_TEST_ENGINE||'chromium',executablePath=engine==='webkit'?process.env.YMM_WEBKIT:process.env.YMM_CHROMIUM;const b=await pw[engine].launch(executablePath?{executablePath}:{});try{await basic(b);await visualModes(b);await coverCredits(b);await edge(b);console.log('PASS desktop wave: opt-in + persistence + mobile guard, actual station/queue/transport, SVG, seek, volume, art, reduced motion, offline/retry, resize, light/dark/acrylic');}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

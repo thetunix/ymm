@@ -58,9 +58,14 @@
   .dws-stage-name[data-long=true] strong{font-size:clamp(24px,min(3.9cqh,3.8cqw),62px)}
   .dws-visual{position:relative;align-self:stretch;width:100%;min-height:0;display:grid;place-items:center}
   .dws-portrait{position:absolute;z-index:0;left:50%;top:-8.3%;transform:translateX(-50%);width:104%;height:110%;object-fit:contain;object-position:center bottom;pointer-events:none;mask-image:linear-gradient(to bottom,#000 73%,rgba(0,0,0,.85) 83%,transparent 99%)}
-  .desktop-wave-stage[data-visual=cover] .dws-visual{padding:clamp(12px,2.4cqh,34px) 2% clamp(4px,1.5cqh,25px)}
-  .desktop-wave-stage[data-visual=cover] .dws-visual .dws-cover{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);height:min(88%,41cqh,39cqw);width:auto;aspect-ratio:1;border-radius:clamp(8px,1.45cqh,20px);box-shadow:0 10px 40px #07081166}
-  .desktop-wave-stage[data-visual=cover] .dws-visual .dws-cover:hover{transform:translate(-50%,-50%) scale(1.015)}
+  /* Let the byline and artwork share the remaining space beneath the title.
+     A wrapping track title must not push the credit into the seek bar. */
+  .desktop-wave-stage[data-visual=cover] .dws-hero{bottom:40%}
+  .desktop-wave-stage[data-visual=cover] .dws-visual{--credit-height:clamp(17px,2.4cqh,29px);--credit-gap:clamp(5px,.8cqh,12px);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:var(--credit-gap);padding:clamp(6px,1.3cqh,18px) 2% 0}
+  .desktop-wave-stage[data-visual=cover] .dws-visual .dws-cover{flex:none;height:min(41cqh,39cqw,calc(100% - var(--credit-height) - var(--credit-gap)));max-width:96%;width:auto;aspect-ratio:1;border-radius:clamp(8px,1.45cqh,20px);box-shadow:0 10px 40px #07081166}
+  .desktop-wave-stage[data-visual=cover] .dws-visual .dws-cover:hover{transform:scale(1.015)}
+  .dws-artist-credit{max-width:94%;flex:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;color:#fff;font:650 clamp(14px,1.95cqh,23px)/var(--credit-height) var(--font-text),sans-serif;text-shadow:0 1px 9px #08071866}
+  .dws-artist-credit a{color:inherit;text-decoration:none}.dws-artist-credit a:is(:hover,:focus-visible){text-decoration:underline}
   .dws-pulse .dws-halo{animation:dws-surge .65s ease-out}
   @keyframes dws-surge{0%{transform:scale(.94);opacity:.80}45%{transform:scale(1.10);opacity:1}100%{transform:scale(1);opacity:.92}}
   .dws-console{--ctl:clamp(34px,5.55cqh,65px);--gap:clamp(3px,.41cqh,6px);position:absolute;top:49.1%;inset-inline:2% 6%;display:flex;align-items:center;flex-direction:column;z-index:3;pointer-events:none}
@@ -85,6 +90,7 @@
   .dws-time:focus-within{outline:2px solid var(--ink);outline-offset:2px}
   .dws-clock{position:absolute;bottom:calc(100% + 5px);left:.5rem;pointer-events:none;background:#19191d;color:#fff;padding:3px 7px;border-radius:6px;opacity:0;font:600 11px/1.2 var(--font-text)}
   .dws-time:hover .dws-clock,.dws-time:focus-within .dws-clock{opacity:1}
+  .desktop-wave-stage[data-visual=cover] .dws-clock{position:static;opacity:1;background:none;color:var(--stage-quiet);padding:0;font:600 clamp(12px,1.8cqh,21px)/1 var(--font-text),sans-serif;font-variant-numeric:tabular-nums}
   .dws-transport{display:flex;align-items:center;justify-content:center;gap:clamp(13px,1.7cqh,26px);margin-top:clamp(10px,2.30cqh,28px)}
   .dws-play{width:clamp(45px,7.37cqh,84px);height:clamp(45px,7.37cqh,84px);background:var(--yellow);color:#050504;transition:transform .15s ease}
   .desktop-wave-stage[data-playing=true] .dws-play{background:rgba(255,255,255,.24);color:#fff}
@@ -107,7 +113,7 @@
     html.ymm-electron.ymm-full-translucent:is(.ymm-acrylic-mode,.ymm-mica-mode) .desktop-wave-stage{--paper:rgba(244,242,239,.58)}
   }
   @media(max-width:1150px){.dws-tracklist{padding-inline-start:4cqw}.desktop-wave-stage{grid-template-columns:36% minmax(0,1fr)}.dws-console{inset-inline:2.5%}.dws-station-copy strong{font-size:14px}}
-  @media(max-height:620px){.dws-console{top:48.6%}.dws-cover,.dws-thumb-slot{height:44px}.dws-thumb-slot .dws-cover{width:44px}.dws-stage-tag{top:2.5%}.dws-hero{top:11.5%;bottom:34%}.dws-bottom{top:auto;bottom:2%}.dws-transport{margin-top:7px}}
+  @media(max-height:620px){.desktop-wave-stage[data-visual=cover] .dws-hero{bottom:44.5%}.dws-console{top:48.6%}.dws-cover,.dws-thumb-slot{height:44px}.dws-thumb-slot .dws-cover{width:44px}.dws-stage-tag{top:2.5%}.dws-hero{top:11.5%;bottom:34%}.dws-bottom{top:auto;bottom:2%}.dws-transport{margin-top:7px}}
   @media(prefers-reduced-motion:reduce){.desktop-wave-stage *,.desktop-wave-stage *:before{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 }
 

@@ -14,7 +14,7 @@
   function setting(uid){
     if(!eligible()||!prefKey(uid))return '';const on=enabled(uid),mode=visualMode(uid);
     return '<label class="setting-row" data-setting-key="desktopWaveStage" data-search="главная колесо рекомендаций компьютер"><span class="setting-copy"><b>Новая «Моя волна» на компьютере</b><small>Колесо рекомендаций слева, трек и управление справа.</small></span><input id="setDesktopWaveStage" type="checkbox" class="setting-toggle" '+(on?'checked':'')+'></label>'+
-      '<label class="setting-row" data-setting-key="desktopWaveVisual" data-search="портрет фото артиста фон обложка волна компьютер"><span class="setting-copy"><b>Изображение в «Моей волне»</b><small>Что показывать над названием трека в новой настольной волне.</small></span><span class="setting-control"><select class="setting-select" id="setDesktopWaveVisual" '+(on?'':'disabled')+'>'+Object.entries(visuals).map(([v,n])=>'<option value="'+v+'" '+(v===mode?'selected':'')+'>'+n+'</option>').join('')+'</select></span></label>';
+      '<label class="setting-row" data-setting-key="desktopWaveVisual" data-search="портрет фото артиста фон обложка волна компьютер"><span class="setting-copy"><b>Изображение в «Моей волне»</b><small>Что показывать на сцене новой настольной волны.</small></span><span class="setting-control"><select class="setting-select" id="setDesktopWaveVisual" '+(on?'':'disabled')+'>'+Object.entries(visuals).map(([v,n])=>'<option value="'+v+'" '+(v===mode?'selected':'')+'>'+n+'</option>').join('')+'</select></span></label>';
   }
   function bindSetting(c,uid){
     const b=c.querySelector('#setDesktopWaveStage'),v=c.querySelector('#setDesktopWaveVisual');if(!b||!v)return;
@@ -55,7 +55,9 @@
       '<div class="dws-bottom"><p class="dws-status" aria-live="polite"></p><button class="dws-retry" type="button" hidden>Повторить</button></div></section>';
     c.replaceChildren(scene);c.scrollTop=0;d.documentElement.classList.add('ymm-desktop-wave');scene.dataset.motion=String(!!getSetting('waveMotion'));
     const $s=s=>scene.querySelector(s),wheel=$s('.dws-wheel'),list=$s('.dws-tracklist'),label=$s('.dws-label'),cover=$s('.dws-cover'),coverIm=cover.firstElementChild,hero=$s('.dws-stage-name strong'),portrait=$s('.dws-portrait'),stationName=$s('.dws-stage-context'),status=$s('.dws-status'),retry=$s('.dws-retry'),scrub=$s('.dws-scrub'),clock=$s('.dws-clock'),time=$s('.dws-time'),mark=$s('.dws-explicit'),gain=$s('.dws-gain'),line=$s('.dws-line'),transport=$s('.dws-transport');
-    if(visual==='cover')$s('.dws-visual').append(cover); // One source, one visible artwork, same fullscreen entry.
+    // Only the large-cover layout has a separate track heading and artist credit.
+    const credit=visual==='cover'?d.createElement('div'):null;
+    if(credit){credit.className='dws-artist-credit';credit.hidden=true;$s('.dws-visual').append(cover,credit);label.hidden=true;}
     let palette='rgb(92,112,148)';const reset=$s('.dws-reset');reset.onclick=()=>select(defaultWaveChoice(),true);
     function tint(h,s=.53,l=.52){
       palette='rgb('+homeVibeHsl2rgb(h,s,l).map(n=>Math.round(n*255)).join(',')+')';
@@ -132,8 +134,9 @@
       }nextPortrait();
     }
     function paintCover(t){
-      const current=cur_track(),id=++artTicket,artist=String(t?.artist||(t?.artists||[]).join(', ')||'');const showArtist=!!current&&!!artist;
-      const title=showArtist?artist:(choice.name||'Моя волна');hero.textContent=title;hero.parentElement.dataset.long=String(title.length>18);
+      const current=cur_track(),id=++artTicket,artist=String(t?.artist||t?.artistList?.map(a=>a.name).filter(Boolean).join(', ')||(t?.artists||[]).join(', ')||'');const showArtist=!!current&&!!artist;
+      const title=(credit?t?.title:showArtist&&artist)||choice.name||'Моя волна';hero.textContent=title;hero.parentElement.dataset.long=String(title.length>18);
+      if(credit){hero.title=title;credit.innerHTML=t?(artistLinks(t)||esc(artist)):'';credit.title=credit.textContent;credit.hidden=!credit.textContent;}
       const src=t&&fullCover(t),safe=src?plCoverUrl(src):'';cover.hidden=!t;
       if(t)setImage(coverIm,src||'/img/track-fallback.png',()=>{coverIm.onerror=null;coverIm.src='/img/track-fallback.png';});else coverIm.removeAttribute('src');
       time.title=t?[artist,t.title].filter(Boolean).join(' — '):'';label.textContent=t?.title||(loading?'Подбираем музыку…':'Моя волна');mark.hidden=!t?.explicit||!getSetting('showExplicit');mark.innerHTML=svgIcon(getSetting('explicitStyle')===1?'explicit':'explicitE');
@@ -157,7 +160,7 @@
       const gain=Math.round((audio.muted?0:Math.sqrt(audio.volume))*100);if(gain!==lastGain){lastGain=gain;vol.value=String(gain);symbol(mute,gain?'vol':'mute',gain?'Выключить звук':'Включить звук');}
     }
     function refresh(){
-      if(!isActive())return;const t=track(),current=cur_track(),same=!!(t&&current&&String(t.id)===String(current.id)),playing=same&&!audio.paused&&!audio.ended,key=[t?.id,t?.title,t?.artist,t&&fullCover(t),t?.cutoutCover,t?.artistList?.[0]?.cutoutCover,!!t?.explicit,!!current,choice.id,loading&&!t].join('|');
+      if(!isActive())return;const t=track(),current=cur_track(),same=!!(t&&current&&String(t.id)===String(current.id)),playing=same&&!audio.paused&&!audio.ended,key=[t?.id,t?.title,t?.artist,credit&&t?.artistList?.map(a=>a.id+':'+a.name).join(','),credit&&t?.artists?.join(','),t&&fullCover(t),t?.cutoutCover,t?.artistList?.[0]?.cutoutCover,!!t?.explicit,!!current,choice.id,loading&&!t].join('|');
       if(key!==currentKey){currentKey=key;paintCover(t);}stationName.textContent=choice.id==='user:onyourwave'&&current?.album?current.album:(choice.name||'Моя волна');reset.hidden=choice.id==='user:onyourwave';symbol(play,playing?'pause':'play',playing?'Пауза':'Слушать');scene.dataset.playing=String(playing);const on=!!t&&_likes.has(String(t.id));like.setAttribute('aria-pressed',String(on));like.setAttribute('aria-label',on?'Убрать из «Мне нравится»':'Нравится');like.title=like.getAttribute('aria-label');like.disabled=!t||likedTrackInFlight;dislike.disabled=menu.disabled=!t;prevBtn.disabled=nextBtn.disabled=!current||loading;cover.disabled=!current&&!preview?.items?.length;
       const message=error||(!t&&loading?'Подбираем музыку…':'');if(status.textContent!==message)status.textContent=message;retry.hidden=!error;progress();
     }
