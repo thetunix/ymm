@@ -83,6 +83,7 @@
       }
       const account=await currentAccount(token),uid=String(account.uid||'');
       if(!uid)return response(502,{ok:false,error:'Яндекс временно не вернул данные аккаунта'});
+      if(p==='/api/presaves'){const reply=await catalog.presavesRequest(token,uid,method,q);return response(reply.status,reply.body);}
       if(p==='/api/me'){
         let avatar='';try{const r=await window.ymmDirect.request('https://login.yandex.ru/info?format=json',{headers:{Authorization:'OAuth '+token}});const profile=JSON.parse(r.body||'{}');if(r.ok&&!profile.is_avatar_empty&&profile.default_avatar_id)avatar='https://avatars.yandex.net/get-yapic/'+profile.default_avatar_id+'/islands-200';}catch(_){}
         return result({me:{...account,uid,name:account.name||account.login,avatar,admin:false},stats:local()?.counts()||{}});

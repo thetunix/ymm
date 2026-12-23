@@ -73,12 +73,32 @@ function normAlbumType(a) {
   return "album";
 }
 
+// An explicit announcement is metadata, never a playable album. Keep only the
+// documented public fields; drop volumes, track IDs, media URLs and restrictions' payloads.
+function isScheduledAlbum(a) {
+  if (!a || typeof a !== 'object') return false;
+  return a.upcoming === true || typeof a.millisecondsUntilRelease === 'number' && a.millisecondsUntilRelease >= 0 ||
+    (a.available !== true && typeof a.releaseDate === 'string' && Date.parse(a.releaseDate) > Date.now());
+}
+function normUpcomingAlbum(a, selected) {
+  if (!a || !/^[1-9]\d{0,19}$/.test(String(a.id || '')) || typeof a.title !== 'string' || !a.title.trim()) return null;
+  const artists = Array.isArray(a.artists) ? a.artists.filter(x => x && typeof x.name === 'string') : [];
+  const date = typeof a.releaseDate === 'string' && /^\d{4}-\d\d-\d\d(?:T|$)/.test(a.releaseDate) && Number.isFinite(Date.parse(a.releaseDate)) ? a.releaseDate : '';
+  return { id:String(a.id), title:a.title, type:normAlbumType(a), upcoming:true, available:false,
+    presaved:typeof selected === 'boolean' ? selected : typeof a.presaved === 'boolean' ? a.presaved : null,
+    releaseDate:date, year:date.slice(0,4), cover:cover(a.coverUri || a.ogImage), explicit:a.contentWarning === 'explicit' || a.explicit === true,
+    artist:artists.map(x=>x.name).join(', '), artists:artists.map(x=>x.name),
+    artistId:artists[0]?.id == null ? null : String(artists[0].id), artistList:artists.map(x=>({id:x.id == null ? null : String(x.id),name:x.name})) };
+}
+
 function normAlbum(a) {
   if (!a) return null;
+  if (isScheduledAlbum(a)) return normUpcomingAlbum(a);
   const primaryArtist = a.artists && a.artists[0];
   const labels = [].concat(a.labels || []).map(x => typeof x === "string" ? x : x && x.name).filter(Boolean);
   return {
     id: String(a.id), title: a.title,
+    ...(typeof a.available === 'boolean' ? {available:a.available} : {}),
     version: a.version || "",
     explicit: !!(a.explicit === true || (a.contentWarning && String(a.contentWarning).toLowerCase().indexOf("explicit") >= 0)),
     year: a.year || (a.releaseDate ? String(a.releaseDate).slice(0, 4) : ""),
@@ -658,6 +678,40 @@ function artistPhotos(r, a) {
    r && r.photos, r && r.images, r && r.artistPhotos, r && r.pictures].forEach(walk);
   return out;
 }
+// The same account-scoped catalog contract is used in the desktop/Android server and iOS bridge.
+async function presavesRequest(token, uid, method, query) {
+  const fail=(status,error)=>({status,body:{ok:false,error}});
+  if (!token || !/^[1-9]\d{0,19}$/.test(String(uid || ''))) return fail(401,'Для пресейва войдите в Яндекс Музыку.');
+  if (!['GET','POST','DELETE'].includes(method)) return fail(405,'Метод не поддерживается.');
+  if ((method !== 'GET' || query.has('account')) && (query.getAll('account').length !== 1 || query.get('account') !== String(uid))) return fail(409,'Аккаунт изменился. Откройте страницу заново.');
+  const id=query.get('id') || '';
+  if (method !== 'GET' && (!/^[1-9]\d{0,19}$/.test(id) || query.getAll('id').length !== 1)) return fail(400,'Некорректный ID релиза.');
+  const path='/users/'+uid+'/presaves';
+  try {
+    if (method === 'GET') {
+      const r=await api(token,path,{params:{includeReleased:'true',includeUpcoming:'true'},retry:false});
+      if (!r || (!Array.isArray(r.upcomingAlbums) && !Array.isArray(r.releasedAlbums)) ||
+          [r.upcomingAlbums,r.releasedAlbums].some(v=>v!=null&&!Array.isArray(v))) return fail(502,'Яндекс не подтвердил список пресейвов.');
+      const seen=new Set(), unique=a=>a && !seen.has(a.id) && Boolean(seen.add(a.id));
+      const released=(r.releasedAlbums||[]).filter(a=>a && /^[1-9]\d{0,19}$/.test(String(a.id)) && a.title).map(a=>{
+        const album=normAlbum({...a,artists:Array.isArray(a.artists)?a.artists.filter(Boolean):[]});
+        // A release can be withdrawn or restricted. Do not unlock on the calendar alone.
+        return album.upcoming ? null : {...album,available:a.available === true};
+      }).filter(unique);
+      const upcoming=(r.upcomingAlbums||[]).map(a=>normUpcomingAlbum(a,true)).filter(unique);
+      return {status:200,body:{ok:true,upcoming,released}};
+    }
+    const selected=method==='POST';
+    const ack=await api(token,path+(selected?'/add':'/remove'),{method:'POST',
+      form:selected?{albumId:id,likeAfterRelease:'true'}:{albumId:id},retry:false});
+    if (ack !== 'ok') return fail(502,'Яндекс не подтвердил изменение пресейва.');
+    return {status:200,body:{ok:true,id,presaved:selected}};
+  } catch(e) {
+    const status=Number(e?.status);
+    const messages={401:'Яндекс отклонил запрос пресейва. Проверьте авторизацию.',403:'Яндекс не разрешил доступ к пресейву.',404:'Яндекс не нашёл этот релиз.',429:'Слишком много запросов. Попробуйте позже.',451:'Пресейвы недоступны в вашем регионе.'};
+    return fail(status>=400 && status<=599?status:502,messages[status] || 'Не удалось связаться с Яндекс Музыкой. Попробуйте позже.');
+  }
+}
 async function artistInfo(token, id) {
   const r = await api(token, "/artists/" + id + "/brief-info");
   if (!r) return null;
@@ -665,6 +719,7 @@ async function artistInfo(token, id) {
   return {
     artist: { id: String(a.id), name: a.name, cover: cover(a.cover && a.cover.uri, "1000x1000"), photos: artistPhotos(r, a), listeners: (r.stats && r.stats.lastMonthListeners) || 0, likes: Number(a.likesCount || a.likes || (r.stats && r.stats.likesCount) || 0) },
     description: (a.description && (a.description.text || a.description.shortDescription)) || "",
+    upcomingAlbum: normUpcomingAlbum(r.upcomingAlbum),
     concerts: (r.concerts || []).length,
     concertItems: Array.isArray(r.concerts) ? r.concerts : [],
     popularTracks: (r.popularTracks || []).map(normTrack).filter(Boolean),
@@ -701,6 +756,8 @@ async function albumWithTracks(token, id) {
   const result = await api(token, "/albums/" + id + "/with-tracks");
   if (!result) return null;
   const raw = result.album || result;
+  const announcement = raw && normAlbum(raw);
+  if (announcement?.upcoming) return {album:announcement,tracks:[]};
   const volumes = result.volumes || raw.volumes || [];
   const entries = volumes.flat().map(entry => entry?.track || entry).filter(Boolean);
   const embedded = entries.flatMap(track => track.albums || []).filter(item => String(item?.id) === String(id));
@@ -1148,7 +1205,7 @@ async function setPin(token, type, data, enabled) {
 
 return {
   similarTracks, addToPlaylist, removeFromPlaylist, createPlaylist, renamePlaylist, deletePlaylist,
-  collectionShelf, likedEntityIds, setEntityLike, setEntityDislike, pins, setPin,
+  presavesRequest, collectionShelf, likedEntityIds, setEntityLike, setEntityDislike, pins, setPin,
   accountStatus, search, searchAll, searchLanding, chartTracks, feedBlocks, rotorStations, getTracks, trackCredits, likedTracks, dislikedTracksPage, likedTrackIds, likeTracks, unlikeTracks, userPlaylists, playlistTracks,
   artistInfo, artistTracks, artistAlbums, albumWithTracks, waveTracks, waveFeedback, reportPlayback, musicHistoryTracks, musicHistoryPage,
 };
@@ -1798,6 +1855,7 @@ return {
       }
       const account=await currentAccount(token),uid=String(account.uid||'');
       if(!uid)return response(502,{ok:false,error:'Яндекс временно не вернул данные аккаунта'});
+      if(p==='/api/presaves'){const reply=await catalog.presavesRequest(token,uid,method,q);return response(reply.status,reply.body);}
       if(p==='/api/me'){
         let avatar='';try{const r=await window.ymmDirect.request('https://login.yandex.ru/info?format=json',{headers:{Authorization:'OAuth '+token}});const profile=JSON.parse(r.body||'{}');if(r.ok&&!profile.is_avatar_empty&&profile.default_avatar_id)avatar='https://avatars.yandex.net/get-yapic/'+profile.default_avatar_id+'/islands-200';}catch(_){}
         return result({me:{...account,uid,name:account.name||account.login,avatar,admin:false},stats:local()?.counts()||{}});

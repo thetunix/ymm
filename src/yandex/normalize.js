@@ -70,12 +70,32 @@ function normAlbumType(a) {
   return "album";
 }
 
+// An explicit announcement is metadata, never a playable album. Keep only the
+// documented public fields; drop volumes, track IDs, media URLs and restrictions' payloads.
+function isScheduledAlbum(a) {
+  if (!a || typeof a !== 'object') return false;
+  return a.upcoming === true || typeof a.millisecondsUntilRelease === 'number' && a.millisecondsUntilRelease >= 0 ||
+    (a.available !== true && typeof a.releaseDate === 'string' && Date.parse(a.releaseDate) > Date.now());
+}
+function normUpcomingAlbum(a, selected) {
+  if (!a || !/^[1-9]\d{0,19}$/.test(String(a.id || '')) || typeof a.title !== 'string' || !a.title.trim()) return null;
+  const artists = Array.isArray(a.artists) ? a.artists.filter(x => x && typeof x.name === 'string') : [];
+  const date = typeof a.releaseDate === 'string' && /^\d{4}-\d\d-\d\d(?:T|$)/.test(a.releaseDate) && Number.isFinite(Date.parse(a.releaseDate)) ? a.releaseDate : '';
+  return { id:String(a.id), title:a.title, type:normAlbumType(a), upcoming:true, available:false,
+    presaved:typeof selected === 'boolean' ? selected : typeof a.presaved === 'boolean' ? a.presaved : null,
+    releaseDate:date, year:date.slice(0,4), cover:cover(a.coverUri || a.ogImage), explicit:a.contentWarning === 'explicit' || a.explicit === true,
+    artist:artists.map(x=>x.name).join(', '), artists:artists.map(x=>x.name),
+    artistId:artists[0]?.id == null ? null : String(artists[0].id), artistList:artists.map(x=>({id:x.id == null ? null : String(x.id),name:x.name})) };
+}
+
 function normAlbum(a) {
   if (!a) return null;
+  if (isScheduledAlbum(a)) return normUpcomingAlbum(a);
   const primaryArtist = a.artists && a.artists[0];
   const labels = [].concat(a.labels || []).map(x => typeof x === "string" ? x : x && x.name).filter(Boolean);
   return {
     id: String(a.id), title: a.title,
+    ...(typeof a.available === 'boolean' ? {available:a.available} : {}),
     version: a.version || "",
     explicit: !!(a.explicit === true || (a.contentWarning && String(a.contentWarning).toLowerCase().indexOf("explicit") >= 0)),
     year: a.year || (a.releaseDate ? String(a.releaseDate).slice(0, 4) : ""),
@@ -92,4 +112,4 @@ function normAlbum(a) {
   };
 }
 
-module.exports = { cover, normTrack, normAlbum };
+module.exports = { cover, normTrack, normAlbum, normUpcomingAlbum };

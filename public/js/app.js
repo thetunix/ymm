@@ -667,6 +667,8 @@ function clearApiReadCache(){apiReadCache.clear();}
 function cloneApiData(value){try{return JSON.parse(JSON.stringify(value));}catch(_){return value;}}
 async function decorateApiData(value,path){
   let data=cloneApiData(value);const local=window.ymmLocalAudio,shared=window.ymmSharedLibrary;
+  // Do not append local uploads, substitutions or tracks to an official unreleased album.
+  if(data?.album?.upcoming && path.startsWith('/api/album?'))return {...data,items:[]};
   let catalog;
   if(path==='/api/library/entities'&&data?.ok){
     data.albums=[...new Set([...albumLikes].filter(isLibraryAlbum).concat((data.albums||[]).map(String)))];
@@ -877,6 +879,8 @@ function act_album_order(){const a=sheetAlbum;if(a)editCurrentAlbumOrder(a.id);}
 
 function albumSel(id){return String(id).replace(/["\\]/g,'');}
 function albumCard(a,sub,cls){
+  const pending=a&&(a.upcoming?a:window.ymmPresaves?.locked(a.id));
+  if(pending&&window.ymmPresaves)return window.ymmPresaves.card(pending);
   a=albumExplicitFix(a);
   if(!a)return '';
   rememberAlbum(a);
@@ -904,6 +908,7 @@ function albumCard(a,sub,cls){
   '</div>';
 }
 async function albumBundle(id){
+  const pending=window.ymmPresaves?.locked(id);if(pending)return {album:pending,items:[]};
   const d=await jget('/api/album?id='+encodeURIComponent(id));
   const a=(d&&d.album)||{};rememberAlbum(Object.assign({},a,{id:a.id||id}));
   return {album:a,items:(d&&d.items)||[]};
@@ -2081,6 +2086,7 @@ async function showDesktopCollection(expanded=false){
     artists=shelf('Любимые исполнители',()=>go('top-artists')),
     playlists=shelf('Мои плейлисты',()=>go('playlists')),
     albums=shelf('Любимые альбомы',()=>go('saved-albums'));
+  if(window.ymmPresaves)window.ymmPresaves.shelf(shelf('Будущие релизы'));
   year.parentElement.hidden=true;
   const get=path=>jget(path).catch(()=>null);
   const own=get('/api/playlists'),saved=get('/api/collection/playlists');
@@ -2627,11 +2633,13 @@ async function renderArtist(id){closeFull();setArtistShell(true);const c=$('cont
     const a=d.info.artist,audience=artistAudience(a);rememberArtist(a);
     const refreshRelease=function(){
       const box=$('artRelease');if(!box)return;
-      loadArtistReleaseAlbums(id,a.name,d.info.albums,()=>box.isConnected).then(function(albums){
+      const showReleased=function(albums){
         if(!box.isConnected)return;
-        if(c.querySelector('.artist-mobile-page'))box.innerHTML=artistMobRelease(latestArtistAlbum(albums));
+        if(c.querySelector('.artist-mobile-page')){box.hidden=false;box.innerHTML=artistMobRelease(latestArtistAlbum(albums));}
         else fillArtistRelease(albums);
-      });
+      };
+      if(window.ymmPresaves?.artist(box,id,d.info,showReleased))return;
+      loadArtistReleaseAlbums(id,a.name,d.info.albums,()=>box.isConnected).then(showReleased);
     };
     _artistGallery=(a.photos&&a.photos.length?a.photos:[a.cover]).filter(Boolean);_artistGalleryIndex=0;
     if(window.innerWidth<900){renderArtistMobilePage(c,d,id);refreshRelease();return;}
@@ -2668,7 +2676,7 @@ async function renderArtist(id){closeFull();setArtistShell(true);const c=$('cont
       else $('lst').closest('section').hidden=true;
     }
     artistExtras(c,groups.extras,id);
-    fillArtistRelease(albums);fillArtistFamiliar(id,a.name,d.info.popularTracks||[]);
+    if(!d.info.upcomingAlbum)fillArtistRelease(albums);fillArtistFamiliar(id,a.name,d.info.popularTracks||[]);
     if($('alb'))$('alb').innerHTML=albums.map(al=>albumCard(al,(al.year||'')+(al.type&&al.type!=='album'?' · '+albumKindLabel(al):''))).join('');
     if($('alsoAlb'))$('alsoAlb').innerHTML=alsoAlbums.map(al=>albumCard(al,[al.artist,String(al.year||'')].filter(Boolean))).join('');
     if($('sim'))$('sim').innerHTML=d.info.similar.map(s=>'<div class="card rndc" onclick="openArtist(\''+s.id+'\')">'+cardImg(s.cover,'mic')+'<b>'+esc(s.name)+'</b></div>').join('');
@@ -2996,6 +3004,7 @@ function previewAlbumCover(button){
   watchTrackPage(page,()=>dialog.close(),'cover');
 }
 function openAlbum(id){
+  if(window.ymmPresaves?.locked(id)){toast('Релиз ещё не доступен для воспроизведения');return;}
   setHomeShell(false);setSearchShell(false);setLikedShell(false);setArtistShell(false);setActive('');
   const hash='#album/'+encodeURIComponent(id);
   if(location.hash!==hash)history.pushState(null,'',hash);
@@ -3050,10 +3059,13 @@ async function renderAlbum(id,trackId,autoplay=true,refresh=null){
   const c=$('content');
   if(!refresh){closeFull();c.innerHTML='<div class="spin"></div>';}
   const loader=c.firstElementChild;
+  const pending=window.ymmPresaves?.locked(id);
+  if(pending&&!refresh){c.innerHTML=window.ymmPresaves.card(pending);return;}
   try{const d=refresh?.data||await jget('/api/album?id='+encodeURIComponent(id));
     if(!loader.isConnected)return;
     if(!d||d.ok===false||!d.album)throw new Error('Album unavailable');
     const a=d.album;
+    if(a.upcoming && window.ymmPresaves){c.innerHTML=window.ymmPresaves.card(a);return;}
     const items=d.items||[],kind=albumKindLabel(a).toLocaleUpperCase('ru');
     noteExplicitTracks(items);
     if(!a.explicit&&items.some(function(t){return t&&t.explicit;}))a.explicit=true;
@@ -3206,7 +3218,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.25 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.25');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.26 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.26');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
@@ -6016,7 +6028,7 @@ function artistReleaseHeading(al,now=Date.now()){
   return al?.inheritedAlbum||al?.sharedAlbum?'Последний релиз в библиотеке':'Последний релиз';
 }
 function artistReleaseCard(al){
-  if(!al)return '';rememberAlbum(al);
+  if(!al)return '';if(al.upcoming&&window.ymmPresaves)return window.ymmPresaves.card(al);rememberAlbum(al);
   var meta=[albumReleaseLabel(al),albumKindLabel(al)].filter(Boolean).join(' · '),raw=String(al.id),id=esc(raw),liked=albumLikes.has(raw),pinned=albumPins.has(raw);
   return '<h2 class="sh artist-release-heading">'+artistReleaseHeading(al)+'</h2><div class="art-release" data-album="'+id+'" onclick="openAlbum(\''+id+'\')">'+
     '<div class="art-release-art">'+coverImage(al.cover,albumCoverFallback)+
@@ -6601,7 +6613,7 @@ function artistMobTrackPages(tracks){
 }
 function artistMobDate(raw){if(!raw)return '';var m=String(raw).slice(0,10).match(/^(\d{4})-(\d{2})-(\d{2})$/),d;if(m)d=new Date(Number(m[1]),Number(m[2])-1,Number(m[3]));else d=new Date(raw);if(isNaN(d.getTime()))return String(raw);var months=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];return d.getDate()+' '+months[d.getMonth()]+' '+d.getFullYear();}
 function artistMobAlbumMeta(al){var date=albumReleaseLabel(al).replace(/\s*г\.\s*$/i,'');var kind=albumKindLabel(al).toLowerCase();return [date,kind].filter(Boolean).join(' · ');}
-function artistMobRelease(al){if(!al)return '';
+function artistMobRelease(al){if(!al)return '';if(al.upcoming&&window.ymmPresaves)return window.ymmPresaves.card(al);
  return '<section class="artist-mob-release"><h2>'+artistReleaseHeading(al)+'</h2><button onclick="openAlbum(\''+q1(String(al.id))+'\')">'
   +(al.cover?'<img src="'+esc(al.cover)+'" alt="">':'<span class="artist-mob-release-ph">'+svg('album')+'</span>')
   +'<span><b>'+esc(al.title||'')+explicitMarkup(al)+'</b><small>'+esc(artistMobAlbumMeta(al))+'</small></span><i>'+svg('arrowRight')+'</i></button></section>';}
@@ -6639,7 +6651,7 @@ function artistMobHeadScroll(){var c=$('content'),page=document.getElementById('
 function renderArtistMobilePage(c,d,id){
  var info=(d&&d.info)||{},a=info.artist||{},tracks=(info.popularTracks||[]).filter(Boolean),albums=ownArtistAlbums(info.albums||[],id,a.name);
  _artistGallery=(a.photos&&a.photos.length?a.photos:[a.cover]).filter(Boolean);_artistGalleryIndex=0;
- var latest=latestArtistAlbum(albums);
+ var latest=info.upcomingAlbum||latestArtistAlbum(albums);
  noteExplicitTracks(tracks);const groups=artistCardGroups(info);_artistMobTracks=artistQueueSeed(id,groups.popular.slice(0,ARTIST_MOB_TRACK_ROWS*ARTIST_MOB_TRACK_PAGES));
  var liked=(typeof fmobArtLikeSet==='function'&&fmobArtLikeSet().indexOf(String(id))>=0);
  var likes=artistMobCount(a.likes),listeners=artistAudience(a);

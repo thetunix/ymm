@@ -2,7 +2,7 @@
 // Каталог: аккаунт, поиск, треки, плейлисты, артисты, альбомы, Моя волна, поток.
 const crypto = require("crypto");
 const { api, SIGN_KEY } = require("./client");
-const { cover, normTrack, normAlbum } = require("./normalize");
+const { cover, normTrack, normAlbum, normUpcomingAlbum } = require("./normalize");
 
 // Several views are mounted in quick succession on startup. Coalesce the
 // identical lightweight account requests so they do not compete with the
@@ -618,6 +618,40 @@ function artistPhotos(r, a) {
    r && r.photos, r && r.images, r && r.artistPhotos, r && r.pictures].forEach(walk);
   return out;
 }
+// The same account-scoped catalog contract is used in the desktop/Android server and iOS bridge.
+async function presavesRequest(token, uid, method, query) {
+  const fail=(status,error)=>({status,body:{ok:false,error}});
+  if (!token || !/^[1-9]\d{0,19}$/.test(String(uid || ''))) return fail(401,'Для пресейва войдите в Яндекс Музыку.');
+  if (!['GET','POST','DELETE'].includes(method)) return fail(405,'Метод не поддерживается.');
+  if ((method !== 'GET' || query.has('account')) && (query.getAll('account').length !== 1 || query.get('account') !== String(uid))) return fail(409,'Аккаунт изменился. Откройте страницу заново.');
+  const id=query.get('id') || '';
+  if (method !== 'GET' && (!/^[1-9]\d{0,19}$/.test(id) || query.getAll('id').length !== 1)) return fail(400,'Некорректный ID релиза.');
+  const path='/users/'+uid+'/presaves';
+  try {
+    if (method === 'GET') {
+      const r=await api(token,path,{params:{includeReleased:'true',includeUpcoming:'true'},retry:false});
+      if (!r || (!Array.isArray(r.upcomingAlbums) && !Array.isArray(r.releasedAlbums)) ||
+          [r.upcomingAlbums,r.releasedAlbums].some(v=>v!=null&&!Array.isArray(v))) return fail(502,'Яндекс не подтвердил список пресейвов.');
+      const seen=new Set(), unique=a=>a && !seen.has(a.id) && Boolean(seen.add(a.id));
+      const released=(r.releasedAlbums||[]).filter(a=>a && /^[1-9]\d{0,19}$/.test(String(a.id)) && a.title).map(a=>{
+        const album=normAlbum({...a,artists:Array.isArray(a.artists)?a.artists.filter(Boolean):[]});
+        // A release can be withdrawn or restricted. Do not unlock on the calendar alone.
+        return album.upcoming ? null : {...album,available:a.available === true};
+      }).filter(unique);
+      const upcoming=(r.upcomingAlbums||[]).map(a=>normUpcomingAlbum(a,true)).filter(unique);
+      return {status:200,body:{ok:true,upcoming,released}};
+    }
+    const selected=method==='POST';
+    const ack=await api(token,path+(selected?'/add':'/remove'),{method:'POST',
+      form:selected?{albumId:id,likeAfterRelease:'true'}:{albumId:id},retry:false});
+    if (ack !== 'ok') return fail(502,'Яндекс не подтвердил изменение пресейва.');
+    return {status:200,body:{ok:true,id,presaved:selected}};
+  } catch(e) {
+    const status=Number(e?.status);
+    const messages={401:'Яндекс отклонил запрос пресейва. Проверьте авторизацию.',403:'Яндекс не разрешил доступ к пресейву.',404:'Яндекс не нашёл этот релиз.',429:'Слишком много запросов. Попробуйте позже.',451:'Пресейвы недоступны в вашем регионе.'};
+    return fail(status>=400 && status<=599?status:502,messages[status] || 'Не удалось связаться с Яндекс Музыкой. Попробуйте позже.');
+  }
+}
 async function artistInfo(token, id) {
   const r = await api(token, "/artists/" + id + "/brief-info");
   if (!r) return null;
@@ -625,6 +659,7 @@ async function artistInfo(token, id) {
   return {
     artist: { id: String(a.id), name: a.name, cover: cover(a.cover && a.cover.uri, "1000x1000"), photos: artistPhotos(r, a), listeners: (r.stats && r.stats.lastMonthListeners) || 0, likes: Number(a.likesCount || a.likes || (r.stats && r.stats.likesCount) || 0) },
     description: (a.description && (a.description.text || a.description.shortDescription)) || "",
+    upcomingAlbum: normUpcomingAlbum(r.upcomingAlbum),
     concerts: (r.concerts || []).length,
     concertItems: Array.isArray(r.concerts) ? r.concerts : [],
     popularTracks: (r.popularTracks || []).map(normTrack).filter(Boolean),
@@ -661,6 +696,8 @@ async function albumWithTracks(token, id) {
   const result = await api(token, "/albums/" + id + "/with-tracks");
   if (!result) return null;
   const raw = result.album || result;
+  const announcement = raw && normAlbum(raw);
+  if (announcement?.upcoming) return {album:announcement,tracks:[]};
   const volumes = result.volumes || raw.volumes || [];
   const entries = volumes.flat().map(entry => entry?.track || entry).filter(Boolean);
   const embedded = entries.flatMap(track => track.albums || []).filter(item => String(item?.id) === String(id));
@@ -1108,7 +1145,7 @@ async function setPin(token, type, data, enabled) {
 
 module.exports = {
   similarTracks, addToPlaylist, removeFromPlaylist, createPlaylist, renamePlaylist, deletePlaylist,
-  collectionShelf, likedEntityIds, setEntityLike, setEntityDislike, pins, setPin,
+  presavesRequest, collectionShelf, likedEntityIds, setEntityLike, setEntityDislike, pins, setPin,
   accountStatus, search, searchAll, searchLanding, chartTracks, feedBlocks, rotorStations, getTracks, trackCredits, likedTracks, dislikedTracksPage, likedTrackIds, likeTracks, unlikeTracks, userPlaylists, playlistTracks,
   signFileInfo, getStreamInfo, artistInfo, artistTracks, artistAlbums, albumWithTracks, waveTracks, waveFeedback, reportPlayback, musicHistoryTracks, musicHistoryPage,
 };

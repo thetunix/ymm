@@ -4,7 +4,7 @@
 
 Неофициальный клиент Яндекс Музыки для Windows, Android, iOS и Web.
 
-[![Version](https://img.shields.io/badge/version-0.9.25-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
+[![Version](https://img.shields.io/badge/version-0.9.26-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
 
 **[Сайт YMM](https://thetunix.github.io/ymm/) · [Скачать приложение](https://github.com/thetunix/ymm/releases) · [Сообщить об ошибке](https://github.com/thetunix/ymm/issues) · [Состояние сборок](https://github.com/thetunix/ymm/actions)**
 
@@ -84,6 +84,13 @@ YMM — альтернативный клиент Яндекс Музыки с �
 | Web | Node.js | Запустить сервер из исходного кода |
 
 Android-сборка CI подписывается debug-ключом и предназначена для ручной установки. При несовпадении подписи с установленной версией Android может потребовать её удалить; предварительно сохраните необходимые данные. IPA распространяется без подписи.
+
+## Что нового в 0.9.26
+
+- На странице артиста появился официальный блок «Предстоящий релиз» с обложкой, исполнителями и датой Яндекс Музыки. До выхода его нельзя открыть или включить.
+- Пресейв сохраняется в аккаунте Яндекс Музыки. Его можно отменить той же кнопкой; выбранное состояние меняется только после подтверждения сервиса. В коллекции появился раздел «Будущие релизы».
+- Когда Яндекс подтверждает публикацию и доступность, карточка превращается в обычный альбом. В открытом приложении это проверяется при возврате на страницу и раз в минуту; до выхода аудио не загружается.
+- Сборка версии для iOS использует заранее собранный XcodeGen с проверкой контрольной суммы.
 
 ## Что нового в 0.9.25
 
@@ -316,11 +323,11 @@ npm start
 
 GitHub Actions проверяет код и собирает Windows, Android и iOS. Публикация выполняется из `main` по условиям release workflow.
 
-Файлы релиза 0.9.25:
+Файлы релиза 0.9.26:
 
-- `YMM-Music-v0.9.25-Rust-Windows-x64-Setup.exe`
-- `YMM-Music-v0.9.25-Android.apk`
-- `YMM-Music-v0.9.25-iOS-arm64-unsigned.ipa`
+- `YMM-Music-v0.9.26-Rust-Windows-x64-Setup.exe`
+- `YMM-Music-v0.9.26-Android.apk`
+- `YMM-Music-v0.9.26-iOS-arm64-unsigned.ipa`
 - `YMM_Track_Uploader_V3_2.zip` — отдельный инструмент для библиотеки
 - `SHA256SUMS.txt`
 

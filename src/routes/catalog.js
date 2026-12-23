@@ -93,6 +93,13 @@ async function jsonBody(req, limit = 64 * 1024) {
 async function handle(ctx) {
   const { req, res, u, p, s } = ctx;
 
+  if (p === "/api/presaves") {
+    // Reject cross-site form posts; account identity comes exclusively from the authenticated session.
+    if (req.method !== "GET" && req.headers?.["sec-fetch-site"] === "cross-site") { send(res,403,{ok:false,error:"Запрос с другого сайта запрещён."}); return true; }
+    const reply=await ya.presavesRequest(s?.token,s?.uid,req.method,u.searchParams);
+    send(res,reply.status,reply.body,{"Cache-Control":"private, no-store"}); return true;
+  }
+
   if (p === "/api/search") { const type = u.searchParams.get("type") || "track"; const items = await ya.search(s.token, u.searchParams.get("q") || "", type, Math.max(0, parseInt(u.searchParams.get("page"), 10) || 0)); send(res, 200, { ok: true, type, items: type === "track" ? applyOverrides(items) : items }); return true; }
   if (["/api/track", "/api/track/info", "/api/tracks", "/api/album"].includes(p)) {
     const shared = require("../../public/js/shared-library");
@@ -400,6 +407,7 @@ async function handle(ctx) {
     const id = u.searchParams.get("id");
     const result = await ya.albumWithTracks(s.token, id);
     if (!result || !result.album) { send(res, 404, { ok: false }); return true; }
+    if (result.album.upcoming) {send(res,200,{ok:true,album:result.album,items:[]});return true;}
     const uploads = Object.keys(db.uploads).filter(key => String(db.uploads[key].albumId || "") === id).map(uploadedTrack);
     const items = mergeUnique(applyOverrides(result.tracks), uploads);
     send(res, 200, { ok: true, album: result.album, items });
