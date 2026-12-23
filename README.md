@@ -4,7 +4,7 @@
 
 Неофициальный клиент Яндекс Музыки для Windows, Android, iOS и Web.
 
-[![Version](https://img.shields.io/badge/version-0.9.20-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
+[![Version](https://img.shields.io/badge/version-0.9.21-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
 
 **[Сайт YMM](https://thetunix.github.io/ymm/) · [Скачать приложение](https://github.com/thetunix/ymm/releases) · [Сообщить об ошибке](https://github.com/thetunix/ymm/issues) · [Состояние сборок](https://github.com/thetunix/ymm/actions)**
 
@@ -84,6 +84,12 @@ YMM — альтернативный клиент Яндекс Музыки с �
 | Web | Node.js | Запустить сервер из исходного кода |
 
 Android-сборка CI подписывается debug-ключом и предназначена для ручной установки. При несовпадении подписи с установленной версией Android может потребовать её удалить; предварительно сохраните необходимые данные. IPA распространяется без подписи.
+
+## Что нового в 0.9.21
+
+- В тёмной теме на компьютере «Моя волна» теперь доходит до правого края панели без лишней полосы. Системная прокрутка сохранена.
+- В «Мне нравится» навигация, обложка и список треков теперь лежат на одном плавном градиенте. На страницах альбомов и обычных плейлистов шапка тоже больше не отделена чёрной полосой.
+- Изменения касаются непрозрачной темы на компьютере. Мобильная и акриловая раскладки сохранены.
 
 ## Что нового в 0.9.20
 
@@ -282,11 +288,11 @@ npm start
 
 GitHub Actions проверяет код и собирает Windows, Android и iOS. Публикация выполняется из `main` по условиям release workflow.
 
-Файлы релиза 0.9.20:
+Файлы релиза 0.9.21:
 
-- `YMM-Music-v0.9.20-Rust-Windows-x64-Setup.exe`
-- `YMM-Music-v0.9.20-Android.apk`
-- `YMM-Music-v0.9.20-iOS-arm64-unsigned.ipa`
+- `YMM-Music-v0.9.21-Rust-Windows-x64-Setup.exe`
+- `YMM-Music-v0.9.21-Android.apk`
+- `YMM-Music-v0.9.21-iOS-arm64-unsigned.ipa`
 - `SHA256SUMS.txt`
 
 ## Ресурсы проекта
