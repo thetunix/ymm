@@ -80,7 +80,7 @@ test('a failed listen defers to the next queued play and remains eligible for re
 
 test('periodic and final checkpoints preserve the play ID and use ordinary requests', () => {
   const vm = require('node:vm');
-  const app = require('node:fs').readFileSync(require.resolve('../public/js/app.js'), 'utf8');
+  const app = require('node:fs').readFileSync(require.resolve('../public/js/app.js'), 'utf8').replace(/\r\n/g, '\n');
   const requests = [];
   let now = 0;
   const audio = { currentTime: 0, duration: 100, playbackRate: 1, src: 'file', paused: false, ended: false };

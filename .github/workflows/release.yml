@@ -78,6 +78,7 @@ jobs:
           node tests/album-carousel-wheel.browser.cjs
           node tests/artist-library-picks.browser.cjs
           node tests/desktop-acrylic-edge.browser.cjs
+          node tests/desktop-acrylic-nav.browser.cjs
           node tests/collection-navigation.browser.cjs
           node tests/desktop-titlebar.browser.cjs
 

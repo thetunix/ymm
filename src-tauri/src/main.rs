@@ -11,7 +11,15 @@ mod deep_links;
 #[cfg(windows)]
 mod release_update;
 
+// An explicit absolute profile keeps portable/QA launches away from the installed app's
+// preferences, startup logs, audio data and WebView2 storage. Default behavior is unchanged.
+fn isolated_profile_dir() -> Option<PathBuf> {
+    std::env::var_os("YMM_ISOLATED_PROFILE_DIR").filter(|p| !p.is_empty()).map(PathBuf::from)
+}
 fn log_path()->PathBuf {
+    if let Some(dir) = isolated_profile_dir() {
+        return if dir.is_absolute() { dir.join("startup.log") } else { std::env::temp_dir().join("ymm-invalid-profile.log") };
+    }
     std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("YMM-Rust-Preview").join("startup.log")
 }
 fn startup(message: impl std::fmt::Display) {
@@ -172,7 +180,12 @@ fn run()->Result<(),Box<dyn std::error::Error>>{
         .setup(|app|{
             startup("Tauri setup entered");
             deep_links::register(app)?;
-            let root=dunce::simplified(&app.path().app_data_dir()?).to_path_buf();
+            let isolated = isolated_profile_dir();
+            let root = match isolated.as_ref() {
+                Some(path) if path.is_absolute() => dunce::simplified(path).to_path_buf(),
+                Some(_) => return Err(std::io::Error::other("YMM_ISOLATED_PROFILE_DIR must be absolute").into()),
+                None => dunce::simplified(&app.path().app_data_dir()?).to_path_buf(),
+            };
             startup(format!("Data root: {}",root.display()));
             fs::create_dir_all(&root)?;
             let prefs=root.join("desktop.json");
@@ -219,13 +232,16 @@ fn run()->Result<(),Box<dyn std::error::Error>>{
             startup("API ready");
             app.manage(Desktop{child:Mutex::new(Some(child)),data,prefs,values:Mutex::new(values)});
             let url="http://127.0.0.1:18770/".parse()?;
-            let win=WebviewWindowBuilder::new(app,"main",WebviewUrl::External(url))
+            let builder=WebviewWindowBuilder::new(app,"main",WebviewUrl::External(url))
                 .title("YMM Music").inner_size(1280.0,800.0).min_inner_size(900.0,560.0)
                 .decorations(false).transparent(true).background_color(Color(0,0,0,255)).center().visible(true)
                 .initialization_script(include_str!("../desktop-bridge.js"))
                 .on_navigation(|url|{if owned(url){true}else{if matches!(url.scheme(),"http"|"https"){let _=open::that(url.as_str());}false}})
-                .on_new_window(|url,_|{if matches!(url.scheme(),"http"|"https"){let _=open::that(url.as_str());}tauri::webview::NewWindowResponse::Deny})
-                .build()?;
+                .on_new_window(|url,_|{if matches!(url.scheme(),"http"|"https"){let _=open::that(url.as_str());}tauri::webview::NewWindowResponse::Deny});
+            let win = match isolated {
+                Some(dir) => builder.data_directory(dir.join("webview")),
+                None => builder,
+            }.build()?;
             startup("WebView window created");
             win.show()?;
             startup("Window shown");
