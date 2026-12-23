@@ -1264,6 +1264,7 @@ function setUncensoredTracks(enabled){
   toast(on?'База треков без цензуры включена':'База треков без цензуры выключена');
 }
 function resetSettings(){
+  window.ymmDesktopWave?.choose(me?.uid,false);
   window.ymmMobileHomeLayout?.choose(localStorage,me?.uid,false);
   try{localStorage.removeItem(mobileHomeMotionKey());}catch(_){}
   Object.keys(SET_DEFAULTS).forEach(function(key){localStorage.removeItem(SET_PREFIX+key);localStorage.removeItem(key);});
@@ -1296,6 +1297,7 @@ function showSettings(){
         settingSwitch('fanim','Движение фоновой обложки','Плавно оживляет размытый фон')+
       '</section>'+ 
       '<section class="settings-section" data-settings-category="appearance"><header><span class="ic" data-i="wave"></span><div><h2>Моя волна</h2><p>Размер, движение и цвета живого шейдера</p></div></header>'+ 
+        (window.ymmDesktopWave?.setting(me?.uid)||'')+
         settingRange('waveScale','Размер волны','Насколько близко находятся цветные блобы',20,250,1,' %')+
         settingRange('waveEnergy','Скорость движения','Энергия и скорость изменения формы',5,300,1,' %')+
         settingRange('waveReaction','Сила импульса','Насколько сильно волна реагирует на лайк',0,200,1,' %')+
@@ -1370,6 +1372,7 @@ function showSettings(){
         settingSwitch('tabNavigation','Навигация клавишей Tab','Разрешает переключать фокус между кнопками клавишей Tab')+
       '</section>'+ 
     '<div class="settings-empty" id="settingsEmpty" hidden><span class="ic" data-i="search"></span><b>Ничего не найдено</b><small>Измени запрос или выбери другую категорию.</small></div></div></div>';
+  window.ymmDesktopWave?.bindSetting(c,me?.uid);
   const phone=!desktopPlayer&&(window.ymmAndroid||window.ymmIOS||window.ymmDirect||fmobIsMobile());
   if(phone){
     bindMobileHomeSettings(c);
@@ -1630,7 +1633,7 @@ function startMobileHomeScene(c){
 function setHomeShell(on){
   const main=$('main');if(main)main.classList.toggle('home-mode',!!on);
   if(on)setMobilePageTop('#0d0d0f');
-  if(!on){homeViewToken++;stopHomeShader();stopMobileHomeScene();}
+  if(!on){homeViewToken++;stopHomeShader();stopMobileHomeScene();window.ymmDesktopWave?.stop();}
 }
 function stopHomeShader(){cancelAnimationFrame(homeShaderRaf);homeShaderRaf=0;homeShaderCanvas=null;if(homeShaderGL&&homeShaderGL.destroy)homeShaderGL.destroy();homeShaderGL=null;}
 function homeShaderProgram(gl,type,source){
@@ -1848,6 +1851,8 @@ function renderHomeHistory(){
 }
 async function showHome(){
   setActive('home');const token=++homeViewToken,c=$('content');stopMobileHomeScene();
+  window.ymmDesktopWave?.stop();
+  if(window.ymmDesktopWave?.eligible()&&window.ymmDesktopWave.enabled(me?.uid)){stopHomeShader();window.ymmDesktopWave.mount(c,me.uid);return;}
   if(window.ymmMobileHomeStage&&window.ymmMobileHomeLayout?.active(localStorage,me?.uid,{route:'home',mobile:phoneHomeEligible(),desktopShell:desktopPlayer})){stopHomeShader();startMobileHomeScene(c);return;}
   const homeSearch='<button class="home-search" type="button" aria-label="Поиск" onclick="openSearch()">'+svg('search')+'</button>';
   c.innerHTML='<div class="home-page"><section class="home-stage" id="homeStage" data-feed="personal"><canvas id="homeShader" aria-hidden="true"></canvas><div class="home-shade"></div>'+homeSearch+'<div class="home-version">' + esc(appVersionLabel()) + '</div><div class="home-wave-main"><button class="home-wave-title" onclick="startHomeWave()"><span class="ic" data-i="play"></span><strong>Моя волна</strong></button><button class="home-tune" onclick="openWaveSettings()"><span class="ic" data-i="settings"></span>Настроить</button></div>'+waveSettingsMarkup()+'</section></div>';paintIcons(c);startHomeShader();c.scrollTop=0;
@@ -3749,6 +3754,7 @@ function syncFullBackgroundMode(){
   scheduleMobileAura(true);
 }
 function updateNow(){const t=cur_track();if(!t)return;if(window.ymmLocalAudio)window.ymmLocalAudio.decorate(t);
+  window.ymmDesktopWave?.refresh();
   if(typeof mobileHomeScene!=='undefined')mobileHomeScene?.refresh();
   refreshPlaybackProgress();
   var playerColorToken=++fullPlayerColorRequest;
@@ -4041,6 +4047,7 @@ async function likeTrack(t,on){if(!t)return false;const id=String(t.id);try{let 
   for(const key of apiReadCache.keys())if(/^\/api\/(library|likes)(\?|$)/.test(key))apiReadCache.delete(key);
   reflectLike();return true;}catch(e){toast('Не удалось синхронизировать лайк с Яндекс Музыкой');return false;}}
 function reflectLike(){
+  window.ymmDesktopWave?.refresh();
   if(typeof mobileHomeScene!=='undefined')mobileHomeScene?.refresh();
   var t=cur_track(),on=!!(t&&_likes.has(String(t.id)));
   document.querySelectorAll('#blike,#mblike,#fmlike,#fovlike').forEach(function(b){b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');setButtonIcon(b,on?'heartf':'heart');});
@@ -4101,7 +4108,7 @@ function attachAudio(a){
 if(desktopPlayer)$('bar').classList.toggle('desktop-bar',getSetting('desktopBarStyle')===1);
 attachAudio(audio);
 function fmtS(s){s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
-function setPP(p){if(typeof mobileHomeScene!=='undefined')mobileHomeScene?.refresh();const ic=p?svg('pause'):svg('play');$('bpp').innerHTML=ic;$('fpp').innerHTML=ic;$('mpp').innerHTML=ic;var fm=$('fmpp');if(fm)fm.innerHTML=p?svgBigPause():svgBigPlay();var playButton=$('fmplay');if(playButton)playButton.setAttribute('aria-label',p?'Пауза':'Воспроизвести');var full=$('full');if(full)full.classList.toggle('is-paused',!p);scheduleMobileAura(true);document.querySelectorAll('.qplaying').forEach(el=>el.classList.toggle('paused',!p));markPlaying();}
+function setPP(p){window.ymmDesktopWave?.refresh();if(typeof mobileHomeScene!=='undefined')mobileHomeScene?.refresh();const ic=p?svg('pause'):svg('play');$('bpp').innerHTML=ic;$('fpp').innerHTML=ic;$('mpp').innerHTML=ic;var fm=$('fmpp');if(fm)fm.innerHTML=p?svgBigPause():svgBigPlay();var playButton=$('fmplay');if(playButton)playButton.setAttribute('aria-label',p?'Пауза':'Воспроизвести');var full=$('full');if(full)full.classList.toggle('is-paused',!p);scheduleMobileAura(true);document.querySelectorAll('.qplaying').forEach(el=>el.classList.toggle('paused',!p));markPlaying();}
 function svgBigPause(){return '<svg viewBox="0 0 76 76" width="100%" height="100%" aria-hidden="true"><circle cx="38" cy="38" r="38" fill="currentColor"/><path d="M28 24h7v28h-7zm13 0h7v28h-7z" fill="#071c1a"/></svg>';}
 function svgBigPlay(){return '<svg viewBox="0 0 76 76" width="100%" height="100%"><circle cx="38" cy="38" r="38" fill="currentColor"/><path d="M30 22 C30 20.8 31.2 20.2 32.2 20.8 L53.5 35.8 C54.5 36.5 54.5 37.5 53.5 38.2 L32.2 53.2 C31.2 53.8 30 53.2 30 52 Z" fill="#141416"/></svg>';}
 setPP(false);
@@ -4129,6 +4136,7 @@ function startDesktopProgress(){
 function seekDuration(){const d=audio.duration;if(Number.isFinite(d)&&d>0)return d;const t=cur_track();return t&&t.durationMs?Number(t.durationMs)/1000:0;}
 function refreshPlaybackProgress(){
   if(desktopUiSleeping)return;
+  window.ymmDesktopWave?.progress();
   var d=seekDuration(),ct=Number.isFinite(audio.currentTime)?audio.currentTime:0,pc=d?Math.max(0,Math.min(100,ct/d*100)):0;
   if(seekInteraction&&d){ct=seekInteraction.fraction*d;pc=seekInteraction.fraction*100;}
   ['fill','ffill','mobileProgressFill'].forEach(function(id){var el=$(id);if(el)el.style.width=pc+'%';});
@@ -4192,6 +4200,7 @@ volumeControl.addEventListener('pointerenter',keepVolumeOpen);
 volumeControl.addEventListener('pointerleave',deferVolumeHide);
 let lastAudibleVolume=audio.volume||0.01;
 function applyVol(){
+  window.ymmDesktopWave?.progress();
   const level=audio.muted?0:Math.sqrt(audio.volume);
   const percent=Math.round(level*100);
   if(audio.volume>0)lastAudibleVolume=audio.volume;
