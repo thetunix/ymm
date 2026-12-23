@@ -1264,7 +1264,7 @@ function setUncensoredTracks(enabled){
   toast(on?'База треков без цензуры включена':'База треков без цензуры выключена');
 }
 function resetSettings(){
-  window.ymmDesktopWave?.choose(me?.uid,false);
+  window.ymmDesktopWave?.choose(me?.uid,false);window.ymmDesktopWave?.setVisual(me?.uid,'portrait');
   window.ymmMobileHomeLayout?.choose(localStorage,me?.uid,false);
   try{localStorage.removeItem(mobileHomeMotionKey());}catch(_){}
   Object.keys(SET_DEFAULTS).forEach(function(key){localStorage.removeItem(SET_PREFIX+key);localStorage.removeItem(key);});

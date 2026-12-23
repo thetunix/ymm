@@ -8,8 +8,19 @@
   function prefKey(uid){return /^\d{1,24}$/.test(String(uid||''))?'ymm.desktop-wave.v1.'+uid:'';}
   function enabled(uid){try{return !!prefKey(uid)&&localStorage.getItem(prefKey(uid))==='1';}catch(_){return false;}}
   function choose(uid,on){const k=prefKey(uid);if(!k)return false;try{if(on)localStorage.setItem(k,'1');else localStorage.removeItem(k);return true;}catch(_){return false;}}
-  function setting(uid){if(!eligible()||!prefKey(uid))return '';return '<label class="setting-row" data-setting-key="desktopWaveStage" data-search="главная колесо рекомендаций компьютер"><span class="setting-copy"><b>Новая «Моя волна» на компьютере</b><small>Колесо рекомендаций слева, трек и плеер справа. Обычная главная останется доступна.</small></span><input id="setDesktopWaveStage" type="checkbox" class="setting-toggle" '+(enabled(uid)?'checked':'')+'></label>';}
-  function bindSetting(c,uid){const b=c.querySelector('#setDesktopWaveStage');if(b)b.onchange=()=>{if(!choose(uid,b.checked)){b.checked=!b.checked;toast('Не удалось сохранить выбор');}};}
+  const visuals=Object.freeze({portrait:'Фото артиста',none:'Без фото артиста',cover:'Обложка вместо фото'});
+  function visualMode(uid){try{const m=localStorage.getItem(prefKey(uid)+'.visual');return Object.hasOwn(visuals,m)?m:'portrait';}catch(_){return 'portrait';}}
+  function setVisual(uid,m){const k=prefKey(uid);if(!k||!Object.hasOwn(visuals,m))return false;try{if(m==='portrait')localStorage.removeItem(k+'.visual');else localStorage.setItem(k+'.visual',m);return true;}catch(_){return false;}}
+  function setting(uid){
+    if(!eligible()||!prefKey(uid))return '';const on=enabled(uid),mode=visualMode(uid);
+    return '<label class="setting-row" data-setting-key="desktopWaveStage" data-search="главная колесо рекомендаций компьютер"><span class="setting-copy"><b>Новая «Моя волна» на компьютере</b><small>Колесо рекомендаций слева, трек и управление справа.</small></span><input id="setDesktopWaveStage" type="checkbox" class="setting-toggle" '+(on?'checked':'')+'></label>'+
+      '<label class="setting-row" data-setting-key="desktopWaveVisual" data-search="портрет фото артиста фон обложка волна компьютер"><span class="setting-copy"><b>Изображение в «Моей волне»</b><small>Что показывать над названием трека в новой настольной волне.</small></span><span class="setting-control"><select class="setting-select" id="setDesktopWaveVisual" '+(on?'':'disabled')+'>'+Object.entries(visuals).map(([v,n])=>'<option value="'+v+'" '+(v===mode?'selected':'')+'>'+n+'</option>').join('')+'</select></span></label>';
+  }
+  function bindSetting(c,uid){
+    const b=c.querySelector('#setDesktopWaveStage'),v=c.querySelector('#setDesktopWaveVisual');if(!b||!v)return;
+    b.onchange=()=>{if(!choose(uid,b.checked)){b.checked=!b.checked;toast('Не удалось сохранить выбор');}v.disabled=!b.checked;};
+    v.onchange=()=>{if(!setVisual(uid,v.value)){v.value=visualMode(uid);toast('Не удалось сохранить выбор');}};
+  }
   const drawings={
     play:'<path fill="currentColor" stroke="none" d="M7.1 4.1a1 1 0 0 1 1.5-.86l13 7.9a1 1 0 0 1 0 1.72l-13 7.9a1 1 0 0 1-1.5-.86z"/>',
     pause:'<g fill="currentColor" stroke="none"><rect x="5" y="3" width="5" height="18" rx="1"/><rect x="14" y="3" width="5" height="18" rx="1"/></g>',
@@ -35,15 +46,23 @@
   function stop(){if(active){active.dispose();active=null;}}
   function mount(c,uid){
     stop();let live=true,rows=[],rawStations=[],enriched=[],preview=null,choice=currentWaveChoice(),pending=0,artTicket=0,loading=false,error='',currentKey='',rowKey='',anim=0,lastPx=-1,lastCenter=-1,lastGain=-1,likedTrackInFlight=false;
-    const shutdown=new AbortController(),o={signal:shutdown.signal},portraits=new Map();
-    const scene=d.createElement('section');scene.className='desktop-wave-stage';scene.setAttribute('aria-label','Моя волна');
+    const visual=visualMode(uid),shutdown=new AbortController(),o={signal:shutdown.signal},portraits=new Map();
+    const scene=d.createElement('section');scene.className='desktop-wave-stage';scene.dataset.visual=visual;scene.setAttribute('aria-label','Моя волна');
     scene.innerHTML='<section class="dws-left" aria-label="Рекомендации моей волны"><div class="dws-wheel" tabindex="0" role="group" aria-label="Колесо рекомендаций. Используйте стрелки вверх и вниз"><div class="dws-tracklist"></div></div></section>'+
-      '<section class="dws-right" aria-label="Выбранная волна"><div class="dws-halo" aria-hidden="true"><i></i><i></i><i></i><canvas id="homeShader" aria-hidden="true"></canvas></div><div class="dws-stage-context">Моя волна</div>'+
-      '<div class="dws-hero"><div class="dws-stage-name"><strong>Моя волна</strong></div><img class="dws-portrait" alt="" hidden></div>'+
-      '<div class="dws-console"><button type="button" class="dws-cover" aria-label="Открыть полноэкранный плеер"><img alt=""></button><div class="dws-line"><div class="dws-gain"></div><div class="dws-time"><span class="dws-label"></span><span class="dws-explicit" role="img" aria-label="Ненормативная лексика" hidden></span><input class="dws-scrub" type="range" min="0" max="1000" step="1" value="0" aria-label="Позиция в треке"><small class="dws-clock" aria-hidden="true"></small></div></div><div class="dws-transport"></div></div>'+
+      '<section class="dws-right" aria-label="Выбранная волна"><div class="dws-wash" aria-hidden="true"><canvas class="dws-right-shader"></canvas></div><div class="dws-halo" aria-hidden="true"><i></i><i></i><i></i><canvas id="homeShader" aria-hidden="true"></canvas></div><div class="dws-stage-tag"><span class="dws-stage-context">Моя волна</span><button type="button" class="dws-reset" aria-label="Вернуться к привычной волне" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>'+
+      '<div class="dws-hero"><div class="dws-stage-name"><strong>Моя волна</strong></div><div class="dws-visual"><img class="dws-portrait" alt="" hidden></div></div>'+
+      '<div class="dws-console"><div class="dws-thumb-slot"><button type="button" class="dws-cover" aria-label="Открыть полноэкранный плеер"><img alt=""></button></div><div class="dws-line"><div class="dws-gain"></div><div class="dws-time"><span class="dws-label"></span><span class="dws-explicit" role="img" aria-label="Ненормативная лексика" hidden></span><input class="dws-scrub" type="range" min="0" max="1000" step="1" value="0" aria-label="Позиция в треке"><small class="dws-clock" aria-hidden="true"></small></div></div><div class="dws-transport"></div></div>'+
       '<div class="dws-bottom"><p class="dws-status" aria-live="polite"></p><button class="dws-retry" type="button" hidden>Повторить</button></div></section>';
     c.replaceChildren(scene);c.scrollTop=0;d.documentElement.classList.add('ymm-desktop-wave');scene.dataset.motion=String(!!getSetting('waveMotion'));
     const $s=s=>scene.querySelector(s),wheel=$s('.dws-wheel'),list=$s('.dws-tracklist'),label=$s('.dws-label'),cover=$s('.dws-cover'),coverIm=cover.firstElementChild,hero=$s('.dws-stage-name strong'),portrait=$s('.dws-portrait'),stationName=$s('.dws-stage-context'),status=$s('.dws-status'),retry=$s('.dws-retry'),scrub=$s('.dws-scrub'),clock=$s('.dws-clock'),time=$s('.dws-time'),mark=$s('.dws-explicit'),gain=$s('.dws-gain'),line=$s('.dws-line'),transport=$s('.dws-transport');
+    if(visual==='cover')$s('.dws-visual').append(cover); // One source, one visible artwork, same fullscreen entry.
+    const sideLight=w.ymmDesktopSideLight?.($s('.dws-right-shader'));
+    let pigment=[.26,.53,.69],lastPlaying=null;const reset=$s('.dws-reset');reset.onclick=()=>select(defaultWaveChoice(),true);
+    function tint(h,s=.53,l=.52){
+      pigment=homeVibeHsl2rgb(h,s,l);
+      const ink=v=>'rgb('+v.map(n=>Math.round(n*255)).join(',')+')';
+      scene.style.setProperty('--dws-pigment',ink(pigment));scene.style.setProperty('--dws-other',ink(homeVibeHsl2rgb((h+22)%360,Math.min(.85,s+.045),Math.min(.68,l+.13))));sideLight?.setTint(pigment);
+    }
     const mute=b('dws-button dws-volume','Выключить звук','vol'),dislike=b('dws-button dws-dislike','Не нравится','dislike'),like=b('dws-button dws-like','Нравится','heart'),menu=b('dws-button dws-menu','Меню трека','more'),prevBtn=b('dws-key dws-prev','Предыдущий трек','previous'),play=b('dws-play','Слушать','play'),nextBtn=b('dws-key dws-next','Следующий трек','next');
     const gainPop=d.createElement('div'),vol=d.createElement('input');gainPop.className='dws-gain-pop';vol.type='range';vol.min='0';vol.max='100';vol.step='1';vol.setAttribute('aria-label','Громкость');vol.setAttribute('aria-orientation','vertical');gainPop.append(vol);gain.append(mute,gainPop);line.insertBefore(dislike,time);line.append(like,menu);transport.append(prevBtn,play,nextBtn);mark.innerHTML=svgIcon('explicit');
     const isActive=()=>live&&scene.isConnected&&String(me?.uid||'')===String(uid),track=()=>cur_track()||preview?.items?.[0]||null;
@@ -103,7 +122,7 @@
     async function stations(){try{const result=_stationsCache||(await jget('/api/stations')).items||[];if(isActive()&&Array.isArray(result)){if(result.length)_stationsCache=result;rawStations=result;drawWheel();}}catch(_){/* The real wave can still supply artist rows. */}}
     function attemptArt(t,ticket,showPortrait){
       portrait.hidden=true;portrait.removeAttribute('src');scene.classList.remove('has-portrait');
-      if(!t||!showPortrait)return;
+      if(visual!=='portrait'||!t||!showPortrait)return;
       const candidates=[t.cutoutCover,t.artistList?.[0]?.cutoutCover],tried=new Set();let asked=false;
       const valid=()=>isActive()&&artTicket===ticket;
       function nextPortrait(){if(!valid())return;let p;while(candidates.length&&!p){const x=candidates.shift();if(typeof x==='string'&&x&&!tried.has(x)){tried.add(x);p=x;}}
@@ -116,8 +135,14 @@
       const title=showArtist?artist:(choice.name||'Моя волна');hero.textContent=title;hero.parentElement.dataset.long=String(title.length>18);
       const src=t&&fullCover(t),safe=src?plCoverUrl(src):'';cover.hidden=!t;
       if(t)setImage(coverIm,src||'/img/track-fallback.png',()=>{coverIm.onerror=null;coverIm.src='/img/track-fallback.png';});else coverIm.removeAttribute('src');
-      time.title=t?[artist,t.title].filter(Boolean).join(' — '):'';label.textContent=t?time.title:loading?'Подбираем музыку…':'Моя волна';mark.hidden=!t?.explicit||!getSetting('showExplicit');mark.innerHTML=svgIcon(getSetting('explicitStyle')===1?'explicit':'explicitE');
-      scene.style.removeProperty('--dws-pigment');scene.style.removeProperty('--dws-other');if(safe&&current&&getSetting('waveCoverColor'))artColor(safe,(col,ok,rgb)=>{if(!ok||!isActive()||id!==artTicket)return;const a=rgb||String(col).match(/\d+/g)?.map(Number);if(a?.length===3){const v=a.slice(0,3).map(n=>Math.max(0,Math.min(255,Number(n)||0)));scene.style.setProperty('--dws-pigment','rgb('+v.join(',')+')');scene.style.setProperty('--dws-other','rgb('+v.map((n,i)=>Math.round(n*.55+[76,61,126][i])).join(',')+')');}});
+      time.title=t?[artist,t.title].filter(Boolean).join(' — '):'';label.textContent=t?.title||(loading?'Подбираем музыку…':'Моя волна');mark.hidden=!t?.explicit||!getSetting('showExplicit');mark.innerHTML=svgIcon(getSetting('explicitStyle')===1?'explicit':'explicitE');
+      // Tint the secondary light even before WebGL starts. Neutral or absent artwork
+      // uses the real station hue, or a deterministic tone for this artist, never
+      // a universal purple backdrop. Stale cover callbacks cannot recolour a new track.
+      const hash=Array.from(artist||choice.name||'Волна').reduce((n,c)=>(n*31+c.codePointAt(0))>>>0,7);
+      const nativeTone=/^#[0-9a-f]{6}$/i.test(choice.color||'')?homeVibeColorHsl(choice.color):null;
+      if(nativeTone)tint(nativeTone.h,Math.min(.8,nativeTone.s/100),.48);else tint(hash%360,.33,.46);
+      if(safe&&getSetting('waveCoverColor'))artColor(safe,(col,ok,rgb)=>{if(!ok||!isActive()||id!==artTicket)return;const hsl=homeVibeColorHsl(rgb?'rgb('+rgb.join(',')+')':col);const saturation=Math.min(.79,hsl.s/100),lightness=.38+Math.min(1,hsl.l/100)*.18;if(saturation<.12)tint(nativeTone?.h??215,nativeTone?Math.min(.34,nativeTone.s/100):.095,lightness);else tint(hsl.h,saturation,lightness);});
       if(t&&cur_track())updateHomeShaderColor(t);attemptArt(t,id,showArtist);
     }
     function symbol(btn,s,label){if(btn.dataset.icon!==s){btn.dataset.icon=s;btn.innerHTML=svgIcon(s);}btn.setAttribute('aria-label',label);btn.title=label;}
@@ -128,7 +153,7 @@
     }
     function refresh(){
       if(!isActive())return;const t=track(),current=cur_track(),same=!!(t&&current&&String(t.id)===String(current.id)),playing=same&&!audio.paused&&!audio.ended,key=[t?.id,t?.title,t?.artist,t&&fullCover(t),t?.cutoutCover,t?.artistList?.[0]?.cutoutCover,!!t?.explicit,!!current,choice.id,loading&&!t].join('|');
-      if(key!==currentKey){currentKey=key;paintCover(t);}stationName.textContent=choice.name||'Моя волна';symbol(play,playing?'pause':'play',playing?'Пауза':'Слушать');scene.dataset.playing=String(playing);const on=!!t&&_likes.has(String(t.id));like.setAttribute('aria-pressed',String(on));like.setAttribute('aria-label',on?'Убрать из «Мне нравится»':'Нравится');like.title=like.getAttribute('aria-label');like.disabled=!t||likedTrackInFlight;dislike.disabled=menu.disabled=!t;prevBtn.disabled=nextBtn.disabled=!current||loading;cover.disabled=!current&&!preview?.items?.length;
+      if(key!==currentKey){currentKey=key;paintCover(t);}stationName.textContent=choice.id==='user:onyourwave'&&current?.album?current.album:(choice.name||'Моя волна');reset.hidden=choice.id==='user:onyourwave';symbol(play,playing?'pause':'play',playing?'Пауза':'Слушать');scene.dataset.playing=String(playing);if(lastPlaying!==playing){lastPlaying=playing;sideLight?.setPlaying(playing);}const on=!!t&&_likes.has(String(t.id));like.setAttribute('aria-pressed',String(on));like.setAttribute('aria-label',on?'Убрать из «Мне нравится»':'Нравится');like.title=like.getAttribute('aria-label');like.disabled=!t||likedTrackInFlight;dislike.disabled=menu.disabled=!t;prevBtn.disabled=nextBtn.disabled=!current||loading;cover.disabled=!current&&!preview?.items?.length;
       const message=error||(!t&&loading?'Подбираем музыку…':'');if(status.textContent!==message)status.textContent=message;retry.hidden=!error;progress();
     }
     play.onclick=()=>{if(cur_track())togglePlay();else if(preview?.items?.length)begin(preview,choice);else if(loading)armed=true;else select(choice,true);refresh();};
@@ -141,12 +166,12 @@
     scrub.oninput=()=>{if(cur_track()&&seekDuration()){audio.currentTime=+scrub.value/1000*seekDuration();refreshPlaybackProgress();}};scrub.onkeydown=e=>{const dur=seekDuration();if(!cur_track()||!dur||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key))return;e.preventDefault();e.stopPropagation();const pos=e.key==='Home'?0:e.key==='End'?dur:(audio.currentTime||0)+(['ArrowLeft','ArrowDown'].includes(e.key)?-5:5);audio.currentTime=Math.max(0,Math.min(dur,pos));refreshPlaybackProgress();};
     retry.onclick=()=>{stations();select(choice,false);};
     const observer=new ResizeObserver(measure);observer.observe(list);
-    active={refresh,progress,dispose(){live=false;pending++;artTicket++;if(scene.querySelector('#homeShader')===homeShaderCanvas)stopHomeShader();shutdown.abort();size.disconnect();observer.disconnect();cancelAnimationFrame(anim);d.documentElement.classList.remove('ymm-desktop-wave');portraits.clear();}};
-    function syncShader(){if(!isActive())return;if(reduced.matches||!getSetting('waveMotion')||d.hidden){stopHomeShader();scene.classList.remove('dws-live-shader');return;}const canvas=scene.querySelector('#homeShader');startHomeShader().then(()=>{if(!isActive()||canvas!==homeShaderCanvas||!homeShaderGL)return;homeShaderGL.setPlaying(!!cur_track()&&!audio.paused);if(cur_track())updateHomeShaderColor(cur_track());scene.classList.add('dws-live-shader');});}
+    active={refresh,progress,dispose(){live=false;pending++;artTicket++;if(scene.querySelector('#homeShader')===homeShaderCanvas)stopHomeShader();sideLight?.destroy();shutdown.abort();size.disconnect();observer.disconnect();cancelAnimationFrame(anim);d.documentElement.classList.remove('ymm-desktop-wave');portraits.clear();}};
+    function syncShader(){if(!isActive())return;const moving=!!getSetting('waveMotion')&&!reduced.matches&&!d.hidden;sideLight?.setMotion(moving,!!getSetting('waveLite'));scene.dataset.still=String(!moving);if(reduced.matches||!getSetting('waveMotion')||d.hidden){stopHomeShader();scene.classList.remove('dws-live-shader');return;}const canvas=scene.querySelector('#homeShader');startHomeShader().then(()=>{if(!isActive()||canvas!==homeShaderCanvas||!homeShaderGL)return;homeShaderGL.setPlaying(!!cur_track()&&!audio.paused);if(cur_track())updateHomeShaderColor(cur_track());scene.classList.add('dws-live-shader');});}
     reduced.addEventListener('change',syncShader,o);d.addEventListener('visibilitychange',syncShader,o);
     drawWheel();refresh();stations();select(choice,false);syncShader();return true;
   }
   desktop.addEventListener('change',()=>{if(typeof me!=='undefined'&&me?.uid&&enabled(me.uid)&&d.getElementById('main')?.classList.contains('home-mode'))showHome();});
-  w.ymmDesktopWave=Object.freeze({eligible,enabled,choose,setting,bindSetting,stop,mount,refresh:()=>active?.refresh(),progress:()=>active?.progress()});
+  w.ymmDesktopWave=Object.freeze({eligible,enabled,choose,setVisual,setting,bindSetting,stop,mount,refresh:()=>active?.refresh(),progress:()=>active?.progress()});
 })(window,document);
 

@@ -35,6 +35,52 @@ async function basic(b){
  await setOpt(pg,false);await pg.locator('.home-quicks').waitFor();await pg.reload();await pg.locator('.home-quicks').waitFor();a.equal(await pg.locator('.desktop-wave-stage').count(),0);a.deepEqual(h.errors,[]);
  }finally{await ctx.close();}
 }
+// A hidden #bar alone is not enough: the old grid row can still reserve 78 px.
+async function visualModes(b){
+ const {ctx,pg,errors}=await setup(b,'desktop');try{
+   // WebKit requests independent byte ranges. Preserve their offsets and lengths;
+   // a 200 full-file response to every seek can make GStreamer recover/advance.
+   const sample=fs.readFileSync(path.join(__dirname,'../public/silence.mp3'));
+   await pg.route('**/api/stream/**',async r=>{
+     const range=r.request().headers().range,m=range&&range.match(/^bytes=(\d+)-(\d*)$/);
+     let start=m?Number(m[1]):0,end=m&&m[2]?Math.min(Number(m[2]),sample.length-1):sample.length-1;
+     if(start>end)return r.fulfill({status:416,headers:{'Content-Range':'bytes */'+sample.length}});
+     const headers={'Content-Type':'audio/mpeg','Accept-Ranges':'bytes','Content-Length':String(end-start+1)};
+     if(m)headers['Content-Range']='bytes '+start+'-'+end+'/'+sample.length;
+     return r.fulfill({status:m?206:200,headers,body:sample.subarray(start,end+1)});
+   });
+   await pg.goto('https://ymm.test/');const bar=pg.locator('#bar'),home=pg.locator('#side [data-v=home]'),settings=pg.locator('#side [data-v=settings]');
+   await pg.locator('.home-quicks').waitFor();a.ok(await bar.isVisible());
+   await settings.click();const toggle=pg.locator('#setDesktopWaveStage'),select=pg.locator('#setDesktopWaveVisual');
+   a.equal(await select.inputValue(),'portrait');a.ok(await select.isDisabled());
+   await toggle.check();await home.click();await pg.locator('.dws-play').click();await pg.locator('.has-portrait .dws-portrait').waitFor();
+   await pg.waitForFunction(()=>!audio.paused && audio.currentTime>.25);
+   await pg.locator('.dws-play[aria-label="Пауза"]').click();await pg.waitForFunction(()=>audio.paused);
+   const id=await pg.evaluate(()=>cur_track().id);
+   for(const v of ['none','cover','portrait']){
+     await settings.click();await pg.locator('#settingsPage').waitFor();a.ok(await bar.isVisible(),'mini-player was not restored on Settings');
+     await select.selectOption(v);await home.click();await pg.locator('.desktop-wave-stage[data-visual="'+v+'"]').waitFor();await pg.locator('.dws-line').waitFor();
+     a.equal(await pg.evaluate(()=>cur_track().id),id);a.ok(!await bar.isVisible(),'duplicate bar must be absent');
+     const geom=await pg.evaluate(()=>{const q=s=>document.querySelector(s),box=s=>q(s).getBoundingClientRect(),main=box('#main'),side=box('#side'),stage=box('.desktop-wave-stage'),right=box('.dws-right'),title=box('.dws-stage-name'),cover=box('.dws-cover'),tag=box('.dws-stage-tag'),line=box('.dws-line'),transport=box('.dws-transport');return{gap:Math.abs(main.bottom-side.bottom),stageGap:Math.abs(main.bottom-stage.bottom),width:right.width,stageHeight:stage.height,heroOrder:title.top>=tag.bottom-2&&title.bottom<line.top,playInside:transport.bottom<stage.bottom-2,coverPx:cover.height,lineTop:line.top,artBottom:cover.bottom};});
+     a.ok(geom.gap<2&&geom.stageGap<3&&geom.heroOrder&&geom.playInside,JSON.stringify(geom));
+     a.equal(await pg.locator('.dws-cover:visible').count(),1);
+     if(v==='portrait'){await pg.locator('.has-portrait .dws-portrait').waitFor();a.ok(geom.coverPx<geom.stageHeight*.14);}
+     else {a.ok(!(await pg.locator('.dws-portrait').isVisible()));a.equal(await pg.locator('.dws-portrait').getAttribute('src'),null);}
+     if(v==='cover'){
+       a.ok(geom.coverPx>geom.stageHeight*.29&&geom.artBottom<geom.lineTop,JSON.stringify(geom));a.equal(await pg.locator('.dws-thumb-slot img').count(),0);
+       await pg.locator('.dws-cover').click();await pg.locator('#full.on').waitFor();await pg.evaluate(()=>closeFull());await pg.locator('#full.on').waitFor({state:'hidden'});
+     }
+     await pg.locator('#side [data-v=search]').click();await pg.locator('.search-page').waitFor();a.ok(await bar.isVisible(),'mini-player was not restored on Search');
+     await home.click();await pg.locator('.desktop-wave-stage[data-visual="'+v+'"]').waitFor();
+   }
+   await pg.reload();await pg.locator('.desktop-wave-stage[data-visual=portrait]').waitFor();await settings.click();await select.selectOption('cover');await home.click();await pg.reload();await pg.locator('.desktop-wave-stage[data-visual=cover]').waitFor();
+   // If the desktop width guard flips, never leak the class or hide the legacy footer.
+   await pg.setViewportSize({width:830,height:680});await pg.locator('.home-quicks').waitFor();a.ok(await bar.isVisible());
+   await pg.setViewportSize({width:1400,height:900});await pg.locator('.desktop-wave-stage[data-visual=cover]').waitFor();
+   await settings.click();await toggle.uncheck();await home.click();await pg.locator('.home-quicks').waitFor();a.ok(await bar.isVisible());
+   a.deepEqual(errors,[]);
+ }finally{await ctx.close();}
+}
 async function edge(b){
  const h=await setup(b,'desktop'),{pg,ctx}=h;try{h.offline=true;await pg.addInitScript(()=>localStorage.setItem('ymm.desktop-wave.v1.12','1'));await pg.goto('https://ymm.test/');await pg.locator('.dws-retry').waitFor();a.match(await pg.locator('.dws-status').innerText(),/Не удалось/);h.offline=false;await pg.locator('.dws-retry').click();await pg.locator('.dws-label:has-text("Берег")').waitFor();
  await pg.locator('#side [data-v=search]').click();await pg.locator('.search-page').waitFor();a.equal(await pg.locator('html').evaluate(x=>x.classList.contains('ymm-desktop-wave')),false);
@@ -42,4 +88,4 @@ async function edge(b){
  }finally{await ctx.close();}
  const m=await setup(b,'iphone');try{await m.pg.addInitScript(()=>localStorage.setItem('ymm.desktop-wave.v1.12','1'));await m.pg.goto('https://ymm.test/');await m.pg.locator('.home-quicks').waitFor();a.equal(await m.pg.locator('.desktop-wave-stage').count(),0);await m.pg.locator('#nav [data-v=settings]').click();a.equal(await m.pg.locator('#setDesktopWaveStage').count(),0);}finally{await m.ctx.close();}
 }
-(async()=>{const engine=process.env.YMM_TEST_ENGINE||'chromium',executablePath=engine==='webkit'?process.env.YMM_WEBKIT:process.env.YMM_CHROMIUM;const b=await pw[engine].launch(executablePath?{executablePath}:{});try{await basic(b);await edge(b);console.log('PASS desktop wave: opt-in + persistence + mobile guard, actual station/queue/transport, SVG, seek, volume, art, reduced motion, offline/retry, resize, light/dark/acrylic');}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{const engine=process.env.YMM_TEST_ENGINE||'chromium',executablePath=engine==='webkit'?process.env.YMM_WEBKIT:process.env.YMM_CHROMIUM;const b=await pw[engine].launch(executablePath?{executablePath}:{});try{await basic(b);await visualModes(b);await edge(b);console.log('PASS desktop wave: opt-in + persistence + mobile guard, actual station/queue/transport, SVG, seek, volume, art, reduced motion, offline/retry, resize, light/dark/acrylic');}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

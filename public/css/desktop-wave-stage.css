@@ -2,7 +2,11 @@
    full-screen player should ever inherit its layout or palette. */
 @media (min-width:900px){
   html.ymm-desktop-wave #main.home-mode #content{height:100%;min-height:0;padding:0!important;overflow:hidden;background:transparent}
-  html.ymm-desktop-wave #main.home-mode #top{display:none}
+  html.ymm-desktop-wave #main.home-mode #top,html.ymm-desktop-wave #bar{display:none!important}
+  /* Remove the space as well as the bar. #side's old two-row span otherwise
+     creates an implicit second grid row even with a hidden #bar. */
+  html.ymm-desktop-wave body{grid-template-rows:minmax(0,1fr)!important}
+  html.ymm-desktop-wave #side,html.ymm-desktop-wave #main{grid-row:1!important}
   .desktop-wave-stage{
     --paper:#030304;--ink:#f6f6f7;--secondary:rgba(255,255,255,.62);--round:rgba(255,255,255,.10);--round-hover:rgba(255,255,255,.18);--yellow:#ffff00;
     width:100%;height:100%;min-height:240px;container-type:size;display:grid;grid-template-columns:40% minmax(0,1fr);overflow:hidden;isolation:isolate;
@@ -33,67 +37,84 @@
   .dws-station-copy{display:grid;gap:4px;min-width:0}
   .dws-station-copy strong{font:650 clamp(14px,1.5cqh,21px)/1.16 var(--font-text);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .dws-station-copy small{color:var(--secondary);font-size:clamp(11px,1.12cqh,16px);font-weight:600}
-  .dws-right{isolation:isolate;display:grid;justify-items:center;overflow:hidden;--dws-pigment:#ffda00;--dws-other:#bf007b}
-  .dws-stage-context{position:absolute;top:5.2%;max-width:84%;font-weight:700;font-size:clamp(14px,1.68cqh,21px);line-height:1.08;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:center;z-index:2}
-  .dws-hero{position:absolute;top:9%;height:46.5%;inset-inline:2%;display:grid;place-items:center;isolation:isolate}
-  .dws-stage-name{position:relative;z-index:1;max-width:98%;text-align:center;display:grid;place-items:center;min-width:0;width:100%;color:#fff;text-shadow:none}
-  .dws-stage-name strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-width:94%;font:700 clamp(38px,min(7.6cqh,5.3cqw),110px)/1.02 var(--font-headline),var(--font-text),sans-serif;letter-spacing:-.043em;overflow-wrap:anywhere}
-  .dws-stage-name[data-long=true] strong{font-size:clamp(32px,min(6.6cqh,4.4cqw),86px)}
-  .dws-portrait{position:absolute;z-index:0;inset:0;margin:auto;display:block;width:100%;height:106%;object-fit:contain;object-position:center bottom;pointer-events:none;mask-image:linear-gradient(to bottom,#000 76%,transparent);}
-  .has-portrait .dws-stage-name{align-self:end;margin-bottom:1%;text-shadow:0 2px 22px #0009}
-  .has-portrait .dws-stage-name strong{font-size:clamp(25px,min(5cqh,4cqw),64px)}
-  .dws-halo{position:absolute;z-index:-1;top:2%;height:72%;inset-inline:-3%;pointer-events:none;isolation:isolate;opacity:.92;overflow:hidden;mask-image:radial-gradient(ellipse at 50% 51%,#000 34%,rgba(0,0,0,.92) 49%,transparent 73%)}
+  .dws-right{isolation:isolate;display:grid;justify-items:center;overflow:hidden;color:#f8f8fb;--dws-pigment:#407f9c;--dws-other:#88a5bc;--stage-glass:rgba(255,255,255,.115);--stage-quiet:rgba(255,255,255,.78)}
+  .dws-wash,.dws-halo{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+  .dws-wash{z-index:-3;background:
+    radial-gradient(ellipse at 82% 28%,color-mix(in srgb,var(--dws-other) 69%,transparent),transparent 64%),
+    radial-gradient(ellipse at 54% 60%,color-mix(in srgb,var(--dws-pigment) 64%,#080913),transparent 66%),
+    linear-gradient(153deg,#0b0a15 5%,color-mix(in srgb,var(--dws-pigment) 48%,#101019) 63%,color-mix(in srgb,var(--dws-pigment) 65%,#0a0a13));
+    mask-image:linear-gradient(90deg,transparent 0%,#000 26%)}
+  .dws-right-shader{display:block;width:100%;height:100%;opacity:0}
+  .dws-wash.has-light .dws-right-shader{opacity:1}
+  .dws-halo{z-index:-2;isolation:isolate;inset:-9% 9% -3% -22%;opacity:.74;
+    mask-image:radial-gradient(ellipse at 59% 43%,#000 13%,rgba(0,0,0,.79) 37%,transparent 72%)}
   .dws-halo i{display:block;position:absolute;left:25%;top:20%;width:48%;height:58%;border-radius:52% 43% 51% 38%;background:var(--dws-pigment);filter:blur(clamp(16px,2.1cqw,52px));transform:rotate(-19deg);animation:dws-drift 16s ease-in-out infinite alternate}
-  .dws-halo i:first-child{background:var(--dws-other);width:43%;height:48%;left:17%;top:20%;transform:rotate(21deg);animation-delay:-6s}
-  .dws-halo i:last-child{width:45%;height:47%;left:37%;top:31%;opacity:.74;transform:rotate(27deg);animation-delay:-11s}
-  .dws-halo #homeShader{z-index:0;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
-  .dws-live-shader .dws-halo #homeShader{opacity:1}.dws-live-shader .dws-halo i{display:none}
+  .dws-halo i:first-child{background:var(--dws-other);width:43%;height:48%;left:17%;top:17%;transform:rotate(21deg);animation-delay:-6s}
+  .dws-halo i:nth-child(3){width:45%;height:47%;left:37%;top:31%;opacity:.74;transform:rotate(27deg);animation-delay:-11s}
+  .dws-halo #homeShader{position:absolute;z-index:0;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
+  .dws-live-shader .dws-halo #homeShader{opacity:.83}.dws-live-shader .dws-halo i{display:none}
+  .dws-stage-tag{position:absolute;z-index:4;top:3.9%;left:50%;transform:translateX(-50%);max-width:84%;display:inline-flex;align-items:center;gap:.45em;padding:.6em 1em;color:var(--yellow);background:rgba(16,14,24,.35);border-radius:2em;font:720 clamp(12px,1.58cqh,20px)/1.08 var(--font-text),sans-serif}
+  .dws-stage-context{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .dws-reset{width:1.55em;height:1.55em;display:grid;place-items:center;flex:none;color:#181821;background:var(--yellow);border-radius:50%;padding:.28em}
+  .dws-reset svg{width:100%;height:100%}
+  .dws-hero{position:absolute;top:10.45%;bottom:32.7%;inset-inline:1.5%;display:grid;grid-template-rows:auto minmax(0,1fr);justify-items:center;width:auto;z-index:1}
+  .dws-stage-name{position:relative;z-index:2;max-width:97%;text-align:center;min-width:0;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.19)}
+  .dws-stage-name strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:700 clamp(32px,min(5.45cqh,5.1cqw),86px)/1.02 var(--font-headline),var(--font-text),sans-serif;letter-spacing:-.043em;overflow-wrap:anywhere}
+  .dws-stage-name[data-long=true] strong{font-size:clamp(24px,min(3.9cqh,3.8cqw),62px)}
+  .dws-visual{position:relative;align-self:stretch;width:100%;min-height:0;display:grid;place-items:center}
+  .dws-portrait{position:absolute;z-index:0;left:50%;top:-4.3%;transform:translateX(-50%);width:104%;height:110%;object-fit:contain;object-position:center bottom;pointer-events:none;mask-image:linear-gradient(to bottom,#000 73%,rgba(0,0,0,.85) 83%,transparent 99%)}
+  .desktop-wave-stage[data-visual=cover] .dws-visual{padding:clamp(12px,2.4cqh,34px) 2% clamp(4px,1.5cqh,25px)}
+  .desktop-wave-stage[data-visual=cover] .dws-visual .dws-cover{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);height:min(88%,41cqh,39cqw);width:auto;aspect-ratio:1;border-radius:clamp(8px,1.45cqh,20px);box-shadow:0 10px 40px #07081166}
+  .desktop-wave-stage[data-visual=cover] .dws-visual .dws-cover:hover{transform:translate(-50%,-50%) scale(1.015)}
   @keyframes dws-drift{0%{translate:-2% -2%;scale:1 .98;rotate:-5deg}100%{translate:3% 3%;scale:1.08 1.05;rotate:7deg}}
   .dws-pulse .dws-halo{animation:dws-surge .65s ease-out}
   @keyframes dws-surge{0%{transform:scale(.94);opacity:.80}45%{transform:scale(1.10);opacity:1}100%{transform:scale(1);opacity:.92}}
-  .desktop-wave-stage[data-motion=false] .dws-halo i{animation:none}
-  .dws-console{--ctl:clamp(34px,4.83cqh,60px);--gap:clamp(4px,.37cqh,7px);position:absolute;top:55.6%;inset-inline:4%;display:flex;align-items:center;flex-direction:column;z-index:3;pointer-events:none}
+  .desktop-wave-stage:is([data-motion=false],[data-still=true]) .dws-halo i{animation:none}
+  .dws-console{--ctl:clamp(34px,4.83cqh,60px);--gap:clamp(4px,.37cqh,7px);position:absolute;top:55.3%;inset-inline:4%;display:flex;align-items:center;flex-direction:column;z-index:3;pointer-events:none}
   .dws-console>*{pointer-events:auto}
+  .dws-thumb-slot{height:clamp(48px,9.55cqh,120px);display:grid;place-items:center;pointer-events:none}.dws-thumb-slot>*{pointer-events:auto}
   .dws-cover{width:clamp(48px,9.55cqh,120px);height:clamp(48px,9.55cqh,120px);padding:0;border-radius:14%;background:var(--round);box-shadow:0 2px 18px #0004;transition:transform .18s ease, box-shadow .18s ease}
   .dws-cover img{border-radius:inherit;display:block;width:100%;height:100%;object-fit:cover}
   .dws-cover:hover{transform:scale(1.045);box-shadow:0 5px 25px #0007}
   .dws-line{display:flex;width:min(100%,77cqh);align-items:center;justify-content:center;gap:var(--gap);margin-top:clamp(9px,1.6cqh,21px);min-width:0}
   .dws-button,.dws-key,.dws-play{display:grid;place-items:center;flex:none;color:var(--ink);border-radius:50%;padding:0}
-  .dws-button{width:var(--ctl);height:var(--ctl);background:var(--round);color:var(--secondary)}
+  .dws-button{width:var(--ctl);height:var(--ctl);background:var(--stage-glass);color:var(--stage-quiet)}
   .dws-button svg,.dws-key svg{width:46%;height:46%;pointer-events:none}
-  .dws-button:hover,.dws-key:hover{color:var(--ink);background:var(--round-hover)}
+  .dws-button:hover,.dws-key:hover{color:#fff;background:rgba(255,255,255,.19)}
   .dws-button:disabled,.dws-key:disabled,.dws-cover:disabled{opacity:.42;cursor:default}
   .dws-like[aria-pressed=true]{color:#ff405a}.dws-like[aria-pressed=true] svg{fill:currentColor}
-  .dws-time{position:relative;isolation:isolate;min-width:0;flex:1;display:flex;align-items:center;justify-content:center;gap:.45em;height:clamp(40px,6.41cqh,80px);background:var(--round);border-radius:100px;padding-inline:clamp(11px,1vw,22px);font-size:clamp(13px,1.65cqh,21px);font-weight:700}
+  .dws-time{position:relative;isolation:isolate;min-width:0;flex:1;display:flex;align-items:center;justify-content:center;gap:.45em;height:clamp(40px,6.41cqh,80px);background:var(--stage-glass);color:#fff;backdrop-filter:blur(14px);border-radius:100px;padding-inline:clamp(11px,1vw,22px);font-size:clamp(13px,1.65cqh,21px);font-weight:700}
   .dws-time:before{content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;background:linear-gradient(to right,rgba(255,255,255,.18) var(--played,0%),transparent var(--played,0%))}
+  .dws-time:has(.dws-explicit:not([hidden])){padding-inline:clamp(30px,3.5cqh,48px)}
   .dws-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
-  .dws-explicit{display:grid;width:1em;height:1em;flex:none;place-items:center}.dws-explicit svg{width:100%;height:100%}
+  .dws-explicit{position:absolute;right:clamp(10px,1.6cqh,20px);display:grid;width:1em;height:1em;flex:none;place-items:center}.dws-explicit svg{width:100%;height:100%}
   .dws-scrub{position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;opacity:0;cursor:pointer}
   .dws-time:focus-within{outline:2px solid var(--ink);outline-offset:2px}
   .dws-clock{position:absolute;bottom:calc(100% + 5px);left:.5rem;pointer-events:none;background:#19191d;color:#fff;padding:3px 7px;border-radius:6px;opacity:0;font:600 11px/1.2 var(--font-text)}
   .dws-time:hover .dws-clock,.dws-time:focus-within .dws-clock{opacity:1}
   .dws-transport{display:flex;align-items:center;justify-content:center;gap:clamp(13px,1.7cqh,26px);margin-top:clamp(10px,1.9cqh,25px)}
   .dws-play{width:clamp(45px,6.4cqh,80px);height:clamp(45px,6.4cqh,80px);background:var(--yellow);color:#050504;transition:transform .15s ease}
+  .desktop-wave-stage[data-playing=true] .dws-play{background:rgba(255,255,255,.24);color:#fff}
   .dws-play svg{width:48%;height:48%}.dws-play:hover{transform:scale(1.055)}.dws-play:active{transform:scale(.97)}
-  .dws-key{width:var(--ctl);height:var(--ctl);color:var(--secondary)}
+  .dws-key{width:var(--ctl);height:var(--ctl);color:var(--stage-quiet)}
   .dws-key svg{width:52%;height:52%}
   .dws-gain{position:relative;flex:none}
   .dws-gain-pop{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding:9px 10px 12px;border-radius:18px;background:#1a1b20;opacity:0;visibility:hidden;transition:opacity .15s ease,visibility 0s .2s}
   .dws-gain:hover .dws-gain-pop,.dws-gain:focus-within .dws-gain-pop{opacity:1;visibility:visible;transition-delay:0s}
   .dws-gain-pop input{writing-mode:vertical-lr;direction:rtl;width:14px;height:100px;accent-color:#ffff00;margin:0}
-  .dws-bottom{position:absolute;inset-inline:5%;top:83%;min-height:28px;text-align:center;color:var(--secondary)}
+  .dws-bottom{position:absolute;inset-inline:5%;top:83%;min-height:28px;text-align:center;color:var(--stage-quiet)}
   .dws-status{font-size:clamp(12px,1.35cqh,16px);margin:0}.dws-retry{font:600 14px var(--font-text);color:var(--ink);background:var(--round);border-radius:16px;padding:7px 14px;margin-top:8px}
   html.ymm-electron:is(.ymm-acrylic-mode,.ymm-mica-mode) .desktop-wave-stage{--paper:rgba(7,7,10,.55)}
   html.ymm-electron.ymm-full-translucent:is(.ymm-acrylic-mode,.ymm-mica-mode) .desktop-wave-stage{--paper:transparent}
   @media(prefers-color-scheme:light){
     .desktop-wave-stage{--paper:#f5f3f0;--ink:#18181c;--secondary:rgba(20,19,25,.75);--round:rgba(40,34,48,.09);--round-hover:rgba(40,34,48,.16)}
     .dws-station:is([data-kind=action],[data-kind=return]){color:#645100}
-    .dws-halo{opacity:.74}.dws-stage-name:not(.has-portrait *){color:#22212a;text-shadow:0 2px 18px #fff8}
+    .dws-halo{opacity:.68}.dws-right{background:linear-gradient(to right,transparent,#26252f 23%);--stage-glass:rgba(240,239,250,.16)}
     html.ymm-electron:is(.ymm-acrylic-mode,.ymm-mica-mode) .desktop-wave-stage{--paper:rgba(242,240,238,.74)}
     html.ymm-electron.ymm-full-translucent:is(.ymm-acrylic-mode,.ymm-mica-mode) .desktop-wave-stage{--paper:rgba(244,242,239,.58)}
   }
   @media(max-width:1150px){.dws-tracklist{padding-inline-start:4cqw}.desktop-wave-stage{grid-template-columns:36% minmax(0,1fr)}.dws-console{inset-inline:2.5%}.dws-station-copy strong{font-size:14px}}
-  @media(max-height:620px){.dws-console{top:51%}.dws-cover{width:44px;height:44px}.dws-hero{height:40%}.dws-bottom{top:auto;bottom:2%}.dws-transport{margin-top:7px}}
+  @media(max-height:620px){.dws-console{top:54%}.dws-cover,.dws-thumb-slot{height:44px}.dws-thumb-slot .dws-cover{width:44px}.dws-stage-tag{top:2.5%}.dws-hero{top:11.5%;bottom:34%}.dws-bottom{top:auto;bottom:2%}.dws-transport{margin-top:7px}}
   @media(prefers-reduced-motion:reduce){.desktop-wave-stage *,.desktop-wave-stage *:before{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 }
 
