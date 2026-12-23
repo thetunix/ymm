@@ -1,0 +1,30 @@
+name: Set up pinned XcodeGen
+description: Use the official prebuilt macOS tool and its matching presets
+runs:
+  using: composite
+  steps:
+    - name: Download and verify XcodeGen 2.49.1
+      shell: bash
+      env:
+        XCODEGEN_VERSION: "2.49.1"
+        XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+      run: |
+        set -euo pipefail
+        root="$(mktemp -d "$RUNNER_TEMP/ymm-xcodegen.XXXXXX")"
+        cd "$root"
+        curl --fail --silent --show-error --location --retry 3 \
+          --connect-timeout 15 --max-time 120 --proto '=https' --proto-redir '=https' \
+          "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip" \
+          --output xcodegen.zip
+        printf '%s  xcodegen.zip\n' "$XCODEGEN_SHA256" | shasum -a 256 -c -
+        unzip -q xcodegen.zip
+        # The binary looks for defaults relative to its own ../share directory.
+        bin="$root/xcodegen/bin"
+        presets="$root/xcodegen/share/xcodegen/SettingPresets"
+        test -x "$bin/xcodegen"
+        test -s "$presets/base.yml"
+        test -s "$presets/Platforms/iOS.yml"
+        reported="$("$bin/xcodegen" --version)"
+        printf '%s\n' "$reported"
+        test "$(printf '%s\n' "$reported" | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+')" = "$XCODEGEN_VERSION"
+        printf '%s\n' "$bin" >> "$GITHUB_PATH"
