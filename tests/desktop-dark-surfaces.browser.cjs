@@ -111,13 +111,14 @@ async function checkDesktop(browser, width) {
     const glass = await fixture(browser, 1280, 1);
     await glass.locator('#side .side-liked').click();
     await glass.waitForSelector('.liked-cover');
-    assert.equal((await layout(glass, '.liked-hero')).topPosition, 'relative', 'acrylic layout unchanged');
+    assert.equal((await layout(glass, '.liked-hero')).topPosition, 'absolute', 'acrylic hero extends beneath navigation');
     await glass.close();
     const mobile = await fixture(browser, 390, 0);
     await mobile.evaluate(() => go('liked'));
     await mobile.waitForSelector('.liked-toolbar');
     assert.equal(await mobile.locator('#top').evaluate(el => getComputedStyle(el).display), 'none');
     await mobile.close();
+    await require('./desktop-acrylic-nav.browser.cjs').run(browser);
     console.log('Desktop dark surface layout passed, including album, playlist, scroll, acrylic and mobile controls.');
   } finally { await browser.close(); }
 })().catch(err => {console.error(err); process.exitCode = 1;});

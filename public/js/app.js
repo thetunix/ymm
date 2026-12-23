@@ -3682,6 +3682,15 @@ function updateNow(){const t=cur_track();if(!t)return;if(window.ymmLocalAudio)wi
   {const artistId=currentArtistId(t);[$('fa')].forEach(function(el){if(!el)return;el.classList.toggle('is-disabled',!artistId);el.setAttribute('aria-disabled',artistId?'false':'true');el.title=artistId?'Открыть страницу артиста':'Страница артиста недоступна';});}
   updateFullArtistAvatar(t);
   $('fullbg').style.backgroundImage=_fcv?'url('+_fcv+')':'none';
+  // An inherited skin for the settings preview / account panel. Reuse the
+  // resolved player artwork instead of making another lookup. A track change
+  // clears the previous palette before a new asynchronous sample can arrive.
+  const acrylicSkin=document.documentElement?.style;
+  if(acrylicSkin){
+    acrylicSkin.removeProperty('--ymm-playing-tone');
+    if(_fcv)acrylicSkin.setProperty('--ymm-playing-cover',$('fullbg').style.backgroundImage);
+    else acrylicSkin.removeProperty('--ymm-playing-cover');
+  }
   scheduleMobileAura(true);
   const bar=$('bar');
   if(!_fcv){
@@ -3695,6 +3704,7 @@ function updateNow(){const t=cur_track();if(!t)return;if(window.ymmLocalAudio)wi
       var m=col.match(/\d+/g);if(!m)return;
       var r=Number(m[0]),g=Number(m[1]),b=Number(m[2]);
       var fullColor='rgb('+r+','+g+','+b+')';
+      if(wasMeasured&&acrylicSkin)acrylicSkin.setProperty('--ymm-playing-tone',fullColor);
       var playerRgb=getPlayerSurface(naturalRgb||[r,g,b]);
       var playerColor='rgb('+playerRgb.join(',')+')';
       // Contrast follows the displayed surface colour, while --cover-color

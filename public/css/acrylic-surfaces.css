@@ -1,0 +1,111 @@
+/*
+ * Desktop acrylic. The window owns the material; the route paints only the
+ * colour of its artwork on top. Never paint a second opaque rectangle behind
+ * the navigation. Mica, solid mode and the mobile/native headers are separate.
+ */
+@media (min-width:900px) {
+  html.ymm-acrylic-mode {
+    --ymm-acrylic-base:#101012;
+    --ymm-detail-nav:62px;
+    --ymm-acrylic-liked-ink:rgb(153 151 158 / .32);
+  }
+  html.ymm-acrylic-mode.ymm-full-translucent {
+    --ymm-acrylic-base:rgb(16 17 20 / .44);
+  }
+  /* Use the same base behind the toolbar and the list. This also covers
+     liked/artist/search, whose old full-translucent rules made #main clear. */
+  html.ymm-acrylic-mode:not(.ymm-solid-mode) #main:is(.liked-mode,.artist-mode,.search-mode,:has(#content > :is(.album-page,.lhead,.settings-page))) {
+    background-color:var(--ymm-acrylic-base)!important;
+  }
+  html.ymm-acrylic-mode #main:has(#content > :is(.liked-page,.album-page,.lhead)) #top {
+    position:absolute;inset-block:0 auto;height:var(--ymm-detail-nav);z-index:30;
+    background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;
+    pointer-events:none;
+  }
+  html.ymm-acrylic-mode #main:has(#content > :is(.liked-page,.album-page,.lhead)) #top > * {pointer-events:auto}
+  html.ymm-acrylic-mode #main:has(#content.detail-scrolled > :is(.liked-page,.album-page,.lhead)) #top {
+    background:linear-gradient(to bottom,rgb(19 20 24 / .93),rgb(19 20 24 / .78) 65%,transparent);
+  }
+  html.ymm-acrylic-mode #main #content:has(> :is(.liked-page,.album-page,.lhead)) {
+    padding-block-start:0;scroll-padding-block-start:var(--ymm-detail-nav);
+    background-color:transparent!important;
+  }
+  html.ymm-acrylic-mode #main #content > :is(.liked-page,.album-page) {
+    background:transparent!important;
+  }
+  html.ymm-acrylic-mode #main .liked-hero {
+    padding-block-start:calc(var(--ymm-detail-nav) + 10px);
+    background:linear-gradient(to bottom,var(--ymm-acrylic-liked-ink),rgb(130 127 136 / .16) 58%,transparent)!important;
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  }
+  html.ymm-acrylic-mode #content > .album-page {margin-block-start:0}
+  html.ymm-acrylic-mode .album-hero {
+    padding-block-start:calc(var(--ymm-detail-nav) + 12px);
+    background:linear-gradient(to bottom,color-mix(in srgb,var(--albumc,#714137) 60%,transparent),color-mix(in srgb,var(--albumc,#714137) 28%,transparent) 58%,transparent);
+  }
+  html.ymm-acrylic-mode .album-aura {
+    mask-image:linear-gradient(to bottom,black 32%,transparent 68%);
+  }
+  html.ymm-acrylic-mode .album-tracklist {background:transparent!important}
+  html.ymm-acrylic-mode #content > .lhead {
+    margin-block-start:0;padding-block-start:calc(var(--ymm-detail-nav) + 12px);
+  }
+  html.ymm-acrylic-mode #content > .lhead .lbg {
+    inset-block:0;height:auto;
+    background:linear-gradient(to bottom,color-mix(in srgb,var(--plc,#545f7e) 59%,transparent),color-mix(in srgb,var(--plc,#545f7e) 26%,transparent) 56%,transparent);
+  }
+  /* Artist has its own real navigation (inside the coloured hero), rather
+     than #top. Preserve it and fade its surface through the track columns. */
+  html.ymm-acrylic-mode #main.artist-mode #content,
+  html.ymm-acrylic-mode #main.artist-mode #content > :is(.artist-desktop-card,.art-familiar,h2.sh,.row),
+  html.ymm-acrylic-mode #main.artist-mode .artist-desktop-card .art-cols {
+    background:transparent!important;
+  }
+  html.ymm-acrylic-mode #main.artist-mode .artist-desktop-card {
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  }
+  html.ymm-acrylic-mode #main.artist-mode .artist-desktop-card::before {
+    height:min(100%,clamp(340px,31vw,510px));
+    background:linear-gradient(to bottom,color-mix(in srgb,var(--artc,#7b8092) 53%,transparent),
+      color-mix(in srgb,var(--artc,#7b8092) 29%,transparent) 48%,transparent 100%);
+  }
+  /* Search and settings keep their toolbar in flow. Paint the optional
+     playing-cover tint on the common parent, not on just one side of it. */
+  html.ymm-acrylic-mode:not(.ymm-solid-mode) #main:is(.search-mode,:has(#content > .settings-page)) {
+    background-image:linear-gradient(160deg,color-mix(in srgb,var(--ymm-playing-tone,#767989) 27%,transparent),transparent 82%)!important;
+    background-size:100% clamp(240px,30vh,390px)!important;
+    background-repeat:no-repeat!important;
+  }
+  html.ymm-acrylic-mode #main.search-mode :is(#top,#content,.search-page),
+  html.ymm-acrylic-mode #main:has(#settingsPage) #top {
+    background:transparent!important;box-shadow:none!important;
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  }
+  html.ymm-acrylic-mode #main.search-mode .search-page {
+    border-color:transparent!important;
+  }
+  html.ymm-acrylic-mode #main.search-mode .search-tabs {
+    background:transparent!important;
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  }
+  html.ymm-acrylic-mode #main.search-mode #content.detail-scrolled .search-tabs {
+    background:rgb(24 25 29 / .91)!important;
+  }
+  html.ymm-acrylic-mode #main .settings-section {
+    background:rgb(255 255 255 / .045)!important;
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  }
+  html.ymm-acrylic-mode #settingsLookPreview .settings-look-art::before {
+    background-image:var(--ymm-playing-cover,none),radial-gradient(ellipse at 32% 38%,#e0a15a,transparent 42%),linear-gradient(135deg,#31323b,#19191e);
+    background-size:cover;background-position:center;
+  }
+  html.ymm-acrylic-mode #settingsLookPreview .settings-look-cover {
+    background-image:var(--ymm-playing-cover,none),linear-gradient(145deg,#e1b78b,#966370 54%,#363c69);
+    background-size:cover;background-position:center;
+  }
+  html.ymm-acrylic-mode .profile-menu,
+  html.ymm-acrylic-mode #logoutConfirm .confirm-dialog {
+    background:linear-gradient(135deg,color-mix(in srgb,var(--ymm-playing-tone,#737584) 29%,transparent),transparent 80%),rgb(26 27 31 / .84);
+    backdrop-filter:blur(20px) saturate(1.15);-webkit-backdrop-filter:blur(20px) saturate(1.15);
+  }
+}
