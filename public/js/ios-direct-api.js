@@ -77,7 +77,7 @@ function normAlbumType(a) {
 // documented public fields; drop volumes, track IDs, media URLs and restrictions' payloads.
 function isScheduledAlbum(a) {
   if (!a || typeof a !== 'object') return false;
-  return a.upcoming === true || typeof a.millisecondsUntilRelease === 'number' && a.millisecondsUntilRelease >= 0 ||
+  return a.upcoming === true || typeof a.millisecondsUntilRelease === 'number' && (a.millisecondsUntilRelease > 0 || a.millisecondsUntilRelease === 0 && a.available !== true) ||
     (a.available !== true && typeof a.releaseDate === 'string' && Date.parse(a.releaseDate) > Date.now());
 }
 function normUpcomingAlbum(a, selected) {

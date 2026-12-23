@@ -35,7 +35,7 @@ for(const platform of ['desktop','native-direct']){
      seen.push(p);
      if(p==='/artists/80321/brief-info')return {artist:pending.artists[0],upcomingAlbum:pending,albums:[]};
      if(p==='/albums/812345/with-tracks')return pending;
-     if(p==='/users/42/presaves'){assert.deepEqual({...o.params},{includeReleased:'true',includeUpcoming:'true'});return {upcomingAlbums:[pending,pending,{id:'bad',title:'bad'}],releasedAlbums:[{id:70,title:'Released',available:true},{id:71,title:'Restricted',available:false}]};}
+     if(p==='/users/42/presaves'){assert.deepEqual({...o.params},{includeReleased:'true',includeUpcoming:'true'});return {upcomingAlbums:[pending,pending,{id:'bad',title:'bad'}],releasedAlbums:[{id:70,title:'Released',available:true,millisecondsUntilRelease:0},{id:71,title:'Restricted',available:false}]};}
      assert.ok(p==='/users/42/presaves/add'||p==='/users/42/presaves/remove');assert.equal(o.method,'POST');if(o.headers)assert.equal(o.headers['Content-Type'],'application/x-www-form-urlencoded');
      assert.deepEqual({...o.form},p.endsWith('/add')?{albumId:'812345',likeAfterRelease:'true'}:{albumId:'812345'});return 'ok';
    };
