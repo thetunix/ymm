@@ -910,7 +910,7 @@ async function playAlbum(id){
 async function queueAlbum(id,atEnd){
   try{
     const r=await albumBundle(id);if(!r.items.length){toast('В альбоме нет доступных треков');return;}
-    (atEnd?r.items:r.items.slice().reverse()).forEach(function(t){if(atEnd)enqueueEnd(t);else enqueueNext(t);});
+    enqueueTracks(r.items,atEnd);
     toast(atEnd?'Альбом добавлен в очередь':'Альбом сыграет следующим');
   }catch(e){toast('Не удалось добавить альбом');}
 }
@@ -3395,7 +3395,7 @@ function prefetchQueuePage(){
   const pending=Promise.resolve().then(pager).then(function(fresh){
     if(waveMode||queuePager!==pager||queuePagePending!==pending)return [];
     const added=[];
-    (fresh||[]).forEach(function(t){if(t&&!queueNatural.some(function(q){return String(q.id)===String(t.id);})){queueNatural.push(t);added.push(t);if(shuffle){var span=Math.max(1,queue.length-qi),at=qi+1+Math.floor(Math.random()*span);queue.splice(Math.min(at,queue.length),0,t);}else queue.push(t);}});
+    (fresh||[]).forEach(function(t){if(t&&(pager.preserveDuplicates||!queueNatural.some(function(q){return String(q.id)===String(t.id);}))){queueNatural.push(t);added.push(t);if(shuffle){var span=Math.max(1,queue.length-qi),at=qi+1+Math.floor(Math.random()*span);queue.splice(Math.min(at,queue.length),0,t);}else queue.push(t);}});
     if(added.length){saveLast();preloadNext();if($('sheet').classList.contains('queue-mode'))renderQueuePanel();}
     return added;
   }).catch(()=>[]).finally(function(){if(queuePagePending===pending)queuePagePending=null;});
@@ -3505,21 +3505,20 @@ function queueDragOver(e){e.preventDefault();e.dataTransfer.dropEffect='move';e.
 function queueDragLeave(e){e.currentTarget.classList.remove('dragover');}
 function queueDrop(e,index){e.preventDefault();const from=queueDragIndex>=0?queueDragIndex:parseInt(e.dataTransfer.getData('text/plain'),10);queueDragIndex=-1;queueMove(from,index);}
 function queueDragEnd(){queueDragIndex=-1;document.querySelectorAll('.qitem.dragging,.qitem.dragover').forEach(el=>el.classList.remove('dragging','dragover'));}
-function enqueueNext(t){
-  if(!t)return;
-  if(qi<0||!queue.length){playQueue([t],0);return;}
+function enqueueTracks(items,atEnd,message){
+  const tracks=items.filter(Boolean);if(!tracks.length)return;
+  if(qi<0||!queue.length){playQueue(tracks,0);return;}
   if(shuffle){
-    const at=trackIndex(queueNatural,cur_track());
-    queueNatural.splice(at<0?queueNatural.length:at+1,0,t);
+    const current=trackIndex(queueNatural,cur_track());
+    const at=atEnd||current<0?queueNatural.length:current+1;
+    queueNatural=queueNatural.slice(0,at).concat(tracks,queueNatural.slice(at));
   }
-  queue.splice(qi+1,0,t);queueChanged('Будет играть следующим');
+  const at=atEnd?queue.length:qi+1;
+  queue=queue.slice(0,at).concat(tracks,queue.slice(at));
+  queueChanged(message);
 }
-function enqueueEnd(t){
-  if(!t)return;
-  if(qi<0||!queue.length){playQueue([t],0);return;}
-  if(shuffle)queueNatural.push(t);
-  queue.push(t);queueChanged('Добавлено в очередь');
-}
+function enqueueNext(t){if(t)enqueueTracks([t],false,'Будет играть следующим');}
+function enqueueEnd(t){if(t)enqueueTracks([t],true,'Добавлено в очередь');}
 const artistAvatarCache=new Map();let artistAvatarReq=0;
 function directArtistAvatar(t){return t.artistCover||(t.artistList&&t.artistList[0]&&t.artistList[0].cover)||'';}
 async function updateFullArtistAvatar(t){
@@ -6359,7 +6358,7 @@ function pagedTrackList(el,firstPage,fetchPage,options={}){
   // Playback snapshots the queue. Consume pages loaded by scrolling first.
   items._createPager=()=>{
     let cursor=items.length,tail=items[cursor-1];
-    return async()=>{
+    const page=async()=>{
       if(tail&&items[cursor-1]!==tail&&items.includes(tail))cursor=items.indexOf(tail)+1;
       if(cursor>=items.length)await state.loadMore();
       const added=items.slice(cursor);
@@ -6367,6 +6366,8 @@ function pagedTrackList(el,firstPage,fetchPage,options={}){
       tail=items[cursor-1];
       return added;
     };
+    page.preserveDuplicates=!!options.preserveDuplicates;
+    return page;
   };
   if(typeof IntersectionObserver==='function'){
     observer=new IntersectionObserver(entries=>{

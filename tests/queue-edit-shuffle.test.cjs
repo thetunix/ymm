@@ -74,3 +74,41 @@ test('invalid drop indices cannot move or delete the current track',()=>{
   assert.deepEqual(ids(c.queue),['a','b','c','d']);
   assert.equal(c.cur_track().id,'a');
 });
+test('Play Album Next in an empty queue starts its first track and keeps the album order',async()=>{
+  for(const atEnd of [false,true]){
+    const c=ctx(),record=c.queue.slice();
+    c.queue=[];c.queueNatural=[];c.qi=-1;
+    const playAt=i=>{c.qi=i;c.started=c.queue[i]?.id;};
+    c.playAt=playAt;
+    c.playQueue=(items,i)=>{c.queue=items.slice();c.queueNatural=c.queue.slice();playAt(i);};
+    c.albumBundle=async()=>({items:record});
+    load(c,'async function queueAlbum(', 'async function toggleAlbumPin(');
+    await c.queueAlbum('fixture',atEnd);
+    assert.equal(c.started,'a');
+    assert.deepEqual(ids(c.queue),['a','b','c','d']);
+  }
+});
+test('adding a whole album next updates the queue once, in order, even while shuffled',async()=>{
+  const c=ctx();let saves=0;c.saveLast=()=>saves++;
+  c.shuffle=true;c.queue=[c.queue[0],c.queue[2],c.queue[1],c.queue[3]];
+  c.albumBundle=async()=>({items:[{id:'x'},{id:'y'}]});
+  load(c,'async function queueAlbum(', 'async function toggleAlbumPin(');
+  await c.queueAlbum('fixture',false);
+  assert.deepEqual(ids(c.queue),['a','x','y','c','b','d']);
+  assert.deepEqual(ids(c.queueNatural),['a','x','y','b','c','d']);
+  assert.equal(saves,1);
+});
+test('paged playlists retain repeated entries; other pagers still deduplicate',async()=>{
+  for(const preserveDuplicates of [true,false]){
+    const c=ctx(),first={id:'repeat'},second={id:'repeat'},last={id:'unique'};
+    c.items=[first];c.options={preserveDuplicates};
+    c.queue=c.items.slice();c.queueNatural=c.queue.slice();
+    c.state={loadMore:async()=>c.items.push(second,last)};
+    load(c,'items._createPager=()=>{',"if(typeof IntersectionObserver==='function')");
+    c.queuePager=c.items._createPager();
+    load(c,'function prefetchQueuePage()', 'function playAt(i)');
+    await c.prefetchQueuePage();
+    assert.deepEqual(ids(c.queue),preserveDuplicates?['repeat','repeat','unique']:['repeat','unique']);
+    if(preserveDuplicates)assert.equal(c.queue[1],second);
+  }
+});
