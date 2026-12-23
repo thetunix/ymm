@@ -1,0 +1,20 @@
+name: Build public track metadata
+on:
+  push:
+    branches: [gh-pages]
+    paths: ['.github/workflows/covers.yml', 'covers.mjs']
+permissions:
+  contents: read
+jobs:
+  covers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node covers.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-metadata
+          path: metadata.json
