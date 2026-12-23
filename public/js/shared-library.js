@@ -376,6 +376,43 @@
     }
     await Promise.all(Array.from({length:Math.min(groups.size,4)},worker));
   }
+  // Dated, public artist-profile observations. Not a live API and never reused as
+  // Yandex popularity, listening history, availability or audio source. No Spotify
+  // requests, credentials or user identifiers are sent when visiting an artist.
+  const faceSnapshot={
+    artistId:'5330511',name:'FACE',source:'Spotify',checkedOn:'2026-12-23',
+    url:'https://open.spotify.com/artist/2z20q6EEfm6w6PiIKsgtb3',listeners:1584305,
+    // Public Popular section in its displayed order (not sorted by lifetime streams).
+    // Each recording was cross-checked against the fork's artist, title and duration.
+    top:[
+      ['u600000001000064','ЛАБИРИНТ',169,74015805],
+      ['u600000001000046','ПОДРУГА ПОДРУГ',164,41655574],
+      ['u600000001000085','Forever Young',191,22924779],
+      ['u600000001000091','ЮМОРИСТ',143,58242094], // Original Motion Picture Soundtrack
+      ['u600000001000049','СПАСАТЕЛЬНЫЙ КРУГ',153,48684720]
+    ]
+  };
+  function decorateArtistSnapshot(info,id,c){
+    const s=faceSnapshot,a=info.artist;
+    if(id!==s.artistId||String(a?.id)!==id||a.name?.trim().toUpperCase()!==s.name)return;
+    const upstream=(info.popularTracks||[]).some(t=>t&&numericId(t.id)&&!virtualTrack(t.id)&&
+      !t.uploaded&&!t.replaced&&!t.sharedReplacement&&t.available!==false&&t.title);
+    const source={source:s.source,url:s.url,checkedOn:s.checkedOn};
+    const listeners=typeof a.listeners==='number'||typeof a.listeners==='string'?Number(a.listeners):NaN;
+    // FACE's empty/archived upstream page sometimes reports exactly 1. Do not
+    // erase that raw value or interpret a real audience of one on other profiles.
+    delete a.audienceSnapshot;delete info.libraryChart;
+    if(!Number.isSafeInteger(listeners)||listeners<1||(listeners===1&&!upstream))a.audienceSnapshot={...source,count:s.listeners};
+    if(upstream)return;
+    const tracks=[];
+    for(const [key,title,seconds,streams] of s.top){
+      const t=c.uploads.get(key),record=c.tracks.get(key);
+      if(!t?.inheritedUpload||t.available===false||!record?.enabled||record.title!==title||
+        !t.artistList?.some(x=>x.id===id&&x.name?.toUpperCase()===s.name)||!t.durationMs||Math.abs(t.durationMs/1000-seconds)>2)continue;
+      tracks.push({...t,spotifyPlays:streams});
+    }
+    info.libraryChart={...source,tracks};
+  }
   function decorate(data,path,c,missingCovers){
     if(!data||typeof data!=='object')return data;
     const url=new URL(path,'http://localhost'),p=url.pathname,id=url.searchParams.get('id')||'';
@@ -456,7 +493,10 @@
         if(card?.order.size)inherited.sort((a,b)=>(card.order.get(a.id)??Infinity)-(card.order.get(b.id)??Infinity));
         return recent.concat(inherited);
       };
-      if(p==='/api/artist'&&data.info)data.info.popularTracks=prepend(data.info.popularTracks,artistItems());
+      if(p==='/api/artist'&&data.info){
+        decorateArtistSnapshot(data.info,id,c);
+        data.info.popularTracks=prepend(data.info.popularTracks,artistItems());
+      }
       if(p==='/api/artist/tracks'&&Number(url.searchParams.get('page')||0)===0){
         const original=Array.isArray(data.items)?data.items:[],extra=artistItems();
         if(extra.length&&data.nextOffset==null)data.nextOffset=original.length;

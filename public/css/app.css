@@ -4777,3 +4777,9 @@ dialog.album-preview{position:fixed;inset:0;width:100%;height:100%;max-width:non
 .album-order-dialog .ao-save{background:#ffe366;color:#171719;border-color:transparent;font-weight:700}
 #uploadTrackPositionLabel[hidden]{display:none}
 @media(max-width:899px){.album-order-tools{margin:10px 16px}.album-order-dialog{padding:14px}.album-order-dialog button,.ao-list .ao-up,.ao-list .ao-down{min-height:42px}.ao-list .ao-up,.ao-list .ao-down{min-width:42px}.ao-add select{width:50%;}.album-order-dialog input,.album-order-dialog select{font-size:16px}}
+
+/* Keep provenance separate from the page action and from the track titles. */
+.artist-chart-source{margin:0 0 9px;color:var(--mut);font-size:12px;line-height:1.4}
+.artist-chart-source a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+
+.artist-desktop-card .art-release-col>.artist-release-heading{height:auto;white-space:normal;overflow-wrap:break-word}
