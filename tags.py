@@ -18,11 +18,12 @@ def extract(id):
             elif re.search('[À-ÿ]{3}',text):
                 try:text=text.encode('latin1').decode('cp1251')
                 except UnicodeError:pass
+            text=re.sub(r'\s*\[muzfo.net\]','',text)
             if re.search(r'http|www\.|muzclub|muzfo',text,re.I):return ''
             return text[:200]
         m={'title':value('TIT2'),'artist':value('TPE1')}
         pics=tags.getall('APIC')
-        if pics and id not in db.get('covers',{}):
+        if pics and id not in db.get('covers',{}) and id not in {'153436984','25319594','69420846','u1797716893008818867'}:
             try:
                 im=Image.open(io.BytesIO(pics[0].data))
                 if im.width*im.height<20000000:
