@@ -13,35 +13,74 @@
   }
   function remember(a){
     if(!a?.upcoming||!valid(a.id))return null;
-    const s=state(),id=String(a.id);s.albums.set(id,a);
+    const s=state(),id=String(a.id),old=s.albums.get(id);
+    // A later official list can be sparse. Never borrow artwork/title from a different release or account.
+    const item={...a,id,available:false,upcoming:true};
+    if(old)for(const k of ['title','cover','releaseDate','artistId']){
+      if((item[k]==null||item[k]==='')&&old[k])item[k]=old[k];
+    }
+    s.albums.set(id,item);
     if(!s.chosen.has(id)&&typeof a.presaved==='boolean')s.chosen.set(id,a.presaved);
-    return a;
+    return item;
   }
   function locked(id){return state().albums.get(String(id));}
   function dateLabel(iso){
-    if(!iso||!/^\d{4}-\d\d-\d\d(?:T|$)/.test(iso))return 'Дата выхода пока не объявлена';
-    const day=new Date(iso.slice(0,10)+'T12:00:00Z');
-    return Number.isNaN(day.getTime())?'Дата выхода пока не объявлена':'Дата выхода: '+new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(day);
+    const unknown='Дата выхода пока не объявлена';
+    if(typeof iso!=='string')return unknown;
+    const match=/^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/i.exec(iso);
+    if(!match)return unknown;
+    // YYYY-MM-DD is already a civil date. A zoned timestamp is an instant: a midnight
+    // release in the Russian Yandex catalog may arrive as 21:00Z on the preceding day.
+    const civil=new Date(match[1]+'T12:00:00Z');
+    if(!Number.isFinite(+civil)||civil.toISOString().slice(0,10)!==match[1])return unknown;
+    const day=match[2]?new Date(iso):civil;
+    if(!Number.isFinite(+day))return unknown;
+    const parts=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:match[2]?'Europe/Moscow':'UTC'}).formatToParts(day);
+    const part=k=>parts.find(p=>p.type===k).value;
+    return 'выйдет '+part('day')+' '+part('month')+' '+part('year');
   }
   function button(s,id){
     const value=s.chosen.get(id),busy=s.busy.has(id);
-    return {selected:value,busy,caption:busy?'Сохраняем…':value===true?'В пресейвах':value===false?'Пресейв':'Проверить пресейв',
+    return {selected:value,busy,
       label:value===true?'Отменить пресейв':value===false?'Сохранить релиз при выходе':'Проверить, сохранён ли релиз'};
   }
   let catalogMountQueued=false;
   function scanCatalogSoon(){if(catalogMountQueued)return;catalogMountQueued=true;queueMicrotask(()=>{catalogMountQueued=false; mountCatalog();});}
+  function heart(selected){return '<span aria-hidden="true">'+svg(selected===true?'heartf':'heart')+'</span>';}
+  function artwork(src){
+    const placeholder='<span class="ymm-presave-placeholder" role="img" aria-label="Обложка пока недоступна"'+(src?' hidden':'')+'><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 5.2 20 3v12.3c0 2.2-1.6 3.8-3.8 3.8-1.6 0-2.8-.9-2.8-2.3 0-1.8 1.8-3.1 3.7-3.1h.7V7l-6 1.3v9.1c0 2.2-1.6 3.8-3.9 3.8-1.5 0-2.8-.9-2.8-2.4 0-1.8 1.9-3 3.8-3h.7V5.3z"/></svg></span>';
+    return (src?'<img loading="lazy" decoding="async" alt="" src="'+esc(src)+'" onerror="this.hidden=true;this.nextElementSibling.hidden=false">':'')+placeholder;
+  }
+  function lockMark(){
+    return '<span class="ymm-presave-lock" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7.5 10V7.5a4.5 4.5 0 0 1 9 0V10" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><rect x="4.3" y="9.4" width="15.4" height="12" rx="3.1" fill="currentColor"/><path d="M12 14.2v2.6" fill="none" stroke="#424247" stroke-width="1.8" stroke-linecap="round"/></svg></span>';
+  }
   function card(a){
-    if(!remember(a))return '';scanCatalogSoon();
-    const s=state(),id=String(a.id),b=button(s,id);
+    const item=remember(a);if(!item)return '';scanCatalogSoon();
+    const s=state(),id=item.id,b=button(s,id);
     return '<article class="ymm-presave-card" data-presave-card="'+id+'" data-presave-owner="'+esc(s.uid)+'">'+
-      '<div class="ymm-presave-art">'+cardImg(a.cover,'album')+'</div><div class="ymm-presave-info">'+
-      '<small>Предстоящий релиз</small><strong>'+esc(a.title)+'</strong><span>'+esc(a.artist||'')+'</span>'+
-      '<span class="ymm-presave-date">'+esc(dateLabel(a.releaseDate))+'</span></div>'+
-      '<button type="button" class="ymm-presave-action" data-presave-action aria-label="'+b.label+'"'+
-      (typeof b.selected==='boolean'?' aria-pressed="'+b.selected+'"':'')+(b.busy?' disabled':'')+'>'+b.caption+'</button></article>';
+      '<h2 class="ymm-presave-heading">Предстоящий релиз</h2><div class="ymm-presave-line">'+
+      '<div class="ymm-presave-visual"><div class="ymm-presave-art" data-presave-cover="'+esc(item.cover||'')+'">'+artwork(item.cover)+'</div>'+lockMark()+'</div><div class="ymm-presave-info">'+
+      '<div class="ymm-presave-title"><strong>'+esc(item.title||'Название пока не указано')+'</strong>'+explicitMarkup(item)+'</div>'+
+      '<span class="ymm-presave-date">'+esc(dateLabel(item.releaseDate))+'</span></div>'+
+      '<button type="button" class="ymm-presave-action" data-presave-action title="'+b.label+'" aria-label="'+b.label+'" aria-busy="'+b.busy+'"'+
+      (typeof b.selected==='boolean'?' aria-pressed="'+b.selected+'"':'')+(b.busy?' disabled':'')+'>'+heart(b.selected)+'</button></div></article>';
+  }
+  // Match a published desktop release: same heading, square art, typography and metadata.
+  // This is intentionally not an album link: the only control inside is the official pre-save.
+  function desktopCard(a){
+    const item=remember(a);if(!item)return '';
+    const s=state(),id=item.id,b=button(s,id),meta=dateLabel(item.releaseDate);
+    return '<h2 class="sh artist-release-heading" data-presave-owner="'+esc(s.uid)+'">Предстоящий релиз</h2>'+
+      '<article class="art-release ymm-presave-desktop" data-presave-card="'+id+'" data-presave-owner="'+esc(s.uid)+'">'+
+      '<div class="art-release-art"><div class="ymm-presave-art" data-presave-cover="'+esc(item.cover||'')+'">'+artwork(item.cover)+'</div>'+lockMark()+
+      '<button type="button" class="ymm-presave-action ymm-presave-desktop-action" data-presave-action title="'+b.label+'" aria-label="'+b.label+'" aria-busy="'+b.busy+'"'+
+      (typeof b.selected==='boolean'?' aria-pressed="'+b.selected+'"':'')+(b.busy?' disabled':'')+'>'+heart(b.selected)+'</button></div>'+
+      '<div class="art-release-copy"><div class="art-release-title ymm-presave-title"><strong>'+esc(item.title||'Название пока не указано')+'</strong>'+explicitMarkup(item)+'</div>'+
+      (item.artist?'<span class="art-release-artist">'+esc(item.artist)+'</span>':'')+'<span class="art-release-meta"><span class="ymm-presave-date">'+esc(meta)+'</span>'+
+      (item.type?' · '+esc(albumKindLabel(item)):'')+'</span></div></article>';
   }
   function unavailable(a){
-    return '<article class="ymm-presave-card"><div class="ymm-presave-art">'+cardImg(a.cover,'album')+'</div><div class="ymm-presave-info"><small>Релиз вышел</small><strong>'+esc(a.title)+'</strong><span>Недоступен для воспроизведения</span></div></article>';
+    return '<article class="ymm-presave-card"><h2 class="ymm-presave-heading">Релиз вышел</h2><div class="ymm-presave-line"><div class="ymm-presave-art">'+cardImg(a.cover,'album')+'</div><div class="ymm-presave-info"><strong>'+esc(a.title)+'</strong><span class="ymm-presave-date">Недоступен для воспроизведения</span></div></div></article>';
   }
   function paint(){
     const s=state();
@@ -49,7 +88,17 @@
       if(node.dataset.presaveOwner!==s.uid){node.hidden=true;continue;}
       const b=button(s,node.dataset.presaveCard),el=node.querySelector('[data-presave-action]');
       if(!el)continue;
-      el.disabled=b.busy;el.textContent=b.caption;el.setAttribute('aria-label',b.label);
+      const item=s.albums.get(node.dataset.presaveCard);
+      if(item){
+        const art=node.querySelector('[data-presave-cover]'),title=node.querySelector('.ymm-presave-title strong'),date=node.querySelector('.ymm-presave-date');
+        if(art&&art.dataset.presaveCover!==(item.cover||'')){art.dataset.presaveCover=item.cover||'';art.innerHTML=artwork(item.cover);}
+        if(title){const name=item.title||'Название пока не указано';if(title.textContent!==name)title.textContent=name;}
+        if(date){const label=dateLabel(item.releaseDate);if(date.textContent!==label)date.textContent=label;}
+      }
+      el.disabled=b.busy;el.title=b.label;el.setAttribute('aria-label',b.label);el.setAttribute('aria-busy',String(b.busy));
+      if(el.getAttribute('aria-pressed')!==(typeof b.selected==='boolean'?String(b.selected):null)){
+        const icon=el.querySelector('span[aria-hidden]');if(icon)icon.innerHTML=svg(b.selected===true?'heartf':'heart');
+      }
       if(typeof b.selected==='boolean')el.setAttribute('aria-pressed',String(b.selected));else el.removeAttribute('aria-pressed');
     }
   }
@@ -112,8 +161,9 @@
   function artist(el,id,info,fallback){
     const s=state();let current=info.upcomingAlbum;
     if(!el||!current||!valid(id))return false;
-    el.hidden=false;el.innerHTML=card(current);
-    if(!s.chosen.has(String(current.id)))list().catch(()=>{});
+    const render=el.classList.contains('art-release-col')?desktopCard:card;
+    el.hidden=false;el.innerHTML=render(current);
+    if(!s.chosen.has(String(current.id))||(!current.title||!current.cover)&&current.presaved===true)list().catch(()=>{});
     const watcher=watch(el,async active=>{
       const rev=s.rev;
       const data=await jgetTimed('/api/artist?id='+encodeURIComponent(id),10000,true);
@@ -121,7 +171,7 @@
       const next=data.info.upcomingAlbum;
       if(next){
         if(typeof next.presaved==='boolean')s.chosen.set(String(next.id),next.presaved);
-        current=next;el.innerHTML=card(next);return;
+        current=next;el.innerHTML=render(next);return;
       }
       const old=String(current.id);
       let actual=(data.info.albums||[]).find(a=>String(a?.id)===old&&!a.upcoming&&a.available===true);
@@ -151,7 +201,7 @@
           const key=s.uid+':'+artistId;let read=catalogReads.get(key);
           if(!read){read=jgetTimed('/api/artist?id='+artistId,10000,true).finally(()=>{if(catalogReads.get(key)===read)catalogReads.delete(key);});catalogReads.set(key,read);}
           const info=(await read)?.info;if(!active()||s.rev!==rev||s.busy.size)return;
-          if(String(info?.upcomingAlbum?.id)===id){if(typeof info.upcomingAlbum.presaved==='boolean')s.chosen.set(id,info.upcomingAlbum.presaved);paint();return;}
+          if(String(info?.upcomingAlbum?.id)===id){remember(info.upcomingAlbum);if(typeof info.upcomingAlbum.presaved==='boolean')s.chosen.set(id,info.upcomingAlbum.presaved);paint();return;}
           released=info?.albums?.find(x=>String(x?.id)===id&&x.available===true&&!x.upcoming);
         }
         if(!released)released=(await list())?.released.find(x=>String(x?.id)===id&&x.available===true);
@@ -183,5 +233,5 @@
   }
   window.addEventListener('focus',()=>{if(scope)paint();});
   document.addEventListener('click',click);
-  window.ymmPresaves={card,locked,artist,shelf,dateLabel};
+  window.ymmPresaves={card,desktopCard,locked,artist,shelf,dateLabel};
 })();

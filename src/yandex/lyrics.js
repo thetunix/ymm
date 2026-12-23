@@ -1,30 +1,12 @@
 "use strict";
-// Авто: Библиотека → Яндекс → внешние каталоги.
+// Авто: первый настоящий построчный текст; если такого нет — самый приоритетный обычный.
 const crypto = require("crypto");
+const lyricChoice = require("../../public/js/lyrics-choice");
 const { api, curlRaw, LYRICS_SIGN_KEY, LRCLIB, LRCMUX, LRCLIB_UA } = require("./client");
 
 // разбор LRC в массив строк {t: секунды, text}. Строки без таймингов -> t=null
-function parseLrc(lrc) {
-  const out = [];
-  if (!lrc) return out;
-  const re = /\[(\d+):(\d+)(?:[.:](\d+))?\]/g;
-  for (const line of String(lrc).split(/\r?\n/)) {
-    let m, times = []; re.lastIndex = 0;
-    while ((m = re.exec(line)) !== null) {
-      const frac = m[3] ? parseFloat("0." + m[3]) : 0;
-      times.push(parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + frac);
-    }
-    const text = line.replace(re, "").trim();
-    if (times.length) { for (const t of times) out.push({ t, text }); }
-    else if (text && !/^\[[a-zA-Z#]+:.*\]$/.test(line.trim())) out.push({ t: null, text });
-  }
-  out.sort((a, b) => (a.t == null ? 1e9 : a.t) - (b.t == null ? 1e9 : b.t));
-  return out;
-}
-
-function hasTiming(lines) {
-  return Array.isArray(lines) && lines.some(line => line && line.t != null && Number.isFinite(Number(line.t)));
-}
+function parseLrc(lrc) { return lyricChoice.parse(lrc); }
+function hasTiming(lines,duration) { return lyricChoice.hasTiming(lines,duration); }
 
 function isPlaceholderLyrics(lines) {
   if (!Array.isArray(lines) || !lines.length) return true;
@@ -32,15 +14,10 @@ function isPlaceholderLyrics(lines) {
   return !text || /^[.…⋯·•]+$/u.test(text);
 }
 
-function isYandexLyricsSubscriptionNotice(lines) {
-  const text = lines.map(line => String(line && line.text || "")).join(" ").replace(/[^а-яё]+/gi, " ");
-  return /подключите\s+подписку(?:\s+на\s+плюс)?\s+чтобы\s+видеть\s+тексты/iu.test(text);
-}
+function isYandexLyricsSubscriptionNotice(lines) { return lyricChoice.subscriptionNotice(lines); }
 
 function lyricsResult(source, raw, plain) {
-  const lines = parseLrc(raw || plain || "");
-  if (!lines.length || isPlaceholderLyrics(lines)) return null;
-  return { source, synced: lines, plain: plain || raw || null, isSynced: hasTiming(lines) };
+  return lyricChoice.normalize({source,synced:parseLrc(raw || plain),plain:plain || raw || null},null,source==="yandex");
 }
 
 function normalizeMeta(value) {
@@ -111,7 +88,7 @@ async function lrcmuxLyrics({ artist, title, album, durationSec }) {
 function lrclibScore(item, meta) {
   if (!item) return -Infinity;
   const lines = parseLrc(item.syncedLyrics || item.plainLyrics || "");
-  const timed = hasTiming(lines);
+  const timed = hasTiming(lines,meta.durationSec);
   const wantedTitle = normalizeMeta(meta.title);
   const wantedArtist = normalizeMeta(firstArtist(meta.artist));
   const gotTitle = normalizeMeta(item.trackName || item.name);
@@ -192,11 +169,13 @@ async function youtubeLyrics({artist,title,durationSec}) {
       try {
         const response = await Promise.race([window.ymmDirect.request(url,options),
           new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("YouTube Music timeout")),timeout);})]);
+        if ([401,403,451].includes(response.status)) throw Error("Lyrics access denied");
         if (!response.ok) return null;
         raw=response.body;
       } finally {clearTimeout(timer);}
     } else {
       const response=await fetch(url,{...options,redirect:"error",signal:AbortSignal.timeout(timeout)});
+      if ([401,403,451].includes(response.status)) throw Error("Lyrics access denied");
       if (!response.ok) return null;
       raw=await response.text();
     }
@@ -230,8 +209,8 @@ async function youtubeLyrics({artist,title,durationSec}) {
     const rows=fields(result,"timedLyricsData").next().value;
     if (Array.isArray(rows) && rows.length && rows.length<=5000) {
       const synced=rows.map(({lyricLine,cueRange})=>({
-        text:String(lyricLine||"").trim(),t:Number(cueRange?.startTimeMilliseconds)/1000,
-        end:Number(cueRange?.endTimeMilliseconds)/1000
+        text:String(lyricLine||"").trim(),t:cueRange?.startTimeMilliseconds==null||cueRange.startTimeMilliseconds===""?null:Number(cueRange.startTimeMilliseconds)/1000,
+        end:cueRange?.endTimeMilliseconds==null||cueRange.endTimeMilliseconds===""?null:Number(cueRange.endTimeMilliseconds)/1000
       }));
       if (isPlaceholderLyrics(synced)) continue;
       const plain=synced.map(line=>line.text).join("\n");
@@ -290,25 +269,17 @@ async function libraryLyrics(trackId) {
 
 async function getLyrics(token, trackId, meta = {}, source = "auto") {
   const query = { artist: meta.artist, title: meta.title, album: meta.album, durationSec: meta.durationSec };
-  if (source === "auto" || source === "library") {
-    const library = await libraryLyrics(trackId);
-    if (library || source === "library") return library;
-  }
-  if (source === "yandex") return yandexLyrics(token, trackId);
-  if (source === "lrcmux" || source === "lrclib" || source === "youtube") {
-    try { return await externalLyrics(source, query); } catch (_) { return null; }
-  }
-
-  let yandex = await yandexLyrics(token, trackId);
-  if (yandex && isYandexLyricsSubscriptionNotice(yandex.synced)) yandex = null;
-  if (yandex) return yandex;
-
-  const sources = ["lrcmux", "lrclib"].map(source => externalLyrics(source, query).catch(() => null));
-  const lrcmux = await sources[0];
-  if (lrcmux?.isSynced) return lrcmux;
-  const lrclib = await sources[1];
-  if (lrclib?.isSynced) return lrclib;
-  return lrcmux || lrclib || externalLyrics("youtube",query);
+  const providers = {
+    library: () => libraryLyrics(trackId),
+    yandex: () => yandexLyrics(token,trackId),
+    youtube: () => externalLyrics("youtube",query),
+    lrcmux: () => externalLyrics("lrcmux",query),
+    lrclib: () => externalLyrics("lrclib",query)
+  };
+  if (source === "auto") return lyricChoice.auto(providers,meta.durationSec,meta.signal);
+  if (!Object.hasOwn(providers,source)) return null;
+  try { return lyricChoice.normalize(await providers[source](),meta.durationSec,source==="yandex"); }
+  catch (_) { return null; }
 }
 
 // Один вариант текста для выбора на клиенте
@@ -349,11 +320,11 @@ async function getLyricsVariants(token, trackId, meta = {}) {
       synced: yandex.synced, plain: yandex.plain || null,
     });
   }
+  if (youtube) out.push({...youtube,key:"youtube",title:meta.title,artist:meta.artist,lineCount:youtube.synced.length});
   if (lrcmuxRaw) {
     const variant = makeVariant("lrcmux", "lrcmux", { title: meta.title, artist: meta.artist, album: meta.album, duration: meta.durationSec }, lrcmuxRaw, lrcmuxRaw);
     if (variant) out.push(variant);
   }
-  if (youtube) out.push({...youtube,key:"youtube",title:meta.title,artist:meta.artist,lineCount:youtube.synced.length});
   let index = 0;
   for (const item of (lrclibList || []).slice(0, 20)) {
     index += 1;
@@ -363,7 +334,7 @@ async function getLyricsVariants(token, trackId, meta = {}) {
     if (variant) out.push(variant);
   }
   const seen = new Set();
-  return out.filter(variant => {
+  return out.map(v=>lyricChoice.normalize(v,query.durationSec)).filter(Boolean).filter(variant => {
     const sig = variant.source + "|" + variant.key + "|" + variant.lineCount + "|" + (variant.synced[0] ? variant.synced[0].text : "");
     if (seen.has(sig)) return false;
     seen.add(sig);

@@ -194,6 +194,7 @@ let waveMode=false, waveBusy=false, waveStation="user:onyourwave", waveBatchId="
 let waveFeedPromise=null,waveEndPromise=null,waveEndTimer=0,waveEndAttempts=0,waveGeneration=0;
 const WAVE_HISTORY_KEY="ymm.wave.history.v2";
 let waveHistory={};try{waveHistory=JSON.parse(localStorage.getItem(WAVE_HISTORY_KEY)||"{}")||{};}catch(_){waveHistory={};}
+let lyLoadController=null;
 let lyLines=[], lyCur=-1, lySource='auto', lyOffset=0, customLrc=null, lyReqId=0, lyScrollRaf=0;
 let lyTimedLines=[],lyLineEls=[],lyGaps=[],lyLastTarget=null,lyTranslateY=0,lyManualUntil=0;
 let lySourceTrackId=null, lyResolvedSource='', lyIsSynced=false, lyManualTimer=0;
@@ -631,10 +632,13 @@ function prog(p,label){
   prog._label=label;prog._time=now;
   toast((label||'Загрузка')+' · '+percent+'%',percent>=100?'success':'progress');
 }
-function withRequestDeadline(run,ms){
+function withRequestDeadline(run,ms,parentSignal){
   const controller=typeof AbortController==='function'?new AbortController():null;
-  let timer;
+  let timer,cancel;
   const deadline=new Promise(function(_,reject){
+    cancel=()=>{if(controller)controller.abort();reject(Object.assign(new Error('Отменено'),{name:'AbortError'}));};
+    if(parentSignal?.aborted){cancel();return;}
+    parentSignal?.addEventListener('abort',cancel,{once:true});
     timer=setTimeout(function(){
       reject(new Error('Сервер слишком долго не отвечает'));
       if(controller)controller.abort();
@@ -642,15 +646,15 @@ function withRequestDeadline(run,ms){
   });
   // Native bridge requests may ignore the signal. Release the caller anyway.
   return Promise.race([Promise.resolve().then(()=>run(controller&&controller.signal)),deadline])
-    .finally(()=>clearTimeout(timer));
+    .finally(()=>{clearTimeout(timer);parentSignal?.removeEventListener('abort',cancel);});
 }
-function readApiJson(path,ms,requireOk){
+function readApiJson(path,ms,requireOk,parentSignal){
   return withRequestDeadline(async function(signal){
     const response=await api(path,signal?{signal}:undefined);
     const data=await response.json();
     if(requireOk&&(!response.ok||(data&&data.ok===false)))throw new Error((data&&data.error)||('HTTP '+response.status));
     return {response,data};
-  },ms);
+  },ms,parentSignal);
 }
 const apiReadCache=new Map();
 function apiReadTtl(path){
@@ -663,7 +667,15 @@ function apiReadTtl(path){
   if(/^\/api\/search\/landing(?:\?|$)/.test(path))return 30000;
   return 0;
 }
-function clearApiReadCache(){apiReadCache.clear();}
+function lyricScope(){return JSON.stringify([String(me?.uid||''),!!window.ymmDirect,!!getSetting('externalLyrics')]);}
+let lyricReadCache;
+function getLyricReadCache(){return lyricReadCache ||= window.ymmLyricsChoice.createCache(async(path,signal)=>{
+  // Budget all sequential provider stages; Direct bridge timeouts must not
+  // discard a usable plain candidate while the last index is still trying.
+  const {data}=await readApiJson(path,30000,true,signal),q=new URLSearchParams(path.split('?')[1]);
+  return {...data,lyrics:window.ymmLyricsChoice.normalize(data.lyrics,Number(q.get('dur'))/1000,q.get('source')==='yandex')};
+});}
+function clearApiReadCache(){apiReadCache.clear();lyricReadCache?.clear();}
 function cloneApiData(value){try{return JSON.parse(JSON.stringify(value));}catch(_){return value;}}
 async function decorateApiData(value,path){
   let data=cloneApiData(value);const local=window.ymmLocalAudio,shared=window.ymmSharedLibrary;
@@ -728,8 +740,9 @@ async function jget(path){
   const value=await cachedApiGet(path);
   return path.startsWith('/api/album?')?personalAlbumView(value):value;
 }
-async function cachedApiGet(path,timeout){
-  var ttl=apiReadTtl(path),isLyrics=/^\/api\/lyrics(?:\?|$)/.test(path),isHistory=/^\/api\/history(?:\?|$)/.test(path);
+async function cachedApiGet(path,timeout,signal){
+  if(/^\/api\/lyrics(?:\?|$)/.test(path))return getLyricReadCache().read(lyricScope()+'|'+path,path,signal);
+  var ttl=apiReadTtl(path),isHistory=/^\/api\/history(?:\?|$)/.test(path);
   if(path.startsWith('/api/artist/albums?'))ttl=60000;
   if(!ttl){const {data}=await readApiJson(path,22000);return decorateApiData(data,path);}
   const now=Date.now();
@@ -741,8 +754,8 @@ async function cachedApiGet(path,timeout){
   if(hit&&hit.pending)return decorateApiData(await hit.pending,path);
   var entry={value:undefined,expires:0,pending:null};
   entry.pending=(async function(){
-    const {response:r,data:d}=await readApiJson(path,timeout||(isLyrics?13500:22000),isLyrics||isHistory);
-    if(r.ok&&d?.ok!==false&&!d?.album?.incomplete){entry.value=d;entry.expires=Date.now()+(isLyrics&&!d.lyrics?15000:ttl);}
+    const {response:r,data:d}=await readApiJson(path,timeout||22000,isHistory);
+    if(r.ok&&d?.ok!==false&&!d?.album?.incomplete){entry.value=d;entry.expires=Date.now()+ttl;}
     entry.pending=null;
     return d;
   })().catch(function(error){if(apiReadCache.get(path)===entry)apiReadCache.delete(path);throw error;});
@@ -791,6 +804,8 @@ function askText(title,value,save,label='Название'){
 function cur_track(){return queue[qi]||null;}
 function applyLySourceForTrack(id){
   id=id==null?'':String(id);if(id===lySourceTrackId)return;
+  lyLoadController?.abort();
+  if(typeof lyVariantReqId==='number'){++lyVariantReqId;lyVariantTarget='';lyVariantItems=[];const box=$('lyVariants');if(box){box.hidden=true;box.replaceChildren();}}
   lySourceTrackId=id;lySource=(id&&lySourceMap[id])||'auto';customLrc=(id&&lyCustomMap[id])||null;lyResolvedSource='';lyIsSynced=false;
   if(typeof setSrcTabs==='function')setSrcTabs();
 }
@@ -1219,7 +1234,7 @@ function initSettingsExperience(root){
   if(!window._ymmSettingsVisualizersBound){window._ymmSettingsVisualizersBound=true;window.addEventListener('ymm-equalizer-changed',refreshSettingsVisuals);window.addEventListener('resize',refreshSettingsVisuals,{passive:true});}
   apply();
 }
-function settingToggle(key,on){if(key==='externalLyrics')clearApiReadCache();if(key==='uncensoredTracks'){setUncensoredTracks(on);return;}setSetting(key,on?1:0);}
+function settingToggle(key,on){if(key==='uncensoredTracks'){setUncensoredTracks(on);return;}setSetting(key,on?1:0);if(key==='externalLyrics'){lyricReadCache?.clear();if(lyricsShown())loadLyrics();}}
 function setUncensoredTracks(enabled){
   var on=!!enabled,was=!!getSetting('uncensoredTracks');
   if(was===on)return;
@@ -1249,6 +1264,8 @@ function setUncensoredTracks(enabled){
   toast(on?'База треков без цензуры включена':'База треков без цензуры выключена');
 }
 function resetSettings(){
+  window.ymmMobileHomeLayout?.choose(localStorage,me?.uid,false);
+  try{localStorage.removeItem(mobileHomeMotionKey());}catch(_){}
   Object.keys(SET_DEFAULTS).forEach(function(key){localStorage.removeItem(SET_PREFIX+key);localStorage.removeItem(key);});
   resetUiZoomProfile();
   applySettings();showSettings();toast('Настройки сброшены');
@@ -1292,7 +1309,7 @@ function showSettings(){
         settingRange('lywrap','Ширина строк текста','Чем больше значение, тем реже текст переносится на новую строку',50,250,1,' %')+
         settingRange('lyAbove','Отступ над текущей строкой','Дополнительное расстояние до предыдущей фразы',0,96,1,' px')+
         settingRange('lyBelow','Отступ под текущей строкой','Дополнительное расстояние до следующей фразы',0,96,1,' px')+
-        (window.ymmDirect?settingSwitch('externalLyrics','Внешний поиск текста','Если текста нет в Библиотеке и Яндекс Музыке, отправлять название, исполнителя, альбом и длительность в lrcmux, LRCLIB и YouTube Music'):'')+
+        (window.ymmDirect?settingSwitch('externalLyrics','Внешний поиск текста','Если построчных таймкодов нет в Библиотеке и Яндекс Музыке, искать их во внешних источниках по данным трека'):'')+
         settingRange('lylinespacing','Межстрочный интервал внутри фразы','Процент от адаптивного межстрочного интервала',30,350,1,' %')+
         settingRange('lyinactive','Видимость соседних строк','Прозрачность неактивного текста',0,100,1,' %')+
         settingRange('lysmooth','Плавность прокрутки','Длительность перехода к новой строке',50,3000,25,' мс')+
@@ -1301,6 +1318,7 @@ function showSettings(){
         settingSwitch('desktopLyrics','Показывать текст сразу на ПК','Открывает текст при входе в fullscreen')+
       '</section>'+ 
       '<section class="settings-section" data-settings-category="mobile"><header><span class="ic" data-i="fullscreen"></span><div><h2>Телефон</h2><p>Fullscreen и нижняя панель</p></div></header>'+
+        mobileHomeSettingsMarkup()+
         '<h3 class="settings-subheading">Нижняя панель</h3>'+
         settingSwitch('mobileNavLabels','Подписи под иконками')+
         settingSwitch('mobileNavHome','Главное')+
@@ -1354,6 +1372,7 @@ function showSettings(){
     '<div class="settings-empty" id="settingsEmpty" hidden><span class="ic" data-i="search"></span><b>Ничего не найдено</b><small>Измени запрос или выбери другую категорию.</small></div></div></div>';
   const phone=!desktopPlayer&&(window.ymmAndroid||window.ymmIOS||window.ymmDirect||fmobIsMobile());
   if(phone){
+    bindMobileHomeSettings(c);
     c.querySelector('#settingsLookPreview')?.closest('section')?.remove();
     c.querySelector('.ui-zoom-setting')?.remove();
     for(const key of ['desktopMaterial','desktopFullTranslucent','desktopLyrics','desktopBarStyle','flygap','tabNavigation'])
@@ -1560,10 +1579,45 @@ async function loadLibraryEntities(){
 
 /* ============ VIEWS ============ */
 let homeShaderRaf=0,homeShaderCanvas=null,homeShaderGL=null,homeShaderSourcePromise=null,homeViewToken=0,homeWavePromise=null,homeWavePromiseStation='';
+let mobileHomeScene=null;
+function phoneHomeEligible(){return !desktopPlayer&&mobileBarMode()&&!!(window.ymmAndroid||window.ymmIOS||window.ymmDirect||navigator.maxTouchPoints||window.matchMedia('(pointer:coarse)').matches);}
+function mobileHomeMotionKey(){return 'ymm.mobile-home.motion.v1.'+String(me?.uid||'');}
+function mobileHomeMotionOn(){try{return Boolean(me?.uid&&localStorage.getItem(mobileHomeMotionKey())==='1');}catch(_){return false;}}
+function mobileHomeSettingsMarkup(){
+  if(!phoneHomeEligible()||!window.ymmMobileHomeLayout)return '';
+  const on=window.ymmMobileHomeLayout.enabled(localStorage,me?.uid),motion=mobileHomeMotionOn();
+  return '<h3 class="settings-subheading">Главная</h3><label class="setting-row" data-setting-key="mobileHomeStage"><span class="setting-copy"><b>Новая главная «Моя волна»</b><small>Исполнитель и обложка над колесом рекомендаций. Выключи, чтобы вернуть обычную главную.</small></span><input id="setMobileHomeStage" class="setting-toggle" type="checkbox" '+(on?'checked':'')+'></label>'+
+    '<label class="setting-row" id="mobileHomeMotionRow" '+(on&&window.DeviceMotionEvent?'':'hidden')+'><span class="setting-copy"><b>Встряхнуть телефон</b><small>Обновляет волну только на открытой главной. Можно просто нажать «Встряхнуть» в колесе.</small></span><input id="setMobileHomeMotion" class="setting-toggle" type="checkbox" '+(motion?'checked':'')+'></label>';
+}
+function bindMobileHomeSettings(c){
+  const check=c.querySelector('#setMobileHomeStage'),motion=c.querySelector('#setMobileHomeMotion'),motionRow=c.querySelector('#mobileHomeMotionRow');if(!check)return;
+  check.onchange=()=>{if(!window.ymmMobileHomeLayout.choose(localStorage,me?.uid,check.checked)){check.checked=!check.checked;toast('Не удалось сохранить выбор');}motionRow.hidden=!check.checked||!window.DeviceMotionEvent;};
+  motion.onchange=async()=>{const uid=me?.uid;let allow=motion.checked;try{
+    if(allow&&typeof window.DeviceMotionEvent?.requestPermission==='function')allow=(await window.DeviceMotionEvent.requestPermission())==='granted';
+    if(me?.uid!==uid)return;if(allow)localStorage.setItem(mobileHomeMotionKey(),'1');else localStorage.removeItem(mobileHomeMotionKey());
+  }catch(_){allow=false;}motion.checked=allow;};
+}
+function stopMobileHomeScene(){if(mobileHomeScene){mobileHomeScene.destroy();mobileHomeScene=null;}}
+function startMobileHomeScene(c){
+  mobileHomeScene=window.ymmMobileHomeStage.mount(c,{
+    current:cur_track,playing:()=>!audio.paused&&!audio.ended,liked:t=>_likes.has(String(t.id)),like:likeTrack,
+    toggle:togglePlay,skip:forward=>forward?next(false,true):prev(),openPlayer:()=>openFull(false),
+    settings:()=>go('settings'),search:openSearch,openArtist,artistId:currentArtistId,avatar:directArtistAvatar,
+    artistPhoto:async id=>{if(artistAvatarCache.has(id))return artistAvatarCache.get(id);const d=await jget('/api/artist?id='+encodeURIComponent(id));return d?.info?.artist?.cover||'';},
+    cover:fullCover,image:plCoverUrl,icon:svg,
+    color:(url,cb)=>artColor(plCoverUrl(url),(col,ok,rgb)=>{if(ok){const measured=rgb||(col.match(/\d+/g)||[]).map(Number);if(measured.length===3)cb(measured);}}),
+    top:setMobilePageTop,stationIcon:(st,i)=>'/img/wave-stations/station-'+waveLocalIcon(st,i)+'.png',stationColor:(st,i)=>wavePickerColor(st.color,i),
+    standard:defaultWaveChoice,choice:currentWaveChoice,motionOn:mobileHomeMotionOn,
+    saveChoice:st=>{try{localStorage.setItem(WAVE_PICK_KEY,JSON.stringify({id:st.id,type:st.type,name:st.name,color:st.color||'',image:st.image||''}));}catch(_){}window._homeWave=[];window._homeWaveStation='';},
+    stations:async()=>{if(_stationsCache)return _stationsCache;const r=await jget('/api/stations');if(r?.items?.length)_stationsCache=r.items;return r?.items||[];},
+    fetch:st=>fetchHomeWave(st.id),
+    start:(batch,st)=>{if(!batch.items?.length)return;waveStation=batch.station||st.id;waveBatchId=batch.batchId||'';window._homeWave=[];playQueue(batch.items,0,true);const context=$('fcontext');if(context&&st.id!=='user:onyourwave')context.textContent='Моя волна · '+st.name;}
+  });
+}
 function setHomeShell(on){
   const main=$('main');if(main)main.classList.toggle('home-mode',!!on);
   if(on)setMobilePageTop('#0d0d0f');
-  if(!on){homeViewToken++;stopHomeShader();}
+  if(!on){homeViewToken++;stopHomeShader();stopMobileHomeScene();}
 }
 function stopHomeShader(){cancelAnimationFrame(homeShaderRaf);homeShaderRaf=0;homeShaderCanvas=null;if(homeShaderGL&&homeShaderGL.destroy)homeShaderGL.destroy();homeShaderGL=null;}
 function homeShaderProgram(gl,type,source){
@@ -1780,7 +1834,8 @@ function renderHomeHistory(){
   loadMore();
 }
 async function showHome(){
-  setActive('home');const token=++homeViewToken,c=$('content');
+  setActive('home');const token=++homeViewToken,c=$('content');stopMobileHomeScene();
+  if(window.ymmMobileHomeStage&&window.ymmMobileHomeLayout?.active(localStorage,me?.uid,{route:'home',mobile:phoneHomeEligible(),desktopShell:desktopPlayer})){stopHomeShader();startMobileHomeScene(c);return;}
   const homeSearch='<button class="home-search" type="button" aria-label="Поиск" onclick="openSearch()">'+svg('search')+'</button>';
   c.innerHTML='<div class="home-page"><section class="home-stage" id="homeStage" data-feed="personal"><canvas id="homeShader" aria-hidden="true"></canvas><div class="home-shade"></div>'+homeSearch+'<div class="home-version">' + esc(appVersionLabel()) + '</div><div class="home-wave-main"><button class="home-wave-title" onclick="startHomeWave()"><span class="ic" data-i="play"></span><strong>Моя волна</strong></button><button class="home-tune" onclick="openWaveSettings()"><span class="ic" data-i="settings"></span>Настроить</button></div>'+waveSettingsMarkup()+'</section></div>';paintIcons(c);startHomeShader();c.scrollTop=0;
   const preloadChoice=currentWaveChoice();fetchHomeWave(preloadChoice.id).then(function(d){if(token===homeViewToken&&currentWaveChoice().id===preloadChoice.id){window._homeWave=(d&&d.items)||[];window._homeWaveStation=preloadChoice.id;}}).catch(function(){});
@@ -3218,7 +3273,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.26 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.26');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.27 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.27');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
@@ -3681,6 +3736,7 @@ function syncFullBackgroundMode(){
   scheduleMobileAura(true);
 }
 function updateNow(){const t=cur_track();if(!t)return;if(window.ymmLocalAudio)window.ymmLocalAudio.decorate(t);
+  if(typeof mobileHomeScene!=='undefined')mobileHomeScene?.refresh();
   refreshPlaybackProgress();
   var playerColorToken=++fullPlayerColorRequest;
   $('full')?.classList.remove('near-white-lyrics');
@@ -3972,6 +4028,7 @@ async function likeTrack(t,on){if(!t)return false;const id=String(t.id);try{let 
   for(const key of apiReadCache.keys())if(/^\/api\/(library|likes)(\?|$)/.test(key))apiReadCache.delete(key);
   reflectLike();return true;}catch(e){toast('Не удалось синхронизировать лайк с Яндекс Музыкой');return false;}}
 function reflectLike(){
+  if(typeof mobileHomeScene!=='undefined')mobileHomeScene?.refresh();
   var t=cur_track(),on=!!(t&&_likes.has(String(t.id)));
   document.querySelectorAll('#blike,#mblike,#fmlike,#fovlike').forEach(function(b){b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');setButtonIcon(b,on?'heartf':'heart');});
   document.querySelectorAll('.row-like[data-track-id]').forEach(function(b){var liked=_likes.has(String(b.dataset.trackId));b.classList.toggle('on',liked);setButtonIcon(b,liked?'heartf':'heart');b.title=liked?'Убрать из «Мне нравится»':'Нравится';});
@@ -4031,7 +4088,7 @@ function attachAudio(a){
 if(desktopPlayer)$('bar').classList.toggle('desktop-bar',getSetting('desktopBarStyle')===1);
 attachAudio(audio);
 function fmtS(s){s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
-function setPP(p){const ic=p?svg('pause'):svg('play');$('bpp').innerHTML=ic;$('fpp').innerHTML=ic;$('mpp').innerHTML=ic;var fm=$('fmpp');if(fm)fm.innerHTML=p?svgBigPause():svgBigPlay();var playButton=$('fmplay');if(playButton)playButton.setAttribute('aria-label',p?'Пауза':'Воспроизвести');var full=$('full');if(full)full.classList.toggle('is-paused',!p);scheduleMobileAura(true);document.querySelectorAll('.qplaying').forEach(el=>el.classList.toggle('paused',!p));markPlaying();}
+function setPP(p){if(typeof mobileHomeScene!=='undefined')mobileHomeScene?.refresh();const ic=p?svg('pause'):svg('play');$('bpp').innerHTML=ic;$('fpp').innerHTML=ic;$('mpp').innerHTML=ic;var fm=$('fmpp');if(fm)fm.innerHTML=p?svgBigPause():svgBigPlay();var playButton=$('fmplay');if(playButton)playButton.setAttribute('aria-label',p?'Пауза':'Воспроизвести');var full=$('full');if(full)full.classList.toggle('is-paused',!p);scheduleMobileAura(true);document.querySelectorAll('.qplaying').forEach(el=>el.classList.toggle('paused',!p));markPlaying();}
 function svgBigPause(){return '<svg viewBox="0 0 76 76" width="100%" height="100%" aria-hidden="true"><circle cx="38" cy="38" r="38" fill="currentColor"/><path d="M28 24h7v28h-7zm13 0h7v28h-7z" fill="#071c1a"/></svg>';}
 function svgBigPlay(){return '<svg viewBox="0 0 76 76" width="100%" height="100%"><circle cx="38" cy="38" r="38" fill="currentColor"/><path d="M30 22 C30 20.8 31.2 20.2 32.2 20.8 L53.5 35.8 C54.5 36.5 54.5 37.5 53.5 38.2 L32.2 53.2 C31.2 53.8 30 53.2 30 52 Z" fill="#141416"/></svg>';}
 setPP(false);
@@ -4386,7 +4443,7 @@ function openFull(withLy,lifting=false){
 }
 let fullCloseTimer=null;
 function releaseLyricsView(){
-  ++lyReqId;
+  ++lyReqId;lyLoadController?.abort();lyLoadController=null;
   clearTimeout(lyManualTimer);
   lyLines=[];lyTimedLines=[];lyLineEls=[];lyGaps=[];lyLastTarget=null;lyCur=-1;
   $('lyscroll').replaceChildren();
@@ -4555,17 +4612,11 @@ document.querySelectorAll('.lp .tab').forEach(t=>t.addEventListener('click',()=>
   lySource=s;lyResolvedSource='';rememberLySource(trackId,s);setSrcTabs();loadLyrics();
 }));
 $('lyq').addEventListener('keydown',e=>{if(e.key==='Enter')loadLyrics();});
-function parseLrcC(lrc){const out=[];const re=/\[(\d+):(\d+)(?:[.:](\d+))?\]/g;for(const line of String(lrc).split(/\r?\n/)){let m,ts=[];re.lastIndex=0;while((m=re.exec(line))){const fr=m[3]?parseFloat('0.'+m[3]):0;ts.push(+m[1]*60+ +m[2]+fr);}const tx=line.replace(re,'').trim();if(ts.length)ts.forEach(t=>out.push({t,text:tx}));else if(tx)out.push({t:null,text:tx});}out.sort((a,b)=>(a.t==null?1e9:a.t)-(b.t==null?1e9:b.t));return out;}
-function lyricsLinesUseful(lines){
-  if(!Array.isArray(lines)||!lines.length)return false;
-  const text=lines.map(line=>String(line&&line.text||'')).join('').replace(/\s+/g,'');
-  return !!text&&!/^[.…��·•]+$/u.test(text);
-}
-function isYandexLyricsSubscriptionNotice(lines){
-  const text=lines.map(line=>String(line&&line.text||'')).join(' ').replace(/[^а-яё]+/gi,' ');
-  return /подключите\s+подписку(?:\s+на\s+плюс)?\s+чтобы\s+видеть\s+тексты/iu.test(text);
-}
-function requestTrackLyrics(track,source,query=''){
+function parseLrcC(lrc){return window.ymmLyricsChoice.normalize({synced:window.ymmLyricsChoice.parse(lrc)})?.synced||[];}
+function lyricsLinesUseful(lines){return !!window.ymmLyricsChoice.normalize({synced:lines},null,true);}
+function isYandexLyricsSubscriptionNotice(lines){return window.ymmLyricsChoice.subscriptionNotice(lines);}
+function allowedLySource(source){return !window.ymmDirect || !['youtube','lrcmux','lrclib'].includes(source) || !!getSetting('externalLyrics');}
+function requestTrackLyrics(track,source,query='',signal){
   let artist=(track.artistList&&track.artistList[0]&&track.artistList[0].name)||track.artist||'';
   let title=track.title||'';
   if(query){
@@ -4575,32 +4626,37 @@ function requestTrackLyrics(track,source,query=''){
   }
   const params=new URLSearchParams({id:String(track.id),artist,title,album:track.album||'',
     dur:String(track.durationMs||0),source:source||'auto'});
-  return jget('/api/lyrics?'+params);
+  return cachedApiGet('/api/lyrics?'+params,undefined,signal);
 }
 async function loadLyrics(){
-  const rid=++lyReqId,t=cur_track();
+  const rid=++lyReqId,t=cur_track(),scope=lyricScope();
+  lyLoadController?.abort();lyLoadController=null;
   if(!t){lyLines=[];renderLyrics();return;}
-  if(lySource==='custom'){lyResolvedSource='custom';lyLines=customLrc==null?[]:parseLrcC(customLrc);lyIsSynced=lyLines.some(l=>l.t!=null);renderLyrics();return;}
-  const query=$('lyq').value.trim(),savedVariant=(lyVariantMap||{})[String(t.id)];
-  if(savedVariant&&lyricsLinesUseful(savedVariant.lines)&&(lySource==='auto'?savedVariant.source!=='yandex'||!isYandexLyricsSubscriptionNotice(savedVariant.lines):lySource===savedVariant.source)&&!query){
-    lyResolvedSource=savedVariant.source;lyVariantKey=savedVariant.key||'';lyLines=savedVariant.lines;lyIsSynced=!!savedVariant.isSynced;setSrcTabs();renderLyrics();return;
+  if(lySource==='custom'){lyResolvedSource='custom';lyLines=customLrc==null?[]:parseLrcC(customLrc);lyIsSynced=window.ymmLyricsChoice.hasTiming(lyLines);renderLyrics();return;}
+  if(!allowedLySource(lySource))lySource='auto';
+  const query=$('lyq').value.trim(),savedVariant=readLyVariantMap()[String(t.id)];
+  const saved=!query && savedVariant && allowedLySource(savedVariant.source) ?
+    window.ymmLyricsChoice.normalize({source:savedVariant.source,synced:savedVariant.lines},Number(t.durationMs)/1000) : null;
+  // A deliberately pinned provider is authoritative. Switching back to Auto
+  // really searches again; a previously saved plain version cannot win early.
+  if(saved && lySource===saved.source){
+    lyResolvedSource=saved.source;lyVariantKey=savedVariant.key||'';lyLines=saved.synced;lyIsSynced=saved.isSynced;setSrcTabs();renderLyrics();return;
   }
   clearTimeout(lyManualTimer);lyLineEls=[];lyGaps=[];lyTimedLines=[];lyLastTarget=null;
   setSrcTabs();lyLines=[];lyResolvedSource='';lyIsSynced=false;
   $('lyscroll').className='ly-scroll';$('lyscroll').innerHTML='<div class="ly-empty">Загрузка текста…</div>';
-  const sameRequest=()=>rid===lyReqId&&String(cur_track()?.id)===String(t.id);
-  const source=lySource;
+  const source=lySource,controller=new AbortController();lyLoadController=controller;
+  const sameRequest=()=>rid===lyReqId&&scope===lyricScope()&&source===lySource&&String(cur_track()?.id)===String(t.id);
   try{
-    const d=await requestTrackLyrics(t,source,query);
+    const d=await requestTrackLyrics(t,source,query,controller.signal);
     if(!sameRequest())return;
-    if(d.lyrics&&lyricsLinesUseful(d.lyrics.synced)&&
-       !(source==='auto'&&d.lyrics.source==='yandex'&&isYandexLyricsSubscriptionNotice(d.lyrics.synced))){
-      lyLines=d.lyrics.synced;lyResolvedSource=d.lyrics.source||source;lyIsSynced=d.lyrics.isSynced!==false&&lyLines.some(l=>l.t!=null);
-    }
+    const value=d.lyrics;
+    if(value){lyLines=value.synced;lyResolvedSource=value.source||source;lyIsSynced=value.isSynced;}
     renderLyrics();
   }catch(e){
-    if(sameRequest())$('lyscroll').innerHTML='<div class="ly-empty">Не удалось загрузить текст. Попробуйте ещё раз.</div>';
-  }
+    if(!sameRequest()||controller.signal.aborted)return;
+    $('lyscroll').innerHTML='<div class="ly-empty">Не удалось загрузить текст. Попробуйте ещё раз.</div>';
+  }finally{if(lyLoadController===controller)lyLoadController=null;}
 }
 function lySourceLabel(source){return source==='library'?'Библиотека':source==='yandex'?'Яндекс Музыка':source==='youtube'?'YouTube Music':source==='lrclib'?'LRCLIB':source==='lrcmux'?'lrcmux':source==='custom'?'Свой текст':'Авто';}
 const LY_GAP_MIN=4,LY_COUNT_FROM=3,LY_DOT_COUNT=4;
@@ -4833,7 +4889,7 @@ function returnFullPlayer(full){
 function fullMobScroller(){var f=document.getElementById('full');if(!f||!f.classList.contains('on'))return null;if(f.classList.contains('lyon'))return null;if(window.innerWidth>=900)return null;var b=f.querySelector('.f-body');if(b&&b.scrollHeight-b.clientHeight>1)return b;if(f.scrollHeight-f.clientHeight>1)return f;return b||null;}
 function scrollTargetFrom(node){
   if(!node||!node.closest)return null;
-  if(node.closest('.feed-tabs,'+nativeRails))return null;
+  if(node.closest('.ws-rail,.ws-hall,.feed-tabs,'+nativeRails))return null;
   if(node.closest('input[type="range"],.seek,.vbar,textarea,input'))return null;
   var _fsc=fullMobScroller();
   if(_fsc&&node.closest('#full')&&!node.closest('.row'))return {el:_fsc,axis:'y'};
@@ -5623,10 +5679,15 @@ document.addEventListener('keydown',e=>{
 
 
 /* ============ СВОЙ ТЕКСТ + ВЫБОР ВАРИАНТА ТЕКСТА ============ */
-var LY_VARIANT_MAP_KEY='ymm.lyrics.variant.map';
-var lyVariantMap=(function(){try{return JSON.parse(localStorage.getItem(LY_VARIANT_MAP_KEY)||'{}')||{};}catch(_){return {};}})();
+var LY_VARIANT_MAP_KEY='',lyVariantMap={},lyVariantReqId=0,lyVariantTarget='';
 var lyVariantKey='',lyVariantItems=[];
-function saveLyVariantMap(){try{localStorage.setItem(LY_VARIANT_MAP_KEY,JSON.stringify(lyVariantMap));}catch(_){}}
+function readLyVariantMap(){
+  const key=me?.uid?'ymm.lyrics.variant.map.'+String(me.uid):'';
+  if(LY_VARIANT_MAP_KEY!==key){LY_VARIANT_MAP_KEY=key;
+    try{lyVariantMap=key?JSON.parse(localStorage.getItem(key)||'{}')||{}:{};}catch(_){lyVariantMap={};}}
+  return lyVariantMap;
+}
+function saveLyVariantMap(){if(LY_VARIANT_MAP_KEY)try{localStorage.setItem(LY_VARIANT_MAP_KEY,JSON.stringify(lyVariantMap));}catch(_){}}
 function showCustomBox(on){
   const box=$('lyCustomBox');if(!box)return;
   box.hidden=!on;
@@ -5643,11 +5704,12 @@ function syncCustomBox(){
   if(hint)hint.textContent=!on?'':((customLrc&&String(customLrc).trim())?'Сохранено в вашем аккаунте':'Пусто. Вставьте текст и нажмите «Сохранить»');
 }
 function openCustomEditor(){
+  ++lyReqId;lyLoadController?.abort();
   const t=cur_track();
   lySource='custom';if(t)rememberLySource(t.id,'custom');
   const lp=$('lp');if(lp)lp.classList.add('on');
   setSrcTabs();showCustomBox(true);
-  lyResolvedSource='custom';lyLines=customLrc==null?[]:parseLrcC(customLrc);lyIsSynced=lyLines.some(l=>l.t!=null);
+  lyResolvedSource='custom';lyLines=customLrc==null?[]:parseLrcC(customLrc);lyIsSynced=window.ymmLyricsChoice.hasTiming(lyLines);
   renderLyrics();
   const ta=$('lycustom');if(ta)setTimeout(function(){ta.focus();},60);
 }
@@ -5657,7 +5719,7 @@ function saveCustomLyrics(){
   const txt=ta.value;
   if(!txt.trim()){clearCustomLyrics();return;}
   customLrc=txt;lySource='custom';lyResolvedSource='custom';
-  lyLines=parseLrcC(txt);lyIsSynced=lyLines.some(l=>l.t!=null);
+  lyLines=parseLrcC(txt);lyIsSynced=window.ymmLyricsChoice.hasTiming(lyLines);
   rememberCustomLyrics(t.id,txt);rememberLySource(t.id,'custom');
   setSrcTabs();renderLyrics();toast('Свой текст сохранён');
 }
@@ -5675,12 +5737,16 @@ async function openLyVariants(){
   const lp=$('lp');if(lp)lp.classList.add('on');
   box.hidden=false;box.innerHTML='<div class="lp-var-empty">Ищем варианты текста…</div>';
   let artist=(t.artistList&&t.artistList[0]&&t.artistList[0].name)||t.artist||'',title=t.title||'';
-  const q=$('lyq').value.trim();
+  const q=$('lyq').value.trim(),rid=++lyVariantReqId,scope=lyricScope();
+  const current=()=>rid===lyVariantReqId && scope===lyricScope() && String(cur_track()?.id)===String(t.id);
+  lyVariantItems=[];lyVariantTarget='';
   if(q){const parts=q.split(/\s[\u2014\u2013-]\s/);if(parts.length>=2){artist=parts[0].trim();title=parts.slice(1).join(' - ').trim();}else title=q;}
   try{
     const d=await jget('/api/lyrics/variants?id='+encodeURIComponent(t.id)+'&artist='+encodeURIComponent(artist)+'&title='+encodeURIComponent(title)+'&album='+encodeURIComponent(t.album||'')+'&dur='+(t.durationMs||0));
-    lyVariantItems=(d&&d.items)||[];renderLyVariants();
-  }catch(e){box.innerHTML='<div class="lp-var-empty">Не удалось загрузить варианты</div>';}
+    if(!current())return;
+    lyVariantTarget=JSON.stringify([scope,String(t.id)]);
+    lyVariantItems=(d?.items||[]).filter(v=>allowedLySource(v.source)).map(v=>window.ymmLyricsChoice.normalize(v,Number(t.durationMs)/1000)).filter(Boolean);renderLyVariants();
+  }catch(e){if(current())box.innerHTML='<div class="lp-var-empty">Не удалось загрузить варианты</div>';}
 }
 function renderLyVariants(){
   const box=$('lyVariants');if(!box)return;
@@ -5696,8 +5762,9 @@ function renderLyVariants(){
   }).join('');
 }
 function pickLyVariant(index){
-  const v=lyVariantItems[index],t=cur_track();if(!v||!t)return;
-  lyVariantMap[String(t.id)]={key:v.key,source:v.source,isSynced:!!v.isSynced,lines:v.synced||[]};
+  const v=lyVariantItems[index],t=cur_track();if(!v||!t||lyVariantTarget!==JSON.stringify([lyricScope(),String(t.id)]))return;
+  ++lyReqId;lyLoadController?.abort();
+  readLyVariantMap()[String(t.id)]={key:v.key,source:v.source,isSynced:!!v.isSynced,lines:v.synced||[]};
   saveLyVariantMap();
   lyVariantKey=v.key;lySource=v.source;rememberLySource(t.id,v.source);
   lyResolvedSource=v.source;lyLines=v.synced||[];lyIsSynced=!!v.isSynced;
@@ -5706,7 +5773,7 @@ function pickLyVariant(index){
 }
 function resetLyVariant(){
   const t=cur_track();if(!t)return;
-  delete lyVariantMap[String(t.id)];saveLyVariantMap();lyVariantKey='';lyVariantItems=[];
+  delete readLyVariantMap()[String(t.id)];saveLyVariantMap();lyVariantKey='';lyVariantItems=[];
   const box=$('lyVariants');if(box){box.hidden=true;box.innerHTML='';}
   lySource='auto';rememberLySource(t.id,'auto');setSrcTabs();loadLyrics();
   toast('Выбранный вариант сброшен');
@@ -6028,7 +6095,7 @@ function artistReleaseHeading(al,now=Date.now()){
   return al?.inheritedAlbum||al?.sharedAlbum?'Последний релиз в библиотеке':'Последний релиз';
 }
 function artistReleaseCard(al){
-  if(!al)return '';if(al.upcoming&&window.ymmPresaves)return window.ymmPresaves.card(al);rememberAlbum(al);
+  if(!al)return '';if(al.upcoming&&window.ymmPresaves)return window.ymmPresaves.desktopCard(al);rememberAlbum(al);
   var meta=[albumReleaseLabel(al),albumKindLabel(al)].filter(Boolean).join(' · '),raw=String(al.id),id=esc(raw),liked=albumLikes.has(raw),pinned=albumPins.has(raw);
   return '<h2 class="sh artist-release-heading">'+artistReleaseHeading(al)+'</h2><div class="art-release" data-album="'+id+'" onclick="openAlbum(\''+id+'\')">'+
     '<div class="art-release-art">'+coverImage(al.cover,albumCoverFallback)+
@@ -6664,7 +6731,7 @@ function renderArtistMobilePage(c,d,id){
    +'<button class="artist-mobile-like'+(liked?' on':'')+'" onclick="artistMobLike(event,\''+q1(String(id))+'\')"><span>'+svg('heartf')+'</span><b>'+(likes||'Нравится')+'</b></button>'
    +'<button onclick="playArtistTrailer(\''+q1(String(id))+'\')"><span>'+svg('wave')+'</span><b>Трейлер</b></button>'
    +'<button onclick="playArtist(\''+q1(String(id))+'\')"><span class="listen">'+svg('play')+'</span><b>Слушать</b></button>'
-  +'</div></div><div id="artRelease">'+artistMobRelease(latest)+'</div></section>'
+  +'</div></div>'+(latest?.upcoming?'</section><div id="artRelease">'+artistMobRelease(latest)+'</div>':'<div id="artRelease">'+artistMobRelease(latest)+'</div></section>')
   +'<main class="artist-mobile-body">';
  if(_artistMobTracks.length||info.libraryChart)h+='<section class="artist-mobile-pop"><h2 onclick="openArtistTracks(\''+q1(String(id))+'\',\''+q1(a.name||'')+'\')">Популярные треки '+svg('arrowRight')+'</h2>'+artistChartNote(info,groups)+'<div id="artistMobTracks">'+(_artistMobTracks.length?artistMobTrackPages(_artistMobTracks):'В библиотеке нет треков из этого топа.')+'</div></section>';
  h+='<div id="artFamiliar" class="art-familiar artist-mobile-familiar"></div>'
@@ -6906,6 +6973,6 @@ function fmobCtxMq(){try{var c=$('fcontext');if(!c)return;c.setAttribute('data-m
   window.addEventListener('scroll', onScroll, { capture: true, passive: true });
 })();
 
-
-
-
+// Re-evaluate only this optional layout when the phone crosses the desktop breakpoint.
+const homePhoneQuery=window.matchMedia('(max-width:899px)');
+homePhoneQuery.addEventListener?.('change',()=>{if((location.hash==='#home'||!location.hash)&&me?.uid&&window.ymmMobileHomeLayout?.enabled(localStorage,me.uid))route('home');});

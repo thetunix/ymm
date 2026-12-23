@@ -1,18 +1,51 @@
-/* Official upcoming releases are cards, not links: only the pre-save button is actionable. */
-.ymm-presave-card{box-sizing:border-box;display:grid;grid-template-columns:clamp(54px,14vw,86px) minmax(0,1fr);align-content:start;align-items:center;gap:12px 16px;min-width:0;max-width:100%;padding:16px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:16px;background:color-mix(in srgb,currentColor 6%,transparent);color:inherit;text-align:start}
+/* Official announcement metadata; the heart is the sole action before publication. */
+.ymm-presave-card{box-sizing:border-box;display:block;min-width:0;max-width:100%;margin:0;padding:14px;color:inherit;text-align:start}
 .ymm-presave-card[hidden]{display:none}
-.ymm-presave-art{width:100%;aspect-ratio:1;overflow:hidden;border-radius:10px}
-.ymm-presave-art img,.ymm-presave-art>.ph{width:100%;height:100%;object-fit:cover}
-.ymm-presave-info{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
-.ymm-presave-info small,.ymm-presave-info span{font-size:.84rem;line-height:1.35;opacity:.82}
-.ymm-presave-info strong{font-size:1.12rem;line-height:1.18}
-.ymm-presave-action,.ymm-presave-error button{appearance:none;min-height:44px;padding:8px 18px;font:inherit;font-weight:650;cursor:pointer;background:var(--text,#eee);color:var(--bg,#161616);border:1px solid transparent;border-radius:999px}
-.ymm-presave-action{grid-column:1/-1;justify-self:start}
-.ymm-presave-action[aria-pressed=true]{background:transparent;color:inherit;border-color:currentColor}
-.ymm-presave-action:disabled{opacity:.62;cursor:progress}
-.ymm-presave-action:focus-visible,.ymm-presave-error button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.ymm-presave-heading{margin:0 0 14px;font-family:var(--font-headline,inherit);font-size:20px;line-height:1.18;font-weight:700;letter-spacing:-.3px;color:inherit}
+.ymm-presave-line{display:grid;grid-template-columns:clamp(54px,9vw,76px) minmax(0,1fr) 44px;align-items:center;gap:12px}
+.ymm-presave-visual{position:relative;min-width:0}
+.ymm-presave-lock{position:absolute;left:4px;bottom:4px;z-index:1;display:grid;place-items:center;width:22px;height:22px;pointer-events:none;color:#fff;background:rgba(22,22,25,.63);border-radius:7px}
+.ymm-presave-lock svg{display:block;width:17px;height:17px}
+.ymm-presave-placeholder{display:grid;place-items:center;width:100%;height:100%;color:#e0e0e4;background:#39393d}.ymm-presave-placeholder svg{width:42%;height:42%}
+.ymm-presave-art{width:100%;aspect-ratio:1;overflow:hidden;border-radius:8px;background:color-mix(in srgb,currentColor 8%,transparent)}
+.ymm-presave-art img,.ymm-presave-art>.ph{display:block;width:100%;height:100%;object-fit:cover}
+.ymm-presave-art>[hidden]{display:none!important} /* The desktop album template explicitly displays images. */
+.ymm-presave-info{display:grid;align-content:center;gap:3px;min-width:0;text-align:start}
+.ymm-presave-title{display:flex;align-items:center;gap:5px;min-width:0}
+.ymm-presave-title strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:17px;font-weight:650;line-height:1.23}
+.ymm-presave-title .explicit-ic{flex:0 0 13px;width:13px;height:13px;color:color-mix(in srgb,currentColor 62%,transparent)}
+.ymm-presave-title .explicit-ic svg{display:block;width:100%;height:100%}
+.ymm-presave-date{font-size:14px;line-height:1.3;color:color-mix(in srgb,currentColor 68%,transparent)}
+.ymm-presave-action{box-sizing:border-box;display:grid;place-items:center;justify-self:end;width:44px;height:44px;min-height:44px;margin:0;padding:0;appearance:none;border:0;border-radius:50%;background:transparent;color:color-mix(in srgb,currentColor 72%,transparent);cursor:pointer}
+.ymm-presave-action>span,.ymm-presave-action svg{display:block;width:24px;height:24px}.ymm-presave-action svg{fill:currentColor}
+.ymm-presave-action[aria-pressed=true]{color:#ff383f}
+.ymm-presave-action:disabled{opacity:.6;cursor:progress}
+.ymm-presave-action:focus-visible,.ymm-presave-error button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+@media(hover:hover){.ymm-presave-action:not(:disabled):hover{background:color-mix(in srgb,currentColor 10%,transparent)}}
 .ymm-presave-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:12px}
 .row>.ymm-presave-card{min-width:min(280px,76vw);flex:0 0 min(280px,76vw)}
 .ymm-presave-empty,.ymm-presave-error{font-size:.92rem;line-height:1.5}
-.ymm-presave-error button{margin:4px;min-height:44px}
-@media(max-width:899px){.artist-mobile-page #artRelease:has(.ymm-presave-card){padding:0 12px}.ymm-presave-card{padding:12px;gap:10px 12px}}
+.ymm-presave-error button{appearance:none;min-height:44px;margin:4px;padding:8px 18px;font:inherit;cursor:pointer;background:var(--text,#eee);color:var(--bg,#161616);border:0;border-radius:999px}
+/* Desktop uses the same art-release structure/square as a published album. Only
+   its action differs: an always-visible presave, never play/open/pin menus. */
+.ymm-presave-desktop{cursor:default}
+.ymm-presave-desktop[hidden]{display:none}
+.ymm-presave-desktop .ymm-presave-art{width:100%;height:100%;border-radius:inherit}
+.ymm-presave-desktop .ymm-presave-title strong,.ymm-presave-desktop .ymm-presave-date{font:inherit;color:inherit}
+.ymm-presave-desktop .ymm-presave-desktop-action{position:absolute;z-index:2;right:4px;bottom:4px;width:44px;height:44px;min-width:44px;padding:0;background:transparent;color:#fff}
+.ymm-presave-desktop-action>span{box-sizing:border-box;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:rgba(22,22,25,.74)}
+.ymm-presave-desktop-action svg{width:21px;height:21px}
+.ymm-presave-desktop-action[aria-pressed=true]>span{color:#ff484e}
+.ymm-presave-desktop .ymm-presave-desktop-action:hover{background:transparent}
+.ymm-presave-desktop-action:hover>span{background:#28282b}
+.ymm-presave-desktop .ymm-presave-lock{left:10px;bottom:10px}
+.ymm-presave-desktop:hover .art-release-art img{transform:none}
+@media(max-width:899px){
+  /* The artist-photo ::before paints over unpositioned children inside the hero.
+     Mount announcements as siblings before the track list, never underneath the photo. */
+  .artist-mobile-page>#artRelease:has([data-presave-card]){position:relative;z-index:2;margin:0;padding:28px 16px 10px;background:#000;color:#fff;text-align:start}
+  .artist-mobile-page #artRelease .ymm-presave-card{padding:0}
+  .artist-mobile-page #artRelease .ymm-presave-heading{margin:0 0 18px;font-size:22px;line-height:1.16;font-weight:700}
+  .artist-mobile-page #artRelease .ymm-presave-line{grid-template-columns:80px minmax(0,1fr) 44px;gap:12px}
+  .artist-mobile-page #artRelease .ymm-presave-date{color:#b0b0b5}
+}

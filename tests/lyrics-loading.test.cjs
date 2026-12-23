@@ -8,6 +8,7 @@ function fixture(api, curlRaw) {
   vm.runInNewContext(fs.readFileSync(require.resolve('../src/yandex/lyrics'), 'utf8'), {
     module, URLSearchParams, process: { env: {} },
     require(name) {
+      if (name.includes('lyrics-choice')) return require('../public/js/lyrics-choice');
       if (name === 'crypto') return require('node:crypto');
       assert.equal(name, './client');
       return { api, curlRaw, LYRICS_SIGN_KEY: 'test-key', LRCMUX: 'https://mux.example',
@@ -88,7 +89,7 @@ test('library wins in auto, missing library falls back to Yandex even for plain 
 
 test('YouTube Music matches artist, title and duration, preserves timing and supports plain fallback',async()=>{
   const calls=[];
-  let plain=false;
+  let plain=false,denyBrowse=false;
   const row=(name,len,id)=>({musicResponsiveListItemRenderer:{
     playlistItemData:{videoId:id},flexColumns:[['Песня'],[name,' • ',len]].map(values=>({
       musicResponsiveListItemFlexColumnRenderer:{text:{runs:values.map(text=>({text}))}}
@@ -103,6 +104,7 @@ test('YouTube Music matches artist, title and duration, preserves timing and sup
     if(route==='search')response={items:[row('Другой','3:00','11111111111'),row('Автор','4:00','22222222222'),row('Автор','3:01','33333333333')]};
     if(route==='next'){assert.equal(body.videoId,'33333333333');response={tabs:[{browseEndpoint:{browseId:'MPLYt_XY'}}]};}
     if(route==='browse'){
+      if(denyBrowse)return {ok:false,status:403,text:async()=>''};
       assert.equal(body.browseId,'MPLYt_XY');
       response=plain?{musicDescriptionShelfRenderer:{description:{runs:[{text:'Текст без времени'}]}}}:
         {timedLyricsData:[{lyricLine:'Строка',cueRange:{startTimeMilliseconds:'1200',endTimeMilliseconds:'2900'}}]};
@@ -110,7 +112,7 @@ test('YouTube Music matches artist, title and duration, preserves timing and sup
     return {ok:true,text:async()=>JSON.stringify(response)};
   };
   const mod={exports:{}};
-  vm.runInNewContext(fs.readFileSync(require.resolve('../src/yandex/lyrics'),'utf8'),{module:mod,fetch,AbortSignal,require:()=>({})});
+  vm.runInNewContext(fs.readFileSync(require.resolve('../src/yandex/lyrics'),'utf8'),{module:mod,fetch,AbortSignal,require:name=>name.includes('lyrics-choice')?require('../public/js/lyrics-choice'):({})});
   const get=(artist='Автор')=>mod.exports.getLyrics('secret-token','1',{artist,title:'Песня',durationSec:180},'youtube');
   const value=await get();
   assert.equal(value.source,'youtube');assert.equal(value.synced[0].t,1.2);assert.equal(value.synced[0].end,2.9);
@@ -118,4 +120,7 @@ test('YouTube Music matches artist, title and duration, preserves timing and sup
   plain=true;assert.equal((await get()).plain,'Текст без времени');
   assert.equal(await get('Незнакомый'),null);
   assert.equal(calls.at(-1),'search');
+  calls.length=0;denyBrowse=true;
+  assert.equal(await get(),null);
+  assert.deepEqual(calls,['search','next','browse'],'an access denial must not be retried under a different client');
 });

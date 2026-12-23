@@ -50,6 +50,26 @@ for(const platform of ['desktop','native-direct']){
    }
    assert.deepEqual(seen,['/artists/80321/brief-info','/albums/812345/with-tracks','/users/42/presaves','/users/42/presaves/add','/users/42/presaves/remove']);
  });
+ test(platform+': sparse official announcement joins metadata by exact ID only; never asks for media and respects a denied read',async()=>{
+   const call=platform==='desktop'?desktopCall:directCall,seen=[],id=String(pending.id);
+   let fromList=[],details=null,denial=0,restricted=false;
+   upstream=async(p,o)=>{
+     seen.push(p);
+     if(/^\/artists\/\d+\/brief-info$/.test(p))return {artist:pending.artists[0],
+       upcomingAlbum:{id:pending.id,presaved:true,releaseDate:'2030-10-24T21:00:00Z',available:false,...(restricted?{contentRestrictions:['denied']}:{})},
+       albums:fromList,alsoAlbums:[]};
+     assert.equal(p,'/albums','no second path, tracks or media');assert.equal(o.method,'POST');
+     assert.deepEqual({...o.form},{'album-ids':id});if(denial)throw Object.assign(Error('restricted'),{status:denial});return details;
+   };
+   const summarize=async artistId=>{seen.length=0;const reply=await(await call('/api/artist?id='+artistId)).json();assert.ok(reply.ok);return reply.info.upcomingAlbum;};
+   fromList=[{...pending,id:99,title:'Wrong-ID title'}];details=[{...pending,id:99,title:'Never copy me'},pending];
+   let a=await summarize('81301');assert.deepEqual(seen,['/artists/81301/brief-info','/albums']);assert.equal(a.title,pending.title);assert.ok(a.cover.includes('/600x600'));
+   assert.equal(a.presaved,true);assert.equal(a.available,false);assert.equal(a.releaseDate,'2030-10-24T21:00:00Z');assert.ok(!('volumes' in a));
+   fromList=[pending];details=null;a=await summarize('81302');assert.deepEqual(seen,['/artists/81302/brief-info']);assert.equal(a.title,pending.title);
+   fromList=[];details=[{...pending,id:99,title:'Wrong release'}];a=await summarize('81303');assert.equal(a.title,'');assert.equal(a.cover,null);assert.equal(a.id,id);
+   for(const status of [401,403,451]){denial=status;a=await summarize(String(81400+status));assert.deepEqual(seen,['/artists/'+String(81400+status)+'/brief-info','/albums']);assert.equal(a.title,'');assert.equal(a.available,false);}
+   restricted=true;denial=0;fromList=[pending];a=await summarize('81309');assert.deepEqual(seen,['/artists/81309/brief-info']);assert.equal(a.title,'');
+ });
  test(platform+': denial, malformed acknowledgements, corrupt lists, account switches and invalid IDs cannot create successful state',async()=>{
    const call=platform==='desktop'?desktopCall:directCall;let roundtrips=0;
    upstream=async()=>{roundtrips++;return null;};

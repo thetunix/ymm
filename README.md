@@ -4,7 +4,7 @@
 
 Неофициальный клиент Яндекс Музыки для Windows, Android, iOS и Web.
 
-[![Version](https://img.shields.io/badge/version-0.9.26-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
+[![Version](https://img.shields.io/badge/version-0.9.27-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
 
 **[Сайт YMM](https://thetunix.github.io/ymm/) · [Скачать приложение](https://github.com/thetunix/ymm/releases) · [Сообщить об ошибке](https://github.com/thetunix/ymm/issues) · [Состояние сборок](https://github.com/thetunix/ymm/actions)**
 
@@ -84,6 +84,12 @@ YMM — альтернативный клиент Яндекс Музыки с �
 | Web | Node.js | Запустить сервер из исходного кода |
 
 Android-сборка CI подписывается debug-ключом и предназначена для ручной установки. При несовпадении подписи с установленной версией Android может потребовать её удалить; предварительно сохраните необходимые данные. IPA распространяется без подписи.
+
+## Что нового в 0.9.27
+
+- **На iPhone и Android** можно включить новую главную «Моя волна» в **Настройки → Телефон → Главная**. На ней исполнитель, обложка и глянцевое колесо рекомендаций. По умолчанию остаётся привычный экран. Жест «Встряхнуть телефон» включается отдельно.
+- **Предстоящий релиз** на телефоне больше не прячется под фоном артиста: в отдельной строке видны обложка, название, дата и сердце пресейва. На компьютере он выглядит как обычный новый альбом, но до выхода доступен только пресейв, без открытия альбома или запуска музыки. Полночь по Москве, переданная как 21:00 UTC, больше не сдвигает дату на вчера.
+- **Синхронные тексты:** в режиме «Авто» обычный текст остаётся запасным, пока приложение ищет версию с таймкодами. Порядок: библиотека → Яндекс Музыка → YouTube Music → остальные разрешённые источники. Если таймкодов нет, показывается обычный текст; ручной выбор источника сохраняется. В Direct-режиме внешние источники по-прежнему подключаются только в настройках.
 
 ## Что нового в 0.9.26
 
@@ -323,11 +329,11 @@ npm start
 
 GitHub Actions проверяет код и собирает Windows, Android и iOS. Публикация выполняется из `main` по условиям release workflow.
 
-Файлы релиза 0.9.26:
+Файлы релиза 0.9.27:
 
-- `YMM-Music-v0.9.26-Rust-Windows-x64-Setup.exe`
-- `YMM-Music-v0.9.26-Android.apk`
-- `YMM-Music-v0.9.26-iOS-arm64-unsigned.ipa`
+- `YMM-Music-v0.9.27-Rust-Windows-x64-Setup.exe`
+- `YMM-Music-v0.9.27-Android.apk`
+- `YMM-Music-v0.9.27-iOS-arm64-unsigned.ipa`
 - `YMM_Track_Uploader_V3_2.zip` — отдельный инструмент для библиотеки
 - `SHA256SUMS.txt`
 
