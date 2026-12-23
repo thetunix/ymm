@@ -65,13 +65,14 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/ymm-browser" --no-package-lock playwright
           "$RUNNER_TEMP/ymm-browser/node_modules/.bin/playwright" install --with-deps chromium
-      - name: Test equalizer and background audio in browser
+      - name: Test desktop surfaces, lyrics and audio in browser
         env:
           YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
         run: |
           node tests/equalizer.browser.cjs
           node tests/audio-session-integration.browser.cjs
           node tests/lyrics-artist.browser.cjs
+          node tests/desktop-dark-surfaces.browser.cjs
 
   windows-rust:
     needs: verify

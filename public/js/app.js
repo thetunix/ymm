@@ -6506,6 +6506,7 @@ function fmobCtxMq(){try{var c=$('fcontext');if(!c)return;c.setAttribute('data-m
 
   function onScroll(e){
     var el = e && e.target;
+    if(el && el.id === 'content') el.classList.toggle('detail-scrolled', el.scrollTop > 48);
     if(el && el !== document && el !== window && el.style && activeElements){
       activeElements.add(el);
       el.classList.add('is-scrolling');

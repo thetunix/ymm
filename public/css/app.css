@@ -4329,6 +4329,72 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
   .liked-hero{padding-top:24px}
 }
 
+/* Solid desktop: let the detail artwork, rather than a separate black
+   navigation row, own the surface beneath the buttons. Keep #content as the
+   scroll host for paging, keyboard focus and the native scrollbar. */
+@media(min-width:900px){
+  html.ymm-solid-mode #main.home-mode #content{padding-right:0}
+  html.ymm-solid-mode .home-stage{border-inline:0;border-top:0}
+  /* A native scrollbar can still occupy space on Windows. Blend just the
+     edge of the artwork into its transparent track; don't hide the thumb. */
+  html.ymm-solid-mode .home-stage::after{
+    content:"";position:absolute;inset:0 0 0 auto;width:18px;z-index:-1;pointer-events:none;
+    background:linear-gradient(to right,transparent,#0d0d0f calc(100% - 1px));
+  }
+
+  html.ymm-solid-mode #main:has(#content > :is(.liked-page,.album-page,.lhead)){
+    --detail-nav-height:62px;
+    --detail-surface:#101011;
+  }
+  html.ymm-solid-mode #main:has(#content > :is(.liked-page,.album-page,.lhead)) #top{
+    position:absolute;inset:0 0 auto;height:var(--detail-nav-height);
+    background:transparent;pointer-events:none;
+  }
+  html.ymm-solid-mode #main:has(#content > :is(.liked-page,.album-page,.lhead)) #top > *{pointer-events:auto}
+  html.ymm-solid-mode #main:has(#content.detail-scrolled > :is(.liked-page,.album-page,.lhead)) #top{
+    background:linear-gradient(to bottom,#101011f5,#101011da 78%,transparent);
+  }
+  html.ymm-solid-mode #main #content:has(> :is(.liked-page,.album-page,.lhead)){
+    padding-top:0;scroll-padding-top:var(--detail-nav-height);
+  }
+
+  /* Paint the continuous fade on the scrollport, including its gutter,
+     rather than ending the paint on the box around the cover. */
+  html.ymm-solid-mode #main.liked-mode #content:has(> .liked-page){
+    --detail-fade-height:360px;
+    background:linear-gradient(#3c3c3d,var(--detail-surface)) 0 0 / 100% var(--detail-fade-height) no-repeat local var(--detail-surface);
+  }
+  /* A local background clips at the classic scrollbar gutter. Move a
+     scrollport-wide background with the actual scroll offset instead. */
+  @supports (animation-timeline:scroll()){
+    @keyframes ymmDetailFadeScroll{from{background-position-y:0}to{background-position-y:calc(0px - var(--detail-fade-height))}}
+    html.ymm-solid-mode #main.liked-mode #content:has(> .liked-page){
+      background-attachment:scroll;
+      animation:ymmDetailFadeScroll linear both;
+      animation-timeline:scroll(self block);
+      animation-range:0px var(--detail-fade-height);
+    }
+  }
+  html.ymm-solid-mode .liked-page,html.ymm-solid-mode .liked-hero{background:transparent}
+  html.ymm-solid-mode .liked-hero{padding-top:calc(var(--detail-nav-height) + 10px)}
+
+  html.ymm-solid-mode #main #content:has(> .album-page){padding-inline:0;background:#101010}
+  html.ymm-solid-mode #content > .album-page{margin:0}
+  html.ymm-solid-mode .album-hero{
+    padding-top:calc(var(--detail-nav-height) + 12px);
+    background:linear-gradient(to bottom,transparent 30%,#101010 100%),
+      linear-gradient(130deg,var(--albumc),color-mix(in srgb,var(--albumc) 42%,#111) 53%,#111);
+  }
+
+  /* Regular playlist: keep the track insets, not an inset around the hero. */
+  html.ymm-solid-mode #main #content:has(> .lhead){--playlist-inset:22px;padding-inline:var(--playlist-inset)}
+  html.ymm-solid-mode #content > .lhead{
+    margin:0 calc(0px - var(--playlist-inset)) 16px;
+    padding:calc(var(--detail-nav-height) + 12px) var(--playlist-inset) 24px;
+  }
+  html.ymm-solid-mode #content > .lhead .lbg{inset:0;height:auto;background:linear-gradient(to bottom,var(--plc,#4a6cf5),#101010)}
+}
+
 #nav .nb[hidden] { display: none; }
 #nav.icons-only .nav-caption { display: none; }
 .settings-subheading { margin: 18px 16px 6px; font-size: 15px; }
