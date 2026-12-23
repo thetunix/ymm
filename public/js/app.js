@@ -194,6 +194,7 @@ let waveMode=false, waveBusy=false, waveStation="user:onyourwave", waveBatchId="
 let waveFeedPromise=null,waveEndPromise=null,waveEndTimer=0,waveEndAttempts=0,waveGeneration=0;
 const WAVE_HISTORY_KEY="ymm.wave.history.v2";
 let waveHistory={};try{waveHistory=JSON.parse(localStorage.getItem(WAVE_HISTORY_KEY)||"{}")||{};}catch(_){waveHistory={};}
+let lyLoadController=null;
 let lyLines=[], lyCur=-1, lySource='auto', lyOffset=0, customLrc=null, lyReqId=0, lyScrollRaf=0;
 let lyTimedLines=[],lyLineEls=[],lyGaps=[],lyLastTarget=null,lyTranslateY=0,lyManualUntil=0;
 let lySourceTrackId=null, lyResolvedSource='', lyIsSynced=false, lyManualTimer=0;
@@ -631,10 +632,13 @@ function prog(p,label){
   prog._label=label;prog._time=now;
   toast((label||'Загрузка')+' · '+percent+'%',percent>=100?'success':'progress');
 }
-function withRequestDeadline(run,ms){
+function withRequestDeadline(run,ms,parentSignal){
   const controller=typeof AbortController==='function'?new AbortController():null;
-  let timer;
+  let timer,cancel;
   const deadline=new Promise(function(_,reject){
+    cancel=()=>{if(controller)controller.abort();reject(Object.assign(new Error('Отменено'),{name:'AbortError'}));};
+    if(parentSignal?.aborted){cancel();return;}
+    parentSignal?.addEventListener('abort',cancel,{once:true});
     timer=setTimeout(function(){
       reject(new Error('Сервер слишком долго не отвечает'));
       if(controller)controller.abort();
@@ -642,15 +646,15 @@ function withRequestDeadline(run,ms){
   });
   // Native bridge requests may ignore the signal. Release the caller anyway.
   return Promise.race([Promise.resolve().then(()=>run(controller&&controller.signal)),deadline])
-    .finally(()=>clearTimeout(timer));
+    .finally(()=>{clearTimeout(timer);parentSignal?.removeEventListener('abort',cancel);});
 }
-function readApiJson(path,ms,requireOk){
+function readApiJson(path,ms,requireOk,parentSignal){
   return withRequestDeadline(async function(signal){
     const response=await api(path,signal?{signal}:undefined);
     const data=await response.json();
     if(requireOk&&(!response.ok||(data&&data.ok===false)))throw new Error((data&&data.error)||('HTTP '+response.status));
     return {response,data};
-  },ms);
+  },ms,parentSignal);
 }
 const apiReadCache=new Map();
 function apiReadTtl(path){
@@ -663,7 +667,15 @@ function apiReadTtl(path){
   if(/^\/api\/search\/landing(?:\?|$)/.test(path))return 30000;
   return 0;
 }
-function clearApiReadCache(){apiReadCache.clear();}
+function lyricScope(){return JSON.stringify([String(me?.uid||''),!!window.ymmDirect,!!getSetting('externalLyrics')]);}
+let lyricReadCache;
+function getLyricReadCache(){return lyricReadCache ||= window.ymmLyricsChoice.createCache(async(path,signal)=>{
+  // Budget all sequential provider stages; Direct bridge timeouts must not
+  // discard a usable plain candidate while the last index is still trying.
+  const {data}=await readApiJson(path,30000,true,signal),q=new URLSearchParams(path.split('?')[1]);
+  return {...data,lyrics:window.ymmLyricsChoice.normalize(data.lyrics,Number(q.get('dur'))/1000,q.get('source')==='yandex')};
+});}
+function clearApiReadCache(){apiReadCache.clear();lyricReadCache?.clear();}
 function cloneApiData(value){try{return JSON.parse(JSON.stringify(value));}catch(_){return value;}}
 async function decorateApiData(value,path){
   let data=cloneApiData(value);const local=window.ymmLocalAudio,shared=window.ymmSharedLibrary;
@@ -728,8 +740,9 @@ async function jget(path){
   const value=await cachedApiGet(path);
   return path.startsWith('/api/album?')?personalAlbumView(value):value;
 }
-async function cachedApiGet(path,timeout){
-  var ttl=apiReadTtl(path),isLyrics=/^\/api\/lyrics(?:\?|$)/.test(path),isHistory=/^\/api\/history(?:\?|$)/.test(path);
+async function cachedApiGet(path,timeout,signal){
+  if(/^\/api\/lyrics(?:\?|$)/.test(path))return getLyricReadCache().read(lyricScope()+'|'+path,path,signal);
+  var ttl=apiReadTtl(path),isHistory=/^\/api\/history(?:\?|$)/.test(path);
   if(path.startsWith('/api/artist/albums?'))ttl=60000;
   if(!ttl){const {data}=await readApiJson(path,22000);return decorateApiData(data,path);}
   const now=Date.now();
@@ -741,8 +754,8 @@ async function cachedApiGet(path,timeout){
   if(hit&&hit.pending)return decorateApiData(await hit.pending,path);
   var entry={value:undefined,expires:0,pending:null};
   entry.pending=(async function(){
-    const {response:r,data:d}=await readApiJson(path,timeout||(isLyrics?13500:22000),isLyrics||isHistory);
-    if(r.ok&&d?.ok!==false&&!d?.album?.incomplete){entry.value=d;entry.expires=Date.now()+(isLyrics&&!d.lyrics?15000:ttl);}
+    const {response:r,data:d}=await readApiJson(path,timeout||22000,isHistory);
+    if(r.ok&&d?.ok!==false&&!d?.album?.incomplete){entry.value=d;entry.expires=Date.now()+ttl;}
     entry.pending=null;
     return d;
   })().catch(function(error){if(apiReadCache.get(path)===entry)apiReadCache.delete(path);throw error;});
@@ -791,6 +804,8 @@ function askText(title,value,save,label='Название'){
 function cur_track(){return queue[qi]||null;}
 function applyLySourceForTrack(id){
   id=id==null?'':String(id);if(id===lySourceTrackId)return;
+  lyLoadController?.abort();
+  if(typeof lyVariantReqId==='number'){++lyVariantReqId;lyVariantTarget='';lyVariantItems=[];const box=$('lyVariants');if(box){box.hidden=true;box.replaceChildren();}}
   lySourceTrackId=id;lySource=(id&&lySourceMap[id])||'auto';customLrc=(id&&lyCustomMap[id])||null;lyResolvedSource='';lyIsSynced=false;
   if(typeof setSrcTabs==='function')setSrcTabs();
 }
@@ -1219,7 +1234,7 @@ function initSettingsExperience(root){
   if(!window._ymmSettingsVisualizersBound){window._ymmSettingsVisualizersBound=true;window.addEventListener('ymm-equalizer-changed',refreshSettingsVisuals);window.addEventListener('resize',refreshSettingsVisuals,{passive:true});}
   apply();
 }
-function settingToggle(key,on){if(key==='externalLyrics')clearApiReadCache();if(key==='uncensoredTracks'){setUncensoredTracks(on);return;}setSetting(key,on?1:0);}
+function settingToggle(key,on){if(key==='uncensoredTracks'){setUncensoredTracks(on);return;}setSetting(key,on?1:0);if(key==='externalLyrics'){lyricReadCache?.clear();if(lyricsShown())loadLyrics();}}
 function setUncensoredTracks(enabled){
   var on=!!enabled,was=!!getSetting('uncensoredTracks');
   if(was===on)return;
@@ -1292,7 +1307,7 @@ function showSettings(){
         settingRange('lywrap','Ширина строк текста','Чем больше значение, тем реже текст переносится на новую строку',50,250,1,' %')+
         settingRange('lyAbove','Отступ над текущей строкой','Дополнительное расстояние до предыдущей фразы',0,96,1,' px')+
         settingRange('lyBelow','Отступ под текущей строкой','Дополнительное расстояние до следующей фразы',0,96,1,' px')+
-        (window.ymmDirect?settingSwitch('externalLyrics','Внешний поиск текста','Если текста нет в Библиотеке и Яндекс Музыке, отправлять название, исполнителя, альбом и длительность в lrcmux, LRCLIB и YouTube Music'):'')+
+        (window.ymmDirect?settingSwitch('externalLyrics','Внешний поиск текста','Если построчных таймкодов нет в Библиотеке и Яндекс Музыке, искать их во внешних источниках по данным трека'):'')+
         settingRange('lylinespacing','Межстрочный интервал внутри фразы','Процент от адаптивного межстрочного интервала',30,350,1,' %')+
         settingRange('lyinactive','Видимость соседних строк','Прозрачность неактивного текста',0,100,1,' %')+
         settingRange('lysmooth','Плавность прокрутки','Длительность перехода к новой строке',50,3000,25,' мс')+
@@ -4386,7 +4401,7 @@ function openFull(withLy,lifting=false){
 }
 let fullCloseTimer=null;
 function releaseLyricsView(){
-  ++lyReqId;
+  ++lyReqId;lyLoadController?.abort();lyLoadController=null;
   clearTimeout(lyManualTimer);
   lyLines=[];lyTimedLines=[];lyLineEls=[];lyGaps=[];lyLastTarget=null;lyCur=-1;
   $('lyscroll').replaceChildren();
@@ -4555,17 +4570,11 @@ document.querySelectorAll('.lp .tab').forEach(t=>t.addEventListener('click',()=>
   lySource=s;lyResolvedSource='';rememberLySource(trackId,s);setSrcTabs();loadLyrics();
 }));
 $('lyq').addEventListener('keydown',e=>{if(e.key==='Enter')loadLyrics();});
-function parseLrcC(lrc){const out=[];const re=/\[(\d+):(\d+)(?:[.:](\d+))?\]/g;for(const line of String(lrc).split(/\r?\n/)){let m,ts=[];re.lastIndex=0;while((m=re.exec(line))){const fr=m[3]?parseFloat('0.'+m[3]):0;ts.push(+m[1]*60+ +m[2]+fr);}const tx=line.replace(re,'').trim();if(ts.length)ts.forEach(t=>out.push({t,text:tx}));else if(tx)out.push({t:null,text:tx});}out.sort((a,b)=>(a.t==null?1e9:a.t)-(b.t==null?1e9:b.t));return out;}
-function lyricsLinesUseful(lines){
-  if(!Array.isArray(lines)||!lines.length)return false;
-  const text=lines.map(line=>String(line&&line.text||'')).join('').replace(/\s+/g,'');
-  return !!text&&!/^[.…��·•]+$/u.test(text);
-}
-function isYandexLyricsSubscriptionNotice(lines){
-  const text=lines.map(line=>String(line&&line.text||'')).join(' ').replace(/[^а-яё]+/gi,' ');
-  return /подключите\s+подписку(?:\s+на\s+плюс)?\s+чтобы\s+видеть\s+тексты/iu.test(text);
-}
-function requestTrackLyrics(track,source,query=''){
+function parseLrcC(lrc){return window.ymmLyricsChoice.normalize({synced:window.ymmLyricsChoice.parse(lrc)})?.synced||[];}
+function lyricsLinesUseful(lines){return !!window.ymmLyricsChoice.normalize({synced:lines},null,true);}
+function isYandexLyricsSubscriptionNotice(lines){return window.ymmLyricsChoice.subscriptionNotice(lines);}
+function allowedLySource(source){return !window.ymmDirect || !['youtube','lrcmux','lrclib'].includes(source) || !!getSetting('externalLyrics');}
+function requestTrackLyrics(track,source,query='',signal){
   let artist=(track.artistList&&track.artistList[0]&&track.artistList[0].name)||track.artist||'';
   let title=track.title||'';
   if(query){
@@ -4575,32 +4584,37 @@ function requestTrackLyrics(track,source,query=''){
   }
   const params=new URLSearchParams({id:String(track.id),artist,title,album:track.album||'',
     dur:String(track.durationMs||0),source:source||'auto'});
-  return jget('/api/lyrics?'+params);
+  return cachedApiGet('/api/lyrics?'+params,undefined,signal);
 }
 async function loadLyrics(){
-  const rid=++lyReqId,t=cur_track();
+  const rid=++lyReqId,t=cur_track(),scope=lyricScope();
+  lyLoadController?.abort();lyLoadController=null;
   if(!t){lyLines=[];renderLyrics();return;}
-  if(lySource==='custom'){lyResolvedSource='custom';lyLines=customLrc==null?[]:parseLrcC(customLrc);lyIsSynced=lyLines.some(l=>l.t!=null);renderLyrics();return;}
-  const query=$('lyq').value.trim(),savedVariant=(lyVariantMap||{})[String(t.id)];
-  if(savedVariant&&lyricsLinesUseful(savedVariant.lines)&&(lySource==='auto'?savedVariant.source!=='yandex'||!isYandexLyricsSubscriptionNotice(savedVariant.lines):lySource===savedVariant.source)&&!query){
-    lyResolvedSource=savedVariant.source;lyVariantKey=savedVariant.key||'';lyLines=savedVariant.lines;lyIsSynced=!!savedVariant.isSynced;setSrcTabs();renderLyrics();return;
+  if(lySource==='custom'){lyResolvedSource='custom';lyLines=customLrc==null?[]:parseLrcC(customLrc);lyIsSynced=window.ymmLyricsChoice.hasTiming(lyLines);renderLyrics();return;}
+  if(!allowedLySource(lySource))lySource='auto';
+  const query=$('lyq').value.trim(),savedVariant=readLyVariantMap()[String(t.id)];
+  const saved=!query && savedVariant && allowedLySource(savedVariant.source) ?
+    window.ymmLyricsChoice.normalize({source:savedVariant.source,synced:savedVariant.lines},Number(t.durationMs)/1000) : null;
+  // A deliberately pinned provider is authoritative. Switching back to Auto
+  // really searches again; a previously saved plain version cannot win early.
+  if(saved && lySource===saved.source){
+    lyResolvedSource=saved.source;lyVariantKey=savedVariant.key||'';lyLines=saved.synced;lyIsSynced=saved.isSynced;setSrcTabs();renderLyrics();return;
   }
   clearTimeout(lyManualTimer);lyLineEls=[];lyGaps=[];lyTimedLines=[];lyLastTarget=null;
   setSrcTabs();lyLines=[];lyResolvedSource='';lyIsSynced=false;
   $('lyscroll').className='ly-scroll';$('lyscroll').innerHTML='<div class="ly-empty">Загрузка текста…</div>';
-  const sameRequest=()=>rid===lyReqId&&String(cur_track()?.id)===String(t.id);
-  const source=lySource;
+  const source=lySource,controller=new AbortController();lyLoadController=controller;
+  const sameRequest=()=>rid===lyReqId&&scope===lyricScope()&&source===lySource&&String(cur_track()?.id)===String(t.id);
   try{
-    const d=await requestTrackLyrics(t,source,query);
+    const d=await requestTrackLyrics(t,source,query,controller.signal);
     if(!sameRequest())return;
-    if(d.lyrics&&lyricsLinesUseful(d.lyrics.synced)&&
-       !(source==='auto'&&d.lyrics.source==='yandex'&&isYandexLyricsSubscriptionNotice(d.lyrics.synced))){
-      lyLines=d.lyrics.synced;lyResolvedSource=d.lyrics.source||source;lyIsSynced=d.lyrics.isSynced!==false&&lyLines.some(l=>l.t!=null);
-    }
+    const value=d.lyrics;
+    if(value){lyLines=value.synced;lyResolvedSource=value.source||source;lyIsSynced=value.isSynced;}
     renderLyrics();
   }catch(e){
-    if(sameRequest())$('lyscroll').innerHTML='<div class="ly-empty">Не удалось загрузить текст. Попробуйте ещё раз.</div>';
-  }
+    if(!sameRequest()||controller.signal.aborted)return;
+    $('lyscroll').innerHTML='<div class="ly-empty">Не удалось загрузить текст. Попробуйте ещё раз.</div>';
+  }finally{if(lyLoadController===controller)lyLoadController=null;}
 }
 function lySourceLabel(source){return source==='library'?'Библиотека':source==='yandex'?'Яндекс Музыка':source==='youtube'?'YouTube Music':source==='lrclib'?'LRCLIB':source==='lrcmux'?'lrcmux':source==='custom'?'Свой текст':'Авто';}
 const LY_GAP_MIN=4,LY_COUNT_FROM=3,LY_DOT_COUNT=4;
@@ -5623,10 +5637,15 @@ document.addEventListener('keydown',e=>{
 
 
 /* ============ СВОЙ ТЕКСТ + ВЫБОР ВАРИАНТА ТЕКСТА ============ */
-var LY_VARIANT_MAP_KEY='ymm.lyrics.variant.map';
-var lyVariantMap=(function(){try{return JSON.parse(localStorage.getItem(LY_VARIANT_MAP_KEY)||'{}')||{};}catch(_){return {};}})();
+var LY_VARIANT_MAP_KEY='',lyVariantMap={},lyVariantReqId=0,lyVariantTarget='';
 var lyVariantKey='',lyVariantItems=[];
-function saveLyVariantMap(){try{localStorage.setItem(LY_VARIANT_MAP_KEY,JSON.stringify(lyVariantMap));}catch(_){}}
+function readLyVariantMap(){
+  const key=me?.uid?'ymm.lyrics.variant.map.'+String(me.uid):'';
+  if(LY_VARIANT_MAP_KEY!==key){LY_VARIANT_MAP_KEY=key;
+    try{lyVariantMap=key?JSON.parse(localStorage.getItem(key)||'{}')||{}:{};}catch(_){lyVariantMap={};}}
+  return lyVariantMap;
+}
+function saveLyVariantMap(){if(LY_VARIANT_MAP_KEY)try{localStorage.setItem(LY_VARIANT_MAP_KEY,JSON.stringify(lyVariantMap));}catch(_){}}
 function showCustomBox(on){
   const box=$('lyCustomBox');if(!box)return;
   box.hidden=!on;
@@ -5643,11 +5662,12 @@ function syncCustomBox(){
   if(hint)hint.textContent=!on?'':((customLrc&&String(customLrc).trim())?'Сохранено в вашем аккаунте':'Пусто. Вставьте текст и нажмите «Сохранить»');
 }
 function openCustomEditor(){
+  ++lyReqId;lyLoadController?.abort();
   const t=cur_track();
   lySource='custom';if(t)rememberLySource(t.id,'custom');
   const lp=$('lp');if(lp)lp.classList.add('on');
   setSrcTabs();showCustomBox(true);
-  lyResolvedSource='custom';lyLines=customLrc==null?[]:parseLrcC(customLrc);lyIsSynced=lyLines.some(l=>l.t!=null);
+  lyResolvedSource='custom';lyLines=customLrc==null?[]:parseLrcC(customLrc);lyIsSynced=window.ymmLyricsChoice.hasTiming(lyLines);
   renderLyrics();
   const ta=$('lycustom');if(ta)setTimeout(function(){ta.focus();},60);
 }
@@ -5657,7 +5677,7 @@ function saveCustomLyrics(){
   const txt=ta.value;
   if(!txt.trim()){clearCustomLyrics();return;}
   customLrc=txt;lySource='custom';lyResolvedSource='custom';
-  lyLines=parseLrcC(txt);lyIsSynced=lyLines.some(l=>l.t!=null);
+  lyLines=parseLrcC(txt);lyIsSynced=window.ymmLyricsChoice.hasTiming(lyLines);
   rememberCustomLyrics(t.id,txt);rememberLySource(t.id,'custom');
   setSrcTabs();renderLyrics();toast('Свой текст сохранён');
 }
@@ -5675,12 +5695,16 @@ async function openLyVariants(){
   const lp=$('lp');if(lp)lp.classList.add('on');
   box.hidden=false;box.innerHTML='<div class="lp-var-empty">Ищем варианты текста…</div>';
   let artist=(t.artistList&&t.artistList[0]&&t.artistList[0].name)||t.artist||'',title=t.title||'';
-  const q=$('lyq').value.trim();
+  const q=$('lyq').value.trim(),rid=++lyVariantReqId,scope=lyricScope();
+  const current=()=>rid===lyVariantReqId && scope===lyricScope() && String(cur_track()?.id)===String(t.id);
+  lyVariantItems=[];lyVariantTarget='';
   if(q){const parts=q.split(/\s[\u2014\u2013-]\s/);if(parts.length>=2){artist=parts[0].trim();title=parts.slice(1).join(' - ').trim();}else title=q;}
   try{
     const d=await jget('/api/lyrics/variants?id='+encodeURIComponent(t.id)+'&artist='+encodeURIComponent(artist)+'&title='+encodeURIComponent(title)+'&album='+encodeURIComponent(t.album||'')+'&dur='+(t.durationMs||0));
-    lyVariantItems=(d&&d.items)||[];renderLyVariants();
-  }catch(e){box.innerHTML='<div class="lp-var-empty">Не удалось загрузить варианты</div>';}
+    if(!current())return;
+    lyVariantTarget=JSON.stringify([scope,String(t.id)]);
+    lyVariantItems=(d?.items||[]).filter(v=>allowedLySource(v.source)).map(v=>window.ymmLyricsChoice.normalize(v,Number(t.durationMs)/1000)).filter(Boolean);renderLyVariants();
+  }catch(e){if(current())box.innerHTML='<div class="lp-var-empty">Не удалось загрузить варианты</div>';}
 }
 function renderLyVariants(){
   const box=$('lyVariants');if(!box)return;
@@ -5696,8 +5720,9 @@ function renderLyVariants(){
   }).join('');
 }
 function pickLyVariant(index){
-  const v=lyVariantItems[index],t=cur_track();if(!v||!t)return;
-  lyVariantMap[String(t.id)]={key:v.key,source:v.source,isSynced:!!v.isSynced,lines:v.synced||[]};
+  const v=lyVariantItems[index],t=cur_track();if(!v||!t||lyVariantTarget!==JSON.stringify([lyricScope(),String(t.id)]))return;
+  ++lyReqId;lyLoadController?.abort();
+  readLyVariantMap()[String(t.id)]={key:v.key,source:v.source,isSynced:!!v.isSynced,lines:v.synced||[]};
   saveLyVariantMap();
   lyVariantKey=v.key;lySource=v.source;rememberLySource(t.id,v.source);
   lyResolvedSource=v.source;lyLines=v.synced||[];lyIsSynced=!!v.isSynced;
@@ -5706,7 +5731,7 @@ function pickLyVariant(index){
 }
 function resetLyVariant(){
   const t=cur_track();if(!t)return;
-  delete lyVariantMap[String(t.id)];saveLyVariantMap();lyVariantKey='';lyVariantItems=[];
+  delete readLyVariantMap()[String(t.id)];saveLyVariantMap();lyVariantKey='';lyVariantItems=[];
   const box=$('lyVariants');if(box){box.hidden=true;box.innerHTML='';}
   lySource='auto';rememberLySource(t.id,'auto');setSrcTabs();loadLyrics();
   toast('Выбранный вариант сброшен');

@@ -74,6 +74,7 @@ jobs:
           node tests/equalizer.browser.cjs
           node tests/audio-session-integration.browser.cjs
           node tests/lyrics-artist.browser.cjs
+          node tests/lyrics-priority.browser.cjs
           node tests/desktop-dark-surfaces.browser.cjs
           node tests/inherited-library.browser.cjs
           node tests/uploader-order.browser.cjs

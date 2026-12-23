@@ -16,7 +16,7 @@ else if(new URL(url).pathname==='/plays')result='ok';
 return {ok:true,status:200,body:JSON.stringify({result})};}
 }};
 vm.runInNewContext(fs.readFileSync('public/js/ios-direct-api.js','utf8'),{
-window:w,URL,URLSearchParams,location:{href:'https://shell.example/app.html',origin:'https://shell.example'},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},fetch:w.fetch});
+window:w,URL,URLSearchParams,setTimeout,clearTimeout,AbortController,AbortSignal,location:{href:'https://shell.example/app.html',origin:'https://shell.example'},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},fetch:w.fetch});
 (async()=>{
 const coldLyrics=await(await w.ymmDirectApi('/api/lyrics?id=2&source=yandex')).json();
 assert.equal(coldLyrics.lyrics.isSynced,true);

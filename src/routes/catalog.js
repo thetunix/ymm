@@ -413,7 +413,19 @@ async function handle(ctx) {
     send(res, 200, { ok: true, album: result.album, items });
     return true;
   }
-  if (p === "/api/lyrics") { const dur = parseFloat(u.searchParams.get("dur") || "0"); const ly = await ya.getLyrics(s.token, u.searchParams.get("id"), { artist: u.searchParams.get("artist") || "", title: u.searchParams.get("title") || "", album: u.searchParams.get("album") || "", durationSec: dur > 1000 ? dur / 1000 : dur }, u.searchParams.get("source") || "auto"); send(res, 200, { ok: true, lyrics: ly }); return true; }
+  if (p === "/api/lyrics") {
+    const dur = parseFloat(u.searchParams.get("dur") || "0"), controller = new AbortController();
+    const disconnect = () => { if (!res.writableEnded) controller.abort(); };
+    res.once?.("close", disconnect);
+    try {
+      const lyrics = await ya.getLyrics(s.token, u.searchParams.get("id"), {
+        artist:u.searchParams.get("artist") || "", title:u.searchParams.get("title") || "",
+        album:u.searchParams.get("album") || "", durationSec:dur > 1000 ? dur / 1000 : dur, signal:controller.signal
+      }, u.searchParams.get("source") || "auto");
+      if (!controller.signal.aborted) send(res,200,{ok:true,lyrics});
+    } finally { res.off?.("close",disconnect); }
+    return true;
+  }
 
   if (p === "/api/lyrics/variants") {
     const dur = parseFloat(u.searchParams.get("dur") || "0");
