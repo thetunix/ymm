@@ -23,7 +23,10 @@
     var keyboard=document.documentElement.classList.contains('keyboard-focus')||
       !!(focused&&focused.matches&&focused.matches('input:not([type="checkbox"]):not([type="radio"]),textarea,[contenteditable="true"]'));
     var blocked=document.body.classList.contains('artist-preview-open')||!!document.querySelector('.startup-splash,#sheet.on,dialog[open],.confirm-layer.on,#profileMenu.open');
-    var visible=wanted&&window.innerWidth<900&&(!full||compact)&&!keyboard&&!blocked;
+    // This opt-in home already has its own real transport and keeps the original web tabs.
+    // Do not float a second native mini-player on top of the station wheel.
+    var stageHome=document.documentElement.classList.contains('ymm-wave-stage')&&!full;
+    var visible=wanted&&!stageHome&&window.innerWidth<900&&(!full||compact)&&!keyboard&&!blocked;
     var selected=document.querySelector('#nav .nb.act');
     var img=document.getElementById('bcov'),title=document.getElementById('bt'),artist=document.getElementById('ba');
     var like=document.getElementById('mblike');

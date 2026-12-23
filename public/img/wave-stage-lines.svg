@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 760" preserveAspectRatio="xMidYMin slice" fill="none">
+  <defs>
+    <filter id="wash" x="-35%" y="-35%" width="170%" height="170%"><feGaussianBlur stdDeviation="10"/></filter>
+    <filter id="edge" x="-26%" y="-26%" width="152%" height="152%"><feGaussianBlur stdDeviation="3.1"/></filter>
+    <linearGradient id="r" x1="20" y1="0" x2="425" y2="500" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" stop-opacity=".08"/><stop offset=".35" stop-color="#effaff" stop-opacity=".84"/><stop offset=".65" stop-color="#e4ecff" stop-opacity=".18"/><stop offset="1" stop-color="#fff" stop-opacity=".04"/></linearGradient>
+    <path id="a" d="M-94 276C-24 229 22 150 62 160c28 7 11 67 46 64 44-4 93-163 150-164 34 0 1 61 39 83 63 36 188-143 251-70"/>
+    <path id="b" d="M-79 121c18 95 75 228 162 226 88-3 167-83 229-75 81 10 144 116 214 86"/>
+    <path id="c" d="M36-45c37 15 98 62 87 121-4 23-25 34-31 63m249 172c-3 77 91 218 188 230"/>
+  </defs>
+  <g stroke="url(#r)" stroke-linecap="round" filter="url(#wash)" stroke-width="24" opacity=".8"><use href="#a"/><use href="#b"/><use href="#c"/></g>
+  <g stroke="url(#r)" stroke-linecap="round" filter="url(#edge)" stroke-width="4" opacity=".65"><use href="#a"/><use href="#b"/></g>
+</svg>

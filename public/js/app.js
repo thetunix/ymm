@@ -1249,6 +1249,8 @@ function setUncensoredTracks(enabled){
   toast(on?'База треков без цензуры включена':'База треков без цензуры выключена');
 }
 function resetSettings(){
+  window.ymmMobileHomeLayout?.choose(localStorage,me?.uid,false);
+  try{localStorage.removeItem(mobileHomeMotionKey());}catch(_){}
   Object.keys(SET_DEFAULTS).forEach(function(key){localStorage.removeItem(SET_PREFIX+key);localStorage.removeItem(key);});
   resetUiZoomProfile();
   applySettings();showSettings();toast('Настройки сброшены');
@@ -1301,6 +1303,7 @@ function showSettings(){
         settingSwitch('desktopLyrics','Показывать текст сразу на ПК','Открывает текст при входе в fullscreen')+
       '</section>'+ 
       '<section class="settings-section" data-settings-category="mobile"><header><span class="ic" data-i="fullscreen"></span><div><h2>Телефон</h2><p>Fullscreen и нижняя панель</p></div></header>'+
+        mobileHomeSettingsMarkup()+
         '<h3 class="settings-subheading">Нижняя панель</h3>'+
         settingSwitch('mobileNavLabels','Подписи под иконками')+
         settingSwitch('mobileNavHome','Главное')+
@@ -1354,6 +1357,7 @@ function showSettings(){
     '<div class="settings-empty" id="settingsEmpty" hidden><span class="ic" data-i="search"></span><b>Ничего не найдено</b><small>Измени запрос или выбери другую категорию.</small></div></div></div>';
   const phone=!desktopPlayer&&(window.ymmAndroid||window.ymmIOS||window.ymmDirect||fmobIsMobile());
   if(phone){
+    bindMobileHomeSettings(c);
     c.querySelector('#settingsLookPreview')?.closest('section')?.remove();
     c.querySelector('.ui-zoom-setting')?.remove();
     for(const key of ['desktopMaterial','desktopFullTranslucent','desktopLyrics','desktopBarStyle','flygap','tabNavigation'])
@@ -1560,10 +1564,45 @@ async function loadLibraryEntities(){
 
 /* ============ VIEWS ============ */
 let homeShaderRaf=0,homeShaderCanvas=null,homeShaderGL=null,homeShaderSourcePromise=null,homeViewToken=0,homeWavePromise=null,homeWavePromiseStation='';
+let mobileHomeScene=null;
+function phoneHomeEligible(){return !desktopPlayer&&mobileBarMode()&&!!(window.ymmAndroid||window.ymmIOS||window.ymmDirect||navigator.maxTouchPoints||window.matchMedia('(pointer:coarse)').matches);}
+function mobileHomeMotionKey(){return 'ymm.mobile-home.motion.v1.'+String(me?.uid||'');}
+function mobileHomeMotionOn(){try{return Boolean(me?.uid&&localStorage.getItem(mobileHomeMotionKey())==='1');}catch(_){return false;}}
+function mobileHomeSettingsMarkup(){
+  if(!phoneHomeEligible()||!window.ymmMobileHomeLayout)return '';
+  const on=window.ymmMobileHomeLayout.enabled(localStorage,me?.uid),motion=mobileHomeMotionOn();
+  return '<h3 class="settings-subheading">Главная</h3><label class="setting-row" data-setting-key="mobileHomeStage"><span class="setting-copy"><b>Новая главная «Моя волна»</b><small>Исполнитель и обложка над колесом рекомендаций. Выключи, чтобы вернуть обычную главную.</small></span><input id="setMobileHomeStage" class="setting-toggle" type="checkbox" '+(on?'checked':'')+'></label>'+
+    '<label class="setting-row" id="mobileHomeMotionRow" '+(on&&window.DeviceMotionEvent?'':'hidden')+'><span class="setting-copy"><b>Встряхнуть телефон</b><small>Обновляет волну только на открытой главной. Можно просто нажать «Встряхнуть» в колесе.</small></span><input id="setMobileHomeMotion" class="setting-toggle" type="checkbox" '+(motion?'checked':'')+'></label>';
+}
+function bindMobileHomeSettings(c){
+  const check=c.querySelector('#setMobileHomeStage'),motion=c.querySelector('#setMobileHomeMotion'),motionRow=c.querySelector('#mobileHomeMotionRow');if(!check)return;
+  check.onchange=()=>{if(!window.ymmMobileHomeLayout.choose(localStorage,me?.uid,check.checked)){check.checked=!check.checked;toast('Не удалось сохранить выбор');}motionRow.hidden=!check.checked||!window.DeviceMotionEvent;};
+  motion.onchange=async()=>{const uid=me?.uid;let allow=motion.checked;try{
+    if(allow&&typeof window.DeviceMotionEvent?.requestPermission==='function')allow=(await window.DeviceMotionEvent.requestPermission())==='granted';
+    if(me?.uid!==uid)return;if(allow)localStorage.setItem(mobileHomeMotionKey(),'1');else localStorage.removeItem(mobileHomeMotionKey());
+  }catch(_){allow=false;}motion.checked=allow;};
+}
+function stopMobileHomeScene(){if(mobileHomeScene){mobileHomeScene.destroy();mobileHomeScene=null;}}
+function startMobileHomeScene(c){
+  mobileHomeScene=window.ymmMobileHomeStage.mount(c,{
+    current:cur_track,playing:()=>!audio.paused&&!audio.ended,liked:t=>_likes.has(String(t.id)),like:likeTrack,
+    toggle:togglePlay,skip:forward=>forward?next(false,true):prev(),openPlayer:()=>openFull(false),
+    settings:()=>go('settings'),search:openSearch,openArtist,artistId:currentArtistId,avatar:directArtistAvatar,
+    artistPhoto:async id=>{if(artistAvatarCache.has(id))return artistAvatarCache.get(id);const d=await jget('/api/artist?id='+encodeURIComponent(id));return d?.info?.artist?.cover||'';},
+    cover:fullCover,image:plCoverUrl,icon:svg,
+    color:(url,cb)=>artColor(plCoverUrl(url),(col,ok,rgb)=>{if(ok){const measured=rgb||(col.match(/\d+/g)||[]).map(Number);if(measured.length===3)cb(measured);}}),
+    top:setMobilePageTop,stationIcon:(st,i)=>'/img/wave-stations/station-'+waveLocalIcon(st,i)+'.png',stationColor:(st,i)=>wavePickerColor(st.color,i),
+    standard:defaultWaveChoice,choice:currentWaveChoice,motionOn:mobileHomeMotionOn,
+    saveChoice:st=>{try{localStorage.setItem(WAVE_PICK_KEY,JSON.stringify({id:st.id,type:st.type,name:st.name,color:st.color||'',image:st.image||''}));}catch(_){}window._homeWave=[];window._homeWaveStation='';},
+    stations:async()=>{if(_stationsCache)return _stationsCache;const r=await jget('/api/stations');if(r?.items?.length)_stationsCache=r.items;return r?.items||[];},
+    fetch:st=>fetchHomeWave(st.id),
+    start:(batch,st)=>{if(!batch.items?.length)return;waveStation=batch.station||st.id;waveBatchId=batch.batchId||'';window._homeWave=[];playQueue(batch.items,0,true);const context=$('fcontext');if(context&&st.id!=='user:onyourwave')context.textContent='Моя волна · '+st.name;}
+  });
+}
 function setHomeShell(on){
   const main=$('main');if(main)main.classList.toggle('home-mode',!!on);
   if(on)setMobilePageTop('#0d0d0f');
-  if(!on){homeViewToken++;stopHomeShader();}
+  if(!on){homeViewToken++;stopHomeShader();stopMobileHomeScene();}
 }
 function stopHomeShader(){cancelAnimationFrame(homeShaderRaf);homeShaderRaf=0;homeShaderCanvas=null;if(homeShaderGL&&homeShaderGL.destroy)homeShaderGL.destroy();homeShaderGL=null;}
 function homeShaderProgram(gl,type,source){
@@ -1780,7 +1819,8 @@ function renderHomeHistory(){
   loadMore();
 }
 async function showHome(){
-  setActive('home');const token=++homeViewToken,c=$('content');
+  setActive('home');const token=++homeViewToken,c=$('content');stopMobileHomeScene();
+  if(window.ymmMobileHomeStage&&window.ymmMobileHomeLayout?.active(localStorage,me?.uid,{route:'home',mobile:phoneHomeEligible(),desktopShell:desktopPlayer})){stopHomeShader();startMobileHomeScene(c);return;}
   const homeSearch='<button class="home-search" type="button" aria-label="Поиск" onclick="openSearch()">'+svg('search')+'</button>';
   c.innerHTML='<div class="home-page"><section class="home-stage" id="homeStage" data-feed="personal"><canvas id="homeShader" aria-hidden="true"></canvas><div class="home-shade"></div>'+homeSearch+'<div class="home-version">' + esc(appVersionLabel()) + '</div><div class="home-wave-main"><button class="home-wave-title" onclick="startHomeWave()"><span class="ic" data-i="play"></span><strong>Моя волна</strong></button><button class="home-tune" onclick="openWaveSettings()"><span class="ic" data-i="settings"></span>Настроить</button></div>'+waveSettingsMarkup()+'</section></div>';paintIcons(c);startHomeShader();c.scrollTop=0;
   const preloadChoice=currentWaveChoice();fetchHomeWave(preloadChoice.id).then(function(d){if(token===homeViewToken&&currentWaveChoice().id===preloadChoice.id){window._homeWave=(d&&d.items)||[];window._homeWaveStation=preloadChoice.id;}}).catch(function(){});
@@ -3681,6 +3721,7 @@ function syncFullBackgroundMode(){
   scheduleMobileAura(true);
 }
 function updateNow(){const t=cur_track();if(!t)return;if(window.ymmLocalAudio)window.ymmLocalAudio.decorate(t);
+  if(typeof mobileHomeScene!=='undefined')mobileHomeScene?.refresh();
   refreshPlaybackProgress();
   var playerColorToken=++fullPlayerColorRequest;
   $('full')?.classList.remove('near-white-lyrics');
@@ -3972,6 +4013,7 @@ async function likeTrack(t,on){if(!t)return false;const id=String(t.id);try{let 
   for(const key of apiReadCache.keys())if(/^\/api\/(library|likes)(\?|$)/.test(key))apiReadCache.delete(key);
   reflectLike();return true;}catch(e){toast('Не удалось синхронизировать лайк с Яндекс Музыкой');return false;}}
 function reflectLike(){
+  if(typeof mobileHomeScene!=='undefined')mobileHomeScene?.refresh();
   var t=cur_track(),on=!!(t&&_likes.has(String(t.id)));
   document.querySelectorAll('#blike,#mblike,#fmlike,#fovlike').forEach(function(b){b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');setButtonIcon(b,on?'heartf':'heart');});
   document.querySelectorAll('.row-like[data-track-id]').forEach(function(b){var liked=_likes.has(String(b.dataset.trackId));b.classList.toggle('on',liked);setButtonIcon(b,liked?'heartf':'heart');b.title=liked?'Убрать из «Мне нравится»':'Нравится';});
@@ -4031,7 +4073,7 @@ function attachAudio(a){
 if(desktopPlayer)$('bar').classList.toggle('desktop-bar',getSetting('desktopBarStyle')===1);
 attachAudio(audio);
 function fmtS(s){s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
-function setPP(p){const ic=p?svg('pause'):svg('play');$('bpp').innerHTML=ic;$('fpp').innerHTML=ic;$('mpp').innerHTML=ic;var fm=$('fmpp');if(fm)fm.innerHTML=p?svgBigPause():svgBigPlay();var playButton=$('fmplay');if(playButton)playButton.setAttribute('aria-label',p?'Пауза':'Воспроизвести');var full=$('full');if(full)full.classList.toggle('is-paused',!p);scheduleMobileAura(true);document.querySelectorAll('.qplaying').forEach(el=>el.classList.toggle('paused',!p));markPlaying();}
+function setPP(p){if(typeof mobileHomeScene!=='undefined')mobileHomeScene?.refresh();const ic=p?svg('pause'):svg('play');$('bpp').innerHTML=ic;$('fpp').innerHTML=ic;$('mpp').innerHTML=ic;var fm=$('fmpp');if(fm)fm.innerHTML=p?svgBigPause():svgBigPlay();var playButton=$('fmplay');if(playButton)playButton.setAttribute('aria-label',p?'Пауза':'Воспроизвести');var full=$('full');if(full)full.classList.toggle('is-paused',!p);scheduleMobileAura(true);document.querySelectorAll('.qplaying').forEach(el=>el.classList.toggle('paused',!p));markPlaying();}
 function svgBigPause(){return '<svg viewBox="0 0 76 76" width="100%" height="100%" aria-hidden="true"><circle cx="38" cy="38" r="38" fill="currentColor"/><path d="M28 24h7v28h-7zm13 0h7v28h-7z" fill="#071c1a"/></svg>';}
 function svgBigPlay(){return '<svg viewBox="0 0 76 76" width="100%" height="100%"><circle cx="38" cy="38" r="38" fill="currentColor"/><path d="M30 22 C30 20.8 31.2 20.2 32.2 20.8 L53.5 35.8 C54.5 36.5 54.5 37.5 53.5 38.2 L32.2 53.2 C31.2 53.8 30 53.2 30 52 Z" fill="#141416"/></svg>';}
 setPP(false);
@@ -4833,7 +4875,7 @@ function returnFullPlayer(full){
 function fullMobScroller(){var f=document.getElementById('full');if(!f||!f.classList.contains('on'))return null;if(f.classList.contains('lyon'))return null;if(window.innerWidth>=900)return null;var b=f.querySelector('.f-body');if(b&&b.scrollHeight-b.clientHeight>1)return b;if(f.scrollHeight-f.clientHeight>1)return f;return b||null;}
 function scrollTargetFrom(node){
   if(!node||!node.closest)return null;
-  if(node.closest('.feed-tabs,'+nativeRails))return null;
+  if(node.closest('.ws-rail,.ws-hall,.feed-tabs,'+nativeRails))return null;
   if(node.closest('input[type="range"],.seek,.vbar,textarea,input'))return null;
   var _fsc=fullMobScroller();
   if(_fsc&&node.closest('#full')&&!node.closest('.row'))return {el:_fsc,axis:'y'};
@@ -6906,6 +6948,6 @@ function fmobCtxMq(){try{var c=$('fcontext');if(!c)return;c.setAttribute('data-m
   window.addEventListener('scroll', onScroll, { capture: true, passive: true });
 })();
 
-
-
-
+// Re-evaluate only this optional layout when the phone crosses the desktop breakpoint.
+const homePhoneQuery=window.matchMedia('(max-width:899px)');
+homePhoneQuery.addEventListener?.('change',()=>{if((location.hash==='#home'||!location.hash)&&me?.uid&&window.ymmMobileHomeLayout?.enabled(localStorage,me.uid))route('home');});
