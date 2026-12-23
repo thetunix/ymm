@@ -199,3 +199,38 @@ footer{padding:45px 0;flex-direction:column;align-items:start;gap:14px}
 .cover-controls{padding:9px}.cover-middle{gap:3cqw}
 }
 @media(max-width:400px){.demo-titleline #track{font-size:16px}#artistName{font-size:14px}#player{padding:16px 12px}}
+@media(min-width:761px){
+ .cover-controls{padding:16px;background:linear-gradient(#0005,#0001 32% 62%,#0007)}
+ .cover-controls button{width:min(17cqw,68px);background:#111215d1;backdrop-filter:blur(10px)}
+ #player .cover-controls svg{width:min(7.5cqw,30px);height:min(7.5cqw,30px)}
+ .cover-middle{gap:min(3.25cqw,13px)}
+ .cover-middle button{width:min(13.5cqw,54px)}
+ #player .cover-middle svg{width:min(6.25cqw,25px);height:min(6.25cqw,25px)}
+ #player #play{width:min(20cqw,80px);background:#fff}
+ #player #play svg{width:min(9.5cqw,38px);height:min(9.5cqw,38px)}
+ .cover-controls button:hover{background:#232428ef;transform:scale(1.04)}
+}
+@media(max-width:760px){
+ .demo-player-main{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;justify-items:center;gap:6px 0}
+ .demo-cover-wrap,.cover-controls,.cover-top,.cover-bottom,.cover-middle{display:contents}
+ .demo-cover-wrap #sleeve{grid-area:1/1/2/-1;height:auto;aspect-ratio:1;object-fit:cover;border-radius:12px;box-shadow:0 12px 32px #0005}
+ .demo-meta,.demo-progress,#playError{grid-column:1/-1;width:100%;min-width:0}
+ .demo-meta{grid-row:2;text-align:left;padding-right:42px}
+ .demo-titleline{justify-content:flex-start}
+ .demo-progress{grid-row:3}
+ #player .cover-controls button{background:transparent;backdrop-filter:none;width:44px}
+ #player .cover-controls svg{width:26px;height:26px}
+ #player #play{background:#fff200;width:min(17vw,66px);height:auto}
+ #player #play svg{width:34px;height:34px}
+ #playerMore{grid-area:2/5;justify-self:end}
+ #openQueue{grid-area:4/1}
+ #prev{grid-area:4/2}
+ #play{grid-area:4/3}
+ #nextSong{grid-area:4/4}
+ #like{grid-area:4/5}
+ #repeat{grid-area:5/1}
+ #lyricsToggle{grid-area:5/3}
+ #shuffle{grid-area:5/5}
+ #trackInfo{bottom:134px}
+ #playError:empty{display:none}
+}

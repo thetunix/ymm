@@ -77,7 +77,8 @@ function merge(t,y={}){
   const id=t.id,up=db.uploads?.[id]||{},raw=db.tracks[id],edit=db.trackMetadata?.[id]||{};
   const artists=[edit.artists,up.artists,y.artists,raw.artists].find(a=>Array.isArray(a)&&a.length)||[];
   const by=artists.map(a=>clean(db.artistRenames?.[a.id])||clean(a.name)||clean(a)).filter(Boolean);
-  t.artist=by.join(', ')||clean(up.artistName)||clean(up.artist)||clean(y.artist)||clean(raw.artist)||'Неизвестный исполнитель';
+  const fromFile=clean(raw.artist);
+  t.artist=by.join(', ')||clean(up.artistName)||clean(up.artist)||(/[,]| feat\. /i.test(fromFile)?fromFile:'')||clean(y.artist)||fromFile||'Неизвестный исполнитель';
   t.title=clean(db.renames?.[id])||clean(up.title)||clean(y.title)||clean(raw.title)||id;
   t.explicit=edit.explicit??up.explicit??y.explicit??(y.contentWarning==='explicit'||!!raw.explicit);
   t.durationMs=Number(up.durationMs||raw.durationMs||y.durationMs)||0;

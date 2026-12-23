@@ -27,6 +27,10 @@ try {
  await p.setViewportSize({width:390,height:844});
  await p.locator('#player').screenshot({path:'check-mobile.jpg'});
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=390));
+ assert.ok(await p.evaluate(()=>document.querySelector('#play').getBoundingClientRect().top>document.querySelector('#sleeve').getBoundingClientRect().bottom));
+ await p.locator('#play').click();
+ await p.waitForFunction(()=>!document.querySelector('#audio').paused);
+ await p.locator('#play').click();
  assert.deepEqual(errors,[]);
  console.log('Player checks passed');
 }finally{await browser.close()}
