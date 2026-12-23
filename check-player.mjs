@@ -49,7 +49,8 @@ try {
   await page.locator('#player').screenshot({path:(process.env.CAPTURE_DIR||'.')+'/check-mobile.jpg'});
   await page.emulateMedia({reducedMotion:'no-preference'});await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));await page.mouse.wheel(0,840);
   await page.waitForFunction(()=>scrollY>250&&getComputedStyle(document.querySelector('.page-progress i')).transform!=='matrix(0, 0, 0, 1, 0, 0)');
-  await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('html').evaluate(e=>e.classList.contains('has-motion')),false);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.waitForFunction(()=>matchMedia('(prefers-reduced-motion: reduce)').matches&&!document.documentElement.classList.contains('has-motion'),{},{timeout:5000});
   assert.deepEqual(errors,[]);
   console.log('Desktop/mobile: search, virtual list, filters, tracks, queue, likes, seek, slides, zoom, breakpoints, scroll and reduced motion passed.');
 }finally{await browser.close()}
