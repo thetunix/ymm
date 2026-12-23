@@ -60,9 +60,12 @@
     if(credit){credit.className='dws-artist-credit';credit.hidden=true;$s('.dws-visual').append(cover,credit);label.hidden=true;}
     const neutral=[103,103,103],pigments=new Map();let palette='';
     const reset=$s('.dws-reset');reset.onclick=()=>select(defaultWaveChoice(),true);
-    function tint(rgb,source){
+    function tint(rgb,source,white=false){
       const value='rgb('+rgb.join(',')+')';
       scene.dataset.pigmentSource=source;
+      // Two different gray covers can produce the same capped shader pigment.
+      // Set this from the source artwork (before that cap), even on cache hits.
+      scene.dataset.whitePigment=String(white);
       if(value===palette)return;
       palette=value;
       const light=rgb.map(n=>{const f=n/255;return f<=.04045?f/12.92:((f+.055)/1.055)**2.4;});
@@ -73,9 +76,12 @@
     function coverPigment(rgb){
       // Use the player's natural artwork sample. Preserve hue/exposure; only lift
       // pure blacks and cap whites so the one existing halo remains visible.
-      const tone=homeVibeColorHsl('rgb('+rgb.join(',')+')'),hi=Math.max(...rgb),delta=hi-Math.min(...rgb);
+      const tone=homeVibeColorHsl('rgb('+rgb.join(',')+')'),hi=Math.max(...rgb),lo=Math.min(...rgb),delta=hi-lo;
       const muted=delta<14||delta<.18*hi;
-      return homeVibeHsl2rgb(muted?0:tone.h,muted?0:tone.s/100,Math.max(.19,Math.min(.70,tone.l/100))).map(x=>Math.round(x*255));
+      return {rgb:homeVibeHsl2rgb(muted?0:tone.h,muted?0:tone.s/100,Math.max(.19,Math.min(.70,tone.l/100))).map(x=>Math.round(x*255)),
+        // Only neutral white / near-white may use dark text. Bright chromatic
+        // art (including yellow) or light gray is not white.
+        white:lo>=232&&delta<=12};
     }
     function paintPalette(t,ticket,src){
       const adaptive=!!getSetting('waveCoverColor');
@@ -88,7 +94,7 @@
       const placeholder=/(?:^|\/)(?:track|album)-fallback\.png(?:[?#]|$)/i;
       const candidates=[...new Set([src,t.cover].filter(c=>c&&typeof c==='string'&&!placeholder.test(c)).map(plCoverUrl))];
       const saved=candidates.map(c=>pigments.get(c)).find(Boolean);
-      if(saved){tint(saved,'artwork');return;}
+      if(saved){tint(saved.rgb,'artwork',saved.white);return;}
       tint(neutral,'neutral');
       const tid=String(t.id),valid=()=>isActive()&&ticket===artTicket&&String(track()?.id)===tid&&fullCover(track())===src&&!!getSetting('waveCoverColor');
       function sample(i){
@@ -99,7 +105,7 @@
           const tone=coverPigment(rgb);
           // Keep the cache bounded and do not retain large embedded cover URLs.
           if(url.length<=2048){if(pigments.size>=32)pigments.delete(pigments.keys().next().value);pigments.set(url,tone);}
-          tint(tone,'artwork');
+          tint(tone.rgb,'artwork',tone.white);
         });
       }
       sample(0);

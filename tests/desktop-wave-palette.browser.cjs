@@ -7,7 +7,8 @@ const shader=require('../public/js/vibe-shader.json');
 const defs={
   red:['Киноварь','#d04242'],blue:['Кобальт','#335bd7'],green:['Малахит','#239865'],
   gray:['Серебро','#eeeeee'],slow:['Запоздалый кадр','#e99b26'],failed:['Без обложки',null],
-  repaired:['Запасная обложка','#335bd7'],placeholder:['Нет изображения',null]
+  repaired:['Запасная обложка','#335bd7'],placeholder:['Нет изображения',null],
+  yellow:['Лимон','#ffe600'],lightGray:['Бетон','#c8c8c8'],white:['Мел','#ffffff']
 };
 const tracks=Object.entries(defs).map(([k,[title]],i)=>({
   id:String(8000+i),title,artist:'Контрольный микс',artistList:[{id:'91',name:'Контрольный микс'}],
@@ -71,7 +72,13 @@ async function run(b){
       }
     }
     await go(3);await expect('artwork',[179,179,179]);a.equal(await capture.getAttribute('data-bright-pigment'),'true');
+    a.equal(await capture.getAttribute('data-white-pigment'),'true','near-white real cover');
     await shot(pg,'same-station-4-monochrome');
+    // White and light gray clamp to exactly the same shader RGB. Typography
+    // must use the original decoded tone, never the capped pigment or its luminance alone.
+    for(const [i,tone,bright,white] of [[8,rgb('#ffe600'),'true','false'],[9,[179,179,179],'true','false'],[10,[179,179,179],'true','true'],[3,[179,179,179],'true','true']]){
+      await go(i);await expect('artwork',tone);a.equal(await capture.getAttribute('data-bright-pigment'),bright);a.equal(await capture.getAttribute('data-white-pigment'),white,tracks[i].title);
+    }
     // Hold all image responses for old A, switch to B, then release A after B has painted.
     await go(4);await expect('neutral',[103,103,103]);await slowRequested;
     await pg.waitForFunction(()=>document.querySelector('.dws-cover img')?.src.includes('track-palette-slow'));
@@ -83,10 +90,10 @@ async function run(b){
     await expect('artwork',rgb(defs.blue[1]));
     const failed=pg.waitForResponse(r=>r.url().endsWith('track-palette-failed')&&r.status()===404);await go(5);await failed;await expect('neutral',[103,103,103]);
     await go(6);await expect('artwork',rgb(defs.repaired[1]));await pg.waitForFunction(()=>{const im=document.querySelector('.dws-cover img');return im?.naturalWidth&&im.currentSrc.includes('small-repaired');});
-    await go(7);await expect('neutral',[103,103,103]);
+    await go(7);await expect('neutral',[103,103,103]);a.equal(await capture.getAttribute('data-white-pigment'),'false');
     await go(0);await expect('artwork',rgb(defs.red[1]));
     await pg.evaluate(()=>{setSetting('waveCoverColor',0);});
-    await expect('station',rgb('#ffe600'));
+    await expect('station',rgb('#ffe600'));a.equal(await capture.getAttribute('data-white-pigment'),'false');
     await pg.evaluate(()=>{setSetting('waveCoverColor',1);});await expect('artwork',rgb(defs.red[1]));
     // Active shader must not revert to classic yellow/pink at pause. Confirm
     // actual GPU uniforms, not only CSS variables. Reduced motion is tested above.
