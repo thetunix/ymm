@@ -6028,7 +6028,7 @@ function artistReleaseHeading(al,now=Date.now()){
   return al?.inheritedAlbum||al?.sharedAlbum?'Последний релиз в библиотеке':'Последний релиз';
 }
 function artistReleaseCard(al){
-  if(!al)return '';if(al.upcoming&&window.ymmPresaves)return window.ymmPresaves.card(al);rememberAlbum(al);
+  if(!al)return '';if(al.upcoming&&window.ymmPresaves)return window.ymmPresaves.desktopCard(al);rememberAlbum(al);
   var meta=[albumReleaseLabel(al),albumKindLabel(al)].filter(Boolean).join(' · '),raw=String(al.id),id=esc(raw),liked=albumLikes.has(raw),pinned=albumPins.has(raw);
   return '<h2 class="sh artist-release-heading">'+artistReleaseHeading(al)+'</h2><div class="art-release" data-album="'+id+'" onclick="openAlbum(\''+id+'\')">'+
     '<div class="art-release-art">'+coverImage(al.cover,albumCoverFallback)+
@@ -6664,7 +6664,7 @@ function renderArtistMobilePage(c,d,id){
    +'<button class="artist-mobile-like'+(liked?' on':'')+'" onclick="artistMobLike(event,\''+q1(String(id))+'\')"><span>'+svg('heartf')+'</span><b>'+(likes||'Нравится')+'</b></button>'
    +'<button onclick="playArtistTrailer(\''+q1(String(id))+'\')"><span>'+svg('wave')+'</span><b>Трейлер</b></button>'
    +'<button onclick="playArtist(\''+q1(String(id))+'\')"><span class="listen">'+svg('play')+'</span><b>Слушать</b></button>'
-  +'</div></div><div id="artRelease">'+artistMobRelease(latest)+'</div></section>'
+  +'</div></div>'+(latest?.upcoming?'</section><div id="artRelease">'+artistMobRelease(latest)+'</div>':'<div id="artRelease">'+artistMobRelease(latest)+'</div></section>')
   +'<main class="artist-mobile-body">';
  if(_artistMobTracks.length||info.libraryChart)h+='<section class="artist-mobile-pop"><h2 onclick="openArtistTracks(\''+q1(String(id))+'\',\''+q1(a.name||'')+'\')">Популярные треки '+svg('arrowRight')+'</h2>'+artistChartNote(info,groups)+'<div id="artistMobTracks">'+(_artistMobTracks.length?artistMobTrackPages(_artistMobTracks):'В библиотеке нет треков из этого топа.')+'</div></section>';
  h+='<div id="artFamiliar" class="art-familiar artist-mobile-familiar"></div>'

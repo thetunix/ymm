@@ -652,6 +652,37 @@ async function presavesRequest(token, uid, method, query) {
     return fail(status>=400 && status<=599?status:502,messages[status] || 'Не удалось связаться с Яндекс Музыкой. Попробуйте позже.');
   }
 }
+// Read missing display metadata only for the numeric ID explicitly announced by this
+// artist. Never borrow another album, request tracks, open media or guess a date/title.
+async function artistAnnouncement(token, r) {
+  const raw=r.upcomingAlbum;
+  if (!raw || !normUpcomingAlbum(raw)) return null;
+  const restrictions=raw.contentRestrictions;
+  if(restrictions===true || restrictions && Object.keys(restrictions).length) return normUpcomingAlbum(raw);
+  const item={...raw};const id=String(raw.id);
+  const sparse=()=>!item.title?.trim?.() || !(cover(item.coverUri)||cover(item.ogImage)||cover(item.cover?.uri));
+  function fill(other) {
+    if (!other || String(other.id)!==id) return;
+    if (!item.title?.trim?.() && typeof other.title==='string') item.title=other.title;
+    if (!(cover(item.coverUri)||cover(item.ogImage)||cover(item.cover?.uri))) {
+      if(cover(other.coverUri))item.coverUri=other.coverUri;
+      else if(cover(other.ogImage))item.ogImage=other.ogImage;
+      else if(cover(other.cover?.uri))item.cover=other.cover;
+    }
+    if (!item.releaseDate && typeof other.releaseDate==='string') item.releaseDate=other.releaseDate;
+    if (!item.artists?.length && Array.isArray(other.artists)) item.artists=other.artists;
+    if (item.explicit==null && item.contentWarning==null && (other.explicit===true || other.contentWarning==='explicit')) item.explicit=true;
+  }
+  for(const set of [r.albums,r.alsoAlbums])if(Array.isArray(set))for(const other of set)fill(other);
+  if(sparse()) {
+    try {
+      // This is the official metadata-only batch read used elsewhere for album summaries.
+      const res=await api(token,'/albums',{method:'POST',form:{'album-ids':id},timeout:1800,retry:false});
+      if(Array.isArray(res))for(const other of res)fill(other);
+    } catch(_) { /* Respect an unavailable/denied metadata lookup. Do not retry via another route. */ }
+  }
+  return normUpcomingAlbum(item);
+}
 async function artistInfo(token, id) {
   const r = await api(token, "/artists/" + id + "/brief-info");
   if (!r) return null;
@@ -659,7 +690,7 @@ async function artistInfo(token, id) {
   return {
     artist: { id: String(a.id), name: a.name, cover: cover(a.cover && a.cover.uri, "1000x1000"), photos: artistPhotos(r, a), listeners: (r.stats && r.stats.lastMonthListeners) || 0, likes: Number(a.likesCount || a.likes || (r.stats && r.stats.likesCount) || 0) },
     description: (a.description && (a.description.text || a.description.shortDescription)) || "",
-    upcomingAlbum: normUpcomingAlbum(r.upcomingAlbum),
+    upcomingAlbum: await artistAnnouncement(token,r),
     concerts: (r.concerts || []).length,
     concertItems: Array.isArray(r.concerts) ? r.concerts : [],
     popularTracks: (r.popularTracks || []).map(normTrack).filter(Boolean),

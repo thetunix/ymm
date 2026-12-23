@@ -78,12 +78,12 @@ function isScheduledAlbum(a) {
     (a.available !== true && typeof a.releaseDate === 'string' && Date.parse(a.releaseDate) > Date.now());
 }
 function normUpcomingAlbum(a, selected) {
-  if (!a || !/^[1-9]\d{0,19}$/.test(String(a.id || '')) || typeof a.title !== 'string' || !a.title.trim()) return null;
+  if (!a || !/^[1-9]\d{0,19}$/.test(String(a.id || ''))) return null;
   const artists = Array.isArray(a.artists) ? a.artists.filter(x => x && typeof x.name === 'string') : [];
   const date = typeof a.releaseDate === 'string' && /^\d{4}-\d\d-\d\d(?:T|$)/.test(a.releaseDate) && Number.isFinite(Date.parse(a.releaseDate)) ? a.releaseDate : '';
-  return { id:String(a.id), title:a.title, type:normAlbumType(a), upcoming:true, available:false,
+  return { id:String(a.id), title:typeof a.title === 'string' ? a.title.trim() : '', type:normAlbumType(a), upcoming:true, available:false,
     presaved:typeof selected === 'boolean' ? selected : typeof a.presaved === 'boolean' ? a.presaved : null,
-    releaseDate:date, year:date.slice(0,4), cover:cover(a.coverUri || a.ogImage), explicit:a.contentWarning === 'explicit' || a.explicit === true,
+    releaseDate:date, year:date.slice(0,4), cover:cover(a.coverUri, '600x600') || cover(a.ogImage, '600x600') || cover(a.cover?.uri, '600x600'), explicit:a.contentWarning === 'explicit' || a.explicit === true,
     artist:artists.map(x=>x.name).join(', '), artists:artists.map(x=>x.name),
     artistId:artists[0]?.id == null ? null : String(artists[0].id), artistList:artists.map(x=>({id:x.id == null ? null : String(x.id),name:x.name})) };
 }
