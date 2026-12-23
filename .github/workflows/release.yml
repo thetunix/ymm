@@ -136,6 +136,30 @@ jobs:
                   Start-Sleep -Seconds 1
               } while ((Get-Date) -lt $deadline)
               if (!$success) { throw 'Installed EXE did not open a window with a working API and frontend IPC' }
+              Add-Type -AssemblyName System.Drawing
+              Add-Type -Path tests/windows-window-icon.cs
+              $icons = [ordered]@{
+                  'installed application' = [Drawing.Icon]::ExtractAssociatedIcon($exe[0].FullName)
+                  'NSIS installer' = [Drawing.Icon]::ExtractAssociatedIcon($setup[0].FullName)
+              }
+              $handle = [YmmWindowIcon]::Get($app.MainWindowHandle)
+              if ($handle -ne [IntPtr]::Zero) {
+                  $icons['running window'] = ([Drawing.Icon]::FromHandle($handle)).Clone()
+              }
+              foreach ($entry in $icons.GetEnumerator()) {
+                  if (!$entry.Value) { throw "No icon for $($entry.Key)" }
+                  $bm = $entry.Value.ToBitmap()
+                  try {
+                      $bars = 0; $inside = $false
+                      for ($x = 0; $x -lt $bm.Width; $x++) {
+                          $p = $bm.GetPixel($x, [int][Math]::Floor($bm.Height / 2))
+                          $gold = $p.A -gt 128 -and $p.R -gt 146 -and $p.G -gt 120 -and $p.B -lt 100
+                          if ($gold -and !$inside) { $bars++ }; $inside = $gold
+                      }
+                      if ($bars -ne 4) { throw "$($entry.Key): expected 4 gold iOS bars, got $bars" }
+                      Write-Host "Verified iOS artwork on $($entry.Key)"
+                  } finally { $bm.Dispose(); $entry.Value.Dispose() }
+              }
               Write-Host 'Installed YMM EXE started, frontend loaded and API healthy'
           } finally {
               if (Test-Path $log) { Copy-Item $log $diagnostics; Get-Content $log }
