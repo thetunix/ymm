@@ -28,11 +28,15 @@
   .dws-station{width:calc(100% - min(4cqw,68px));min-width:0;height:var(--step);padding:0;flex:none;display:flex;align-items:center;gap:clamp(9px,1.05cqw,19px);text-align:left;
     border-radius:12px;scroll-snap-align:center;transform:translateX(var(--arc,0));opacity:var(--depth,.8);color:var(--ink)}
   .dws-station:hover,.dws-station:focus-visible,.dws-station[aria-pressed=true]{opacity:1}
-  .dws-station-art{width:var(--art);height:var(--art);flex:none;display:grid;place-items:center;color:var(--secondary);transition:transform .18s ease;overflow:hidden;border-radius:12%}
+  .dws-station-art{width:var(--art);height:var(--art);flex:none;display:grid;place-items:center;color:var(--secondary);transition:transform .18s ease;overflow:visible}
   .dws-station-art img{width:100%;height:100%;display:block;object-fit:contain}
-  .dws-station[data-kind=artist] .dws-station-art{border-radius:50%;background:var(--round)}
+  .dws-station[data-kind=artist] .dws-station-art{border-radius:50%;overflow:hidden;background:var(--round)}
   .dws-station[data-kind=artist] .dws-station-art img{object-fit:cover}
   .dws-station:hover .dws-station-art,.dws-station:focus-visible .dws-station-art{transform:scale(1.055)}
+  /* Same confirmed silhouette; the installed variant is slate, the deep-house scene blue. Never retint server artwork. */
+  .dws-station-art[data-art=bundled][data-tint=deep-house] img{filter:saturate(2.75) hue-rotate(8deg) brightness(1.13)}
+  .dws-station-art[data-art=unavailable]{color:var(--secondary);}
+  .dws-station:not([data-kind=artist]) .dws-station-art[data-art=unavailable] svg{width:42%;height:42%;opacity:.58}
   .dws-station-art svg{width:68%;height:68%}
   .dws-station[data-kind=action],.dws-station[data-kind=return]{color:var(--yellow)}
   .dws-station:is([data-kind=action],[data-kind=return]) .dws-station-art{color:inherit}

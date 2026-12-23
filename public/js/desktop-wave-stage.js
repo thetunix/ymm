@@ -43,6 +43,38 @@
   function setImage(im,raw,fail){if(!raw||typeof raw!=='string'){fail?.();return;}const src=plCoverUrl(raw);if(!src){fail?.();return;}im.onerror=fail||null;im.src=src;}
   function actionChoice(){return {id:'.shake',type:'action',name:'Встряхнуть Мою волну'};}
   function imageFor(st){const raw=st.image||st.cover||st.icon;if(typeof raw==='string')return raw;if(raw&&typeof raw.url==='string')return raw.url;return '';}
+  // Static fallbacks are restricted to photographed matches. The public /genres
+  // gives these two station IDs ("hyperpopgenre", not "hyperpop"). Settings
+  // seeds and related subgenres are NOT equivalent. Never choose by row index.
+  const verifiedArt=new Map([['genre:rap',8],['genre:hyperpopgenre',3]]);
+  const verifiedTitles=new Map([['йо, рэп',8],['это очень гиперпоп',3],['погрузиться в дип-хаус',25]]);
+  function cropCandidates(s){
+    const art=Array.isArray(s.wheelArt)?s.wheelArt.filter(a=>a&&typeof a.url==='string'):[];
+    if(s.type==='artist'){
+      const photo=imageFor(s);
+      return (photo?[{kind:'portrait',url:photo}]:[]).concat(art.filter(a=>a.kind==='portrait'));
+    }
+    const clean=art.filter(a=>['agent','compact','context'].includes(a.kind));
+    const known=s.type==='genre'&&(verifiedArt.get(s.id)||verifiedTitles.get(String(s.name||'').trim().toLowerCase()));
+    if(known)clean.push({kind:'bundled',url:'/img/wave-stations/station-'+known+'.png',tint:known===25?'deep-house':''});
+    return clean;
+  }
+  // Compact and context art can still be an opaque banner, or a full circular
+  // legacy radio tile on transparent corners. Both are different UI surfaces.
+  function isCutout(img){
+    try{
+      const dim=32,c=d.createElement('canvas');c.width=c.height=dim;
+      const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0,dim,dim);
+      const data=ctx.getImageData(0,0,dim,dim).data,opaque=new Uint8Array(dim*dim);let count=0,x0=dim,y0=dim,x1=-1,y1=-1;
+      for(let y=0;y<dim;y++)for(let x=0;x<dim;x++){const i=y*dim+x;if(data[4*i+3]<90)continue;opaque[i]=1;count++;x0=Math.min(x,x0);x1=Math.max(x,x1);y0=Math.min(y,y0);y1=Math.max(y,y1);}
+      if(count<10||count>dim*dim*.95)return false;
+      const w=x1-x0+1,h=y1-y0+1;let maskCount=0,intersection=0;
+      for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+        if(((2*(x-x0+.5)/w-1)**2+(2*(y-y0+.5)/h-1)**2)<=1){maskCount++;intersection+=opaque[y*dim+x];}
+      }
+      return intersection/(maskCount+count-intersection)<.93;
+    }catch(_){return false;}
+  }
   function stop(){if(active){active.dispose();active=null;}}
   function mount(c,uid){
     stop();let live=true,rows=[],rawStations=[],enriched=[],preview=null,choice=currentWaveChoice(),pending=0,artTicket=0,loading=false,error='',currentKey='',rowKey='',anim=0,lastPx=-1,lastCenter=-1,lastGain=-1,likedTrackInFlight=false;
@@ -83,27 +115,38 @@
     function pickCenter(){const m=wheel.scrollTop+wheel.clientHeight/2;let idx=0;for(let i=1;i<rows.length;i++)if(Math.abs(rows[i]._mid-m)<Math.abs(rows[idx]._mid-m))idx=i;return idx;}
     wheel.addEventListener('keydown',e=>{if(!rows.length||!['ArrowDown','ArrowUp','Home','End','PageDown','PageUp'].includes(e.key))return;e.preventDefault();e.stopPropagation();const focused=rows.indexOf(d.activeElement),at=focused>=0?focused:pickCenter(),step=e.key==='PageUp'||e.key==='PageDown'?4:1;const i=e.key==='Home'?0:e.key==='End'?rows.length-1:Math.max(0,Math.min(rows.length-1,at+step*(['ArrowDown','PageDown'].includes(e.key)?1:-1)));rows[i].focus({preventScroll:true});center(i);},o);
     function normalizedStations(){
-      const seen=new Set(),out=[];
-      function add(s){if(!s||!s.name||!s.id||s.type==='track'||s.id==='user:onyourwave'||s.id==='.shake'||seen.has(String(s.id)))return;seen.add(String(s.id));out.push(s);}
+      const seen=new Map(),out=[];
+      function add(s){if(!s||!s.name||!s.id||s.type==='track'||s.id==='user:onyourwave'||s.id==='.shake')return;
+        const id=String(s.id),existing=seen.get(id);if(existing){if(s.type==='artist'&&!imageFor(existing)&&imageFor(s))existing.image=imageFor(s);return;}
+        const row={...s};seen.set(id,row);out.push(row);}
       rawStations.slice(0,2).forEach(add);enriched.slice(0,1).forEach(add);rawStations.slice(2,5).forEach(add);enriched.slice(1,2).forEach(add);rawStations.slice(5).forEach(add);enriched.slice(2).forEach(add);
       const real=out.slice(0,28),mid=Math.floor(real.length/2);
       if(choice.id==='user:onyourwave')real.splice(mid,0,actionChoice());
       else{real.splice(mid,0,{...defaultWaveChoice(),type:'return',name:'Назад к привычному'});real.push(actionChoice());}return real;
     }
     function drawWheel(){
-      if(!isActive())return;const items=normalizedStations(),key=items.map(s=>s.id+'|'+s.name+'|'+imageFor(s)).join('~~');
+      if(!isActive())return;const items=normalizedStations(),key=items.map(s=>s.id+'|'+s.name+'|'+cropCandidates(s).map(a=>a.kind+':'+a.url).join(',')).join('~~');
       if(key===rowKey){rows.forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.id===choice.id)));return;}
       const old=rows.length?rows[pickCenter()]?.dataset.id:null,focus=d.activeElement?.closest('.dws-station')?.dataset.id;
-      rowKey=key;list.replaceChildren();rows=items.map((s,i)=>{
+      rowKey=key;list.replaceChildren();rows=items.map(s=>{
         const id=String(s.id),el=b('dws-station',s.type==='artist'?'Волна по исполнителю '+s.name:s.name);el.dataset.id=id;el.dataset.kind=s.type||'';el.setAttribute('aria-pressed',String(id===choice.id));
         const icon=d.createElement('span'),txt=d.createElement('span');icon.className='dws-station-art';txt.className='dws-station-copy';
         if(s.type==='artist'){const t=d.createElement('small');t.textContent='Артист';txt.append(t);}
         const name=d.createElement('strong');name.textContent=s.name;txt.append(name);el.append(icon,txt);
-        if(s.type==='action'||s.type==='return')icon.innerHTML=svgIcon(s.type==='action'?'shake':'reset');
-        else {const img=d.createElement('img');img.alt='';img.loading='lazy';img.decoding='async';icon.append(img);
-          const fallback=()=>{icon.innerHTML=svgIcon(s.type==='artist'?'music':'wave');};
-          const explicit=imageFor(s),local=s.type==='artist'?null:'/img/wave-stations/station-'+waveLocalIcon(s,i)+'.png';
-          if(explicit&&local)setImage(img,explicit,()=>setImage(img,local,fallback));else setImage(img,explicit||local,fallback);
+        if(s.type==='return'){icon.innerHTML=svgIcon('reset');}
+        else {
+          const candidates=s.type==='action'?[{kind:'bundled',url:'/img/wave-stations/station-20.png'}]:cropCandidates(s),img=d.createElement('img');
+          img.alt='';img.loading='lazy';img.decoding='async';icon.append(img);let n=0;
+          const showNext=()=>{
+            const art=candidates[n];if(!art){img.onload=img.onerror=null;icon.replaceChildren();icon.dataset.art='unavailable';
+              if(s.type==='artist')icon.textContent=Array.from(s.name)[0]||'';
+              else icon.innerHTML=svgIcon(s.type==='action'?'shake':'wave');return;}
+            // src is proxied on desktop, so scan at most 32² alpha samples
+            // once on load, never during scrolling. No image bytes leave the app.
+            n++;icon.dataset.art=art.kind;if(art.tint)icon.dataset.tint=art.tint;else delete icon.dataset.tint;img.onload=()=>{if(!['portrait','bundled'].includes(art.kind)&&!isCutout(img))showNext();};
+            setImage(img,art.url,showNext);
+          };
+          showNext();
         }
         el.onclick=()=>{center(rows.indexOf(el));if(id==='.shake'){scene.dataset.shaking=String(Date.now());scene.classList.remove('dws-pulse');void scene.offsetWidth;scene.classList.add('dws-pulse');if(homeShaderGL)homeShaderGL.react();select(choice,true);}else select(s.type==='return'?defaultWaveChoice():s,true);};
         list.append(el);return el;});
@@ -122,7 +165,7 @@
       }catch(_){if(epoch===pending)error='Не удалось загрузить волну';}
       finally{if(isActive()&&epoch===pending){loading=false;armed=false;refresh();drawWheel();}}
     }
-    async function stations(){try{const result=_stationsCache||(await jget('/api/stations')).items||[];if(isActive()&&Array.isArray(result)){if(result.length)_stationsCache=result;rawStations=result;drawWheel();}}catch(_){/* The real wave can still supply artist rows. */}}
+    async function stations(){try{const result=(await jget('/api/stations?view=desktop-wheel')).items||[];if(isActive()&&Array.isArray(result)){rawStations=result;drawWheel();}}catch(_){/* The real wave can still supply artist rows. */}}
     function attemptArt(t,ticket,showPortrait){
       portrait.hidden=true;portrait.removeAttribute('src');scene.classList.remove('has-portrait');
       if(visual!=='portrait'||!t||!showPortrait)return;
