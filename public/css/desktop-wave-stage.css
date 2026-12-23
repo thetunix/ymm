@@ -61,10 +61,10 @@
   /* Let the byline and artwork share the remaining space beneath the title.
      A wrapping track title must not push the credit into the seek bar. */
   .desktop-wave-stage[data-visual=cover] .dws-hero{bottom:40%}
-  .desktop-wave-stage[data-visual=cover] .dws-visual{--credit-height:clamp(19px,2.7cqh,32px);--credit-gap:clamp(5px,.8cqh,12px);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:var(--credit-gap);padding:clamp(6px,1.3cqh,18px) 2% 0}
+  .desktop-wave-stage[data-visual=cover] .dws-visual{--credit-height:clamp(24px,3.4cqh,40px);--credit-gap:clamp(5px,.8cqh,12px);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:var(--credit-gap);padding:clamp(6px,1.3cqh,18px) 2% 0}
   .desktop-wave-stage[data-visual=cover] .dws-visual .dws-cover{flex:none;height:min(41cqh,39cqw,calc(100% - var(--credit-height) - var(--credit-gap)));max-width:96%;width:auto;aspect-ratio:1;border-radius:clamp(8px,1.45cqh,20px);box-shadow:0 10px 40px #07081166}
   .desktop-wave-stage[data-visual=cover] .dws-visual .dws-cover:hover{transform:scale(1.015)}
-  .dws-artist-credit{max-width:94%;flex:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;color:#d0ced6;font:700 clamp(16px,2.35cqh,28px)/var(--credit-height) var(--font-headline);font-synthesis:none;letter-spacing:normal;text-shadow:0 1px 9px #08071866}
+  .dws-artist-credit{max-width:94%;flex:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;color:#d0ced6;font:700 clamp(20px,2.95cqh,35px)/var(--credit-height) var(--font-headline);font-synthesis:none;letter-spacing:normal;text-shadow:0 1px 9px #08071866}
   .dws-artist-credit a{font:inherit;color:inherit;text-decoration:none}.dws-artist-credit a:is(:hover,:focus-visible){text-decoration:underline}
   .dws-pulse .dws-halo{animation:dws-surge .65s ease-out}
   @keyframes dws-surge{0%{transform:scale(.94);opacity:.80}45%{transform:scale(1.10);opacity:1}100%{transform:scale(1);opacity:.92}}
