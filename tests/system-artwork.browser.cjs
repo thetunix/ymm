@@ -1,10 +1,10 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
-const {chromium}=require('C:/Users/Tunix/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const { launchChromium } = require('./helpers/browser.cjs');
 const source=fs.readFileSync(require.resolve('../public/js/app.js'),'utf8');
 const local=source.slice(source.indexOf('function isLocalCover('),source.indexOf('function fullCover('));
 const media=source.slice(source.indexOf('function msArtworkUrl('),source.indexOf('function updatePos('));
 (async()=>{
-  const browser=await chromium.launch({channel:'chrome',headless:true});
+  const browser=await launchChromium();
   try{
     const context=await browser.newContext();
     await context.addCookies([{name:'session',value:'test-only',url:'https://artwork.test'}]);

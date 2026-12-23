@@ -1,21 +1,24 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {chromium}=require('C:/Users/Tunix/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const { launchChromium } = require('./helpers/browser.cjs');
 const root=path.join(__dirname,'..'),source=fs.readFileSync(path.join(root,'public/js/app.js'),'utf8');
 const css=fs.readFileSync(path.join(root,'public/css/app.css'),'utf8');
 const html=fs.readFileSync(path.join(root,'public/app.html'),'utf8');
 const progress=html.match(/<div class="f-prog">[^\n]+/)[0];
 const seekCode=source.slice(source.indexOf('var seekInteraction=null;'),source.indexOf('/* volume */'));
 (async()=>{
- const browser=await chromium.launch({channel:'chrome',headless:true});
+ const browser=await launchChromium();
  try{
   const context=await browser.newContext({hasTouch:true,isMobile:true,reducedMotion:'reduce'});
   const page=await context.newPage(),cdp=await context.newCDPSession(page);
   for(const size of [{width:375,height:812},{width:320,height:568},{width:812,height:375}]){
    await page.setViewportSize(size);
    for(const mode of ['lyhide','lyon']){
+    // setContent does not reset top-level lexical declarations or document listeners.
+    await page.goto('about:blank');
     await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'\n#full{padding-top:90px!important}.f-prog{width:calc(100% - 48px)!important;margin:24px!important}body{font-size:24px}</style><div id="full" class="on '+mode+'">'+progress+'</div>');
     await page.addScriptTag({content:`
       window.$=id=>document.getElementById(id);window.fmtS=x=>Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0');
+      window.desktopUiSleeping=false;window.desktopPlayer=false;
       window.writes=[];window.position=20;window.audio={duration:200,get currentTime(){return position;},set currentTime(value){position=value;writes.push(value);}};
       window.cur_track=()=>({id:'test',durationMs:200000});
     `+seekCode});

@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
-const { chromium } = require('C:/Users/Tunix/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const { launchChromium } = require('./helpers/browser.cjs');
 const script = fs.readFileSync(require('node:path').join(__dirname, '../public/js/local-audio.js'));
 (async () => {
   let requests = [];
@@ -13,7 +13,7 @@ const script = fs.readFileSync(require('node:path').join(__dirname, '../public/j
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   let browser;
   try {
-    browser = await chromium.launch({ channel: 'msedge', headless: true });
+    browser = await launchChromium();
     const page = await browser.newPage();
     await page.goto('http://127.0.0.1:' + server.address().port);
     let result = await page.evaluate(async () => {

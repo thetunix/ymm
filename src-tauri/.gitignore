@@ -1,3 +1,5 @@
 /target/
 /runtime/
-/icons/
+/icons/*
+!/icons/icon.ico
+!/icons/icon.png

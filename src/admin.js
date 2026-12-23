@@ -6,7 +6,7 @@ const { log } = require("./log");
 
 // Первый вошедший становится владельцем (если не задан YMM_ADMIN_LOGIN).
 function ensureOwner(s) {
-  if (!s) return;
+  if (cfg.ADMIN_LOGIN || !s || s.uid == null || String(s.uid) === "") return;
   if (!db.meta.ownerUid) {
     db.meta.ownerUid = String(s.uid || "");
     db.meta.ownerLogin = s.login || "";
@@ -16,7 +16,7 @@ function ensureOwner(s) {
 }
 function isAdmin(s) {
   if (!s) return false;
-  if (cfg.ADMIN_LOGIN && s.login && String(s.login).toLowerCase() === cfg.ADMIN_LOGIN.toLowerCase()) return true;
+  if (cfg.ADMIN_LOGIN) return !!s.login && String(s.login).toLowerCase() === cfg.ADMIN_LOGIN.toLowerCase();
   if (db.meta.ownerUid && String(s.uid) === String(db.meta.ownerUid)) return true;
   return false;
 }

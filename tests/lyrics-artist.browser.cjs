@@ -153,7 +153,10 @@ async function run(){
       renderLyrics();toggleLp();
     },tracks);
     await page.waitForTimeout(600);
-    await page.evaluate(()=>syncLyrics(2.2,true));
+    await page.evaluate(()=>{
+      // ResizeObserver reads the media clock again when the side panel settles.
+      audio.currentTime=2.2;syncLyrics(audio.currentTime,true);
+    });
     await page.waitForTimeout(700);
     const gaps=await page.evaluate(()=>{
       const [a,b,c]=lyLineEls.map(el=>el.getBoundingClientRect());

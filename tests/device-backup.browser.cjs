@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const http=require('node:http');
 const zlib=require('node:zlib');
 const {crc32}=require('../src/zip');
-const {chromium}=require('C:/Users/Tunix/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const { launchChromium } = require('./helpers/browser.cjs');
 function deflated(entries){
   const locals=[],central=[];let offset=0;
   for(const [name,value] of entries){const n=Buffer.from(name),data=Buffer.from(value),packed=zlib.deflateRawSync(data),crc=crc32(data),h=Buffer.alloc(30),c=Buffer.alloc(46);
@@ -21,7 +21,7 @@ function deflated(entries){
     const name={'/local.js':'local-audio.js','/backup.js':'device-backup.js'}[req.url];res.setHeader('Content-Type',name?'text/javascript':'text/html');res.end(name?fs.readFileSync(require('node:path').join(__dirname,'../public/js',name)):'<script src="/backup.js"></script><script src="/local.js"></script>');});
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   try{
-    browser=await chromium.launch({channel:process.env.YMM_TEST_BROWSER||'msedge',headless:true});const page=await browser.newPage();await page.goto('http://127.0.0.1:'+server.address().port);
+    browser=await launchChromium();const page=await browser.newPage();await page.goto('http://127.0.0.1:'+server.address().port);
     let result=await page.evaluate(async()=>{
       const local=window.ymmLocalAudio;await local.init('a');await local.put('42',new File(['previous music'],'old.mp3'));
       const file=await(await fetch('/fixture.zip')).blob();file.arrayBuffer=()=>{throw Error('Whole ZIP read forbidden');};

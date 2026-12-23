@@ -627,7 +627,10 @@ async function userPlaylists(token, uid) {
 async function playlistTracks(token, ownerUid, kind) {
   const r = await api(token, "/users/" + ownerUid + "/playlists/" + kind);
   const tracks = (r && r.tracks) || [];
-  return tracks.map(x => normTrack(x.track || x)).filter(Boolean);
+  return tracks.map((entry, playlistIndex) => {
+    const track = entry && normTrack(entry.track || entry);
+    return track && Object.assign(track, { playlistIndex, playlistRevision: r.revision == null ? null : String(r.revision) });
+  }).filter(Boolean);
 }
 
 /* ---------- поток (get-file-info, transport=raw) ---------- */
@@ -700,7 +703,7 @@ async function albumWithTracks(token, id) {
   const raw = result.album || result;
   const volumes = result.volumes || raw.volumes || [];
   const entries = volumes.flat().map(entry => entry?.track || entry).filter(Boolean);
-  const embedded = entries.flatMap(track => track.albums || []).find(item => String(item?.id) === String(id));
+  const embedded = entries.flatMap(track => track.albums || []).filter(item => String(item?.id) === String(id));
   const metadata = { ...raw, id };
   function completeFrom(source) {
     if (!source || String(source.id) !== String(id)) return;
@@ -709,7 +712,7 @@ async function albumWithTracks(token, id) {
     }
     if (!metadata.artists?.length && source.artists?.length) metadata.artists = source.artists;
   }
-  completeFrom(embedded);
+  for (const album of embedded) completeFrom(album);
   if (!metadata.title || !metadata.artists?.length || !(metadata.coverUri || metadata.ogImage)) {
     try {
       const details = await api(token, "/albums", {
@@ -724,7 +727,7 @@ async function albumWithTracks(token, id) {
   const tracks = entries.map(normTrack).filter(Boolean);
   const album = normAlbum(metadata);
   album.coverHd = cover(metadata.coverUri || metadata.ogImage, "1000x1000");
-  if (!album.cover && embedded) album.cover = tracks.find(t => t.albumId === String(id) && t.cover)?.cover;
+  if (!album.cover && embedded.length) album.cover = tracks.find(t => t.albumId === String(id) && t.cover)?.cover || null;
   album.incomplete = !album.title || !album.artist || !album.cover || !tracks.length || album.trackCount > tracks.length;
   for (const track of tracks) {
     if (!track.albumId) track.albumId = String(id);
@@ -903,10 +906,13 @@ async function musicHistoryTracks(token, limit = 80) {
 /* ---------- Фид «Для вас и Тренды» ---------- */
 async function loadFeedBlocks(token) {
   const wanted = ["personalplaylists", "new-releases", "new-playlists", "chart"];
-  const result = await api(token, "/landing3", {
-    params: { blocks: wanted.join(",") },
-    timeout: 4500,
-  });
+  let result, landingError;
+  try {
+    result = await api(token, "/landing3", { params: { blocks: wanted.join(",") }, timeout: 4500 });
+  } catch (error) {
+    if (error.status === 401) throw error;
+    landingError = error;
+  }
   const blocks = ((result && result.blocks) || []).map(block => ({
     id: String(block.id || ""),
     type: block.type === "personalplaylists" ? "personal-playlists" : block.type || "",
@@ -916,42 +922,56 @@ async function loadFeedBlocks(token) {
 
   // The personalized landing page and the releases index update independently.
   const current = blocks.find(block => block.type === "new-releases");
-  const albums = new Map((current?.items || []).filter(item => item.entityType === "album").map(item => [item.id, item]));
+  const records = new Map();
+  const recentIds = new Set();
+  const addAlbum = raw => {
+    const id = String(raw?.id ?? "");
+    if (!/^\d+$/.test(id)) return;
+    // Two indexes can each carry only a part of a newly released album.
+    // Do not discard artwork, credits or release date on a sparse update.
+    const fields = Object.entries(raw).filter(([, value]) =>
+      value != null && value !== "" && (!Array.isArray(value) || value.length));
+    records.set(id, { ...records.get(id), ...Object.fromEntries(fields), id });
+    return id;
+  };
+  const landingReleases = result?.blocks?.find(block => block.type === "new-releases");
+  for (const entity of landingReleases?.entities || []) {
+    if (normLandingEntity(entity)?.entityType === "album") addAlbum(entity.data);
+  }
   let title = current?.title;
   try {
     const releases = await api(token, "/landing3/new-releases", { timeout: 2000, retry: false });
     title ||= releases?.title;
-    const ids = new Set();
     for (const ref of releases?.newReleases || []) {
-      const id = String(ref?.id ?? ref);
-      if (!/^\d+$/.test(id)) continue;
-      if (ref?.title && (ref.releaseDate || !albums.has(id))) albums.set(id, normLandingEntity({ type: "album", data: ref }));
-      if (!albums.get(id)?.releaseDate) ids.add(id);
-      if (ids.size >= 50) break;
-    }
-    for (const [id, album] of albums) {
-      if (ids.size >= 50) break;
-      if (/^\d+$/.test(id) && !album.releaseDate) ids.add(id);
-    }
-    if (ids.size) {
-      const details = await api(token, "/albums", {
-        method: "POST", form: { "album-ids": [...ids].join(",") }, timeout: 2500,
-      });
-      for (const raw of details || []) {
-        if (raw?.title && ids.has(String(raw.id))) {
-          albums.set(String(raw.id), normLandingEntity({ type: "album", data: raw }));
-        }
-      }
+      const id = addAlbum(typeof ref === "object" ? ref : { id: ref });
+      if (id) recentIds.add(id);
     }
   } catch (error) {
     if (error.status === 401) throw error;
   }
-  if (albums.size) {
+  const ids = [...new Set([...recentIds, ...records.keys()])].filter(id => {
+    const a = records.get(id);
+    return !a.title || !(a.releaseDate || a.originalReleaseDate) || !a.artists?.length || !(a.coverUri || a.ogImage);
+  }).slice(0, 50);
+  if (ids.length) {
+    try {
+      const details = await api(token, "/albums", {
+        method: "POST", form: { "album-ids": ids.join(",") }, timeout: 2500,
+      });
+      const requested = new Set(ids);
+      for (const raw of details || []) if (requested.has(String(raw?.id))) addAlbum(raw);
+    } catch (error) {
+      if (error.status === 401) throw error;
+    }
+  }
+  const items = [...records.values()].filter(raw => raw.title).map(raw => normLandingEntity({ type: "album", data: raw }));
+  if (items.length) {
     const stamp = item => Date.parse(item.releaseDate || String(item.year || "")) || 0;
-    const items = [...albums.values()].sort((a, b) => stamp(b) - stamp(a));
+    items.sort((a, b) => stamp(b) - stamp(a));
     if (current) current.items = items;
     else blocks.unshift({ type: "new-releases", title: title || "Новые релизы", items });
   }
+  if (landingError && !blocks.length) throw landingError;
   return blocks;
 }
 
@@ -997,18 +1017,27 @@ async function similarTracks(token, id) {
   const list = (r && (r.similarTracks || r.tracks)) || [];
   return list.map(x => normTrack(x.track || x)).filter(Boolean);
 }
-async function removeFromPlaylist(token, uid, kind, position) {
+async function removeFromPlaylist(token, uid, kind, position, expected = {}) {
   const index = Number(position);
-  if (!Number.isInteger(index) || index < 0 || index > 10000) {
+  if (position == null || String(position).trim() === "" || !Number.isSafeInteger(index) || index < 0) {
     const error = new Error("Неверная позиция трека в плейлисте"); error.status = 400; throw error;
   }
   const playlistKind = String(kind || "");
   if (!/^\d+$/.test(playlistKind)) {
     const error = new Error("Неверный плейлист"); error.status = 400; throw error;
   }
+  if (!expected.owner || !expected.track || expected.revision == null || expected.revision === "") {
+    const error = new Error("Обновите страницу или клиент и выберите трек заново"); error.status = 409; throw error;
+  }
+  if (String(expected.owner) !== String(uid) || playlistKind === "3") {
+    const error = new Error("Можно изменять только свои обычные плейлисты"); error.status = 403; throw error;
+  }
   const pl = await api(token, "/users/" + uid + "/playlists/" + playlistKind);
-  if (!pl || !Array.isArray(pl.tracks) || index >= pl.tracks.length) {
-    const error = new Error("Трек уже отсутствует в плейлисте"); error.status = 409; throw error;
+  const entry = pl?.tracks?.[index];
+  const track = entry?.track || entry;
+  if (!track || pl.revision == null || String(pl.revision) !== String(expected.revision) ||
+      String(track.id || track.trackId || "") !== String(expected.track)) {
+    const error = new Error("Плейлист изменился. Выберите трек заново"); error.status = 409; throw error;
   }
   const diff = JSON.stringify([{ op: "delete", from: index, to: index + 1 }]);
   const result = await api(token, "/users/" + uid + "/playlists/" + playlistKind + "/change-relative", {
@@ -1736,7 +1765,12 @@ return {
   window.ymmDirectStream=async (id,processed)=>{const r=await window.ymmDirect.streamInfo(String(id),processed);if(!r.ok)throw Error(r.error||'Яндекс не выдал аудиоссылку');return r.url;};
   window.ymmDirectApi=async function(path,opts={}){
     const u=new URL(path,location.href),p=u.pathname,q=u.searchParams,method=opts.method||'GET';
-    const body=()=>typeof opts.body==='string'?JSON.parse(opts.body||'{}'):{};
+    const body=()=>{
+      let value;
+      try{value=typeof opts.body==='string'?JSON.parse(opts.body||'{}'):{};}catch(_){}
+      if(!value||typeof value!=='object'||Array.isArray(value)){const e=Error('Нужен JSON-объект');e.status=400;throw e;}
+      return value;
+    };
     try{
       if(p==='/api/logout'){accountCache=null;await window.ymmDirect.clearToken();return response(200,{ok:true});}
       if(p==='/api/vibe-shader'){const r=await shellFetch('/js/vibe-shader.json');return response(r.status,await r.json());}
@@ -1795,7 +1829,10 @@ return {
       if(p==='/api/likes')return result({ids:[...new Set([...(await catalog.likedTrackIds(token,uid)),...Object.keys(readMap(userKey(uid,'likes')))])]});
       if(p.startsWith('/api/like/')){
         const tid=decodeURIComponent(p.slice('/api/like/'.length)),on=method!=='DELETE';
-        if(/^\d+$/.test(tid)){if(on)await catalog.likeTracks(token,uid,[tid]);else await catalog.unlikeTracks(token,uid,[tid]);}
+        if(/^\d+$/.test(tid)){
+          const ok=on?await catalog.likeTracks(token,uid,[tid]):await catalog.unlikeTracks(token,uid,[tid]);
+          if(!ok)return response(502,{ok:false,error:'Яндекс не подтвердил отметку трека'});
+        }
         else{const key=userKey(uid,'likes'),bag=readMap(key);if(on)bag[tid]=Object.assign({id:tid},body());else delete bag[tid];storeMap(key,bag);}
         return result({liked:on});
       }
@@ -1833,7 +1870,11 @@ return {
       if(p==='/api/playlist/name'){const b=body();return response(200,{ok:await catalog.renamePlaylist(token,uid,String(b.kind).split(':').pop(),b.title)});}
       if(p==='/api/playlist/delete')return response(200,{ok:await catalog.deletePlaylist(token,uid,String(body().kind).split(':').pop())});
       if(p==='/api/playlist/add')return response(200,{ok:await catalog.addToPlaylist(token,uid,String(q.get('kind')||'').split(':').pop(),q.get('track'),q.get('album')||'')});
-      if(p==='/api/playlist/remove')return response(200,{ok:await catalog.removeFromPlaylist(token,uid,String(q.get('kind')||'').split(':').pop(),q.get('index'))});
+      if(p==='/api/playlist/remove'){
+        if(method!=='POST')return response(405,{ok:false,error:'Требуется POST'});
+        const expected={owner:q.get('owner'),track:q.get('track'),revision:q.get('revision')};
+        return response(200,{ok:await catalog.removeFromPlaylist(token,uid,q.get('kind'),q.get('index'),expected)});
+      }
       if(p==='/api/library/dislikes'){
         const offset=Math.max(0,Number(q.get('offset'))||0),limit=Math.max(1,Math.min(100,Number(q.get('limit'))||30));
         const data=await catalog.dislikedTracksPage(token,uid,offset,limit);
@@ -1874,7 +1915,13 @@ return {
       if(p==='/api/lyrics/custom'){
         const key=userKey(uid,'lyrics'),bag=readMap(key);
         if(method==='GET')return result(id?{text:bag[id]||null}:{items:bag});
-        if(method==='DELETE'||!body().text)delete bag[id];else bag[id]=String(body().text).slice(0,60000);storeMap(key,bag);return result({saved:true,deleted:method==='DELETE'});
+        if(!id)return response(400,{ok:false,error:'no id'});
+        if(!['POST','PUT','DELETE'].includes(method))return response(405,{ok:false,error:'method'});
+        const text=method==='DELETE'?'':body().text;
+        if(typeof text!=='string')return response(400,{ok:false,error:'Нужно текстовое поле text'});
+        const deleted=!text.trim();
+        if(deleted)delete bag[id];else bag[id]=text.slice(0,60000);
+        storeMap(key,bag);return result({saved:!deleted,deleted});
       }
       return response(501,{ok:false,error:'Маршрут недоступен в IPA: '+p});
     }catch(error){

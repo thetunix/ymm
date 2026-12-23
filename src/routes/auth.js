@@ -4,7 +4,7 @@ const crypto = require("crypto");
 const ya = require("../yandex");
 const client = require("../yandex/client");
 const cfg = require("../config");
-const { send, readBody, cookies } = require("../http");
+const { send, readJsonObject, cookies } = require("../http");
 const { db, save } = require("../store");
 const { log } = require("../log");
 const { ensureOwner, isAdmin } = require("../admin");
@@ -56,6 +56,7 @@ async function createSession(token) {
   const sid = crypto.randomBytes(24).toString("hex");
   db.sessions[sid] = { token, uid: acc.uid, login, name, plus: acc.plus, avatar, createdAt: Date.now() };
   save.sessions();
+  ensureOwner(db.sessions[sid]);
   return { sid, me: { login, name: familyNameFirst(name), plus: acc.plus, avatar } };
 }
 
@@ -175,8 +176,8 @@ async function handle(ctx) {
 
   // вход по токену (fallback)
   if (p === "/api/login" && req.method === "POST") {
-    const body = JSON.parse((await readBody(req)).toString() || "{}");
-    const token = (body.token || "").trim();
+    const body = await readJsonObject(req);
+    const token = typeof body.token === "string" ? body.token.trim() : "";
     if (!token) { send(res, 400, { ok: false, error: "Нужен токен" }); return true; }
     try {
       const r = await createSession(token);

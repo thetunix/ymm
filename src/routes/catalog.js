@@ -2,7 +2,7 @@
 // Каталог (требует авторизации): поиск, библиотека, плейлисты, волна, артисты, альбомы, тексты.
 const ya = require("../yandex");
 const { reportCatalogPlayback, playbackReportMetadata } = require("../yandex/playback-history");
-const { send, readBody } = require("../http");
+const { send, readJsonObject } = require("../http");
 const { applyOverrides } = require("../overrides");
 const { uploadedTrack } = require("../uploads");
 const { db, save } = require("../store");
@@ -15,7 +15,7 @@ const playlistPageCache = new Map();
 const historyPageCache = new Map();
 
 function pageParams(u, fallback = PAGE_SIZE) {
-  const offset = Math.max(0, Math.min(10000, parseInt(u.searchParams.get("offset") || "0", 10) || 0));
+  const offset = Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, parseInt(u.searchParams.get("offset") || "0", 10) || 0));
   const limit = Math.max(1, Math.min(PAGE_MAX, parseInt(u.searchParams.get("limit") || String(fallback), 10) || fallback));
   return { offset, limit };
 }
@@ -87,8 +87,7 @@ function mergeUnique(first, second) {
 }
 
 async function jsonBody(req, limit = 64 * 1024) {
-  try { return JSON.parse(String(await readBody(req, limit) || "{}")); }
-  catch (_) { return {}; }
+  return readJsonObject(req, limit);
 }
 
 async function handle(ctx) {
@@ -349,7 +348,20 @@ async function handle(ctx) {
   if (p === "/api/chart") { const chart = await ya.chartTracks(s.token, u.searchParams.get("id") || "russia"); chart.items = applyOverrides(chart.items); send(res, 200, { ok: true, chart }); return true; }
   if (p === "/api/similar") { const id = u.searchParams.get("id"); const items = await ya.similarTracks(s.token, id); send(res, 200, { ok: true, items: applyOverrides(items) }); return true; }
   if (p === "/api/playlist/add" && req.method === "POST") { const kind = u.searchParams.get("kind"); const id = u.searchParams.get("track"); const album = u.searchParams.get("album") || ""; if (!kind || !id) { send(res, 400, { ok: false, error: "Нужны плейлист и трек" }); return true; } try { const ok = await ya.addToPlaylist(s.token, s.uid, kind, id, album); if (ok) invalidatePlaylist(s, String(s.uid) + ":" + kind); send(res, ok ? 200 : 502, { ok }); } catch (e) { send(res, e.status || 502, { ok: false, error: e.message || "Не удалось добавить трек" }); } return true; }
-  if (p === "/api/playlist/remove" && req.method === "POST") { const kind = u.searchParams.get("kind"); const index = u.searchParams.get("index"); if (!kind || index == null) { send(res, 400, { ok: false, error: "Нужны плейлист и позиция трека" }); return true; } try { const ok = await ya.removeFromPlaylist(s.token, s.uid, kind, index); if (ok) invalidatePlaylist(s, String(s.uid) + ":" + kind); send(res, ok ? 200 : 502, { ok }); } catch (e) { send(res, e.status || 502, { ok: false, error: e.message || "Не удалось убрать трек из плейлиста" }); } return true; }
+  if (p === "/api/playlist/remove" && req.method === "POST") {
+    const kind = u.searchParams.get("kind"), index = u.searchParams.get("index");
+    const id = String(s.uid) + ":" + kind;
+    try {
+      const expected = { owner: u.searchParams.get("owner"), track: u.searchParams.get("track"), revision: u.searchParams.get("revision") };
+      const ok = await ya.removeFromPlaylist(s.token, s.uid, kind, index, expected);
+      if (ok) invalidatePlaylist(s, id);
+      send(res, ok ? 200 : 502, { ok });
+    } catch (e) {
+      if (e.status === 409) invalidatePlaylist(s, id);
+      send(res, e.status || 502, { ok:false, error:e.message || "Не удалось убрать трек из плейлиста" });
+    }
+    return true;
+  }
   if (p === "/api/artist/familiar") {
     const id = String(u.searchParams.get("id") || "");
     if (!id) { send(res, 400, { ok: false, error: "no id" }); return true; }
@@ -431,9 +443,12 @@ async function handle(ctx) {
       return true;
     }
     if (method === "POST" || method === "PUT") {
-      let body = {};
-      try { body = JSON.parse(String(await readBody(req, 512 * 1024) || "{}")); } catch (_) { body = {}; }
-      const text = typeof body.text === "string" ? body.text : "";
+      const body = await readJsonObject(req, 512 * 1024);
+      if (typeof body.text !== "string") {
+        send(res, 400, { ok: false, error: "Нужно текстовое поле text" });
+        return true;
+      }
+      const text = body.text;
       if (!text.trim()) {
         delete bag[id];
         save.customLyrics();

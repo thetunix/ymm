@@ -52,7 +52,7 @@ test('long Wave keeps current track and advances after trimming at EOF',async()=
   let id=0;
   const ctx=vm.createContext({
     queue:[{id:0}],qi:0,waveMode:true,waveGeneration:1,waveBatchId:'',waveEndAttempts:0,queueNatural:[],waveStation:'test',
-    waveFeedPromise:null,waveEndPromise:null,waveEndTimer:0,clearTimeout,failedTrackIds:new Set(),
+    waveFeedPromise:null,waveEndPromise:null,waveEndTimer:0,audioPlayEpoch:0,clearTimeout,failedTrackIds:new Set(),
     waveFetch:async()=>({items:[{id:++id}]}),$:()=>({classList:{contains:()=>false}}),
     playAt:i=>{ctx.qi=i;},saveLast(){},preloadNext(){}
   });

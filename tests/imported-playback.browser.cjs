@@ -1,7 +1,12 @@
 // Actual backup integration, not arbitrary text masquerading as MP3.
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
-const {chromium}=require('C:/Users/Tunix/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
-const archive=process.argv[2]||'E:/Новая папка/ymm-backup-2026-10-06.zip';
+const { launchChromium } = require('./helpers/browser.cjs');
+// This opt-in integration uses a known external fixture; never search user drives for backups.
+const archive=process.argv[2] || process.env.YMM_TEST_BACKUP;
+if (!archive || !fs.existsSync(archive) || !fs.statSync(archive).isFile()) {
+  console.error('Usage: node tests/imported-playback.browser.cjs <reference-backup.zip>');
+  process.exit(1);
+}
 const root=path.resolve(__dirname,'../public'),requests=[],errors=[];
 (async()=>{
   let browser;const server=http.createServer((req,res)=>{
@@ -23,7 +28,7 @@ const root=path.resolve(__dirname,'../public'),requests=[],errors=[];
   });
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   try{
-    browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:375,height:812},userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 Version/27.0 Mobile/15E148 Safari/604.1'});
+    browser=await launchChromium();const page=await browser.newPage({viewport:{width:375,height:812},userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 Version/27.0 Mobile/15E148 Safari/604.1'});
     page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>typeof me!=='undefined'&&me&&typeof window.ymmLocalAudio==='object');
     const counts=await page.evaluate(async()=>{const f=await(await fetch('/fixture.zip')).blob();window.fixtureManifest=(await window.ymmDeviceBackup.open(f)).manifest;return (await window.ymmLocalAudio.importBackup(f)).counts;});
     console.log('Actual ZIP imported:',counts);
@@ -57,6 +62,6 @@ const root=path.resolve(__dirname,'../public'),requests=[],errors=[];
     const serverAudio=requests.filter(p=>p.startsWith('/api/stream/'));console.log('Server audio requests:',serverAudio,'Page errors:',errors);
     assert.equal(errors.length,0);assert.equal(serverAudio.length,0,'local playback must never send an audio request to the server');
     assert(!requests.some(p=>p.startsWith('/api/replace/')),'local toggle never mutates shared replacements');
-    console.log('Actual 411 MB backup/player integration PASS (Chromium, not a physical iPhone)');
+    console.log('Backup/player integration PASS ('+fs.statSync(archive).size+' byte ZIP, Chromium, not a physical iPhone)');
   }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

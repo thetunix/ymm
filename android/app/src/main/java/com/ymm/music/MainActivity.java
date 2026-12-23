@@ -43,7 +43,11 @@ public final class MainActivity extends ComponentActivity {
   web.setDownloadListener((url,ua,disposition,mime,length)->{if(YandexApi.media(url)){try{DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,URLUtil.guessFileName(url,disposition,mime));((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(request);}catch(Exception e){android.widget.Toast.makeText(this,e.getMessage(),android.widget.Toast.LENGTH_SHORT).show();}}else if(url.startsWith("blob:")){web.evaluateJavascript("window.ymmAndroid.exportBlob("+JSONObject.quote(url)+")",null);}});
   startService(new Intent(this,PlaybackService.class));
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},1);
-  getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true){public void handleOnBackPressed(){web.evaluateJavascript("typeof closeSheet==='function'&&document.querySelector('#sheet.on')?(closeSheet(),true):typeof closeFull==='function'&&document.body.classList.contains('full-open')?(closeFull(),true):false",value->{if(!"true".equals(value)){if(web.canGoBack())web.goBack();else moveTaskToBack(true);}});}});
+  getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true){public void handleOnBackPressed(){WebView active=web;
+   if(active==null)return;
+   active.evaluateJavascript("!!(window.ymmAndroid && window.ymmAndroid.handleBack())",value->{
+    if(web==active&&!isFinishing()&&!isDestroyed()&&!"true".equals(value)){if(active.canGoBack())active.goBack();else moveTaskToBack(true);}
+   });}});
   web.loadUrl(ORIGIN+"/app.html");
  }
  private static boolean own(Uri u){return "https".equals(u.getScheme())&&"appassets.androidplatform.net".equals(u.getHost());}
@@ -62,9 +66,35 @@ public final class MainActivity extends ComponentActivity {
    case "streamInfo":r=api.stream(value.getString("trackId"));break;
    case "lyricsSignature":String track=value.getString("trackId"),ts=""+System.currentTimeMillis()/1000;if(!track.matches("[0-9]+"))throw new IOException("Некорректный ID");r.put("timestamp",Long.parseLong(ts)).put("sign",YandexApi.hmac("p93jhgh689SBReK6ghtw62",track+ts)+"=");break;
    case "saveAudio":byte[] bytes=android.util.Base64.decode(value.getString("base64"),android.util.Base64.DEFAULT);if(bytes.length>100*1024*1024)throw new IOException("Файл слишком большой");String hash=hash(value.getString("trackId"));File file=new File(getFilesDir(),"audio-"+hash);try(FileOutputStream out=new FileOutputStream(file)){out.write(bytes);}r.put("uri",Uri.fromFile(file));break;
-   case "saveExport":byte[] exported=android.util.Base64.decode(value.getString("base64"),android.util.Base64.DEFAULT);android.content.ContentValues cv=new android.content.ContentValues();String exportExt="application/json".equals(value.optString("mime"))?".json":".zip";cv.put("_display_name","YMM-export-"+System.currentTimeMillis()+exportExt);cv.put("mime_type",exportExt.equals(".json")?"application/json":"application/zip");if(Build.VERSION.SDK_INT>=29){Uri uri=getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,cv);if(uri==null)throw new IOException("Не удалось сохранить экспорт");try(OutputStream out=getContentResolver().openOutputStream(uri)){out.write(exported);}}else{File exportFile=new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),"YMM-export"+exportExt);try(FileOutputStream out=new FileOutputStream(exportFile)){out.write(exported);}}break;
+   case "saveExport":saveExport(value,r);break;
    default:throw new IOException("Неизвестная команда");
   }resolve(id,r);}catch(Exception e){reject(id,e);}});
+ }
+ private void saveExport(JSONObject value,JSONObject result)throws Exception{
+  byte[] bytes=android.util.Base64.decode(value.getString("base64"),android.util.Base64.DEFAULT);
+  ExportName format=ExportName.of(value.optString("name"),value.optString("mime"),System.currentTimeMillis());
+  if(Build.VERSION.SDK_INT>=29){
+   android.content.ContentValues meta=new android.content.ContentValues();
+   meta.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,format.stem+format.extension);
+   meta.put(android.provider.MediaStore.MediaColumns.MIME_TYPE,format.mime);
+   meta.put(android.provider.MediaStore.MediaColumns.IS_PENDING,1);
+   ContentResolver resolver=getContentResolver();
+   Uri uri=resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,meta);
+   if(uri==null)throw new IOException("Не удалось сохранить экспорт");
+   try{
+    try(OutputStream out=resolver.openOutputStream(uri)){if(out==null)throw new IOException("Не удалось открыть файл экспорта");out.write(bytes);}
+    meta.clear();meta.put(android.provider.MediaStore.MediaColumns.IS_PENDING,0);
+    if(resolver.update(uri,meta,null,null)!=1)throw new IOException("Не удалось завершить экспорт");
+   }catch(Exception e){resolver.delete(uri,null,null);throw e;}
+  }else{
+   File dir=getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+   if(dir==null)throw new IOException("Папка загрузок недоступна");
+   // Without shared-storage permission these releases use app-specific Downloads.
+   // Always create a new file, rather than overwriting the previous backup.
+   File file=File.createTempFile("YMM-"+format.stem+"-",format.extension,dir);
+   try(FileOutputStream out=new FileOutputStream(file)){out.write(bytes);}catch(IOException e){file.delete();throw e;}
+   result.put("destination",file.getAbsolutePath());
+  }
  }
  private static String hash(String text)throws Exception{StringBuilder out=new StringBuilder();for(byte b:java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)))out.append(String.format(Locale.ROOT,"%02x",b&255));return out.toString();}
  private void resolve(String id,JSONObject value){runOnUiThread(()->{if(web!=null&&own(Uri.parse(web.getUrl()==null?"":web.getUrl())))web.evaluateJavascript("window.ymmAndroid&&window.ymmAndroid.resolve("+JSONObject.quote(id)+","+value+")",null);});}

@@ -76,6 +76,9 @@ jobs:
           node tests/inherited-library.browser.cjs
           node tests/uploader-order.browser.cjs
           node tests/album-carousel-wheel.browser.cjs
+          node tests/artist-library-picks.browser.cjs
+          node tests/collection-navigation.browser.cjs
+          node tests/desktop-titlebar.browser.cjs
 
   windows-rust:
     needs: verify
@@ -136,6 +139,30 @@ jobs:
                   Start-Sleep -Seconds 1
               } while ((Get-Date) -lt $deadline)
               if (!$success) { throw 'Installed EXE did not open a window with a working API and frontend IPC' }
+              Add-Type -AssemblyName System.Drawing
+              Add-Type -Path tests/windows-window-icon.cs
+              $icons = [ordered]@{
+                  'installed application' = [Drawing.Icon]::ExtractAssociatedIcon($exe[0].FullName)
+                  'NSIS installer' = [Drawing.Icon]::ExtractAssociatedIcon($setup[0].FullName)
+              }
+              $handle = [YmmWindowIcon]::Get($app.MainWindowHandle)
+              if ($handle -ne [IntPtr]::Zero) {
+                  $icons['running window'] = ([Drawing.Icon]::FromHandle($handle)).Clone()
+              }
+              foreach ($entry in $icons.GetEnumerator()) {
+                  if (!$entry.Value) { throw "No icon for $($entry.Key)" }
+                  $bm = $entry.Value.ToBitmap()
+                  try {
+                      $bars = 0; $inside = $false
+                      for ($x = 0; $x -lt $bm.Width; $x++) {
+                          $p = $bm.GetPixel($x, [int][Math]::Floor($bm.Height / 2))
+                          $gold = $p.A -gt 128 -and $p.R -gt 146 -and $p.G -gt 120 -and $p.B -lt 100
+                          if ($gold -and !$inside) { $bars++ }; $inside = $gold
+                      }
+                      if ($bars -ne 4) { throw "$($entry.Key): expected 4 gold iOS bars, got $bars" }
+                      Write-Host "Verified iOS artwork on $($entry.Key)"
+                  } finally { $bm.Dispose(); $entry.Value.Dispose() }
+              }
               Write-Host 'Installed YMM EXE started, frontend loaded and API healthy'
           } finally {
               if (Test-Path $log) { Copy-Item $log $diagnostics; Get-Content $log }
@@ -325,9 +352,12 @@ jobs:
           set -euo pipefail
           version=$(node -p "require('./package.json').version")
           tag="v${version}"
-          cd out/release
-          sha256sum *.exe *.apk *.ipa > SHA256SUMS.txt
-          cd ../..
+          files=(out/release/*.exe out/release/*.apk out/release/*.ipa)
+          if [[ "$version" = "0.9.24" ]]; then
+            python3 tools/track-uploader/3.2/package.py out/release
+            files+=(out/release/YMM_Track_Uploader_V3_2.zip)
+          fi
+          (cd out/release && sha256sum "${files[@]##*/}" > SHA256SUMS.txt)
           {
             printf '## Что изменилось в YMM Music %s\n\n' "$version"
             awk -v heading="## Что нового в $version" '
@@ -348,6 +378,6 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "$tag is already published."
           else
-            gh release create "$tag" out/release/*.exe out/release/*.apk out/release/*.ipa out/release/SHA256SUMS.txt out/release/BUILD.txt --target "$GITHUB_SHA" --title "YMM Music ${version}" --notes-file out/release-notes.md
+            gh release create "$tag" "${files[@]}" out/release/SHA256SUMS.txt out/release/BUILD.txt --target "$GITHUB_SHA" --title "YMM Music ${version}" --notes-file out/release-notes.md
           fi
 

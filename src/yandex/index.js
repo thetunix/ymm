@@ -15,6 +15,7 @@ module.exports = {
   trackCredits: catalog.trackCredits,
   similarTracks: catalog.similarTracks,
   likedTracks: catalog.likedTracks,
+  dislikedTracksPage: catalog.dislikedTracksPage,
   likedTrackIds: catalog.likedTrackIds,
   likeTracks: catalog.likeTracks,
   unlikeTracks: catalog.unlikeTracks,

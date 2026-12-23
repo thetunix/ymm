@@ -22,7 +22,7 @@
     var focused=document.activeElement;
     var keyboard=document.documentElement.classList.contains('keyboard-focus')||
       !!(focused&&focused.matches&&focused.matches('input:not([type="checkbox"]):not([type="radio"]),textarea,[contenteditable="true"]'));
-    var blocked=!!document.querySelector('.startup-splash,#sheet.on,dialog[open],.confirm-layer.on,#profileMenu.open');
+    var blocked=document.body.classList.contains('artist-preview-open')||!!document.querySelector('.startup-splash,#sheet.on,dialog[open],.confirm-layer.on,#profileMenu.open');
     var visible=wanted&&window.innerWidth<900&&(!full||compact)&&!keyboard&&!blocked;
     var selected=document.querySelector('#nav .nb.act');
     var img=document.getElementById('bcov'),title=document.getElementById('bt'),artist=document.getElementById('ba');

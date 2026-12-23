@@ -259,6 +259,27 @@
       }
     }
   }
+  // Explicit owner credits are valid identities too, even when the upstream
+  // artist page is archived. Don't invent IDs from names or treat a file count
+  // as an audience. Leave the existing featured cards/verified portraits alone.
+  function indexOwnerCredits(c){
+    function register(row,isTrack){
+      const seen=new Set();
+      for(const a of row.artistList||[]){
+        if(!numericId(a?.id)||!a.name?.trim()||seen.has(a.id))continue;
+        seen.add(a.id);
+        let card=c.artistCards.get(a.id);
+        if(!card){
+          card={id:a.id,name:a.name,cover:'',trackCount:0,featured:false,order:new Map()};
+          c.artistCards.set(a.id,card);
+        }
+        if(isTrack)card.trackCount++;
+        if(!card.cover&&row.cover)card.cover=row.cover;
+      }
+    }
+    for(const t of c.uploads.values())if(!t.inheritedUpload)register(t,true);
+    for(const al of c.albums.values())if(!al.inheritedAlbum)register(al,false);
+  }
   const artistRow=({id,name,cover,trackCount})=>({id,name,cover,trackCount,entityType:'artist'});
   function parse(raw,inherited){
     const c=empty();
@@ -302,6 +323,7 @@
     }
     parseAlbums(c,raw);
     addInherited(c,inherited);
+    indexOwnerCredits(c);
     for(const row of [...c.albums.values(),...c.uploads.values()])applyMetadata(row,c);
     return c;
   }
@@ -438,7 +460,12 @@
     const artistSearch=p==='/api/searchall'||(p==='/api/search'&&url.searchParams.get('type')==='artist');
     if(!data.authRequired&&!/^(?:auth|unauthorized|forbidden)$/i.test(String(data.error||''))){
       if(card&&p==='/api/artist'){
-        if(!data.info?.artist?.name)data={ok:true,info:{...data.info,artist:{...artistRow(card),photos:[]}}};
+        if(!data.info?.artist?.name){
+          if(data.ok===false)data={ok:true,info:data.info};
+          data.info=data.info||{};
+          const partial=data.info.artist||{};
+          data.info.artist={...artistRow(card),photos:[],...partial,id:card.id,name:card.name,cover:partial.cover||card.cover};
+        }
         else if(!data.info.artist.cover&&card.cover)data.info.artist.cover=card.cover;
       }
       if(card&&data.ok===false&&['/api/artist/tracks','/api/artist/albums'].includes(p))

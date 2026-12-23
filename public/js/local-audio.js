@@ -102,6 +102,8 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
     else record=await transaction('readonly', function (store) { return store.get(key(id)); });
     if(!record&&saved)record=await transaction('readonly',function(store){return store.get(saved.fileKey);},'backupFiles');
     if (!record) throw new Error('Локальная замена не найдена');
+    // A blob: download callback does not reliably contain the original File name.
+    if (window.ymmAndroid?.saveLocalFile) return window.ymmAndroid.saveLocalFile(record.blob, record.name);
     var url = URL.createObjectURL(record.blob), a = document.createElement('a');
     a.href = url; a.download = record.name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 60000);

@@ -3,6 +3,7 @@
 if (window.top === window && location.origin === 'http://127.0.0.1:18770') {
 const invoke=(action,payload=null,updateProgress)=>window.__TAURI__.core.invoke('desktop',{action,payload,updateProgress});
 const listeners=new Map();
+let deepLinkChannel=null;
 const emit=(event,payload)=>{for(const fn of listeners.get(event)||[])fn(null,payload);};
 const ipcRenderer={
  invoke:(action,payload)=>invoke(action,payload),
@@ -41,6 +42,14 @@ contextBridge.exposeInMainWorld("ymmDesktop", Object.freeze({
     if (typeof callback !== "function") return () => {};
     const listener = (_event, payload) => callback(payload || null);
     ipcRenderer.on("ymm-deep-link", listener);
+    if (!deepLinkChannel) {
+      // Login has no consumer. The native side keeps the link until the
+      // authenticated page attaches and confirms that it opened the track.
+      deepLinkChannel=new window.__TAURI__.core.Channel();
+      deepLinkChannel.onmessage=payload=>emit("ymm-deep-link", payload);
+      window.__TAURI__.core.invoke("desktop", {action:"ymm-deep-link-listen", deepLinkChannel})
+        .catch(error=>{deepLinkChannel=null;console.warn("YMM deep link",error);});
+    }
     return () => ipcRenderer.removeListener("ymm-deep-link", listener);
   },
   deepLinkConsumed: trackId => ipcRenderer.send("ymm-deep-link-consumed", String(trackId || "")),
@@ -62,7 +71,10 @@ function applyState(next) {
   root.style.setProperty("--ymm-titlebar-button", "46px");
   root.style.setProperty("--ymm-titlebar-icon", "11px");
   const bar = document.getElementById("ymm-electron-titlebar");
-  if (bar) bar.classList.toggle("is-maximized", !!state.maximized);
+  if (bar) {
+    bar.classList.toggle("is-maximized", !!state.maximized);
+    bar.querySelector('[data-window-action="maximize"]').setAttribute("aria-label", state.maximized ? "Восстановить" : "Развернуть");
+  }
   root.classList.toggle("is-maximized", !!state.maximized);
 }
 
@@ -90,6 +102,7 @@ function addDesktopChrome() {
     .ymm-electron-control,
     .ymm-electron-control:focus,
     .ymm-electron-control:focus-visible{position:relative;display:flex;align-items:center;justify-content:center;width:var(--ymm-titlebar-button);height:100%;flex:0 0 var(--ymm-titlebar-button);margin:0;padding:0;border:0!important;border-radius:0!important;box-sizing:border-box;background:transparent;color:rgba(255,255,255,.7);outline:none!important;box-shadow:none!important;transition:background .12s ease,color .12s ease}
+    .ymm-electron-control:focus-visible{outline:2px solid currentColor!important;outline-offset:-3px}
     .ymm-electron-control:hover{background:rgba(255,255,255,.1);color:#fff}
     .ymm-electron-control:active{background:rgba(255,255,255,.16)}
     .ymm-electron-control.close:hover{background:#e81123;color:#fff}
@@ -107,9 +120,9 @@ function addDesktopChrome() {
   bar.innerHTML = `
     <div class="ymm-electron-drag"></div>
     <div class="ymm-electron-controls">
-      <button type="button" class="ymm-electron-control minimize" data-window-action="minimize" aria-label="Свернуть" tabindex="-1">${icon("minimize")}</button>
-      <button type="button" class="ymm-electron-control maximize" data-window-action="maximize" aria-label="Развернуть" tabindex="-1">${icon("maximize")}</button>
-      <button type="button" class="ymm-electron-control close" data-window-action="close" aria-label="Закрыть" tabindex="-1">${icon("close")}</button>
+      <button type="button" class="ymm-electron-control minimize" data-window-action="minimize" aria-label="Свернуть">${icon("minimize")}</button>
+      <button type="button" class="ymm-electron-control maximize" data-window-action="maximize" aria-label="Развернуть">${icon("maximize")}</button>
+      <button type="button" class="ymm-electron-control close" data-window-action="close" aria-label="Закрыть">${icon("close")}</button>
     </div>`;
   document.body.prepend(bar);
 

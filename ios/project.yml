@@ -26,7 +26,7 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: YMM Music
-        CFBundleShortVersionString: '0.9.23'
+        CFBundleShortVersionString: '0.9.24'
         CFBundleVersion: '15'
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

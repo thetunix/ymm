@@ -3,7 +3,7 @@
 function trackLink(value) {
   try {
     const url = new URL(String(value || ""), location.href);
-    if (!/(^|\.)music\.yandex\.(ru|com)$/i.test(url.hostname)) return null;
+    if (url.protocol !== "https:" || !/^music\.yandex\.(ru|com)$/i.test(url.hostname)) return null;
     let match = url.pathname.match(/^\/album\/(\d+)\/track\/(\d+)(?:\/|$)/i);
     if (match) return `ymm://track/${match[2]}?album=${match[1]}`;
     match = url.pathname.match(/^\/track\/(\d+)(?:\/|$)/i);
