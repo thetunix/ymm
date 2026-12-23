@@ -98,6 +98,14 @@ async function run(browser,width){
   assert.deepEqual(await page.evaluate(()=>['2026-12-24T21:00:00Z','2026-12-25T00:00:00+03:00','2026-12-25','2026-12-25T00:00:00','2026-12-24T20:59:59Z','2026-12-24','2026-02-31','unknown'].map(ymmPresaves.dateLabel)),
     ['выйдет 25 декабря 2026','выйдет 25 декабря 2026','выйдет 25 декабря 2026','выйдет 25 декабря 2026','выйдет 24 декабря 2026','выйдет 24 декабря 2026','Дата выхода пока не объявлена','Дата выхода пока не объявлена']);
   const paint=await assertPaint(page,card);
+  // A verified, but now broken, cover must yield an actual visible note, not a broken
+  // image forced visible by the desktop album template's display:block!important rule.
+  const realImg=cover.locator('img'),note=cover.locator('.ymm-presave-placeholder');
+  await realImg.evaluate(img=>{img.src='/fixtures/no-such-art.png';});
+  await note.waitFor({state:'visible'});assert.equal(await realImg.isVisible(),false);
+  const nb=await note.boundingBox(),cb=await cover.boundingBox();
+  assert.ok(Math.abs(nb.y-cb.y)<1&&Math.abs(nb.width-cb.width)<1&&Math.abs(nb.height-cb.height)<1);
+  await realImg.evaluate((img,src)=>{img.hidden=false;img.nextElementSibling.hidden=true;img.src=src;return img.decode();},sample.cover);
   await card.locator('strong').click();await page.evaluate(id=>{openAlbum(id);playAlbum(id);},sample.id);
   assert.deepEqual(albums,[]);assert.deepEqual(writes,[]);
   // Repeated clicks while one request is outstanding cannot send another mutation or optimistic success.

@@ -9,7 +9,7 @@
 .ymm-presave-placeholder{display:grid;place-items:center;width:100%;height:100%;color:#e0e0e4;background:#39393d}.ymm-presave-placeholder svg{width:42%;height:42%}
 .ymm-presave-art{width:100%;aspect-ratio:1;overflow:hidden;border-radius:8px;background:color-mix(in srgb,currentColor 8%,transparent)}
 .ymm-presave-art img,.ymm-presave-art>.ph{display:block;width:100%;height:100%;object-fit:cover}
-.ymm-presave-art>[hidden]{display:none}
+.ymm-presave-art>[hidden]{display:none!important} /* The desktop album template explicitly displays images. */
 .ymm-presave-info{display:grid;align-content:center;gap:3px;min-width:0;text-align:start}
 .ymm-presave-title{display:flex;align-items:center;gap:5px;min-width:0}
 .ymm-presave-title strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:17px;font-weight:650;line-height:1.23}
