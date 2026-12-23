@@ -26,8 +26,14 @@ public final class PlaybackService extends MediaSessionService {
  private static android.net.Uri alternativeAudio(String value,String id){
   if(value==null||id==null||!id.matches("u?[0-9]{1,20}"))return null;
   String repo="(?:Hazzz895/FckCensorData|fcensor-data/FkCensorData_(?:0[1-9]|[1-9][0-9])|artikl95-source/FckCensorData|d1343243423234/FckCensorData|kotzillac/FckCensorData|S4YN3X/FkCensorData|seuyh/FckCensorDataAdditional|thetunix/FkCensorDataYMM)";
-  if(!value.matches("https://raw[.]githubusercontent[.]com/"+repo+"/(?:refs/heads/)?main/tracks/"+id))return null;
-  if(id.startsWith("u")&&!value.startsWith("https://raw.githubusercontent.com/thetunix/FkCensorDataYMM/"))return null;
+  // YMM gives inherited uploads a u-prefixed local identity; the shard
+  // stores the same catalog ID without that prefix. No arbitrary URLs.
+  boolean inherited=id.matches("u600000001[0-9]{6}")&&value.matches(
+    "https://raw[.]githubusercontent[.]com/fcensor-data/FkCensorData_(?:0[1-9]|[1-9][0-9])/(?:refs/heads/)?main/tracks/"+id.substring(1));
+  if(!inherited){
+   if(!value.matches("https://raw[.]githubusercontent[.]com/"+repo+"/(?:refs/heads/)?main/tracks/"+id))return null;
+   if(id.startsWith("u")&&!value.startsWith("https://raw.githubusercontent.com/thetunix/FkCensorDataYMM/"))return null;
+  }
   java.net.HttpURLConnection connection=null;
   try{
    connection=(java.net.HttpURLConnection)new java.net.URL(value).openConnection();

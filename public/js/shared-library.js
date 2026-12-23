@@ -9,7 +9,7 @@
   const valid=id=>/^u?\d{1,20}$/.test(String(id));
   const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
   const text=(v,n=320)=>typeof v==='string'?v.slice(0,n):'';
-  const empty=()=>({trackMetadata:new Map(),albumRenames:new Map(),artistRenames:new Map(),albumCovers:new Map(),albums:new Map(),tracks:new Map(),uploads:new Map(),renames:new Map(),covers:new Map()});
+  const empty=()=>({artistCards:new Map(),trackMetadata:new Map(),albumRenames:new Map(),artistRenames:new Map(),albumCovers:new Map(),albums:new Map(),tracks:new Map(),uploads:new Map(),renames:new Map(),covers:new Map()});
   let cache=null, expires=0, pending=null;
   const custom=id=>/^a\d{1,20}$/.test(String(id));
   const position=n=>Number.isSafeInteger(n)&&n>0?n:null;
@@ -138,8 +138,12 @@
     const seenPages=new Set();
     let more=true,total=0;
     for(let n=0;more;n++){
-      const data=await read(n);
-      if(!data?.ok)throw Error('Дискография недоступна');
+      let data;
+      try{data=await read(n);}catch(error){if(!c.artistCards.has(id))throw error;}
+      if(!data?.ok){
+        if(!c.artistCards.has(id)||data?.authRequired||data?.error==='auth')throw Error('Дискография недоступна');
+        more=false;break;
+      }
       const rows=data.items||[];
       const signature=rows.map(a=>a?.id).join(',');
       if(signature&&seenPages.has(signature)){more=false;break;}
@@ -156,7 +160,97 @@
     return {ok:true,items:sorted.slice(offset,end),offset,nextOffset:Math.min(end,sorted.length),
       limit,hasMore:more||sorted.length>end,total:more&&total?total+extra.length:sorted.length};
   }
-  function parse(raw){
+  // These are the catalog's own ID ranges in the fork's list_v2, not IDs
+  // from Yandex. Store uploads as u… and releases as a… just like YMM's
+  // other uploads. In particular, do not send them as likes or listening
+  // history to Yandex. Original numeric IDs used for replacements stay put.
+  const virtualTrack=id=>/^600000001\d{6}$/.test(String(id));
+  const virtualAlbum=id=>/^200000\d{4}$/.test(String(id));
+  const numericId=id=>(typeof id==='string'||Number.isSafeInteger(id))&&/^\d{1,20}$/.test(String(id));
+  const forkStorage=/^(?:https:\/\/)?(raw\.githubusercontent\.com\/fcensor-data\/FkCensorData_(?:0[1-9]|[1-9]\d)\/(?:refs\/heads\/)?main\/tracks\/)%%$/;
+  function forkCover(uri){
+    const value=text(uri,800).replace(/^https:\/\//,'');
+    if(/^raw\.githubusercontent\.com\/(?:fcensor-data\/FkCensorData|thetunix\/FkCensorDataYMM)\/(?:refs\/heads\/)?main\/covers\/\d{1,20}\.(?:png|jpe?g|webp)$/.test(value))return 'https://'+value;
+    if(/^avatars\.yandex\.net\/get-music-content\/[\w.-]+\/[\w.-]+\/(?:%%|\d{2,4}x\d{2,4})$/.test(value))return 'https://'+value.replace('%%','600x600');
+    return '';
+  }
+  function forkArtists(rows){
+    return (Array.isArray(rows)?rows:[]).slice(0,30)
+      .filter(a=>numericId(a?.id)&&text(a?.name).trim()).map(a=>({id:String(a.id),name:text(a.name).trim()}));
+  }
+  function addInherited(c,raw){
+    for(const src of (Array.isArray(raw?.sources)?raw.sources:[]).slice(0,100)){
+      const metadata=obj(src?.tracks),accepted=new Set();
+      for(const store of (Array.isArray(src?.tracksStorages)?src.tracksStorages:[]).slice(0,256)){
+        const template=forkStorage.exec(text(store?.urlTemplate,300));
+        if(!template)continue;
+        function add(key,storageId,entry){
+          if(!virtualTrack(key)||String(key)!==String(storageId)||!numericId(key)||accepted.size>=30000)return;
+          const sourceId=String(key),id='u'+sourceId,m=metadata[sourceId];
+          if(!m||!text(m.title).trim()||c.tracks.has(id))return;
+          const artistList=forkArtists(m.artists);
+          if(!artistList.length)return;
+          const durationMs=Math.max(0,Math.min(86400000,Number(entry?.durationMs)||Number(m.durationMs)||0));
+          const title=text(m.title).trim(),artists=artistList.map(a=>a.name),artist=artists.join(', '),cover=forkCover(m.coverUri);
+          const track={id,sourceId,title,artist,artists,artistList,artistId:artistList[0].id,
+            album:'Загруженное',albumId:null,trackNumber:null,discNumber:null,durationMs,
+            cover,coverHd:cover,available:true,uploaded:true,sharedUpload:true,inheritedUpload:true};
+          if(typeof m.explicit==='boolean'||m.contentWarning==='explicit')track.explicit=m.explicit===true||m.contentWarning==='explicit';
+          c.tracks.set(id,{id,title,artist,durationMs,enabled:true,url:'https://'+template[1]+sourceId});
+          c.uploads.set(id,track);accepted.add(id);
+        }
+        for(const entry of (Array.isArray(store.trackIds)?store.trackIds:[]).slice(0,30000)){
+          const id=typeof entry==='object'?entry?.id:entry;add(id,id,entry);
+        }
+        for(const [id,target] of Object.entries(obj(store.tracks)).slice(0,30000))add(id,typeof target==='object'?target?.id:target,target);
+      }
+      for(const [key,album] of Object.entries(obj(src?.albums)).slice(0,30000)){
+        if(!numericId(key)||!Array.isArray(album?.volumes))continue;
+        const synthetic=virtualAlbum(key),id=synthetic?'a'+key:key,cover=forkCover(album.coverUri),title=text(album.title);
+        const artistList=forkArtists(album.artists),artists=artistList.map(a=>a.name);
+        // Prefer an existing owner album. Never hijack an ordinary numeric
+        // Yandex release or synthesize missing audio from metadata alone.
+        if(synthetic&&(c.albums.has(id)||!title||!artistList.length))continue;
+        const date=text(album.releaseDate).slice(0,10),releaseDate=/^\d{4}-\d{2}-\d{2}$/.test(date)?date:'';
+        const trackIds=[],seen=new Set();
+        for(const [disc,volume] of album.volumes.slice(0,100).entries()){
+          if(!Array.isArray(volume))continue;
+          for(const [index,row] of volume.slice(0,3000).entries()){
+            const n=row?.id;if(!numericId(n))continue;
+            const key=virtualTrack(n)?'u'+n:String(n);
+            if(seen.has(key)||virtualTrack(n)&&!accepted.has(key))continue;
+            seen.add(key);trackIds.push(key);
+            const t=accepted.has(key)&&c.uploads.get(key);
+            if(!t||t.albumId)continue;
+            t.albumId=id;t.album=title||t.album;t.discNumber=disc+1;t.trackNumber=index+1;
+            t.year=releaseDate.slice(0,4);t.releaseDate=releaseDate;
+            if(!t.cover)t.cover=t.coverHd=cover;
+          }
+        }
+        if(synthetic&&trackIds.some(k=>accepted.has(k)))c.albums.set(id,{id,sourceId:key,title,artistList,artists,artist:artists.join(', '),
+          artistId:artistList[0]?.id,cover,coverHd:cover,releaseDate,year:releaseDate.slice(0,4),trackIds,trackCount:trackIds.length,
+          type:text(album.type)||'album',sharedAlbum:true,inheritedAlbum:true});
+      }
+      const profiles=obj(src?.artists);
+      for(const key of accepted){
+        const t=c.uploads.get(key);
+        for(const a of t.artistList){
+          let card=c.artistCards.get(a.id);
+          if(!card){
+            const profile=obj(profiles[a.id]),featured=Object.hasOwn(profiles,a.id);
+            const popular=Array.isArray(profile.__fckCensor?.popular)?profile.__fckCensor.popular:[];
+            card={id:a.id,name:a.name,cover:forkCover(profile.coverUri),trackCount:0,featured,
+              order:new Map(popular.slice(0,3000).map((id,i)=>['u'+id,i]))};
+            c.artistCards.set(a.id,card);
+          }
+          card.trackCount++;
+          if(!card.cover&&t.cover)card.cover=t.cover;
+        }
+      }
+    }
+  }
+  const artistRow=({id,name,cover,trackCount})=>({id,name,cover,trackCount,entityType:'artist'});
+  function parse(raw,inherited){
     const c=empty();
     for(const [id,m] of Object.entries(obj(raw?.tracks)).slice(0,30000)){
       if(!valid(id)||!m||typeof m!=='object'||Array.isArray(m))continue;
@@ -197,23 +291,32 @@
         c.albumCovers.set(id,albumCover(raw,id,ext));
     }
     parseAlbums(c,raw);
+    addInherited(c,inherited);
     for(const row of [...c.albums.values(),...c.uploads.values()])applyMetadata(row,c);
     return c;
+  }
+  // The fork's large inherited index changes far less often than owner edits.
+  // Refresh independently; a failed fetch must never wipe the other catalog.
+  const ownedFile={name:'custom_tracks.json',ttl:30000,next:0,raw:null};
+  const inheritedFile={name:'list_v2.json',ttl:6*60*60*1000,next:0,raw:null};
+  async function refresh(file){
+    const now=Date.now();if(now<file.next)return;
+    try{
+      const response=await fetch(base+file.name+'?v='+Math.floor(now/file.ttl),{redirect:'error',signal:AbortSignal.timeout(12000),cache:'no-cache',headers:{Accept:'application/json'}});
+      if(!response.ok||Number(response.headers.get('content-length')||0)>2097152)throw Error('catalog unavailable');
+      const body=await response.text();if(body.length>2097152)throw Error('catalog size');
+      const raw=JSON.parse(body);
+      if(!raw||typeof raw!=='object'||Array.isArray(raw)||file===inheritedFile&&!Array.isArray(raw.sources))throw Error('invalid catalog');
+      file.raw=raw;file.next=Date.now()+file.ttl;
+    }catch(_){file.next=Date.now()+Math.min(60000,file.ttl);}
   }
   async function load(){
     if(cache&&Date.now()<expires)return cache;
     if(pending)return pending;
-    pending=(async()=>{
-      try{
-        const response=await fetch(base+'custom_tracks.json?v='+Math.floor(Date.now()/30000),{redirect:'error',signal:AbortSignal.timeout(12000),cache:'no-cache',headers:{Accept:'application/json'}});
-        if(!response.ok)throw Error('HTTP '+response.status);
-        if(Number(response.headers.get('content-length')||0)>2097152)throw Error('catalog size');
-        const body=await response.text();
-        if(body.length>2097152)throw Error('catalog size');
-        cache=parse(JSON.parse(body));expires=Date.now()+30000;
-      }catch(_){cache=cache||empty();expires=Date.now()+30000;}
+    pending=Promise.all([refresh(ownedFile),refresh(inheritedFile)]).then(()=>{
+      cache=parse(ownedFile.raw,inheritedFile.raw);expires=Math.min(ownedFile.next,inheritedFile.next);
       return cache;
-    })().finally(()=>{pending=null;});
+    }).finally(()=>{pending=null;});
     return pending;
   }
   async function audio(id){
@@ -261,8 +364,31 @@
       }):[];
     };
     if((p==='/api/track'||p==='/api/track/info')&&getUpload(id)&&!data.track){data={ok:true,track:{...getUpload(id)},credits:[]};}
+    const card=c.artistCards.get(id),firstPage=!Number(url.searchParams.get('page')||0);
+    const artistHits=()=>{
+      const q=words(url.searchParams.get('q'));
+      return q.length?[...c.artistCards.values()].filter(a=>q.every(w=>normalize(c.artistRenames.get(a.id)||a.name).includes(w))).map(artistRow):[];
+    };
+    const artistSearch=p==='/api/searchall'||(p==='/api/search'&&url.searchParams.get('type')==='artist');
+    if(!data.authRequired&&!/^(?:auth|unauthorized|forbidden)$/i.test(String(data.error||''))){
+      if(card&&p==='/api/artist'){
+        if(!data.info?.artist?.name)data={ok:true,info:{...data.info,artist:{...artistRow(card),photos:[]}}};
+        else if(!data.info.artist.cover&&card.cover)data.info.artist.cover=card.cover;
+      }
+      if(card&&data.ok===false&&['/api/artist/tracks','/api/artist/albums'].includes(p))
+        data={ok:true,items:[],hasMore:false,nextOffset:0};
+      if(data.ok===false&&firstPage&&artistSearch&&artistHits().length)data={ok:true};
+    }
     if(data.ok!==false){
-      if(p==='/api/uploaded')data.items=merge(data.items,items);
+      if(p==='/api/uploaded'){
+        data.items=merge(data.items,items);
+        data.artists=[...c.artistCards.values()].filter(a=>a.featured).map(artistRow);
+      }
+      if(artistSearch&&firstPage){
+        const key=p==='/api/searchall'?'artists':'items',old=new Map((data[key]||[]).map(a=>[String(a.id),a]));
+        const hits=artistHits().map(a=>({...a,...old.get(a.id),cover:old.get(a.id)?.cover||a.cover}));
+        if(hits.length)data[key]=prepend(data[key],hits);
+      }
       if(p==='/api/mytracks'){
         const replacements=[...c.tracks.values()].filter(t=>/^\d+$/.test(t.id)).map(t=>({
           id:t.id,title:'Трек #'+t.id,artist:'',durationMs:t.durationMs,available:t.enabled,
@@ -294,7 +420,13 @@
       if(p==='/api/search'&&(!url.searchParams.get('type')||url.searchParams.get('type')==='track')&&Number(url.searchParams.get('page')||0)===0)data.items=prepend(data.items,search());
       if(p==='/api/tracks')data.items=merge(data.items,(url.searchParams.get('ids')||'').split(',').map(getUpload).filter(Boolean));
       if(p==='/api/album'&&data.album&&!custom(id))data.items=attachUploads(data.items||[],items.filter(t=>t.albumId===id),data.album);
-      const artistItems=()=>items.filter(t=>t.artistList.some(a=>a.id===id)).reverse();
+      const artistItems=()=>{
+        const rows=items.filter(t=>t.artistList.some(a=>a.id===id));
+        const recent=rows.filter(t=>!t.inheritedUpload).reverse();
+        const inherited=rows.filter(t=>t.inheritedUpload);
+        if(card?.order.size)inherited.sort((a,b)=>(card.order.get(a.id)??Infinity)-(card.order.get(b.id)??Infinity));
+        return recent.concat(inherited);
+      };
       if(p==='/api/artist'&&data.info)data.info.popularTracks=prepend(data.info.popularTracks,artistItems());
       if(p==='/api/artist/tracks'&&Number(url.searchParams.get('page')||0)===0){
         const original=Array.isArray(data.items)?data.items:[],extra=artistItems();
@@ -320,7 +452,7 @@
         if(up&&!t.uploaded)Object.assign(t,up);
         if(!t.renamed&&c.renames.has(key)){t.title=c.renames.get(key);t.renamed=true;}
         if(!t.customCover&&c.covers.has(key)){t.cover=t.coverHd=c.covers.get(key);t.customCover=true;}
-        if(missingCovers&&p!=='/api/album'&&t.sharedUpload&&!t.cover&&/^\d+$/.test(t.albumId))missingCovers.push(t);
+        if(missingCovers&&p!=='/api/album'&&(!t.inheritedUpload||p==='/api/track'||p==='/api/track/info')&&t.sharedUpload&&!t.cover&&/^\d+$/.test(t.albumId))missingCovers.push(t);
         if(rep?.enabled&&!t.uploaded){t.sharedReplacement=true;if(!t.replaced){t.replaced=true;t.replacementEnabled=true;}t.available=true;}
       }
       applyMetadata(t,c);

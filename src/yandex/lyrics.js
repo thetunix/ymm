@@ -280,7 +280,8 @@ async function externalLyrics(source, meta) {
 async function libraryLyrics(trackId) {
   if (!/^u?\d{1,20}$/.test(String(trackId))) return null;
   try {
-    const {status, text} = await requestLyrics("https://raw.githubusercontent.com/thetunix/FkCensorDataYMM/main/lyrics/" + trackId + ".lrc");
+    const libraryId = /^u600000001\d{6}$/.test(String(trackId)) ? String(trackId).slice(1) : trackId;
+    const {status, text} = await requestLyrics("https://raw.githubusercontent.com/thetunix/FkCensorDataYMM/main/lyrics/" + libraryId + ".lrc");
     if (status !== 200 || !text || text.length > 512000 || /^\s*(?:<|404:|version https:\/\/git-lfs)/i.test(text)) return null;
     const value = lyricsResult("library", text.replace(/^\uFEFF/, ""), text);
     return value && !isYandexLyricsSubscriptionNotice(value.synced) ? value : null;

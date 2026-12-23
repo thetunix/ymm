@@ -1,0 +1,157 @@
+{
+  "sources": [
+    {
+      "albums": {
+        "11856084": {
+          "volumes": [
+            [
+              {
+                "id": "600000001000194"
+              }
+            ]
+          ]
+        },
+        "2000000004": {
+          "artists": [
+            {
+              "id": 5330511,
+              "name": "FACE"
+            }
+          ],
+          "coverUri": "raw.githubusercontent.com/fcensor-data/FkCensorData/refs/heads/main/covers/2000000004.jpg",
+          "releaseDate": "2019-02-01T00:00:00+03:00",
+          "title": "SLIME",
+          "volumes": [
+            [
+              {
+                "id": "600000001000046"
+              },
+              {
+                "id": "600000001000047"
+              }
+            ]
+          ]
+        },
+        "24720439": {
+          "artists": [
+            {
+              "id": 10946087,
+              "name": "CUPSIZE"
+            }
+          ],
+          "coverUri": "raw.githubusercontent.com/fcensor-data/FkCensorData/refs/heads/main/covers/2000000004.png",
+          "releaseDate": "2023-01-27T00:00:00+03:00",
+          "title": "Еби меня, малышка",
+          "volumes": [
+            [
+              {
+                "id": "110945082"
+              }
+            ]
+          ]
+        }
+      },
+      "artists": {
+        "5330511": {
+          "__fckCensor": {
+            "popular": [
+              "600000001000047",
+              "600000001000046"
+            ]
+          }
+        }
+      },
+      "tracks": {
+        "110945082": {
+          "artists": [
+            {
+              "id": 10946087,
+              "name": "CUPSIZE"
+            }
+          ],
+          "title": "ДАВАЙ ТРАХАТЬСЯ В МАШИНЕ"
+        },
+        "600000001000046": {
+          "artists": [
+            {
+              "id": 5330511,
+              "name": "FACE"
+            }
+          ],
+          "title": "ПОДРУГА ПОДРУГ"
+        },
+        "600000001000047": {
+          "artists": [
+            {
+              "id": 5330511,
+              "name": "FACE"
+            }
+          ],
+          "title": "РЫТЬ"
+        },
+        "600000001000161": {
+          "artists": [
+            {
+              "id": 5330511,
+              "name": "FACE"
+            }
+          ],
+          "title": "Если рэп не даст мне денег"
+        },
+        "600000001000194": {
+          "artists": [
+            {
+              "id": 5934411,
+              "name": "DK"
+            }
+          ],
+          "title": "По необъятной"
+        }
+      },
+      "tracksStorages": [
+        {
+          "urlTemplate": "raw.githubusercontent.com/fcensor-data/FkCensorData_01/refs/heads/main/tracks/%%",
+          "trackIds": [
+            {
+              "durationMs": 115722,
+              "id": 110945082
+            }
+          ]
+        },
+        {
+          "urlTemplate": "raw.githubusercontent.com/fcensor-data/FkCensorData_11/refs/heads/main/tracks/%%",
+          "trackIds": [
+            {
+              "durationMs": 164963,
+              "id": 600000001000046
+            },
+            {
+              "durationMs": 141949,
+              "id": 600000001000047
+            }
+          ]
+        },
+        {
+          "urlTemplate": "raw.githubusercontent.com/fcensor-data/FkCensorData_14/refs/heads/main/tracks/%%",
+          "trackIds": [
+            {
+              "durationMs": 131104,
+              "id": 600000001000161,
+              "v": 1795897401
+            }
+          ]
+        },
+        {
+          "urlTemplate": "raw.githubusercontent.com/fcensor-data/FkCensorData_15/refs/heads/main/tracks/%%",
+          "trackIds": [
+            {
+              "durationMs": 158671,
+              "id": 600000001000194,
+              "v": 1795951636
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1898,8 +1898,14 @@ async function showMyTracks(){
       '<button class="mtbtn" onclick="exportMyBackup()"><span class="ic" data-i="upload"></span>Экспорт</button>'+
       (canEditTrackLibrary()?'<button class="mtbtn" onclick="uploadOwn()"><span class="ic" data-i="plus"></span>Загрузить свой трек</button>':'')+'</div>';
     h+='<section class="mytracks-section"><h2 class="sh">Замены</h2><div id="replacementList"></div></section>';
-    h+='<section class="mytracks-section uploaded-section"><div class="uploaded-head"><div><h2 class="sh">Загруженные треки</h2><p>Отдельные треки, загруженные с устройства · '+uploads.length+'</p></div>'+(canEditTrackLibrary()?'<button class="mtbtn" onclick="uploadOwn()"><span class="ic" data-i="plus"></span>Загрузить</button>':'')+'</div><div id="uploadedList"></div></section></div>';
+    if(up.artists?.length){
+      h+='<section class="mytracks-section"><h2 class="sh">Исполнители библиотеки</h2><div class="row">'+
+        up.artists.map(a=>'<button type="button" class="card rndc" data-library-artist="'+esc(a.id)+'">'+
+          cardImg(a.cover,'mic')+'<b>'+esc(a.name)+'</b><span>'+trackCountLabel(a.trackCount)+'</span></button>').join('')+'</div></section>';
+    }
+    h+='<section class="mytracks-section uploaded-section"><div class="uploaded-head"><div><h2 class="sh">Загруженные треки</h2><p>Треки с устройства и из общей библиотеки · '+uploads.length+'</p></div>'+(canEditTrackLibrary()?'<button class="mtbtn" onclick="uploadOwn()"><span class="ic" data-i="plus"></span>Загрузить</button>':'')+'</div><div id="uploadedList"></div></section></div>';
     c.innerHTML=h;paintIcons(c);
+    c.querySelectorAll('[data-library-artist]').forEach(button=>button.onclick=()=>openArtist(button.dataset.libraryArtist));
     if(replacements.length)renderTracks($('replacementList'),replacements);else $('replacementList').innerHTML='<div class="empty">Замен пока нет</div>';
     if(uploads.length)renderTracks($('uploadedList'),uploads);else $('uploadedList').innerHTML='<div class="empty">Загруженных треков пока нет</div>';
   }catch(e){if(isCurrent())c.innerHTML='<div class="empty">Ошибка</div>';}
@@ -3057,7 +3063,7 @@ function alternativeRelayUrl(id){return alternativeRelays.get(String(id));}
 async function directAlternative(id){
   if(unavailableAlternatives.has(String(id)))return '';
   const shared=await window.ymmSharedLibrary?.audio(id);if(shared)return shared;
-  if(!usesUncensoredTrack(id))return '';
+  if(/^u\d+$/.test(id)||!usesUncensoredTrack(id))return '';
   try{return (await window.ymmUncensored?.findTrack(id))?.url||'';}catch(_){return '';}
 }
 function directStreamKey(id,processed){
@@ -3079,6 +3085,7 @@ async function resolveDirectPlayback(id,processed){
     }catch(_){}
     unavailableAlternatives.add(String(id));
   }
+  if(/^u\d+$/.test(id))throw Error('Аудиофайл библиотеки недоступен');
   return window.ymmDirectStream(id,processed);
 }
 async function ensureDirectStream(id,processed=useIOSAudioRelay()){
@@ -4602,7 +4609,7 @@ function openSheetLegacy(t){if(!t)return;sheetTrack=t;
     (canEditTrackLibrary()?sit('image','Своя обложка','act_cover'):'')+
     (_likes.has(String(t.id))?sit('heart','Убрать из «Мне нравится»','act_unlike'):sit('heart','В «Мне нравится»','act_like'))+
     (currentArtistId(t)?sit('artist','Перейти к артисту','act_artist'):'')+
-    (canEditTrackLibrary()?(t.uploaded?sit('trash','Удалить трек','act_delup',true):((t.replaced||t.renamed||t.customCover)?sit('reset','Сбросить замены','act_reset',true):'')):'');
+    (canEditTrackLibrary()&&!t.inheritedUpload?(t.uploaded?sit('trash','Удалить трек','act_delup',true):((t.replaced||t.renamed||t.customCover)?sit('reset','Сбросить замены','act_reset',true):'')):'');
   paintIcons(s);s.classList.add('on');$('veil').classList.add('on');showUncensoredTrackToggle(t,s);}
 function sit(ic,label,fn,dng){return '<div class="sit'+(dng?' dng':'')+'" onclick="'+fn+'()"><span class="ic" data-i="'+ic+'"></span>'+label+'</div>';}
 function sitSub(ic,label,fn){return '<div class="sit has-sub" onclick="'+fn+'()"><span class="ic" data-i="'+ic+'"></span><span>'+label+'</span><span class="sit-arrow">›</span></div>';}
@@ -4631,7 +4638,7 @@ function openSheet(t,anchor){if(!t)return;sheetTrack=t;
     sit('trackLyrics','Текст песни','act_lyrics')+
     (canEditTrackLibrary()?sit('edit','Переименовать трек','act_rename'):'')+
     (canEditTrackLibrary()?sit('image','Своя обложка','act_cover'):'')+
-    (canEditTrackLibrary()?(t.uploaded?sit('trash','Удалить трек','act_delup',true):((t.replaced||t.renamed||t.customCover)?sit('reset','Сбросить замены','act_reset',true):'')):'');
+    (canEditTrackLibrary()&&!t.inheritedUpload?(t.uploaded?sit('trash','Удалить трек','act_delup',true):((t.replaced||t.renamed||t.customCover)?sit('reset','Сбросить замены','act_reset',true):'')):'');
   if(popover)s.classList.add('track-popover');
   paintIcons(s);s.classList.add('on');veil.classList.add('on');showUncensoredTrackToggle(t,s);
   if(popover){veil.classList.add('popover');positionTrackPopover(s,anchor);}
