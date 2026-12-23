@@ -5,7 +5,8 @@
  const pending=new Map();let requestId=0,primary=null,generation=0,lastKey='',lastQueueIds='',syncing=false;
  function call(command,data){return new Promise((resolve,reject)=>{const id=sessionId+':'+String(++requestId),timer=setTimeout(()=>{pending.delete(id);reject(Error('Устройство не ответило. Открой приложение ещё раз.'));},120000);pending.set(id,value=>{clearTimeout(timer);resolve(value);});window.ymmNativeAndroid.postMessage(JSON.stringify({id,command,data:data||{}}));});}
  function resolve(id,value){const done=pending.get(String(id));if(done){pending.delete(String(id));done(value);}}
- async function bytes(url){const blob=await(await fetch(url)).blob();if(blob.size>100*1024*1024)throw Error('Локальный файл больше 100 МБ');return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('Не удалось прочитать файл'));reader.readAsDataURL(blob);});}
+ async function bytes(url){return blobBytes(await(await fetch(url)).blob());}
+ async function blobBytes(blob){if(blob.size>100*1024*1024)throw Error('Локальный файл больше 100 МБ');return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('Не удалось прочитать файл'));reader.readAsDataURL(blob);});}
  const localFiles=new Map(),saving=new Map();
  async function nativeLocal(id){
   id=String(id);
@@ -84,7 +85,39 @@
    if(data.ended&&!state.endedSent){state.endedSent=true;element.dispatchEvent(new Event('ended'));}else if(!data.ended)state.endedSent=false;
   }finally{syncing=false;}
  }
- window.ymmAndroid={call,resolve,event,createAudio,nativeLocal,async exportBlob(url){const r=await call('saveExport',{base64:await bytes(url),mime:(await(await fetch(url)).blob()).type});if(typeof toast==='function')toast(r.ok?'Экспорт сохранён в загрузках':r.error);}};
+ // Android's system Back first dismisses the foremost web overlay. Native
+ // history/background handling runs only when nothing in this page consumed it.
+ function handleBack(){
+  const dialogs=document.querySelectorAll('dialog[open]');
+  if(dialogs.length){
+   const dialog=document.activeElement?.closest?.('dialog[open]')||dialogs[dialogs.length-1];
+   const cancel=dialog.querySelector('.confirm-cancel,.ao-cancel');
+   if(cancel)cancel.click();
+   else if(typeof dialog.requestClose==='function')dialog.requestClose();
+   else if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();
+   return true;
+  }
+  for(const [selector,method] of [
+   ['#artistPhotoPreview','artistPhotoClose'],['#uploadTrackDialog.on','closeOwnUpload'],
+   ['#logoutConfirm.on','closeLogoutConfirm'],['#sheet.on','closeSheet'],
+   ['#profileMenu.open','setProfileMenu'],['#waveSettings.on','closeWaveSettings'],['#full.on','closeFull'],
+  ]){
+   if(document.querySelector(selector)&&typeof window[method]==='function'){
+    if(method==='setProfileMenu')window[method](false);else window[method]();
+    return true;
+   }
+  }
+  return false;
+ }
+ async function exportBlob(url){
+  try{
+   const blob=await(await fetch(url)).blob();
+   const r=await call('saveExport',{base64:await blobBytes(blob),mime:blob.type});
+   if(!r.ok)throw Error(r.error||'Не удалось сохранить экспорт');
+   if(typeof toast==='function')toast(r.destination?'Экспорт сохранён: '+r.destination:'Экспорт сохранён в загрузках');
+  }catch(error){if(typeof toast==='function')toast(error.message||'Не удалось сохранить экспорт');}
+ }
+ window.ymmAndroid={call,resolve,event,createAudio,nativeLocal,handleBack,exportBlob};
  window.ymmDirect=Object.freeze({
   getToken:async()=>{const r=await call('getToken');if(!r.ok)throw Error(r.error);return r;},setToken:token=>call('setToken',{token}),clearToken:()=>call('clearToken'),request:(url,options)=>call('request',{url,options:options||{}}),streamInfo:trackId=>call('streamInfo',{trackId:String(trackId)}),lyricsSignature:trackId=>call('lyricsSignature',{trackId:String(trackId)})
  });

@@ -257,7 +257,9 @@ final class NativeChrome: NSObject {
         close.setImage(UIImage(systemName: "xmark"), for: .normal)
         close.tintColor = .secondaryLabel
         close.accessibilityLabel = "Закрыть уведомление"
-        close.addAction(UIAction { [weak self] _ in self?.dismissNotice(surface) }, for: .touchUpInside)
+        close.addAction(UIAction { [weak self, weak surface] _ in
+            if let surface = surface { self?.dismissNotice(surface) }
+        }, for: .touchUpInside)
         [icon, label, close].forEach { surface.contentView.addSubview($0); $0.translatesAutoresizingMaskIntoConstraints = false }
         surface.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(surface)
