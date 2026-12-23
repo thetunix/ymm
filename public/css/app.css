@@ -4753,3 +4753,27 @@ dialog.album-preview{position:fixed;inset:0;width:100%;height:100%;max-width:non
   .home-search svg{width:24px;height:24px}
   .home-search:active{background:rgba(0,0,0,.48)}
 }
+
+/* Per-account album order editor. The primary actions work without dragging. */
+.album-order-tools{margin:8px 24px 12px}
+.album-order-launch,.album-order-dialog button,.album-order-dialog select,.album-order-dialog input{font:inherit}
+.album-order-launch,.album-order-dialog button{border:1px solid #ffffff24;background:#29292f;color:#f5f5f7;border-radius:10px;padding:8px 12px;cursor:pointer}
+.album-order-launch:hover,.album-order-dialog button:hover{background:#393940}
+.album-order-dialog{box-sizing:border-box;width:min(620px,calc(100vw - 24px));max-height:calc(100dvh - 28px);margin:auto;padding:20px;overflow:auto;overscroll-behavior:contain;color:#ececf1;background:#17171b;border:1px solid #ffffff29;border-radius:18px;font:14px/1.35 var(--font-text);box-shadow:0 15px 70px #0009}
+.album-order-dialog::backdrop{background:#0009}
+.album-order-dialog header,.album-order-dialog footer,.ao-add,.ao-jump,.ao-list li{display:flex;align-items:center;gap:8px}
+.album-order-dialog header{justify-content:space-between}.album-order-dialog h2{margin:3px 0;font:700 22px/1.2 var(--font-headline);overflow-wrap:anywhere}
+.ao-note,.ao-hint,.ao-selected,.album-order-dialog small{color:#b3b3bf}.ao-note,.ao-hint{margin:8px 0 14px}
+.album-order-dialog label{display:grid;gap:4px;min-width:0;font-size:12px}
+.album-order-dialog input,.album-order-dialog select{min-width:0;box-sizing:border-box;width:100%;padding:8px;color:#fafafa;background:#232329;border:1px solid #ffffff32;border-radius:8px}
+.ao-add,.ao-jump{margin:8px 0 12px;align-items:flex-end}.ao-add select,.ao-selected{flex:1}
+.ao-add label,.ao-jump label{width:64px;flex-shrink:0}.ao-selected{align-self:center;overflow-wrap:anywhere}
+.ao-list{list-style:none;padding:0;margin:6px 0;max-height:min(37dvh,350px);overflow-y:auto;border-block:1px solid #ffffff1c}
+.ao-list li{min-height:44px;padding:3px 4px;gap:4px;border-radius:7px}.ao-list li.chosen{background:#ffffff0e}
+.ao-list .ao-index{min-width:22px;text-align:center;color:#a6a6b0}.ao-list .ao-name{flex:1;text-align:left;background:none;border:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ao-list .ao-up,.ao-list .ao-down{line-height:1;font-size:19px;padding:8px;min-width:34px}
+.album-order-dialog button:disabled{opacity:.42;cursor:default}.album-order-dialog :focus-visible{outline:2px solid #ffe466;outline-offset:1px}
+.ao-status{min-height:1.35em;color:#ffe8a3}.album-order-dialog footer{justify-content:flex-end}
+.album-order-dialog .ao-save{background:#ffe366;color:#171719;border-color:transparent;font-weight:700}
+#uploadTrackPositionLabel[hidden]{display:none}
+@media(max-width:899px){.album-order-tools{margin:10px 16px}.album-order-dialog{padding:14px}.album-order-dialog button,.ao-list .ao-up,.ao-list .ao-down{min-height:42px}.ao-list .ao-up,.ao-list .ao-down{min-width:42px}.ao-add select{width:50%;}.album-order-dialog input,.album-order-dialog select{font-size:16px}}

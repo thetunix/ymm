@@ -73,6 +73,9 @@ jobs:
           node tests/audio-session-integration.browser.cjs
           node tests/lyrics-artist.browser.cjs
           node tests/desktop-dark-surfaces.browser.cjs
+          node tests/inherited-library.browser.cjs
+          node tests/uploader-order.browser.cjs
+          node tests/album-carousel-wheel.browser.cjs
 
   windows-rust:
     needs: verify

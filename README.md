@@ -4,7 +4,7 @@
 
 Неофициальный клиент Яндекс Музыки для Windows, Android, iOS и Web.
 
-[![Version](https://img.shields.io/badge/version-0.9.21-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
+[![Version](https://img.shields.io/badge/version-0.9.22-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
 
 **[Сайт YMM](https://thetunix.github.io/ymm/) · [Скачать приложение](https://github.com/thetunix/ymm/releases) · [Сообщить об ошибке](https://github.com/thetunix/ymm/issues) · [Состояние сборок](https://github.com/thetunix/ymm/actions)**
 
@@ -84,6 +84,14 @@ YMM — альтернативный клиент Яндекс Музыки с �
 | Web | Node.js | Запустить сервер из исходного кода |
 
 Android-сборка CI подписывается debug-ключом и предназначена для ручной установки. При несовпадении подписи с установленной версией Android может потребовать её удалить; предварительно сохраните необходимые данные. IPA распространяется без подписи.
+
+## Что нового в 0.9.22
+
+- В «Моих треках» видны не только собственные загрузки, но и треки из общего каталога. У FACE есть карточка с треками и альбомами; её можно открыть из библиотеки или поиска. Обычные замены не попадают в список как отдельные загрузки.
+- В самом YMM откройте пользовательский альбом → «Порядок треков». Вставьте трек на нужное место, перетащите строку или задайте номер позиции. При загрузке аудиофайла в альбом место тоже можно выбрать. Личный порядок сохраняется для вашего аккаунта на этом устройстве, учитывается при воспроизведении и не меняет общий каталог.
+- Порядок общего альбома, включая треки с разных дисков, по-прежнему читается из библиотеки. Отдельный YMM Track Uploader 3.1 совместим с этим форматом.
+- На компьютере в «Настройки → Интерфейс и запуск» можно выключить «Прокрутка альбомов колёсиком мыши». Тогда колесо прокручивает страницу по вертикали, а стрелки по-прежнему листают альбомы.
+- YMM запоминает последнюю успешно загруженную копию публичной библиотеки. Если каталог временно недоступен после перезапуска, приложение может восстановить его из кэша. Это кэш списка, а не аудиофайлов.
 
 ## Что нового в 0.9.21
 
@@ -288,11 +296,11 @@ npm start
 
 GitHub Actions проверяет код и собирает Windows, Android и iOS. Публикация выполняется из `main` по условиям release workflow.
 
-Файлы релиза 0.9.21:
+Файлы релиза 0.9.22:
 
-- `YMM-Music-v0.9.21-Rust-Windows-x64-Setup.exe`
-- `YMM-Music-v0.9.21-Android.apk`
-- `YMM-Music-v0.9.21-iOS-arm64-unsigned.ipa`
+- `YMM-Music-v0.9.22-Rust-Windows-x64-Setup.exe`
+- `YMM-Music-v0.9.22-Android.apk`
+- `YMM-Music-v0.9.22-iOS-arm64-unsigned.ipa`
 - `SHA256SUMS.txt`
 
 ## Ресурсы проекта

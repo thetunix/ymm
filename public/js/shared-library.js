@@ -9,7 +9,7 @@
   const valid=id=>/^u?\d{1,20}$/.test(String(id));
   const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
   const text=(v,n=320)=>typeof v==='string'?v.slice(0,n):'';
-  const empty=()=>({artistCards:new Map(),trackMetadata:new Map(),albumRenames:new Map(),artistRenames:new Map(),albumCovers:new Map(),albums:new Map(),tracks:new Map(),uploads:new Map(),renames:new Map(),covers:new Map()});
+  const empty=()=>({artistCards:new Map(),albumTrackDiscs:new Map(),trackMetadata:new Map(),albumRenames:new Map(),artistRenames:new Map(),albumCovers:new Map(),albums:new Map(),tracks:new Map(),uploads:new Map(),renames:new Map(),covers:new Map()});
   let cache=null, expires=0, pending=null;
   const custom=id=>/^a\d{1,20}$/.test(String(id));
   const position=n=>Number.isSafeInteger(n)&&n>0?n:null;
@@ -55,6 +55,9 @@
       const cover=/^\.(png|jpe?g|webp)$/.test(text(m.cover))?albumCover(raw,id,m.cover):'';
       const trackIds=[...new Set((Array.isArray(m.trackIds)?m.trackIds:[]).filter(v=>
         (typeof v==='string'||Number.isSafeInteger(v))&&valid(v)).map(String))];
+      const discs=new Map(),assignments=obj(m.trackDiscs);
+      for(const key of trackIds){const disc=position(assignments[key]);if(disc)discs.set(key,disc);}
+      if(discs.size)c.albumTrackDiscs.set(id,discs);
       c.albums.set(id,{id,title:text(m.title),artistList,artists,artist:artists.join(', '),artistId:artistList[0]?.id,
         type:['album','single','ep','compilation'].includes(m.type)?m.type:'album',releaseDate,
         year:releaseDate.slice(0,4),cover,coverHd:cover,explicit:!!m.explicit,trackIds,sharedAlbum:true});
@@ -110,11 +113,18 @@
       const ids=numeric.slice(i,i+50);
       for(const t of await fetchTracks(ids))if(t)originals.set(String(t.id),t);
     }
-    const items=[];
+    const items=[],counts=new Map(),discs=c.albumTrackDiscs.get(id);
     for(const key of a.trackIds){
       const t=c.uploads.get(key)||originals.get(key);
       if(!t)continue;
       const copy={...t,albumId:id,album:a.title};
+      if(!a.inheritedAlbum){
+        // The uploader's trackIds order is authoritative, even if the linked
+        // Yandex track was number 17 on disc 3 of its original album.
+        const disc=discs?.get(key)||(t.sharedUpload&&t.albumId===id&&position(t.discNumber))||1;
+        copy.discNumber=disc;copy.trackNumber=(counts.get(disc)||0)+1;
+        counts.set(disc,copy.trackNumber);
+      }
       if(!t.sharedUpload)copy.originalAlbumId=t.albumId||'';
       if(!t.cover||(t.sharedUpload&&!c.covers.has(key)))copy.cover=copy.coverHd=a.cover||t.cover;
       if(t.sharedUpload){
@@ -227,7 +237,7 @@
             if(!t.cover)t.cover=t.coverHd=cover;
           }
         }
-        if(synthetic&&trackIds.some(k=>accepted.has(k)))c.albums.set(id,{id,sourceId:key,title,artistList,artists,artist:artists.join(', '),
+        if(synthetic&&!c.albums.has(id)&&trackIds.some(k=>accepted.has(k)))c.albums.set(id,{id,sourceId:key,title,artistList,artists,artist:artists.join(', '),
           artistId:artistList[0]?.id,cover,coverHd:cover,releaseDate,year:releaseDate.slice(0,4),trackIds,trackCount:trackIds.length,
           type:text(album.type)||'album',sharedAlbum:true,inheritedAlbum:true});
       }
@@ -299,15 +309,34 @@
   // Refresh independently; a failed fetch must never wipe the other catalog.
   const ownedFile={name:'custom_tracks.json',ttl:30000,next:0,raw:null};
   const inheritedFile={name:'list_v2.json',ttl:6*60*60*1000,next:0,raw:null};
-  async function refresh(file){
-    const now=Date.now();if(now<file.next)return;
+  // Two public JSON manifests only. Never persist an API response, token,
+  // user data or audio here. Storage may be disabled or full in a WebView.
+  const snapshotKey=file=>'ymm.public-library.v1.'+file.name;
+  function decode(file,body){
+    if(typeof body!=='string'||!body.length||body.length>2097152)throw Error('catalog size');
+    const raw=JSON.parse(body);
+    if(!raw||typeof raw!=='object'||Array.isArray(raw)||file===inheritedFile&&!Array.isArray(raw.sources))throw Error('invalid catalog');
+    return raw;
+  }
+  function restore(file,now){
+    if(file.restored)return;file.restored=true;
     try{
-      const response=await fetch(base+file.name+'?v='+Math.floor(now/file.ttl),{redirect:'error',signal:AbortSignal.timeout(12000),cache:'no-cache',headers:{Accept:'application/json'}});
+      const data=window.localStorage.getItem(snapshotKey(file));
+      if(!data||data.length>2097152+32)return;
+      const cut=data.indexOf('\n'),at=Number(data.slice(0,cut));
+      if(cut<1||cut>24||!Number.isSafeInteger(at)||at<=0)return;
+      const body=data.slice(cut+1);
+      file.raw=decode(file,body);file.next=at<=now?at+file.ttl:0;
+    }catch(_){/* A bad or unavailable snapshot must not block a live read. */}
+  }
+  async function refresh(file){
+    const now=Date.now();restore(file,now);if(now<file.next)return;
+    try{
+      const response=await fetch(base+file.name+'?v='+Math.floor(now/file.ttl),{redirect:'error',signal:AbortSignal.timeout(12000),cache:'no-cache',credentials:'omit',headers:{Accept:'application/json'}});
       if(!response.ok||Number(response.headers.get('content-length')||0)>2097152)throw Error('catalog unavailable');
-      const body=await response.text();if(body.length>2097152)throw Error('catalog size');
-      const raw=JSON.parse(body);
-      if(!raw||typeof raw!=='object'||Array.isArray(raw)||file===inheritedFile&&!Array.isArray(raw.sources))throw Error('invalid catalog');
-      file.raw=raw;file.next=Date.now()+file.ttl;
+      const body=await response.text(),raw=decode(file,body),at=Date.now();
+      file.raw=raw;file.next=at+file.ttl;
+      try{window.localStorage.setItem(snapshotKey(file),at+'\n'+body);}catch(_){/* Keep in-memory cache. */}
     }catch(_){file.next=Date.now()+Math.min(60000,file.ttl);}
   }
   async function load(){

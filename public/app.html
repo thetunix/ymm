@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Музыка">
 <title>Музыка</title>
 <link rel="stylesheet" href="/css/fonts.css">
-<link rel="stylesheet" href="/css/app.css?v=0.9.21">
-<link rel="stylesheet" href="/css/app-updates.css?v=0.9.21">
+<link rel="stylesheet" href="/css/app.css?v=0.9.22">
+<link rel="stylesheet" href="/css/app-updates.css?v=0.9.22">
 <link rel="stylesheet" href="/css/startup-glass.css?v=2">
 </head>
 <body>
@@ -245,6 +245,10 @@
         <span>Исполнители</span>
         <input id="uploadTrackArtist" type="text" maxlength="240" autocomplete="off" placeholder="Можно указать нескольких через запятую">
       </label>
+      <label class="upload-track-field" id="uploadTrackPositionLabel" hidden>
+        <span>Место в вашем альбоме на этом устройстве</span>
+        <input id="uploadTrackPosition" type="number" min="1" step="1" inputmode="numeric" placeholder="В конец">
+      </label>
       <label class="upload-track-explicit">
         <input id="uploadTrackExplicit" type="checkbox">
         <span>Трек содержит ненормативную лексику</span>
@@ -265,15 +269,17 @@
 
 <script src="/js/original-icons.js?v=20260808-ui37"></script>
 <script src="/js/device-backup.js?v=20261007-device-backup1"></script>
-<script src="/js/local-audio.js?v=0.9.21"></script>
-<script src="/js/ios-direct-api.js?v=0.9.21"></script>
-<script src="/js/listening-history.js?v=0.9.21"></script>
-<script src="/js/shared-library.js?v=0.9.21"></script>
-<script src="/js/track-marks.js?v=0.9.21"></script>
-<script src="/js/app.js?v=0.9.21"></script>
-<script src="/js/equalizer.js?v=0.9.21"></script>
-<script src="/js/native-chrome.js?v=0.9.21"></script>
+<script src="/js/local-audio.js?v=0.9.22"></script>
+<script src="/js/ios-direct-api.js?v=0.9.22"></script>
+<script src="/js/listening-history.js?v=0.9.22"></script>
+<script src="/js/shared-library.js?v=0.9.22"></script>
+<script src="/js/album-order.js?v=0.9.22"></script>
+<script src="/js/album-order-editor.js?v=0.9.22"></script>
+<script src="/js/track-marks.js?v=0.9.22"></script>
+<script src="/js/app.js?v=0.9.22"></script>
+<script src="/js/equalizer.js?v=0.9.22"></script>
+<script src="/js/native-chrome.js?v=0.9.22"></script>
 <script src="/js/np-report.js?v=2"></script>
-<script src="/js/app-updates.js?v=0.9.21"></script>
+<script src="/js/app-updates.js?v=0.9.22"></script>
 </body>
 </html>
