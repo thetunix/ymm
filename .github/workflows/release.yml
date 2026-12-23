@@ -42,7 +42,11 @@ jobs:
   verify:
     if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[repo-cleanup]')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    container:
+      # Official Playwright image: browsers and system dependencies already installed.
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      options: --ipc=host
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -63,10 +67,11 @@ jobs:
           node tests/album-native-header.cjs
           node tests/background-next-track.cjs
           node tests/android-player-bridge.cjs
-      - name: Install Chromium and WebKit test runners
+      - name: Use pinned Chromium and WebKit from the official image
+        timeout-minutes: 3
         run: |
-          npm install --prefix "$RUNNER_TEMP/ymm-browser" --no-package-lock playwright
-          "$RUNNER_TEMP/ymm-browser/node_modules/.bin/playwright" install --with-deps chromium webkit
+          npm install --prefix "$RUNNER_TEMP/ymm-browser" --no-package-lock --ignore-scripts --no-audit --no-fund --fetch-retries=1 --fetch-timeout=30000 playwright@1.66.1
+          "$RUNNER_TEMP/ymm-browser/node_modules/.bin/playwright" --version
       - name: Test desktop surfaces, lyrics and audio in browser
         env:
           YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
@@ -94,7 +99,8 @@ jobs:
           node tests/desktop-titlebar.browser.cjs
 
   windows-rust:
-    needs: verify
+    # The installer artifact can be downloaded early; publishing still needs verify.
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[repo-cleanup]')
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
