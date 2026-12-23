@@ -102,7 +102,7 @@
       titleText.textContent=artist;title.dataset.oneWord=String(!/\s/.test(artist));title.disabled=!t||!api.artistId(t);title.setAttribute('aria-label','Открыть исполнителя: '+artist);
       trackName.textContent=t?.title||(loading?'Подбираем музыку':'Включить волну');track.title=t?.title||'Включить волну';track.setAttribute('aria-label',t?'Открыть плеер: '+t.title+(t.explicit?', ненормативная лексика':''):'Открыть плеер');
       coverImg.onerror=()=>{coverImg.onerror=null;coverImg.src=api.image('/img/track-fallback.png');};
-      setSrc(coverImg,(t&&api.cover(t))||'/img/vibe-cover.png');
+      setSrc(coverImg,t?(api.cover(t)||'/img/track-fallback.png'):'/img/vibe-cover.png');
       stage.style.removeProperty('--stage-light');stage.style.removeProperty('--stage-ink');api.top('#222f3f');
       if(t){
         const src=api.cover(t),solo=(!t.artistList||t.artistList.length<=1)&&(!t.artists||t.artists.length<=1);

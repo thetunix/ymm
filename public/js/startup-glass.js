@@ -36,7 +36,7 @@
         bounce: 0, response: 0.42, startSize: 0.2, startZoom: 2.2,
         glide: 2.1, present: 2.4, drift: 0.08, swell: 0.5, focus: 1,
         sheen: 1, lightTurn: 0.9, background: "#0c0c12",
-        plateColor: "#191a26", logoColor: "#fff500"
+        plateColor: "#191a26", logoColor: "#ffd114"
     };
     const TEX = 512;
     const BOX = 0.75;

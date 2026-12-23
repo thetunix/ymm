@@ -1,3 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="1 1 43 43">
-  <path fill="#fff500" d="M19,10L37,7v25a7,7 0,1 1,-4,-6V16L23,18v18a7,7 0,1 1,-4,-6z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="187 192 640 640">
+  <!-- Transparent YMM mark. Same four rounded bars as scripts/generate-ios-icons.swift. -->
+  <g fill="#ffd114">
+    <rect x="200" y="382" width="116" height="260" rx="58"/>
+    <rect x="366" y="282" width="116" height="460" rx="58"/>
+    <rect x="532" y="212" width="116" height="600" rx="58"/>
+    <rect x="698" y="322" width="116" height="380" rx="58"/>
+  </g>
 </svg>
