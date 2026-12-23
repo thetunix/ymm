@@ -4,7 +4,7 @@
 
 Неофициальный клиент Яндекс Музыки для Windows, Android, iOS и Web.
 
-[![Version](https://img.shields.io/badge/version-0.9.22-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
+[![Version](https://img.shields.io/badge/version-0.9.23-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
 
 **[Сайт YMM](https://thetunix.github.io/ymm/) · [Скачать приложение](https://github.com/thetunix/ymm/releases) · [Сообщить об ошибке](https://github.com/thetunix/ymm/issues) · [Состояние сборок](https://github.com/thetunix/ymm/actions)**
 
@@ -84,6 +84,12 @@ YMM — альтернативный клиент Яндекс Музыки с �
 | Web | Node.js | Запустить сервер из исходного кода |
 
 Android-сборка CI подписывается debug-ключом и предназначена для ручной установки. При несовпадении подписи с установленной версией Android может потребовать её удалить; предварительно сохраните необходимые данные. IPA распространяется без подписи.
+
+## Что нового в 0.9.23
+
+- На карточке FACE больше нет пустого раздела «Популярные треки», если Яндекс не вернул свой список. YMM показывает до пяти песен из топа Spotify, для которых в библиотеке нашлись подходящие записи. Кнопка «Слушать» начинает с первого доступного трека списка.
+- Если Яндекс не отдаёт актуальную аудиторию FACE, YMM показывает **1 584 305 слушателей в месяц по данным Spotify на 23.12.2026**. Источник и дата указаны прямо в карточке. Это сохранённый срез, а не текущий счётчик; собственные данные Яндекса остаются в приоритете.
+- Старый альбом больше не называется «новым релизом» только потому, что он последним попал в библиотеку. Исправление работает на ПК и в мобильной раскладке. Аудио из Spotify приложение не загружает.
 
 ## Что нового в 0.9.22
 
@@ -296,11 +302,11 @@ npm start
 
 GitHub Actions проверяет код и собирает Windows, Android и iOS. Публикация выполняется из `main` по условиям release workflow.
 
-Файлы релиза 0.9.22:
+Файлы релиза 0.9.23:
 
-- `YMM-Music-v0.9.22-Rust-Windows-x64-Setup.exe`
-- `YMM-Music-v0.9.22-Android.apk`
-- `YMM-Music-v0.9.22-iOS-arm64-unsigned.ipa`
+- `YMM-Music-v0.9.23-Rust-Windows-x64-Setup.exe`
+- `YMM-Music-v0.9.23-Android.apk`
+- `YMM-Music-v0.9.23-iOS-arm64-unsigned.ipa`
 - `SHA256SUMS.txt`
 
 ## Ресурсы проекта
