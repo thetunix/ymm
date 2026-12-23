@@ -48,7 +48,7 @@
   function scanCatalogSoon(){if(catalogMountQueued)return;catalogMountQueued=true;queueMicrotask(()=>{catalogMountQueued=false; mountCatalog();});}
   function heart(selected){return '<span aria-hidden="true">'+svg(selected===true?'heartf':'heart')+'</span>';}
   function artwork(src){
-    const placeholder='<span class="ymm-presave-placeholder" role="img" aria-label="Обложка пока недоступна"'+(src?' hidden':'')+'><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 5.2 20 3v12.3c0 2.2-1.6 3.8-3.8 3.8-1.6 0-2.8-.9-2.8-2.3 0-1.8 1.8-3.1 3.7-3.1h.7V7l-6 1.3v9.1c0 2.2-1.6 3.8-3.9 3.8-1.5 0-2.8-.9-2.8-2.4 0-1.8 1.9-3 3.8-3h.7V5.3z"/></svg></span>';
+    const placeholder='<span class="ymm-presave-placeholder" role="img" aria-label="Обложка пока недоступна"'+(src?' hidden':'')+'></span>';
     return (src?'<img loading="lazy" decoding="async" alt="" src="'+esc(src)+'" onerror="this.hidden=true;this.nextElementSibling.hidden=false">':'')+placeholder;
   }
   function lockMark(){

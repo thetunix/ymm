@@ -7,6 +7,7 @@ const context={module:{exports:{}},URL,console,require:name=>{
   }
   if(name==='../yandex')return {getTracks:async(token,ids)=>{calls.push({token,ids});return ids.map(id=>({id,title:'Original '+id,artist:'Artist',durationMs:2000,cover:'https://fixture/cover.jpg'}));}};
   if(name==='../yandex/playback-history')return require('../src/yandex/playback-history');
+  if(name==='../yandex/desktop-wave-art')return require('../src/yandex/desktop-wave-art');
   if(name==='../http')return {send:(res,status,data)=>sends.push({status,data})};
   if(name==='../overrides')return {applyOverrides:items=>items};
   if(name==='../uploads')return {uploadedTrack:()=>null};

@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp" android:height="288dp"
+    android:viewportWidth="1024" android:viewportHeight="1024">
+    <!-- The four iPhone/Windows bars, centered inside the system splash safe area. -->
+    <path android:fillColor="#FFD114"
+        android:pathData="M258,382a58,58 0,0 1,58 58v144a58,58 0,0 1,-116 0v-144a58,58 0,0 1,58 -58z M424,282a58,58 0,0 1,58 58v344a58,58 0,0 1,-116 0v-344a58,58 0,0 1,58 -58z M590,212a58,58 0,0 1,58 58v484a58,58 0,0 1,-116 0v-484a58,58 0,0 1,58 -58z M756,322a58,58 0,0 1,58 58v264a58,58 0,0 1,-116 0v-264a58,58 0,0 1,58 -58z"/>
+</vector>

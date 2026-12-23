@@ -92,6 +92,13 @@ jobs:
           YMM_TEST_ENGINE=webkit node tests/mobile-wave-edge.browser.cjs
           node tests/desktop-wave-stage.browser.cjs
           YMM_TEST_ENGINE=webkit node tests/desktop-wave-stage.browser.cjs
+          node tests/desktop-wave-text.browser.cjs
+          node tests/desktop-wave-palette.browser.cjs
+          YMM_TEST_ENGINE=webkit node tests/desktop-wave-palette.browser.cjs
+          node tests/desktop-wave-station-art.browser.cjs
+          node tests/settings-ux.browser.cjs
+          node tests/branded-artwork.browser.cjs
+          YMM_TEST_ENGINE=webkit node tests/branded-artwork.browser.cjs
           YMM_PRESAVE_BROWSER=webkit node tests/presaves.browser.cjs
           node tests/desktop-acrylic-edge.browser.cjs
           node tests/desktop-acrylic-nav.browser.cjs

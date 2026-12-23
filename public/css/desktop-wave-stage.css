@@ -28,11 +28,14 @@
   .dws-station{width:calc(100% - min(4cqw,68px));min-width:0;height:var(--step);padding:0;flex:none;display:flex;align-items:center;gap:clamp(9px,1.05cqw,19px);text-align:left;
     border-radius:12px;scroll-snap-align:center;transform:translateX(var(--arc,0));opacity:var(--depth,.8);color:var(--ink)}
   .dws-station:hover,.dws-station:focus-visible,.dws-station[aria-pressed=true]{opacity:1}
-  .dws-station-art{width:var(--art);height:var(--art);flex:none;display:grid;place-items:center;color:var(--secondary);transition:transform .18s ease;overflow:hidden;border-radius:12%}
+  .dws-station-art{width:var(--art);height:var(--art);flex:none;display:grid;place-items:center;color:var(--secondary);transition:transform .18s ease;overflow:visible}
   .dws-station-art img{width:100%;height:100%;display:block;object-fit:contain}
-  .dws-station[data-kind=artist] .dws-station-art{border-radius:50%;background:var(--round)}
+  .dws-station[data-kind=artist] .dws-station-art{border-radius:50%;overflow:hidden;background:var(--round)}
   .dws-station[data-kind=artist] .dws-station-art img{object-fit:cover}
   .dws-station:hover .dws-station-art,.dws-station:focus-visible .dws-station-art{transform:scale(1.055)}
+  /* Same confirmed silhouette; the installed variant is slate, the deep-house scene blue. Never retint server artwork. */
+  .dws-station-art[data-art=bundled][data-tint=deep-house] img{filter:saturate(2.75) hue-rotate(8deg) brightness(1.13)}
+  .dws-station-art[data-art=unavailable]{color:var(--secondary);}
   .dws-station-art svg{width:68%;height:68%}
   .dws-station[data-kind=action],.dws-station[data-kind=return]{color:var(--yellow)}
   .dws-station:is([data-kind=action],[data-kind=return]) .dws-station-art{color:inherit}
@@ -53,7 +56,22 @@
   .dws-reset{width:1.55em;height:1.55em;display:grid;place-items:center;flex:none;color:#181821;background:var(--yellow);border-radius:50%;padding:.28em}
   .dws-reset svg{width:100%;height:100%}
   .dws-hero{position:absolute;top:11.2%;bottom:38.2%;inset-inline:0 4%;display:grid;grid-template-rows:auto minmax(0,1fr);justify-items:center;width:auto;z-index:1}
-  .dws-stage-name{position:relative;z-index:2;max-width:97%;text-align:center;min-width:0;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.19)}
+  /* Keep the title clamp and artist ellipsis without any clipped shadows.
+     White title and light-gray byline stay white/gray for colourful artwork,
+     including bright yellow. A single smooth vignette belongs to the whole
+     scene (behind the art and controls), not to a rectangle around a label.
+     Only genuinely white / near-white neutral artwork may switch to dark ink. */
+  .desktop-wave-stage[data-bright-pigment=true]:not([data-white-pigment=true])::before{
+    content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+    background:radial-gradient(ellipse 42% 72% at 69% 35%,rgb(14 12 20 / .37) 0%,rgb(14 12 20 / .37) 45%,rgb(14 12 20 / .18) 68%,transparent 100%)
+  }
+  .desktop-wave-stage[data-white-pigment=true]::before{
+    content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+    background:radial-gradient(ellipse 42% 72% at 69% 35%,rgb(255 255 255 / .22) 0%,rgb(255 255 255 / .22) 45%,rgb(255 255 255 / .1) 68%,transparent 100%)
+  }
+  .dws-hero{--dws-title-ink:#fff;--dws-credit-ink:#d0ced6}
+  .desktop-wave-stage[data-white-pigment=true] .dws-hero{--dws-title-ink:#1d1c22;--dws-credit-ink:#323039}
+  .dws-stage-name{position:relative;z-index:2;max-width:97%;text-align:center;min-width:0;color:var(--dws-title-ink);text-shadow:none}
   .dws-stage-name strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:700 clamp(32px,min(6.48cqh,5.5cqw),86px)/1.02 var(--font-headline),var(--font-text),sans-serif;letter-spacing:-.043em;overflow-wrap:anywhere}
   .dws-stage-name[data-long=true] strong{font-size:clamp(24px,min(3.9cqh,3.8cqw),62px)}
   .dws-visual{position:relative;align-self:stretch;width:100%;min-height:0;display:grid;place-items:center}
@@ -64,7 +82,7 @@
   .desktop-wave-stage[data-visual=cover] .dws-visual{--credit-height:clamp(24px,3.4cqh,40px);--credit-gap:clamp(5px,.8cqh,12px);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:var(--credit-gap);padding:clamp(6px,1.3cqh,18px) 2% 0}
   .desktop-wave-stage[data-visual=cover] .dws-visual .dws-cover{flex:none;height:min(41cqh,39cqw,calc(100% - var(--credit-height) - var(--credit-gap)));max-width:96%;width:auto;aspect-ratio:1;border-radius:clamp(8px,1.45cqh,20px);box-shadow:0 10px 40px #07081166}
   .desktop-wave-stage[data-visual=cover] .dws-visual .dws-cover:hover{transform:scale(1.015)}
-  .dws-artist-credit{max-width:94%;flex:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;color:#d0ced6;font:700 clamp(20px,2.95cqh,35px)/var(--credit-height) var(--font-headline);font-synthesis:none;letter-spacing:normal;text-shadow:0 1px 9px #08071866}
+  .dws-artist-credit{max-width:94%;flex:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;color:var(--dws-credit-ink);font:700 clamp(20px,2.95cqh,35px)/var(--credit-height) var(--font-headline);font-synthesis:none;letter-spacing:normal;text-shadow:none}
   .dws-artist-credit a{font:inherit;color:inherit;text-decoration:none}.dws-artist-credit a:is(:hover,:focus-visible){text-decoration:underline}
   .dws-pulse .dws-halo{animation:dws-surge .65s ease-out}
   @keyframes dws-surge{0%{transform:scale(.94);opacity:.80}45%{transform:scale(1.10);opacity:1}100%{transform:scale(1);opacity:.92}}

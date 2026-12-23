@@ -493,7 +493,7 @@ function zoomManualInput(val){
 }
 function zoomSettingsMarkup(){
   var info=uiZoomInfo||webDisplayInfo(),percent=Math.round(((info.mode==='fixed'?info.fixed:info.applied)||1)*100);
-  return '<div class="ui-zoom-setting"><div class="ui-zoom-copy"><b>Масштаб интерфейса</b><small id="uiZoomScreen">Экран '+esc(info.label||'')+'</small><small id="uiZoomHint">'+(info.mode==='fixed'?'Фиксированный масштаб для этого разрешения':'Автоматически: '+Math.round((info.automatic||1)*100)+' % по размеру окна')+'</small></div><div class="ui-zoom-controls"><select id="uiZoomMode" onchange="zoomModeInput(this)"><option value="auto"'+(info.mode!=='fixed'?' selected':'')+'>Автоматически</option><option value="fixed"'+(info.mode==='fixed'?' selected':'')+'>Зафиксировать</option></select><span><div class="setting-value-wrap"><input type="number" id="uiZoomNum" class="setting-num-input" value="'+percent+'" step="5" min="50" '+(info.mode==='fixed'?'':'disabled')+' oninput="zoomManualInput(this.value)"><span class="setting-unit">%</span></div><output id="uiZoomValue" style="display:none">'+percent+' %</output><input id="uiZoomRange" type="range" min="50" max="'+Math.max(250,percent)+'" step="5" value="'+percent+'" '+(info.mode==='fixed'?'':'disabled')+' oninput="zoomValueInput(this)"></span></div></div>';
+  return '<div class="ui-zoom-setting" data-search="масштаб интерфейса zoom размер экрана"><div class="ui-zoom-copy"><b>Масштаб интерфейса</b><small id="uiZoomScreen">Экран '+esc(info.label||'')+'</small><small id="uiZoomHint">'+(info.mode==='fixed'?'Фиксированный масштаб для этого разрешения':'Автоматически: '+Math.round((info.automatic||1)*100)+' % по размеру окна')+'</small></div><div class="ui-zoom-controls"><select id="uiZoomMode" aria-label="Режим масштаба интерфейса" onchange="zoomModeInput(this)"><option value="auto"'+(info.mode!=='fixed'?' selected':'')+'>Автоматически</option><option value="fixed"'+(info.mode==='fixed'?' selected':'')+'>Зафиксировать</option></select><span><div class="setting-value-wrap"><input type="number" id="uiZoomNum" aria-label="Точный масштаб интерфейса, проценты" class="setting-num-input" value="'+percent+'" step="5" min="50" '+(info.mode==='fixed'?'':'disabled')+' oninput="zoomManualInput(this.value)"><span class="setting-unit">%</span></div><output id="uiZoomValue" style="display:none">'+percent+' %</output><input id="uiZoomRange" aria-label="Масштаб интерфейса, проценты" type="range" min="50" max="'+Math.max(250,percent)+'" step="5" value="'+percent+'" '+(info.mode==='fixed'?'':'disabled')+' oninput="zoomValueInput(this)"></span></div></div>';
 }
 let desktopDataInfo=null;
 function desktopDataSummary(info){
@@ -503,7 +503,7 @@ function desktopDataSummary(info){
 function dataDirectorySettingsMarkup(){
   if(!window.ymmDesktop||!window.ymmDesktop.getDataDirectory)return '';
   var info=desktopDataInfo||{};
-  return '<div class="data-directory-setting"><div class="data-directory-copy"><b>Папка данных</b><small>Здесь хранятся аккаунт, замены, обложки и загруженные треки</small><code id="desktopDataPath">'+esc(info.path||'Определяем текущую папку…')+'</code><small id="desktopDataStats">'+esc(desktopDataSummary(desktopDataInfo))+'</small></div><div class="data-directory-actions"><button type="button" onclick="chooseDesktopDataDirectory()">Выбрать папку</button><button type="button" class="secondary" onclick="revealDesktopDataDirectory()">Открыть</button></div></div>';
+  return '<div class="data-directory-setting" data-search="папка данных хранилище расположение каталог файлов"><div class="data-directory-copy"><b>Папка данных</b><small>Здесь хранятся аккаунт, замены, обложки и загруженные треки</small><code id="desktopDataPath">'+esc(info.path||'Определяем текущую папку…')+'</code><small id="desktopDataStats">'+esc(desktopDataSummary(desktopDataInfo))+'</small></div><div class="data-directory-actions"><button type="button" onclick="chooseDesktopDataDirectory()">Выбрать папку</button><button type="button" class="secondary" onclick="revealDesktopDataDirectory()">Открыть</button></div></div>';
 }
 function refreshDesktopDataDirectoryUi(){
   var pathEl=$('desktopDataPath'),statsEl=$('desktopDataStats');
@@ -959,7 +959,7 @@ function openAlbumSheet(id,anchor){
   const popover=!!(anchor&&window.matchMedia('(min-width:900px)').matches);
   s.classList.remove('queue-mode','shortcuts-mode','track-popover');s.removeAttribute('style');veil.classList.remove('popover');
   const liked=albumLikes.has(String(id)),pinned=albumPins.has(String(id));
-  s.innerHTML='<div class="sh-h">'+(a.cover?'<img src="'+esc(a.cover)+'">':'')+'<div style="min-width:0"><div class="bt sheet-track-title" data-mq>'+esc(a.title||'Альбом')+albumVersion(a)+explicitMarkup(a)+'</div><div class="ba sheet-track-artist">'+esc(a.artist||'')+'</div></div></div>'+
+  s.innerHTML='<div class="sh-h">'+coverImage(a.cover,albumCoverFallback)+'<div style="min-width:0"><div class="bt sheet-track-title" data-mq>'+esc(a.title||'Альбом')+albumVersion(a)+explicitMarkup(a)+'</div><div class="ba sheet-track-artist">'+esc(a.artist||'')+'</div></div></div>'+
     sit('play','Слушать альбом','act_album_play')+
     sit('playNext','Играть следующим','act_album_next')+
     sit('playLast','Добавить в конец очереди','act_album_queue')+
@@ -1109,10 +1109,10 @@ function settingRange(key,label,help,min,max,step,suffix){
   return '<label class="setting-row" data-setting-key="'+esc(key)+'"><span class="setting-copy"><b>'+esc(label)+'</b><small>'+esc(help||'')+'</small></span>'+ 
     '<span class="setting-control">'+
       '<div class="setting-value-wrap">'+
-        '<input type="number" id="setval-'+key+'" class="setting-num-input" value="'+value+'" step="'+(step||1)+'" oninput="settingManualInput(\''+key+'\',this.value,\''+unit+'\')" onblur="settingManualBlur(\''+key+'\',this)">'+
+        '<input type="number" id="setval-'+key+'" aria-label="'+esc(label)+': точное значение" class="setting-num-input" value="'+value+'" step="'+(step||1)+'" oninput="settingManualInput(\''+key+'\',this.value,\''+unit+'\')" onblur="settingManualBlur(\''+key+'\',this)">'+
         (unit?'<span class="setting-unit">'+esc(unit)+'</span>':'')+
       '</div>'+
-      '<input type="range" id="setrange-'+key+'" min="'+currentMin+'" max="'+currentMax+'" step="'+(step||1)+'" value="'+value+'" oninput="settingSliderInput(\''+key+'\',this.value,\''+unit+'\')">'+
+      '<input type="range" id="setrange-'+key+'" aria-label="'+esc(label)+'" min="'+currentMin+'" max="'+currentMax+'" step="'+(step||1)+'" value="'+value+'" oninput="settingSliderInput(\''+key+'\',this.value,\''+unit+'\')">'+
     '</span></label>';
 }
 function settingManualInput(key,value,unit){
@@ -1205,32 +1205,69 @@ function drawSettingsVisualizers(root){
   var accent=getComputedStyle(root).getPropertyValue('--acc').trim()||'#ffdc48';ctx.strokeStyle=enabled?accent:'rgba(255,255,255,.68)';ctx.lineWidth=2.2;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();
   var status=root.querySelector('#settingsEqState');if(status)status.textContent=enabled?'Активен для текущего устройства':'Эквалайзер выключен';
 }
+// Keep search visibility separate from the control's own state. The updater
+// and device-specific panels can still hide and show their own controls.
 function initSettingsExperience(root){
-  var search=root.querySelector('#settingsSearch'),tabs=Array.from(root.querySelectorAll('[data-settings-filter]'));
-  var sections=Array.from(root.querySelectorAll('.settings-section')),empty=root.querySelector('#settingsEmpty'),active='all';
+  var page=root.querySelector('#settingsPage'),search=page.querySelector('#settingsSearch'),clear=page.querySelector('#settingsClear');
+  var tabs=Array.from(page.querySelectorAll('[data-settings-filter]')),empty=page.querySelector('#settingsEmpty');
+  var status=page.querySelector('#settingsSearchStatus'),active='all';
+  var terms={
+    waveCoverColor:'цвет волны палитра цвет по обложке цвет трека свечение',desktopWaveVisual:'фото фотография картинка обложка артист исполнитель убрать отключить',
+    desktopWaveStage:'новая главная стартовый экран',mobileHomeStage:'новая главная стартовый экран',
+    desktopMaterial:'акрил акрилик мика acrylic mica стекло прозрачность',desktopFullTranslucent:'акрил акрилик стекло прозрачность',
+    albumWheelScroll:'колесо колесико мышка карусель стрелки листать',externalLyrics:'lrc синхронизация таймкоды субтитры караоке',
+    showExplicit:'explicit метка 18+',explicitStyle:'explicit метка 18+',restorePlayback:'старт очередь продолжить'
+  };
+  function words(value){return String(value||'').toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/[^a-zа-я0-9+]+/g,' ').trim();}
+  function resultLabel(n){var a=n%10,b=n%100;return n+' '+(a===1&&b!==11?'совпадение':a>=2&&a<=4&&(b<12||b>14)?'совпадения':'совпадений');}
+  var sectionData=Array.from(page.querySelectorAll('.settings-section')).map(function(section){
+    var category=section.dataset.settingsCategory,tab=tabs.find(function(t){return t.dataset.settingsFilter===category;});
+    var context=(tab?tab.textContent:'')+' '+(section.querySelector('h2')?.textContent||'');
+    var rows=Array.from(section.querySelectorAll('.setting-row,.eq-open,.ui-zoom-setting,.data-directory-setting,.settings-service-action'));
+    return {section:section,category:category,context:context,rows:rows};
+  });
   function apply(){
-    var query=(search&&search.value||'').trim().toLocaleLowerCase('ru');
-    var visibleCount=0;
-    sections.forEach(function(section){
-      var category=section.dataset.settingsCategory||'other',categoryMatch=active==='all'||active===category,rows=Array.from(section.querySelectorAll('.setting-row,.eq-open'));
-      var rowVisible=0;
-      rows.forEach(function(row){
-        var hay=(row.textContent+' '+(row.dataset.settingKey||'')+' '+(row.dataset.search||'')).toLocaleLowerCase('ru');
-        var matches=!query||hay.indexOf(query)>=0;
-        row.hidden=!matches;if(matches)rowVisible++;
+    var query=words(search.value),tokens=query?query.split(' '):[],total=0;
+    page.classList.toggle('settings-searching',!!query);clear.hidden=!search.value;
+    sectionData.forEach(function(group){
+      var matches=0;
+      group.rows.forEach(function(row){
+        var key=row.dataset.settingKey||'',heading=group.context;
+        var text=row.classList.contains('update-notes')?row.querySelector('h3')?.textContent:row.textContent;
+        var hay=words([heading,text,row.dataset.search,key,terms[key]].join(' '));
+        var match=tokens.every(function(token){return hay.includes(token);});
+        row.toggleAttribute('data-search-hidden',!!query&&!match);
+        if(match&&!row.hidden)matches++;
       });
-      var show=categoryMatch&&(!query||rowVisible>0);
-      section.hidden=!show;if(show)visibleCount++;
+      var show=query?matches>0:active==='all'||group.category===active;
+      if(group.section.hidden===show)group.section.hidden=!show;
+      if(show)total+=matches;
     });
-    if(empty)empty.hidden=visibleCount!==0;
-    tabs.forEach(function(tab){var selected=tab.dataset.settingsFilter===active;tab.classList.toggle('active',selected);tab.setAttribute('aria-pressed',selected?'true':'false');});
+    empty.hidden=!query||total!==0;
+    var description=query?resultLabel(total)+' во всех разделах':'';
+    if(status.textContent!==description)status.textContent=description;
+    tabs.forEach(function(tab){var selected=!query&&tab.dataset.settingsFilter===active;tab.classList.toggle('active',selected);tab.setAttribute('aria-pressed',String(selected));});
   }
-  tabs.forEach(function(tab){tab.addEventListener('click',function(){active=tab.dataset.settingsFilter||'all';apply();});});
-  if(search){
-    search.addEventListener('input',apply);
-    search.addEventListener('keydown',function(event){if(event.key==='Escape'){search.value='';apply();search.blur();}});
+  function clearSearch(){search.value='';apply();search.focus();}
+  tabs.forEach(function(tab){
+    tab.addEventListener('click',function(){active=tab.dataset.settingsFilter;search.value='';apply();root.scrollTop=0;});
+  });
+  search.addEventListener('input',function(){apply();root.scrollTop=0;});
+  search.addEventListener('keydown',function(e){if(e.key==='Escape'&&search.value){e.preventDefault();e.stopPropagation();clearSearch();}});
+  clear.addEventListener('click',clearSearch);
+  page.querySelector('#settingsShowAll').addEventListener('click',clearSearch);
+  var update=page.querySelector('#settingsUpdates');
+  // Release notes and ready/download states can arrive after this page opens.
+  if(update)new MutationObserver(function(){if(search.value)apply();}).observe(update,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
+  if(!window._ymmSettingsShortcutBound){
+    window._ymmSettingsShortcutBound=true;
+    document.addEventListener('keydown',function(e){
+      if(!(e.ctrlKey||e.metaKey)||e.altKey||!(e.code==='KeyK'||String(e.key).toLowerCase()==='k')||document.querySelector('dialog[open],.confirm-layer.on,#sheet.on,#full.on'))return;
+      var input=document.getElementById('settingsSearch');
+      if(!input||!input.isConnected||!input.getClientRects().length)return;
+      e.preventDefault();input.closest('#content').scrollTop=0;input.focus();input.select();
+    });
   }
-  root.addEventListener('keydown',function(event){if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'&&search){event.preventDefault();search.focus();}});
   if(!window._ymmSettingsVisualizersBound){window._ymmSettingsVisualizersBound=true;window.addEventListener('ymm-equalizer-changed',refreshSettingsVisuals);window.addEventListener('resize',refreshSettingsVisuals,{passive:true});}
   apply();
 }
@@ -1273,39 +1310,40 @@ function resetSettings(){
 }
 function showSettings(){
   closeFull();setActive('settings');var c=$('content');
-  c.innerHTML='<div class="settings-page" id="settingsPage"><div class="settings-intro"><div><h1>Настройки</h1></div><div class="settings-hero-actions"><button class="settings-reset" onclick="resetSettings()">Сбросить</button></div></div>'+
-    '<div class="settings-tools"><div class="settings-filters" role="group" aria-label="Категории настроек">'+
+  c.innerHTML='<div class="settings-page" id="settingsPage"><div class="settings-intro"><h1>Настройки</h1></div><div class="settings-workspace">'+
+    '<aside class="settings-tools" aria-label="Навигация по настройкам"><div class="settings-search"><span class="ic" aria-hidden="true" data-i="search"></span><input id="settingsSearch" type="search" autocomplete="off" placeholder="Поиск по настройкам" aria-label="Поиск по всем настройкам"><kbd aria-hidden="true">'+(/Mac/i.test(navigator.platform)?'⌘ K':'Ctrl K')+'</kbd><button type="button" class="settings-search-clear" id="settingsClear" aria-label="Очистить поиск" hidden>×</button></div>'+
+    '<div class="settings-filters" role="group" aria-label="Разделы настроек">'+
       '<button type="button" class="settings-filter active" data-settings-filter="all" aria-pressed="true">Все</button>'+
       '<button type="button" class="settings-filter" data-settings-filter="appearance" aria-pressed="false">Внешний вид</button>'+
       '<button type="button" class="settings-filter" data-settings-filter="mobile" aria-pressed="false">Телефон</button>'+
-      '<button type="button" class="settings-filter" data-settings-filter="lyrics" aria-pressed="false">Текст</button>'+
+      '<button type="button" class="settings-filter" data-settings-filter="lyrics" aria-pressed="false">Текст песен</button>'+
       '<button type="button" class="settings-filter" data-settings-filter="audio" aria-pressed="false">Звук</button>'+
       '<button type="button" class="settings-filter" data-settings-filter="app" aria-pressed="false">Приложение</button>'+
-    '</div><label class="settings-search"><span class="ic" data-i="search"></span><input id="settingsSearch" type="search" autocomplete="off" placeholder="Найти настройку..." aria-label="Поиск по настройкам"><kbd>Ctrl K</kbd></label></div>'+
+    '</div></aside><div class="settings-results"><div class="settings-search-status" id="settingsSearchStatus" role="status" aria-live="polite" aria-atomic="true"></div>'+
     '<div class="settings-grid" id="settingsGrid">'+
-      '<section class="settings-section" data-settings-category="appearance"><header><span class="ic" data-i="image"></span><div><h2>Fullscreen-обложка</h2><p>Фон и основная обложка текущего трека</p></div></header>'+ 
-        '<div class="settings-look-preview" id="settingsLookPreview"><div class="settings-look-art"><div class="settings-look-cover"></div></div><div class="settings-look-meta"><span>ПРЕДПРОСМОТР</span><b>Текущий трек</b><small>Как будут выглядеть обложка и фон</small><i><em></em></i></div></div>'+
-        settingRange('fblur','Размытие fullscreen-обложки','Мягкость фоновой обложки',0,200,1,' px')+
-        settingRange('fbright','Яркость fullscreen-обложки','Яркость изображения под интерфейсом',20,250,1,' %')+
-        settingRange('fopacity','Видимость fullscreen-обложки','Прозрачность фоновой обложки',0,150,1,' %')+
-        settingRange('fdim','Затемнение fullscreen','Чёрный слой для читаемости текста',0,100,1,' %')+
-        settingRange('fsat','Насыщенность обложки','Интенсивность цветов фона',0,400,1,' %')+
-        settingRange('fzoom','Масштаб фоновой обложки','Запас изображения за краями экрана',100,300,1,' %')+
-        settingRange('fmove','Движение fullscreen-обложки','Амплитуда медленного движения',0,100,1,'')+
-        settingRange('fradius','Скругление основной обложки','Радиус углов большой обложки',0,100,1,' px')+
-        settingRange('fplayerscale','Масштаб блока плеера','Обложка, название трека и полоса прогресса на компьютере',50,250,1,' %')+
-        settingSwitch('fanim','Движение фоновой обложки','Плавно оживляет размытый фон')+
-      '</section>'+ 
-      '<section class="settings-section" data-settings-category="appearance"><header><span class="ic" data-i="wave"></span><div><h2>Моя волна</h2><p>Размер, движение и цвета живого шейдера</p></div></header>'+ 
+      '<section class="settings-section" data-settings-category="appearance"><header><span class="ic" data-i="wave"></span><div><h2>Моя волна</h2><p>Изображение, цвета и движение фона</p></div></header>'+
         (window.ymmDesktopWave?.setting(me?.uid)||'')+
-        settingRange('waveScale','Размер волны','Насколько близко находятся цветные блобы',20,250,1,' %')+
+        settingRange('waveScale','Размер волны','Размер цветных пятен на фоне',20,250,1,' %')+
         settingRange('waveEnergy','Скорость движения','Энергия и скорость изменения формы',5,300,1,' %')+
         settingRange('waveReaction','Сила импульса','Насколько сильно волна реагирует на лайк',0,200,1,' %')+
         settingSwitch('waveCoverColor','Цвета из обложки','Подстраивать палитру под текущий трек')+
         settingSwitch('waveMotion','Анимация волны','Двигать форму и цветные слои')+
         settingSwitch('waveLite','Экономичный режим','Уменьшает нагрузку на слабые телефоны')+
-      '</section>'+ 
-      '<section class="settings-section" data-settings-category="lyrics"><header><span class="ic" data-i="lyrics"></span><div><h2>Текст песни</h2><p>Размер, плавность и компоновка</p></div></header>'+ 
+      '</section>'+
+      '<section class="settings-section" data-settings-category="appearance"><header><span class="ic" data-i="image"></span><div><h2>Полноэкранный плеер</h2><p>Фон и основная обложка текущего трека</p></div></header>'+
+        '<div class="settings-look-preview" id="settingsLookPreview"><div class="settings-look-art"><div class="settings-look-cover"></div></div><div class="settings-look-meta"><span>ПРЕДПРОСМОТР</span><b>Текущий трек</b><small>Как будут выглядеть обложка и фон</small><i><em></em></i></div></div>'+
+        settingRange('fblur','Размытие фона','Мягкость фоновой обложки',0,200,1,' px')+
+        settingRange('fbright','Яркость фона','Яркость изображения под интерфейсом',20,250,1,' %')+
+        settingRange('fopacity','Прозрачность фоновой обложки','Прозрачность фоновой обложки',0,150,1,' %')+
+        settingRange('fdim','Затемнение фона','Чёрный слой для читаемости текста',0,100,1,' %')+
+        settingRange('fsat','Насыщенность обложки','Интенсивность цветов фона',0,400,1,' %')+
+        settingRange('fzoom','Масштаб фоновой обложки','Запас изображения за краями экрана',100,300,1,' %')+
+        settingRange('fmove','Амплитуда движения фона','Амплитуда медленного движения',0,100,1,'')+
+        settingRange('fradius','Скругление основной обложки','Радиус углов большой обложки',0,100,1,' px')+
+        settingRange('fplayerscale','Масштаб блока плеера','Обложка, название трека и полоса прогресса на компьютере',50,250,1,' %')+
+        settingSwitch('fanim','Движение фоновой обложки','Плавно оживляет размытый фон')+
+      '</section>'+
+      '<section class="settings-section" data-settings-category="lyrics"><header><span class="ic" data-i="lyrics"></span><div><h2>Текст песни</h2><p>Размер, плавность и компоновка</p></div></header>'+
         settingRange('lyfontscale','Размер текста','Процент от адаптивного размера для текущего экрана',50,300,1,' %')+
         settingRange('lyactivescale','Увеличение текущей строки','Насколько активная строка крупнее соседних; строка отображается поверх блока плеера',100,200,1,' %')+
         settingRange('lywrap','Ширина строк текста','Чем больше значение, тем реже текст переносится на новую строку',50,250,1,' %')+
@@ -1317,8 +1355,8 @@ function showSettings(){
         settingRange('lysmooth','Плавность прокрутки','Длительность перехода к новой строке',50,3000,25,' мс')+
         settingRange('flygap','Расстояние от плеера до текста','Отступ между блоком обложки и колонкой текста',0,300,1,' %')+
         settingRange('lyvertical','Положение текста по вертикали','Отрицательное значение поднимает текст выше',-100,100,1,' %')+
-        settingSwitch('desktopLyrics','Показывать текст сразу на ПК','Открывает текст при входе в fullscreen')+
-      '</section>'+ 
+        settingSwitch('desktopLyrics','Показывать текст сразу на ПК','Открывает текст при открытии полноэкранного плеера')+
+      '</section>'+
       '<section class="settings-section" data-settings-category="mobile"><header><span class="ic" data-i="fullscreen"></span><div><h2>Телефон</h2><p>Fullscreen и нижняя панель</p></div></header>'+
         mobileHomeSettingsMarkup()+
         '<h3 class="settings-subheading">Нижняя панель</h3>'+
@@ -1334,14 +1372,14 @@ function showSettings(){
           {value:0, label:'Размытая обложка на весь экран'},
           {value:1, label:'Свечение под обложкой + цвет обложки'}
         ])+
-        settingRange('mobileCover','Размер обложки в fullscreen','Ширина обложки относительно экрана',50,120,1,' %')+
-        settingRange('mobileBgBlur','Размытие фоновой обложки','Мягкость обложки за fullscreen-плеером на телефоне',0,200,1,' px')+
+        settingRange('mobileCover','Размер обложки плеера','Ширина обложки относительно экрана',50,120,1,' %')+
+        settingRange('mobileBgBlur','Размытие фоновой обложки','Мягкость обложки за полноэкранным плеером',0,200,1,' px')+
         settingRange('mobileBgOpacity','Видимость фоновой обложки','Насколько заметна обложка на заднем плане телефона',0,150,1,' %')+
         settingRange('mobileBgBrightness','Яркость фоновой обложки','Яркость изображения за элементами плеера',0,200,1,' %')+
         settingRange('mobileBgDim','Затемнение фоновой обложки','Дополнительный тёмный слой для читаемости',0,100,1,' %')+
         settingRange('dockBlur','Размытие нижней панели','Степень эффекта стекла',0,120,1,' px')+
         settingRange('dockOpacity','Плотность нижней панели','Непрозрачность общего блока',0,100,1,' %')+
-      '</section>'+ 
+      '</section>'+
       '<section class="settings-section" data-settings-category="audio"><header><span class="ic" data-i="vol"></span><div><h2>Звук</h2><p>Переход между треками</p></div></header>'+
         '<div class="settings-audio-preview"><div class="settings-audio-chart"><canvas id="settingsEqCurve" aria-label="График частотного отклика эквалайзера"></canvas><div class="settings-chart-scale"><span>20 Гц</span><span>1 кГц</span><span>20 кГц</span></div></div><div class="settings-audio-caption"><div><b>Частотный отклик</b><span id="settingsEqState">Эквалайзер выключен</span></div><span class="settings-audio-mark">EQ</span></div></div>'+
         '<button type="button" class="eq-open" data-search="эквалайзер частоты басы высокие низкие" onclick="openEqualizer(this)"><span class="ic" data-i="eq"></span>Эквалайзер для устройства<span>Настроить ›</span></button>'+
@@ -1349,7 +1387,7 @@ function showSettings(){
         settingRange('audioFadeMs','Длительность перехода','Общее время затухания и нарастания громкости. Загрузка трека может добавить паузу',100,5000,100,' мс')+
         ((rustDesktop||window.ymmDirect)?settingSwitch('uncensoredTracks','База треков без цензуры','Для совпавших ID используется альтернативная MP3-запись. Если файл не найден или недоступен, YMM вернётся к обычному потоку Яндекса. Ваши локальные замены имеют приоритет.'):'')+
       '</section>'+
-      '<section class="settings-section" data-settings-category="app"><header><span class="ic" data-i="settings"></span><div><h2>Интерфейс и запуск</h2><p>Метки и состояние проигрывателя</p></div></header>'+ 
+      '<section class="settings-section" data-settings-category="app"><header><span class="ic" data-i="settings"></span><div><h2>Интерфейс и запуск</h2><p>Метки и состояние проигрывателя</p></div></header>'+
         (desktopPlayer?settingSelect('desktopBarStyle','Вид мини-плеера','Расположение полоски перемотки и оформление нижней панели',[
           {value:1,label:'Новый · цвет обложки и полоска сверху'},
           {value:0,label:'Классический · полоска под кнопками'}
@@ -1370,8 +1408,11 @@ function showSettings(){
         settingSwitch('restorePlayback','Восстанавливать последний трек','Возвращать очередь и позицию после перезапуска')+
         settingSwitch('albumWheelScroll','Прокрутка альбомов колёсиком мыши','Если выключить, колесо мыши будет прокручивать страницу даже над альбомами. Стрелки и горизонтальные жесты останутся.')+
         settingSwitch('tabNavigation','Навигация клавишей Tab','Разрешает переключать фокус между кнопками клавишей Tab')+
-      '</section>'+ 
-    '<div class="settings-empty" id="settingsEmpty" hidden><span class="ic" data-i="search"></span><b>Ничего не найдено</b><small>Измени запрос или выбери другую категорию.</small></div></div></div>';
+      '</section>'+
+      '<section class="settings-section" data-settings-category="app" id="settingsService"><header><span class="ic" data-i="settings"></span><div><h2>Обслуживание</h2><p>Диагностика и восстановление настроек</p></div></header>'+
+        '<div class="settings-service-body"><details class="settings-service-action settings-reset-confirm" data-search="сброс сбросить заводские умолчания"><summary>Сбросить настройки</summary><p>Вернуть параметры YMM к исходным значениям? Музыка и аккаунт останутся.</p><div><button type="button" class="settings-reset" data-reset-cancel>Отмена</button><button type="button" class="settings-reset" data-reset-confirm>Сбросить настройки</button></div></details></div>'+
+      '</section>'+
+      '<div class="settings-empty" id="settingsEmpty" hidden><span class="ic" data-i="search"></span><b>Ничего не найдено</b><small>Попробуй другое слово или вернись к разделу.</small><button type="button" class="settings-reset" id="settingsShowAll">Очистить поиск</button></div></div></div></div></div>';
   window.ymmDesktopWave?.bindSetting(c,me?.uid);
   const phone=!desktopPlayer&&(window.ymmAndroid||window.ymmIOS||window.ymmDirect||fmobIsMobile());
   if(phone){
@@ -1383,14 +1424,19 @@ function showSettings(){
   }else{
     c.querySelectorAll('[data-settings-filter="mobile"],[data-settings-category="mobile"],[data-setting-key="liquidGlass"]').forEach(el=>el.remove());
   }
-  if(window.ymmIOS&&typeof window.ymmIOS.configureServer==='function'){var serverButton=document.createElement('button');serverButton.type='button';serverButton.className='settings-reset';serverButton.textContent='Сервер приложения';serverButton.onclick=function(){window.ymmIOS.configureServer();};c.querySelector('.settings-intro').appendChild(serverButton);}
-  var historyDiagnosticsButton=document.createElement('button');
-  historyDiagnosticsButton.type='button';historyDiagnosticsButton.className='settings-reset';
-  historyDiagnosticsButton.textContent='Сохранить диагностику истории';
-  historyDiagnosticsButton.onclick=exportHistoryDiagnostics;
-  c.querySelector('.settings-intro').appendChild(historyDiagnosticsButton);
-  if(window.ymmDirect){var diagnosticsButton=document.createElement('button');diagnosticsButton.type='button';diagnosticsButton.className='settings-reset';diagnosticsButton.textContent='Сохранить диагностику воспроизведения';diagnosticsButton.onclick=exportPlaybackDiagnostics;c.querySelector('.settings-intro').appendChild(diagnosticsButton);}
+  var service=c.querySelector('.settings-service-body'),resetBox=service.querySelector('details');
+  function addServiceAction(text,handler,keywords){
+    var button=document.createElement('button');button.type='button';button.className='settings-service-action settings-service-link';
+    button.textContent=text;button.dataset.search=keywords;button.addEventListener('click',handler);service.insertBefore(button,resetBox);
+  }
+  if(window.ymmIOS&&typeof window.ymmIOS.configureServer==='function')addServiceAction('Сервер приложения',function(){window.ymmIOS.configureServer();},'сервер адрес подключение');
+  addServiceAction('Сохранить диагностику истории',exportHistoryDiagnostics,'отчет журнал лог');
+  if(window.ymmDirect)addServiceAction('Сохранить диагностику воспроизведения',exportPlaybackDiagnostics,'отчет журнал лог плеер');
+  resetBox.querySelector('[data-reset-cancel]').onclick=function(){resetBox.open=false;resetBox.querySelector('summary').focus();};
+  resetBox.querySelector('[data-reset-confirm]').onclick=resetSettings;
   if(window.ymmAppUpdates)window.ymmAppUpdates.mount();
+  var updates=c.querySelector('#settingsUpdates');
+  if(updates)service.closest('section').before(updates);
   paintIcons(c);applySettings();refreshZoomSettingsUi();initDesktopDataDirectory();initSettingsExperience(c);drawSettingsVisualizers(c);window.scrollTo(0,0);c.scrollTop=0;
 }
 
@@ -1424,6 +1470,8 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')closeWaveSet
 function explicitMarkup(t,extraClass){
   return t&&t.explicit?'<span class="explicit-ic'+(extraClass?' '+extraClass:'')+'" title="Ненормативная лексика" aria-label="Ненормативная лексика">'+svg('explicit')+'</span>':'';
 }
+// These neutral covers use the silhouette of the Windows/iOS mark. Keep the existing
+// per-kind URLs for installed shells and cached sessions.
 var trackCoverFallback='/img/track-fallback.png';
 var albumCoverFallback='/img/album-fallback.png';
 function artistLinks(item){
@@ -1540,7 +1588,7 @@ function renderTracks(el,list,ctxWave,initialCount){
   if(!list.length){el.innerHTML='<div class="empty">Пусто</div>';paintIcons(el);return;}
   lazyRows(el,list,function(t,i){return trackRow(t,i);},function(row,i){bindTrackRow(row,list,i,ctxWave);},undefined,initialCount);
 }
-function cardImg(src,ph,rnd){if(ph==='album'||ph==='play')return coverImage(src,ph==='album'?albumCoverFallback:trackCoverFallback);var fallback='<div class="ph" aria-label="Обложка недоступна">'+svg(ph||'mic')+'</div>';return src?'<img loading="lazy" alt="" src="'+esc(src)+'" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="ph" hidden aria-label="Обложка недоступна">'+svg(ph||'mic')+'</div>':fallback;}
+function cardImg(src,ph,rnd){if(ph==='album'||ph==='library'||ph==='play')return coverImage(src,ph==='play'?trackCoverFallback:albumCoverFallback);var fallback='<div class="ph" aria-label="Обложка недоступна">'+svg(ph||'mic')+'</div>';return src?'<img loading="lazy" alt="" src="'+esc(src)+'" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="ph" hidden aria-label="Обложка недоступна">'+svg(ph||'mic')+'</div>':fallback;}
 function rememberPlaylist(p){if(!p||!p.id)return null;var parts=String(p.id).split(':'),item={id:String(p.id),uid:String(p.uid!=null?p.uid:parts[0]||''),kind:String(p.kind!=null?p.kind:parts[1]||''),title:p.title||'Плейлист',cover:p.cover||'',count:Number(p.trackCount!=null?p.trackCount:p.count)||0,visibility:p.visibility||'private'};_plmeta[item.id]=item;return item;}
 function pinKey(p){return String(p&&p.type||'')+':'+String(p&&p.id||'');}
 function savePinFallback(){try{localStorage.setItem(PIN_FALLBACK_KEY,JSON.stringify(pinnedItems));}catch(_){}}
@@ -1551,7 +1599,7 @@ function openPinned(type,id){if(type==='playlist')openPlaylist(id);else if(type=
 function renderSidebarPins(){
   var box=$('sidepins');if(!box)return;
   var list=pinnedItems.filter(function(p){return p&&p.id&&p.type!=='wave';});
-  box.innerHTML=list.map(function(p){var icon=p.type==='playlist'?'library':p.type==='album'?'album':'artist';return '<div class="side-pin" data-pin="'+esc(pinKey(p))+'" role="button" tabindex="0" onclick="openPinned(\''+q1(p.type)+'\',\''+q1(p.id)+'\')">'+(p.cover?'<img src="'+esc(plCoverUrl(p.cover))+'" alt="">':'<span class="side-pin-ph">'+svg(icon)+'</span>')+'<span class="side-pin-copy"><b>'+esc(p.title||pinLabel(p.type))+'</b><small>'+pinLabel(p.type)+'</small></span><button onclick="event.stopPropagation();togglePinItem(\''+q1(p.type)+'\',\''+q1(p.id)+'\')" title="Открепить">'+svg('more')+'</button></div>';}).join('');
+  box.innerHTML=list.map(function(p){var art=p.type==='artist'?(p.cover?'<img src="'+esc(plCoverUrl(p.cover))+'" alt="">':'<span class="side-pin-ph">'+svg('artist')+'</span>'):coverImage(plCoverUrl(p.cover),albumCoverFallback);return '<div class="side-pin" data-pin="'+esc(pinKey(p))+'" role="button" tabindex="0" onclick="openPinned(\''+q1(p.type)+'\',\''+q1(p.id)+'\')">'+art+'<span class="side-pin-copy"><b>'+esc(p.title||pinLabel(p.type))+'</b><small>'+pinLabel(p.type)+'</small></span><button onclick="event.stopPropagation();togglePinItem(\''+q1(p.type)+'\',\''+q1(p.id)+'\')" title="Открепить">'+svg('more')+'</button></div>';}).join('');
   box.hidden=!list.length;
 }
 function pinMeta(type,id){
@@ -1680,11 +1728,15 @@ function initHomeShader(canvas,source){
     const pos=gl.getAttribLocation(program,'position');gl.useProgram(program);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
     const loc={screen:gl.getUniformLocation(program,'vScreenSize'),time:gl.getUniformLocation(program,'vTime'),scale:gl.getUniformLocation(program,'vScale'),background:gl.getUniformLocation(program,'vColorBackground'),color:gl.getUniformLocation(program,'vColor[0]'),rotation:gl.getUniformLocation(program,'vRotation[0]'),audio:gl.getUniformLocation(program,'vAudio[0]'),react:gl.getUniformLocation(program,'vReact[0]'),point:gl.getUniformLocation(program,'vInteractionPoint'),interaction:gl.getUniformLocation(program,'vInteraction')};
     const U=new HomeVibeUniforms();let playing=true,simT=0,last=performance.now(),dead=false,coverHsl=homeVibeColorHsl('#d9452b'),baseEnergy=.6,reactionStrength=.7,quality=1,motion=true,coverMode=true;
+    // The opt-in desktop stage owns the same pigment for CSS and this canvas.
+    // Pausing changes motion/energy, not the artwork of the displayed track.
+    const stagePalette=!!window.ymmDesktopWave?.ownsPalette(canvas);let firstStageColor=stagePalette;
     function V(h,s,l){return {h:h,s:Math.min(1,Math.max(0,s/100)),l:Math.min(1,Math.max(0,l/100))};}
     function applyColors(){
       const c=coverHsl;
-      canvas.parentElement?.classList.toggle('bright-wave',coverMode&&playing&&c.l>=68);
-      const cc=(coverMode&&playing)?{top:V(c.h,c.s+15,c.l+10),middle:V(c.h,c.s+15,c.l+5),bottom:V(c.h,c.s,c.l)}:{top:V(50,100,50),middle:V(330,100,50),bottom:V(300,100,50)};U.color.updateCustom(cc);}
+      const hasPigment=stagePalette||(coverMode&&playing),boost=stagePalette&&c.s===0?0:15;
+      canvas.parentElement?.classList.toggle('bright-wave',hasPigment&&c.l>=68);
+      const cc=hasPigment?{top:V(c.h,c.s+boost,c.l+10),middle:V(c.h,c.s+boost,c.l+5),bottom:V(c.h,c.s,c.l)}:{top:V(50,100,50),middle:V(330,100,50),bottom:V(300,100,50)};U.color.updateCustom(cc);}
     function setPlaying(value){playing=!!value;U.energy.update(motion?(playing?baseEnergy:.2):0);U.audioRatio.update(playing&&motion?1:0);if(!U.audioFrequencies)U.audioFrequencies={low:0,middle:0,high:0};applyColors();}
     const rotation=new Float32Array(U.rotation);
     const audioLevels=new Float32Array(3),reaction=new Float32Array(3);
@@ -1708,7 +1760,17 @@ function initHomeShader(canvas,source){
       gl.uniform1fv(loc.react,reaction);
       gl.uniform2f(loc.point,0,0);gl.uniform1f(loc.interaction,0);gl.drawArrays(gl.TRIANGLES,0,6);}
     function react(){var power=reactionStrength;U.reactTop.update(power);setTimeout(function(){if(!dead)U.reactMiddle.update(power);},100);setTimeout(function(){if(!dead)U.reactBottom.update(power);},150);setTimeout(function(){if(!dead)U.reactTop.update(0);},850);setTimeout(function(){if(!dead)U.reactMiddle.update(0);},950);setTimeout(function(){if(!dead)U.reactBottom.update(0);},1050);}
-    function setColor(value){coverHsl=homeVibeColorHsl(value);applyColors();}
+    function setColor(value){
+      coverHsl=homeVibeColorHsl(value);applyColors();
+      if(firstStageColor){
+        // A newly mounted desktop canvas must not flash the classic pink/yellow
+        // seed before its first draw. Further track changes keep the normal tween.
+        for(const name of ['topStart','topEnd','middleStart','middleEnd','bottomStart','bottomEnd']){
+          const layer=U.color[name];for(const component of [layer.r,layer.g,layer.b])component.c=component.t;
+        }
+        firstStageColor=false;
+      }
+    }
     function configure(options){options=options||{};if(Number.isFinite(options.scale))U.desktopScale=options.scale;if(Number.isFinite(options.energy))baseEnergy=options.energy;if(Number.isFinite(options.reaction))reactionStrength=options.reaction;quality=options.lite?.62:1;motion=options.motion!==false;coverMode=options.cover!==false;setPlaying(playing);}
     function destroy(){dead=true;try{gl.deleteBuffer(buffer);gl.deleteShader(vs);gl.deleteShader(fs);gl.deleteProgram(program);}catch(e){}}
     setPlaying(true);return {draw,setPlaying,setColor,react,configure,destroy};
@@ -1750,7 +1812,7 @@ function historyContextCard(context){
   if(type==='other'||(!title&&!id))return '';
   if(type==='playlist'&&id){var parts=id.split(':');rememberPlaylist({id:id,uid:parts[0],kind:parts[1],title:title||'Плейлист',cover:cover,trackCount:context.count||0});}
   var action=type==='playlist'&&id?'openPlaylist(\''+q1(id)+'\')':type==='album'&&id?'openAlbum(\''+q1(id)+'\')':type==='wave'?'playStationWave(\''+q1(id||'user:onyourwave')+'\',\''+q1(title||'Моя волна')+'\')':'';
-  var image=cover?'<img src="'+esc(cover)+'" alt="">':'<span class="history-context-ph">'+svg(type==='wave'?'wave':type==='album'?'album':'library')+'</span>';
+  var image=type==='album'||type==='playlist'?coverImage(cover,albumCoverFallback):cover?'<img src="'+esc(cover)+'" alt="">':'<span class="history-context-ph">'+svg(type==='wave'?'wave':'library')+'</span>';
   return '<div class="history-context-kicker">'+esc(context.subtitle||'')+'</div><button class="history-context-card"'+(action?' onclick="'+action+'"':'')+'>'+image+'<span><b>'+esc(title||'Моя волна')+'</b><small>'+esc(context.subtitle||'')+'</small></span>'+(action?'<i>›</i>':'')+'</button>';
 }
 function historyAppend(state,date,items){
@@ -1875,7 +1937,7 @@ async function showHome(){
   h+='</div>';c.innerHTML=h;paintIcons(c);startHomeShader();c.scrollTop=0;if(keepWavePicker)openWaveSettings();
 }
 function plHeader(title,cover,count,owner,wide,id){
-  const img=cover?'<img class="lcov" src="'+esc(cover)+'">':'<div class="lcov ph">'+svg('library')+'</div>';
+  const img=coverImage(cover,albumCoverFallback,'class="lcov" alt=""');
   const pid=id?String(id):'',extra=pid?'<button class="cbtn playlist-pin'+(pinned('playlist',pid)?' on':'')+'" data-pin-id="'+esc(pid)+'" onclick="togglePlaylistPin(\''+q1(pid)+'\',this)" title="Закрепить"><span class="ic" data-i="pin"></span></button><button class="cbtn" onclick="openPlaylistActions(\''+q1(pid)+'\',this)" title="Ещё"><span class="ic" data-i="more"></span></button>':'';
   return '<div class="lhead"><div class="lbg" id="plbg"></div>'+img+
     '<div class="lhinfo"><div class="lkind">Плейлист</div><h1 class="pt" style="margin:4px 0 6px">'+esc(title)+'</h1><div class="lsub">'+(owner?esc(owner)+' · ':'')+trackCountLabel(count)+'</div>'+
@@ -2178,7 +2240,7 @@ async function showDesktopCollection(expanded=false){
   }
   function preview(el,data,id,title,cover,caption){
     const button=el.previousElementSibling.firstChild;
-    button.innerHTML='<img alt="" src="'+esc(cover||'/img/heart.png')+'"><span>'+esc(title)+' <i>›</i>'+(caption?'<small>'+esc(caption)+'</small>':'')+'</span>';
+    button.innerHTML=coverImage(cover,albumCoverFallback)+'<span>'+esc(title)+' <i>›</i>'+(caption?'<small>'+esc(caption)+'</small>':'')+'</span>';
     if(!data?.items?.length){el.textContent=data?'Пока нет треков':'Не удалось загрузить треки';return;}
     const list=data.items.slice(0,8);
     list._historyPlaylistId=id;
@@ -2419,7 +2481,7 @@ function landingCard(item,key,featured){
   const style=item.accent?' style="--card-accent:'+esc(item.accent)+'"':'';
   const meta=item.likesCount?'<small class="search-card-likes"><span>'+svg('heart')+'</span>'+Number(item.likesCount).toLocaleString('ru')+'</small>':'<small>'+esc(landingSubtitle(item))+'</small>';
   const overlay=key.startsWith('music-selections-')?'':'<span class="search-card-overlay"><i>'+svg('play')+'</i></span>';
-  return '<button class="'+cls+'"'+style+' onclick="openLandingItem(\''+key+'\')"><span class="search-card-cover">'+cardImg(item.cover,item.entityType==='album'?'album':item.entityType==='track'?'play':'wave')+overlay+'</span><span class="search-card-copy"><b>'+esc(item.title||'Без названия')+albumVersion(item)+explicitMarkup(item)+'</b>'+meta+'</span></button>';
+  return '<button class="'+cls+'"'+style+' onclick="openLandingItem(\''+key+'\')"><span class="search-card-cover">'+cardImg(item.cover,item.entityType==='album'?'album':item.entityType==='track'?'play':item.entityType==='playlist'?'library':'wave')+overlay+'</span><span class="search-card-copy"><b>'+esc(item.title||'Без названия')+albumVersion(item)+explicitMarkup(item)+'</b>'+meta+'</span></button>';
 }
 function chartTrackRow(t,i){
   const pos=Number(t.chart&&t.chart.position)||i+1,progress=(t.chart&&t.chart.progress)||'same';
@@ -5002,7 +5064,7 @@ function canEditTrackLibrary(){return !!((me&&me.admin)||(window.ymmDirect&&wind
 function openSheetLegacy(t){if(!t)return;sheetTrack=t;
   const s=$('sheet'),qb=$('bqueue');if(qb)qb.classList.remove('on');
   s.classList.remove('queue-mode','shortcuts-mode');
-  s.innerHTML='<div class="sh-h"><img src="'+esc(t.cover||'')+'"><div style="min-width:0"><div class="bt sheet-track-title" data-mq>'+esc(t.title)+explicitMarkup(t)+replacementMark(t)+'</div><div class="ba sheet-track-artist">'+esc(t.artist||'')+'</div></div></div>'+
+  s.innerHTML='<div class="sh-h">'+coverImage(t.cover,trackCoverFallback)+'<div style="min-width:0"><div class="bt sheet-track-title" data-mq>'+esc(t.title)+explicitMarkup(t)+replacementMark(t)+'</div><div class="ba sheet-track-artist">'+esc(t.artist||'')+'</div></div></div>'+
     sit('playNext','Играть следующим','act_playnext')+
     sit('playLast','Добавить в очередь','act_addqueue')+
     sit('trackLyrics','Открыть текст','act_lyrics')+
@@ -5024,7 +5086,7 @@ function openSheet(t,anchor){if(!t)return;sheetTrack=t;
   const s=$('sheet'),veil=$('veil'),qb=$('bqueue');if(qb)qb.classList.remove('on');
   const popover=!!(anchor&&window.matchMedia('(min-width:900px)').matches);
   s.classList.remove('queue-mode','shortcuts-mode','track-popover');s.removeAttribute('style');veil.classList.remove('popover');
-  s.innerHTML='<div class="sh-h"><img src="'+esc(t.cover||'')+'"><div style="min-width:0"><div class="bt sheet-track-title" data-mq>'+esc(t.title)+explicitMarkup(t)+replacementMark(t)+'</div><div class="ba sheet-track-artist">'+esc(t.artist||'')+'</div></div></div>'+
+  s.innerHTML='<div class="sh-h">'+coverImage(t.cover,trackCoverFallback)+'<div style="min-width:0"><div class="bt sheet-track-title" data-mq>'+esc(t.title)+explicitMarkup(t)+replacementMark(t)+'</div><div class="ba sheet-track-artist">'+esc(t.artist||'')+'</div></div></div>'+
     (_likes.has(String(t.id))?sit('heartf','Убрать отметку «Нравится»','act_unlike'):sit('heart','Нравится','act_like'))+
     sit('wave','Моя волна по треку','act_wave_track')+
     sit('download','Скачать','act_download')+
@@ -5197,7 +5259,7 @@ async function openPlaylistPicker(){
     var d=await jget('/api/playlists'),items=(d.items||[]).map(rememberPlaylist).filter(Boolean);
     var h='<button class="playlist-create" onclick="createPlaylistAndAdd()"><span>'+svg('plus')+'</span><b>Создать плейлист</b></button><div class="playlist-picker-sep"></div>';
     h+='<button class="playlist-pick'+(_likes.has(String(t.id))?' selected':'')+'" onclick="playlistPickerLike(this)"><span class="playlist-pick-icon heart">'+svg('heartf')+'</span><span><b>Мне нравится</b><small>Плейлист</small></span><i>'+(_likes.has(String(t.id))?'✓':'')+'</i></button>';
-    items.forEach(function(p){h+='<button class="playlist-pick" onclick="playlistPickerAdd(\''+q1(p.kind)+'\',this)">'+(p.cover?'<img src="'+esc(plCoverUrl(p.cover))+'" alt="">':'<span class="playlist-pick-icon">'+svg('library')+'</span>')+'<span><b>'+esc(p.title)+'</b><small>'+trackCountLabel(p.count)+'</small></span><i></i></button>';});
+    items.forEach(function(p){h+='<button class="playlist-pick" onclick="playlistPickerAdd(\''+q1(p.kind)+'\',this)">'+coverImage(plCoverUrl(p.cover),albumCoverFallback)+'<span><b>'+esc(p.title)+'</b><small>'+trackCountLabel(p.count)+'</small></span><i></i></button>';});
     picker.innerHTML=h;paintIcons(picker);positionSubmenu(picker,$('sheet'));
   }catch(e){picker.innerHTML='<div class="playlist-picker-error">Не удалось загрузить плейлисты</div>';positionSubmenu(picker,$('sheet'));}
 }
@@ -5218,7 +5280,7 @@ function openPlaylistActions(id,anchor){
   var meta=pinMeta('playlist',id);sheetPlaylist=meta;sheetAnchor=anchor||null;
   var s=$('sheet'),veil=$('veil'),popover=!!(anchor&&matchMedia('(min-width:900px)').matches),own=playlistOwn(meta)&&String(meta.kind)!=='3';
   s.classList.remove('queue-mode','shortcuts-mode','track-popover','device-popover');s.removeAttribute('style');veil.classList.remove('popover');
-  s.innerHTML='<div class="sh-h">'+(meta.cover?'<img src="'+esc(plCoverUrl(meta.cover))+'">':'')+'<div><div class="bt">'+esc(meta.title||'Плейлист')+'</div><div class="ba">Плейлист</div></div></div>'+sit('play','Слушать','act_pl_play')+sit('wave','Моя волна по плейлисту','act_pl_wave')+sit('pin',pinned('playlist',id)?'Открепить':'Закрепить в боковом меню','act_pl_pin')+sit('download','Скачать плейлист','act_pl_download')+sit('share','Поделиться','act_pl_share')+(own?sit('edit','Переименовать','act_pl_rename')+sit('trash','Удалить плейлист','act_pl_delete',true):'');
+  s.innerHTML='<div class="sh-h">'+coverImage(plCoverUrl(meta.cover),albumCoverFallback)+'<div><div class="bt">'+esc(meta.title||'Плейлист')+'</div><div class="ba">Плейлист</div></div></div>'+sit('play','Слушать','act_pl_play')+sit('wave','Моя волна по плейлисту','act_pl_wave')+sit('pin',pinned('playlist',id)?'Открепить':'Закрепить в боковом меню','act_pl_pin')+sit('download','Скачать плейлист','act_pl_download')+sit('share','Поделиться','act_pl_share')+(own?sit('edit','Переименовать','act_pl_rename')+sit('trash','Удалить плейлист','act_pl_delete',true):'');
   if(popover)s.classList.add('track-popover','playlist-popover');paintIcons(s);s.classList.add('on');veil.classList.add('on');
   if(popover){veil.classList.add('popover');var a=anchor.getBoundingClientRect(),r=s.getBoundingClientRect(),pad=12,left=Math.min(innerWidth-r.width-pad,Math.max(pad,a.right-r.width)),top=a.bottom+8;if(top+r.height>innerHeight-pad)top=Math.max(pad,a.top-r.height-8);s.style.left=left+'px';s.style.top=top+'px';s.style.right='auto';s.style.bottom='auto';s.style.transform='none';}
 }
@@ -6688,7 +6750,7 @@ function artistMobHp(){return svg('users');}
 function artistMobNames(t){var l=(t&&t.artistList)||[];var n=l.map(function(x){return x&&x.name;}).filter(Boolean);return n.length?n.join(', '):String((t&&t.artist)||'');}
 function artistMobCount(n){n=Number(n)||0;return n?n.toLocaleString('ru-RU').replace(/\s/g,'.'):'';}
 function artistMobTrack(t,i){return '<div class="artist-mob-track" data-mi="'+i+'">'
- +(t.cover?'<img src="'+esc(t.cover)+'" alt="">':'<span class="artist-mob-track-ph"></span>')
+ +coverImage(t.cover,trackCoverFallback)
  +'<span class="artist-mob-track-copy"><b><span class="track-title-copy">'+esc(t.title||'')+'</span>'+explicitMarkup(t)+replacementMark(t)+'</b><small>'+esc(artistMobNames(t))+'</small></span>'
  +'<button onclick="event.stopPropagation();openSheet(_artistMobTracks['+i+'],this)">'+svg('more')+'</button></div>';}
 const ARTIST_MOB_TRACK_ROWS=3,ARTIST_MOB_TRACK_PAGES=4;
@@ -6704,7 +6766,7 @@ function artistMobDate(raw){if(!raw)return '';var m=String(raw).slice(0,10).matc
 function artistMobAlbumMeta(al){var date=albumReleaseLabel(al).replace(/\s*г\.\s*$/i,'');var kind=albumKindLabel(al).toLowerCase();return [date,kind].filter(Boolean).join(' · ');}
 function artistMobRelease(al){if(!al)return '';if(al.upcoming&&window.ymmPresaves)return window.ymmPresaves.card(al);
  return '<section class="artist-mob-release"><h2>'+artistReleaseHeading(al)+'</h2><button onclick="openAlbum(\''+q1(String(al.id))+'\')">'
-  +(al.cover?'<img src="'+esc(al.cover)+'" alt="">':'<span class="artist-mob-release-ph">'+svg('album')+'</span>')
+  +coverImage(al.cover,albumCoverFallback)
   +'<span><b>'+esc(al.title||'')+explicitMarkup(al)+'</b><small>'+esc(artistMobAlbumMeta(al))+'</small></span><i>'+svg('arrowRight')+'</i></button></section>';}
 function artistMobPlaylistCards(a,id){var cover=a.cover||'';return '<section class="artist-mob-playlists"><h2>Плейлисты</h2><div class="artist-mob-playgrid">'
  +'<button onclick="playArtist(\''+q1(id)+'\')">'+(cover?'<img src="'+esc(cover)+'">':'')+'<b>Лучшее: '+esc(a.name||'')+'</b><small>'+svg('heart')+' Популярное</small></button>'
@@ -6818,7 +6880,7 @@ function fmobArtistHtml(a,desc,concerts){var id=String(a.id||'');var liked=fmobA
   return h;}
 function fmobTrackRowHtml(t){var art=fmobArtistNames(t);
   return '<div class="fmob-tr" role="button" tabindex="0" aria-label="Воспроизвести '+esc(t.title||'')+'" data-id="'+esc(String(t.id))+'">'
-    +(t.cover?'<img class="fmob-tr-c" src="'+esc(t.cover)+'" alt="">':'<div class="fmob-tr-c fmob-tr-ph"></div>')
+    +coverImage(t.cover,trackCoverFallback,'class="fmob-tr-c" alt="" loading="lazy"')
     +'<div class="fmob-tr-body"><div class="fmob-tr-t">'+esc(t.title||'')+(t.explicit?'<span class="ic explicit-ic" data-i="explicit"></span>':'')+replacementMark(t)+'</div>'
     +'<div class="fmob-tr-a">'+esc(art)+'</div></div>'
     +'<button class="fmob-tr-more" aria-label="Ещё: '+esc(t.title||'')+'" onclick="fmobSimMore(event,\''+q1(String(t.id))+'\')">'+svg('more')+'</button></div>';}
@@ -6844,7 +6906,7 @@ async function fmobFillPlaylists(){var box=$('fmobPl');if(!box)return;
     if(!items.length){var s=$('fmobPlSec');if(s)s.style.display='none';return;}
     box.innerHTML=items.map(function(p){var n=Number(p.trackCount)||0;
       return '<div class="fmob-pl">'
-        +(p.cover?'<img class="fmob-pl-c" src="'+esc(plCoverUrl(p.cover))+'" alt="">':'<div class="fmob-pl-c fmob-pl-ph">'+svg('playlist')+'</div>')
+        +coverImage(plCoverUrl(p.cover),albumCoverFallback,'class="fmob-pl-c" alt="" loading="lazy"')
         +'<div class="fmob-pl-body"><div class="fmob-pl-t">'+esc(p.title||'Плейлист')+'</div>'
         +'<div class="fmob-pl-n">'+n+' '+fmobPlural(n,'трек','трека','треков')+'</div></div>'
         +'<button class="fmob-pl-add" aria-label="Добавить в плейлист '+esc(p.title||'Плейлист')+'" onclick="fmobAddTo(\''+q1(String(p.kind))+'\',this)">'+svg('plus')+'</button></div>';}).join('');

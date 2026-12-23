@@ -1,0 +1,7 @@
+<resources>
+    <!-- Android 12+ otherwise shows the launcher note before the WebView reveal. -->
+    <style name="AppTheme" parent="@style/AppThemeBase">
+        <item name="android:windowSplashScreenBackground">#0C0C12</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ymm_startup_mark</item>
+    </style>
+</resources>
