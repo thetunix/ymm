@@ -1,0 +1,32 @@
+import {chromium} from 'playwright-core';
+import assert from 'node:assert/strict';
+const browser=await chromium.launch({channel:'chrome',args:['--mute-audio']});
+try {
+ const p=await browser.newPage({viewport:{width:1366,height:850},reducedMotion:'reduce'});
+ p.setDefaultTimeout(18000);
+ const errors=[];
+ p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});
+ await p.goto('http://127.0.0.1:8080/#player',{waitUntil:'domcontentloaded'});
+ await p.waitForSelector('#rows .row');
+ await p.waitForFunction(()=>document.querySelector('#audio').duration>30);
+ await p.waitForFunction(()=>document.querySelector('#sleeve').naturalWidth>0);
+ console.log('Library tracks',await p.locator('#rows .row').count());
+ await p.locator('#play').click();
+ await p.waitForFunction(()=>document.querySelector('#audio').currentTime>0);
+ await p.locator('#progress').evaluate(b=>{b.value=650;b.dispatchEvent(new Event('input'))});
+ await p.waitForFunction(()=>document.querySelector('#audio').currentTime>31&&!document.querySelector('#audio').paused);
+ console.log('Seek',await p.locator('#time').innerText(),'of',await p.locator('#duration').innerText());
+ await p.locator('#play').click();
+ await p.locator('#player').screenshot({path:'check-desktop.jpg'});
+ await p.locator('#openQueue').click();
+ assert.ok(await p.locator('#queueList .row').count()>0);
+ await p.locator('#closeQueue').click();
+ await p.locator('#lyricsToggle').click();
+ assert.equal(await p.locator('#words').isVisible(),false);
+ await p.locator('#lyricsToggle').click();
+ await p.setViewportSize({width:390,height:844});
+ await p.locator('#player').screenshot({path:'check-mobile.jpg'});
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=390));
+ assert.deepEqual(errors,[]);
+ console.log('Player checks passed');
+}finally{await browser.close()}
