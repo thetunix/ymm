@@ -37,14 +37,14 @@ async function matchNativeShape(pg){
   ctx.clearRect(0,0,1024,1024);ctx.drawImage(mark,187,192,640,640);
   const markPixels=ctx.getImageData(0,0,1024,1024).data;ctx.clearRect(0,0,1024,1024);ctx.drawImage(cover,0,0,1024,1024);
   const placeholder=ctx.getImageData(0,0,1024,1024).data;
-  let bars=0,bad=0,badCover=0,notGray=0,color=false,black=false;
+  let bars=0,bad=0,badCover=0,notGray=0,color=false,gray=false;
   for(let i=0;i<ref.length;i+=4){const a=ref[i]>128,b=markPixels[i+3]>127;if(a)bars++;if(a!==b)bad++;
-   if(a!==(placeholder[i]<80))badCover++;
+   if(a!==(placeholder[i]>111))badCover++;
    if(placeholder[i]!==placeholder[i+1]||placeholder[i+1]!==placeholder[i+2]||placeholder[i+3]!==255)notGray++;
-   if(a&&placeholder[i]===0)black=true;
+   if(a&&placeholder[i]===150)gray=true;
    if(b&&markPixels[i]===255&&markPixels[i+1]===209&&markPixels[i+2]===20)color=true;}
-  return {bars,bad,color,badCover,notGray,black,paper:placeholder[0]};
- });assert.ok(source.bars>185000&&source.bad/source.bars<.01&&source.color&&source.badCover/source.bars<.01&&source.notGray===0&&source.paper===160&&source.black,JSON.stringify(source));return source;
+  return {bars,bad,color,badCover,notGray,gray,paper:placeholder[0]};
+ });assert.ok(source.bars>185000&&source.bad/source.bars<.01&&source.color&&source.badCover/source.bars<.01&&source.notGray===0&&source.paper===72&&source.gray,JSON.stringify(source));return source;
 }
 async function splash(browser,shader){
  const {ctx,pg}=await setup(browser,shader?'desktop':'iphone');try{
