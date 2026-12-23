@@ -58,11 +58,51 @@
     // Only the large-cover layout has a separate track heading and artist credit.
     const credit=visual==='cover'?d.createElement('div'):null;
     if(credit){credit.className='dws-artist-credit';credit.hidden=true;$s('.dws-visual').append(cover,credit);label.hidden=true;}
-    let palette='rgb(92,112,148)';const reset=$s('.dws-reset');reset.onclick=()=>select(defaultWaveChoice(),true);
-    function tint(h,s=.53,l=.52){
-      palette='rgb('+homeVibeHsl2rgb(h,s,l).map(n=>Math.round(n*255)).join(',')+')';
+    const neutral=[103,103,103],pigments=new Map();let palette='';
+    const reset=$s('.dws-reset');reset.onclick=()=>select(defaultWaveChoice(),true);
+    function tint(rgb,source){
+      const value='rgb('+rgb.join(',')+')';
+      scene.dataset.pigmentSource=source;
+      if(value===palette)return;
+      palette=value;
+      const light=rgb.map(n=>{const f=n/255;return f<=.04045?f/12.92:((f+.055)/1.055)**2.4;});
+      scene.dataset.brightPigment=String(.2126*light[0]+.7152*light[1]+.0722*light[2]>=.35);
       scene.style.setProperty('--dws-pigment',palette);
       if(homeShaderGL&&scene.contains(homeShaderCanvas))homeShaderGL.setColor(palette);
+    }
+    function coverPigment(rgb){
+      // Use the player's natural artwork sample. Preserve hue/exposure; only lift
+      // pure blacks and cap whites so the one existing halo remains visible.
+      const tone=homeVibeColorHsl('rgb('+rgb.join(',')+')'),hi=Math.max(...rgb),delta=hi-Math.min(...rgb);
+      const muted=delta<14||delta<.18*hi;
+      return homeVibeHsl2rgb(muted?0:tone.h,muted?0:tone.s/100,Math.max(.19,Math.min(.70,tone.l/100))).map(x=>Math.round(x*255));
+    }
+    function paintPalette(t,ticket,src){
+      const adaptive=!!getSetting('waveCoverColor');
+      if(!adaptive||!t){
+        const hex=/^#([0-9a-f]{6})$/i.exec(choice.color||'');
+        tint(hex?hex[1].match(/../g).map(n=>parseInt(n,16)):neutral,hex?'station':'neutral');return;
+      }
+      // Never use the station accent, artist avatar, placeholder, or old track
+      // as a substitute for missing/failed artwork of a real track.
+      const placeholder=/(?:^|\/)(?:track|album)-fallback\.png(?:[?#]|$)/i;
+      const candidates=[...new Set([src,t.cover].filter(c=>c&&typeof c==='string'&&!placeholder.test(c)).map(plCoverUrl))];
+      const saved=candidates.map(c=>pigments.get(c)).find(Boolean);
+      if(saved){tint(saved,'artwork');return;}
+      tint(neutral,'neutral');
+      const tid=String(t.id),valid=()=>isActive()&&ticket===artTicket&&String(track()?.id)===tid&&fullCover(track())===src&&!!getSetting('waveCoverColor');
+      function sample(i){
+        const url=candidates[i];if(!url||!valid())return;
+        artColor(url,(_col,ok,rgb)=>{
+          if(!valid())return;
+          if(!ok||!rgb){sample(i+1);return;}
+          const tone=coverPigment(rgb);
+          // Keep the cache bounded and do not retain large embedded cover URLs.
+          if(url.length<=2048){if(pigments.size>=32)pigments.delete(pigments.keys().next().value);pigments.set(url,tone);}
+          tint(tone,'artwork');
+        });
+      }
+      sample(0);
     }
     const mute=b('dws-button dws-volume','Выключить звук','vol'),dislike=b('dws-button dws-dislike','Не нравится','dislike'),like=b('dws-button dws-like','Нравится','heart'),menu=b('dws-button dws-menu','Меню трека','more'),prevBtn=b('dws-key dws-prev','Предыдущий трек','previous'),play=b('dws-play','Слушать','play'),nextBtn=b('dws-key dws-next','Следующий трек','next');
     const gainPop=d.createElement('div'),vol=d.createElement('input');gainPop.className='dws-gain-pop';vol.type='range';vol.min='0';vol.max='100';vol.step='1';vol.setAttribute('aria-label','Громкость');vol.setAttribute('aria-orientation','vertical');gainPop.append(vol);gain.append(mute,gainPop);line.insertBefore(dislike,time);line.append(like,menu);transport.append(prevBtn,play,nextBtn);mark.innerHTML=svgIcon('explicit');
@@ -137,20 +177,13 @@
       const current=cur_track(),id=++artTicket,artist=String(t?.artist||t?.artistList?.map(a=>a.name).filter(Boolean).join(', ')||(t?.artists||[]).join(', ')||'');const showArtist=!!current&&!!artist;
       const title=(credit?t?.title:showArtist&&artist)||choice.name||'Моя волна';hero.textContent=title;hero.parentElement.dataset.long=String(title.length>18);
       if(credit){hero.title=title;credit.innerHTML=t?(artistLinks(t)||esc(artist)):'';credit.title=credit.textContent;credit.hidden=!credit.textContent;}
-      const src=t&&fullCover(t),safe=src?plCoverUrl(src):'';cover.hidden=!t;
-      if(t)setImage(coverIm,src||'/img/track-fallback.png',()=>{coverIm.onerror=null;coverIm.src='/img/track-fallback.png';});else coverIm.removeAttribute('src');
+      const src=t&&fullCover(t);cover.hidden=!t;
+      if(t){
+        const missing=()=>{if(id===artTicket){coverIm.onerror=null;coverIm.src='/img/track-fallback.png';}};
+        setImage(coverIm,src||'/img/track-fallback.png',()=>{if(id===artTicket&&t.cover&&t.cover!==src)setImage(coverIm,t.cover,missing);else missing();});
+      }else coverIm.removeAttribute('src');
       time.title=t?[artist,t.title].filter(Boolean).join(' — '):'';label.textContent=t?.title||(loading?'Подбираем музыку…':'Моя волна');mark.hidden=!t?.explicit||!getSetting('showExplicit');mark.innerHTML=svgIcon(getSetting('explicitStyle')===1?'explicit':'explicitE');
-      // Use the real station hue when it exists; otherwise derive a single palette
-      // from the cover. Near-monochrome art cannot tint the stage mustard just
-      // because of a few compression pixels. Nothing assumes an artist or colour.
-      const hash=Array.from(artist||choice.name||'Волна').reduce((n,c)=>(n*31+c.codePointAt(0))>>>0,7);
-      const stationTone=/^#[0-9a-f]{6}$/i.test(choice.color||'')?homeVibeColorHsl(choice.color):null;
-      const hasTone=stationTone&&stationTone.s>=16,baseHue=hasTone?stationTone.h:hash%360;
-      if(hasTone)tint(baseHue,Math.max(.4,Math.min(.83,stationTone.s/100)),.55);else tint(baseHue,.45,.48);
-      if(!hasTone&&safe&&getSetting('waveCoverColor'))artColor(safe,(col,ok,rgb)=>{
-        if(!ok||!isActive()||id!==artTicket)return;const hsl=homeVibeColorHsl(rgb?'rgb('+rgb.join(',')+')':col);
-        if(hsl.s<14||hsl.l<10||hsl.l>91)return;tint(hsl.h,Math.min(.82,hsl.s/100),.43+Math.min(1,hsl.l/100)*.12);
-      });
+      paintPalette(t,id,src);
       attemptArt(t,id,showArtist);
     }
     function symbol(btn,s,label){if(btn.dataset.icon!==s){btn.dataset.icon=s;btn.innerHTML=svgIcon(s);}btn.setAttribute('aria-label',label);btn.title=label;}
@@ -160,7 +193,7 @@
       const gain=Math.round((audio.muted?0:Math.sqrt(audio.volume))*100);if(gain!==lastGain){lastGain=gain;vol.value=String(gain);symbol(mute,gain?'vol':'mute',gain?'Выключить звук':'Включить звук');}
     }
     function refresh(){
-      if(!isActive())return;const t=track(),current=cur_track(),same=!!(t&&current&&String(t.id)===String(current.id)),playing=same&&!audio.paused&&!audio.ended,key=[t?.id,t?.title,t?.artist,credit&&t?.artistList?.map(a=>a.id+':'+a.name).join(','),credit&&t?.artists?.join(','),t&&fullCover(t),t?.cutoutCover,t?.artistList?.[0]?.cutoutCover,!!t?.explicit,!!current,choice.id,loading&&!t].join('|');
+      if(!isActive())return;const t=track(),current=cur_track(),same=!!(t&&current&&String(t.id)===String(current.id)),playing=same&&!audio.paused&&!audio.ended,key=[t?.id,t?.title,t?.artist,credit&&t?.artistList?.map(a=>a.id+':'+a.name).join(','),credit&&t?.artists?.join(','),t&&fullCover(t),t?.cutoutCover,t?.artistList?.[0]?.cutoutCover,!!t?.explicit,!!current,choice.id,choice.color,t?.cover,!!getSetting('waveCoverColor'),loading&&!t].join('|');
       if(key!==currentKey){currentKey=key;paintCover(t);}stationName.textContent=choice.id==='user:onyourwave'&&current?.album?current.album:(choice.name||'Моя волна');reset.hidden=choice.id==='user:onyourwave';symbol(play,playing?'pause':'play',playing?'Пауза':'Слушать');scene.dataset.playing=String(playing);const on=!!t&&_likes.has(String(t.id));like.setAttribute('aria-pressed',String(on));like.setAttribute('aria-label',on?'Убрать из «Мне нравится»':'Нравится');like.title=like.getAttribute('aria-label');like.disabled=!t||likedTrackInFlight;dislike.disabled=menu.disabled=!t;prevBtn.disabled=nextBtn.disabled=!current||loading;cover.disabled=!current&&!preview?.items?.length;
       const message=error||(!t&&loading?'Подбираем музыку…':'');if(status.textContent!==message)status.textContent=message;retry.hidden=!error;progress();
     }
@@ -176,7 +209,7 @@
     const observer=new ResizeObserver(measure);observer.observe(list);
     active={refresh,progress,dispose(){live=false;pending++;artTicket++;if(scene.querySelector('#homeShader')===homeShaderCanvas)stopHomeShader();shutdown.abort();size.disconnect();observer.disconnect();cancelAnimationFrame(anim);d.documentElement.classList.remove('ymm-desktop-wave');portraits.clear();}};
     function syncShader(){if(!isActive())return;const moving=!!getSetting('waveMotion')&&!reduced.matches&&!d.hidden;scene.dataset.still=String(!moving);if(reduced.matches||!getSetting('waveMotion')||d.hidden){stopHomeShader();scene.classList.remove('dws-live-shader');return;}const canvas=scene.querySelector('#homeShader');startHomeShader().then(()=>{if(!isActive()||canvas!==homeShaderCanvas||!homeShaderGL)return;homeShaderGL.setPlaying(!!cur_track()&&!audio.paused);homeShaderGL.setColor(palette);scene.classList.add('dws-live-shader');});}
-    reduced.addEventListener('change',syncShader,o);d.addEventListener('visibilitychange',syncShader,o);
+    reduced.addEventListener('change',syncShader,o);d.addEventListener('visibilitychange',syncShader,o);w.addEventListener('ymm-settings-changed',refresh,o);
     drawWheel();refresh();stations();select(choice,false);syncShader();return true;
   }
   desktop.addEventListener('change',()=>{if(typeof me!=='undefined'&&me?.uid&&enabled(me.uid)&&d.getElementById('main')?.classList.contains('home-mode'))showHome();});

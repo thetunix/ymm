@@ -1680,11 +1680,15 @@ function initHomeShader(canvas,source){
     const pos=gl.getAttribLocation(program,'position');gl.useProgram(program);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
     const loc={screen:gl.getUniformLocation(program,'vScreenSize'),time:gl.getUniformLocation(program,'vTime'),scale:gl.getUniformLocation(program,'vScale'),background:gl.getUniformLocation(program,'vColorBackground'),color:gl.getUniformLocation(program,'vColor[0]'),rotation:gl.getUniformLocation(program,'vRotation[0]'),audio:gl.getUniformLocation(program,'vAudio[0]'),react:gl.getUniformLocation(program,'vReact[0]'),point:gl.getUniformLocation(program,'vInteractionPoint'),interaction:gl.getUniformLocation(program,'vInteraction')};
     const U=new HomeVibeUniforms();let playing=true,simT=0,last=performance.now(),dead=false,coverHsl=homeVibeColorHsl('#d9452b'),baseEnergy=.6,reactionStrength=.7,quality=1,motion=true,coverMode=true;
+    // The opt-in desktop stage owns the same pigment for CSS and this canvas.
+    // Pausing changes motion/energy, not the artwork of the displayed track.
+    const stagePalette=!!window.ymmDesktopWave?.ownsPalette(canvas);let firstStageColor=stagePalette;
     function V(h,s,l){return {h:h,s:Math.min(1,Math.max(0,s/100)),l:Math.min(1,Math.max(0,l/100))};}
     function applyColors(){
       const c=coverHsl;
-      canvas.parentElement?.classList.toggle('bright-wave',coverMode&&playing&&c.l>=68);
-      const cc=(coverMode&&playing)?{top:V(c.h,c.s+15,c.l+10),middle:V(c.h,c.s+15,c.l+5),bottom:V(c.h,c.s,c.l)}:{top:V(50,100,50),middle:V(330,100,50),bottom:V(300,100,50)};U.color.updateCustom(cc);}
+      const hasPigment=stagePalette||(coverMode&&playing),boost=stagePalette&&c.s===0?0:15;
+      canvas.parentElement?.classList.toggle('bright-wave',hasPigment&&c.l>=68);
+      const cc=hasPigment?{top:V(c.h,c.s+boost,c.l+10),middle:V(c.h,c.s+boost,c.l+5),bottom:V(c.h,c.s,c.l)}:{top:V(50,100,50),middle:V(330,100,50),bottom:V(300,100,50)};U.color.updateCustom(cc);}
     function setPlaying(value){playing=!!value;U.energy.update(motion?(playing?baseEnergy:.2):0);U.audioRatio.update(playing&&motion?1:0);if(!U.audioFrequencies)U.audioFrequencies={low:0,middle:0,high:0};applyColors();}
     const rotation=new Float32Array(U.rotation);
     const audioLevels=new Float32Array(3),reaction=new Float32Array(3);
@@ -1708,7 +1712,17 @@ function initHomeShader(canvas,source){
       gl.uniform1fv(loc.react,reaction);
       gl.uniform2f(loc.point,0,0);gl.uniform1f(loc.interaction,0);gl.drawArrays(gl.TRIANGLES,0,6);}
     function react(){var power=reactionStrength;U.reactTop.update(power);setTimeout(function(){if(!dead)U.reactMiddle.update(power);},100);setTimeout(function(){if(!dead)U.reactBottom.update(power);},150);setTimeout(function(){if(!dead)U.reactTop.update(0);},850);setTimeout(function(){if(!dead)U.reactMiddle.update(0);},950);setTimeout(function(){if(!dead)U.reactBottom.update(0);},1050);}
-    function setColor(value){coverHsl=homeVibeColorHsl(value);applyColors();}
+    function setColor(value){
+      coverHsl=homeVibeColorHsl(value);applyColors();
+      if(firstStageColor){
+        // A newly mounted desktop canvas must not flash the classic pink/yellow
+        // seed before its first draw. Further track changes keep the normal tween.
+        for(const name of ['topStart','topEnd','middleStart','middleEnd','bottomStart','bottomEnd']){
+          const layer=U.color[name];for(const component of [layer.r,layer.g,layer.b])component.c=component.t;
+        }
+        firstStageColor=false;
+      }
+    }
     function configure(options){options=options||{};if(Number.isFinite(options.scale))U.desktopScale=options.scale;if(Number.isFinite(options.energy))baseEnergy=options.energy;if(Number.isFinite(options.reaction))reactionStrength=options.reaction;quality=options.lite?.62:1;motion=options.motion!==false;coverMode=options.cover!==false;setPlaying(playing);}
     function destroy(){dead=true;try{gl.deleteBuffer(buffer);gl.deleteShader(vs);gl.deleteShader(fs);gl.deleteProgram(program);}catch(e){}}
     setPlaying(true);return {draw,setPlaying,setColor,react,configure,destroy};
