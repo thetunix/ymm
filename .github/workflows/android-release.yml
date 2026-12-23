@@ -63,10 +63,6 @@ jobs:
         with:
           gradle-version: '8.11.1'
           cache-read-only: false
-      - uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: ymm-android-debug-signing-v1
       - name: Enable emulator acceleration
         run: if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
       - name: Package shared UI and validate native bridge
@@ -88,6 +84,15 @@ jobs:
             fi
             exit 1
           fi
+      - name: Prepare owner-signed update if the v0.9.27 identity is available
+        id: android_signing
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          KEYSTORE_B64: ${{ secrets.YMM_ANDROID_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.YMM_ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.YMM_ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.YMM_ANDROID_KEY_PASSWORD }}
+        run: bash scripts/prepare-android-update.sh
       - name: Test native background queue on Android
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -95,14 +100,11 @@ jobs:
           arch: x86_64
           disable-animations: true
           working-directory: android
-          script: gradle --no-daemon :app:connectedDebugAndroidTest
-      - name: Name and verify APK
-        run: |
-          version=$(node -p "require('./package.json').version")
-          mkdir -p out/release
-          cp android/app/build/outputs/apk/debug/app-debug.apk "out/release/YMM-Music-v${version}-Android.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "out/release/YMM-Music-v${version}-Android.apk"
+          script: |
+            gradle --no-daemon :app:connectedDebugAndroidTest
+            if [ "${{ steps.android_signing.outputs.eligible }}" = "true" ]; then bash ../scripts/smoke-android-upgrade.sh; fi
       - uses: actions/upload-artifact@v4
+        if: steps.android_signing.outputs.eligible == 'true'
         with:
           name: release-android
           path: out/release/*.apk

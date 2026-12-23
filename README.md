@@ -4,7 +4,7 @@
 
 Неофициальный клиент Яндекс Музыки для Windows, Android, iOS и Web.
 
-[![Version](https://img.shields.io/badge/version-0.9.27-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
+[![Version](https://img.shields.io/badge/version-0.9.28-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
 
 **[Сайт YMM](https://thetunix.github.io/ymm/) · [Скачать приложение](https://github.com/thetunix/ymm/releases) · [Сообщить об ошибке](https://github.com/thetunix/ymm/issues) · [Состояние сборок](https://github.com/thetunix/ymm/actions)**
 
@@ -83,7 +83,13 @@ YMM — альтернативный клиент Яндекс Музыки с �
 | iOS arm64 | IPA | Подписать своим сертификатом через Feather, ESign или аналогичный инструмент |
 | Web | Node.js | Запустить сервер из исходного кода |
 
-Android-сборка CI подписывается debug-ключом и предназначена для ручной установки. При несовпадении подписи с установленной версией Android может потребовать её удалить; предварительно сохраните необходимые данные. IPA распространяется без подписи.
+Android-приложение с локальными треками нельзя удалять ради обновления: данные могут пропасть. Начиная с 0.9.28 APK для обновления публикуется только при совпадении сертификата с 0.9.27 и после проверки установки поверх неё. Если APK нет в релизе или Android сообщает о несовместимости, оставьте установленную версию. IPA распространяется без подписи.
+
+## Что нового в 0.9.28
+
+- **Настольная «Моя волна»** включается в **Настройки → Внешний вид → Моя волна**. Слева колесо рекомендаций, справа воспроизведение. Пока открыт этот экран, нижний мини-плеер скрыт; при переходе в другой раздел он возвращается. По умолчанию остаётся прежняя главная.
+- В новой Волне можно оставить прозрачный портрет, убрать фото или поставить крупную обложку. В режиме обложки над ней показано название трека, под ней — крупные серые имена исполнителей со ссылками на их страницы.
+- **Мобильная Волна:** специальное фото исполнителя больше не подменяется квадратной аватаркой. Уменьшено количество пересчётов при прокрутке колеса; пометка explicit использует SVG и выводится только для соответствующих треков.
 
 ## Что нового в 0.9.27
 
@@ -329,11 +335,11 @@ npm start
 
 GitHub Actions проверяет код и собирает Windows, Android и iOS. Публикация выполняется из `main` по условиям release workflow.
 
-Файлы релиза 0.9.27:
+Файлы релиза 0.9.28:
 
-- `YMM-Music-v0.9.27-Rust-Windows-x64-Setup.exe`
-- `YMM-Music-v0.9.27-Android.apk`
-- `YMM-Music-v0.9.27-iOS-arm64-unsigned.ipa`
+- `YMM-Music-v0.9.28-Rust-Windows-x64-Setup.exe`
+- `YMM-Music-v0.9.28-Android.apk` — только после проверки обновления поверх опубликованной 0.9.27; если APK нет среди файлов релиза, оставьте установленную версию.
+- `YMM-Music-v0.9.28-iOS-arm64-unsigned.ipa`
 - `YMM_Track_Uploader_V3_2.zip` — отдельный инструмент для библиотеки
 - `SHA256SUMS.txt`
 
