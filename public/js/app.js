@@ -3131,9 +3131,9 @@ function shuffleArray(items){
   return out;
 }
 function trackIndex(list,track){
-  if(!track)return -1;var id=String(track.id);
-  for(var i=0;i<(list||[]).length;i++)if(list[i]===track||String(list[i]&&list[i].id)===id)return i;
-  return -1;
+  if(!track||!list)return -1;
+  const exact=list.indexOf(track);if(exact>=0)return exact;
+  const id=String(track.id);return list.findIndex(t=>t&&String(t.id)===id);
 }
 function removeTrackOnce(items,track){var at=trackIndex(items,track);if(at>=0)items.splice(at,1);}
 function shuffledFromCurrent(items,current,history){
@@ -3469,18 +3469,57 @@ function renderQueuePanel(){
 }
 function openQueue(){const s=$('sheet'),v=$('veil');s.removeAttribute('style');s.classList.remove('shortcuts-mode','track-popover');v.classList.remove('popover');s.classList.add('queue-mode','on');v.classList.add('on');const b=$('bqueue');if(b)b.classList.add('on');renderQueuePanel();}
 function openShortcuts(){const s=$('sheet'),b=$('bqueue'),v=$('veil');if(b)b.classList.remove('on');s.removeAttribute('style');s.classList.remove('queue-mode','track-popover');v.classList.remove('popover');s.classList.add('shortcuts-mode','on');v.classList.add('on');s.innerHTML='<div class="qsheet-head"><div><span>УПРАВЛЕНИЕ</span><h2>Горячие клавиши</h2><p>Работают на любой странице</p></div><button onclick="closeSheet()" title="Закрыть"><span class="ic" data-i="close"></span></button></div><div class="shortcut-list"><div><span class="shortcut-keys"><kbd>Пробел</kbd></span><span>Пауза или воспроизведение</span></div><div><span class="shortcut-keys"><kbd>←</kbd><kbd>→</kbd></span><span>Перемотка на 5 секунд</span></div><div><span class="shortcut-keys"><kbd>Ctrl</kbd><kbd>←</kbd><kbd>→</kbd></span><span>Предыдущий или следующий трек</span></div><div><span class="shortcut-keys"><kbd>M</kbd></span><span>Выключить звук</span></div><div><span class="shortcut-keys"><kbd>L</kbd></span><span>Добавить или убрать лайк</span></div><div><span class="shortcut-keys"><kbd>F</kbd></span><span>Полноэкранный плеер</span></div><div><span class="shortcut-keys"><kbd>Q</kbd></span><span>Открыть очередь</span></div><div><span class="shortcut-keys"><kbd>?</kbd></span><span>Эта подсказка</span></div></div>';paintIcons(s);}
-function queueChanged(message){saveLast();preloadNext();if($('sheet').classList.contains('queue-mode'))renderQueuePanel();if(message)toast(message);}
+function queueChanged(message){
+  // After a manual edit this is a custom queue. Still page forward, but don't
+  // let a (possibly pending) full-catalog shuffle overwrite the user's edits.
+  queueLoadToken++;queueAllLoader=null;queueAllPromise=null;
+  if(!shuffle)queueNatural=queue.slice();
+  saveLast();preloadNext();if($('sheet').classList.contains('queue-mode'))renderQueuePanel();
+  if(message)toast(message);
+}
 function queuePlay(index){closeSheet();if(index!==qi)playAt(index);}
-function queueMove(from,to){if(from<=qi||to<=qi||from<0||from>=queue.length||to<0||to>=queue.length||from===to)return;const item=queue.splice(from,1)[0];queue.splice(to,0,item);queueChanged();}
-function queueRemove(index){if(index<=qi||index>=queue.length)return;queue.splice(index,1);queueChanged('Убрано из очереди');}
-function queueClearNext(){if(qi<0)return;queue=queue.slice(0,qi+1);waveMode=false;queueArtistId='';queuePager=null;queuePagePending=null;queueChanged('Очередь очищена');}
+function queueMove(from,to){
+  if(!Number.isInteger(from)||!Number.isInteger(to)||from<=qi||to<=qi||
+     from<0||from>=queue.length||to<0||to>=queue.length||from===to)return;
+  const target=queue[to],item=queue.splice(from,1)[0];queue.splice(to,0,item);
+  if(shuffle){
+    removeTrackOnce(queueNatural,item);
+    const at=trackIndex(queueNatural,target);
+    queueNatural.splice(at<0?queueNatural.length:at+(from<to?1:0),0,item);
+  }
+  queueChanged();
+}
+function queueRemove(index){
+  if(!Number.isInteger(index)||index<=qi||index<0||index>=queue.length)return;
+  const removed=queue.splice(index,1)[0];
+  if(shuffle)removeTrackOnce(queueNatural,removed);
+  queueChanged('Убрано из очереди');
+}
+function queueClearNext(){
+  if(qi<0)return;
+  queue=queue.slice(0,qi+1);queueNatural=queue.slice();waveMode=false;queueArtistId='';
+  queuePager=null;queuePagePending=null;queueChanged('Очередь очищена');
+}
 function queueDragStart(e,index){queueDragIndex=index;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(index));e.currentTarget.classList.add('dragging');}
 function queueDragOver(e){e.preventDefault();e.dataTransfer.dropEffect='move';e.currentTarget.classList.add('dragover');}
 function queueDragLeave(e){e.currentTarget.classList.remove('dragover');}
 function queueDrop(e,index){e.preventDefault();const from=queueDragIndex>=0?queueDragIndex:parseInt(e.dataTransfer.getData('text/plain'),10);queueDragIndex=-1;queueMove(from,index);}
 function queueDragEnd(){queueDragIndex=-1;document.querySelectorAll('.qitem.dragging,.qitem.dragover').forEach(el=>el.classList.remove('dragging','dragover'));}
-function enqueueNext(t){if(!t)return;if(qi<0||!queue.length){queue=[t];queuePlaylistId="";waveMode=false;playAt(0);return;}queue.splice(qi+1,0,t);queueChanged('Будет играть следующим');}
-function enqueueEnd(t){if(!t)return;if(qi<0||!queue.length){queue=[t];queuePlaylistId="";waveMode=false;playAt(0);return;}queue.push(t);queueChanged('Добавлено в очередь');}
+function enqueueNext(t){
+  if(!t)return;
+  if(qi<0||!queue.length){playQueue([t],0);return;}
+  if(shuffle){
+    const at=trackIndex(queueNatural,cur_track());
+    queueNatural.splice(at<0?queueNatural.length:at+1,0,t);
+  }
+  queue.splice(qi+1,0,t);queueChanged('Будет играть следующим');
+}
+function enqueueEnd(t){
+  if(!t)return;
+  if(qi<0||!queue.length){playQueue([t],0);return;}
+  if(shuffle)queueNatural.push(t);
+  queue.push(t);queueChanged('Добавлено в очередь');
+}
 const artistAvatarCache=new Map();let artistAvatarReq=0;
 function directArtistAvatar(t){return t.artistCover||(t.artistList&&t.artistList[0]&&t.artistList[0].cover)||'';}
 async function updateFullArtistAvatar(t){
