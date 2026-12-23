@@ -63,18 +63,25 @@ async function run(browser){
       if(mode==='portrait') {await pg.locator('.dws-play').click();await pg.locator('.has-portrait .dws-portrait').waitFor();await pg.evaluate(()=>audio.pause());}
       await pg.addStyleTag({content:'body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:var(--test-wall,#383548)}'});
       // A deterministic shader/palette contract. The colour extractor has its
-      // own tests; vary only the backdrop and exact bright-pigment hint here.
+      // own tests; vary only the backdrop and exact bright/white pigment hints here.
       for(const [w,h] of [[989,741],[1440,900],[2560,1440]]){
         await pg.setViewportSize({width:w,height:h});
         for(const theme of ['dark','light']){
           await pg.emulateMedia({colorScheme:theme});
-          for(const material of ['acrylic','mica'])for(const full of [false,true])for(const bright of [false,true]){
-            await pg.evaluate(({theme,material,full,bright})=>{
+          for(const material of ['acrylic','mica'])for(const full of [false,true])for(const pigment of [
+            {name:'yellow',rgb:'235,217,45',bright:true,white:false},
+            {name:'white',rgb:'178,178,178',bright:true,white:true},
+            {name:'neutral-gray',rgb:'140,140,140',bright:false,white:false},
+            {name:'violet',rgb:'89,45,158',bright:false,white:false},
+            {name:'red',rgb:'168,36,47',bright:false,white:false},
+            {name:'blue',rgb:'31,65,194',bright:false,white:false}
+          ]){
+            await pg.evaluate(({theme,material,full,pigment})=>{
               const html=document.documentElement,s=document.querySelector('.desktop-wave-stage');
               html.classList.toggle('ymm-acrylic-mode',material==='acrylic');html.classList.toggle('ymm-mica-mode',material==='mica');html.classList.toggle('ymm-full-translucent',full);
               html.style.setProperty('--test-wall',theme==='light'?'#d7cdb5':'#515162');
-              s.dataset.brightPigment=String(bright);s.style.setProperty('--dws-pigment',bright?'rgb(235,217,45)':'rgb(89,45,158)');
-            },{theme,material,full,bright});
+              s.dataset.brightPigment=String(pigment.bright);s.dataset.whitePigment=String(pigment.white);s.style.setProperty('--dws-pigment','rgb('+pigment.rgb+')');
+            },{theme,material,full,pigment});
             const labelsNow=mode==='cover'?labels:[labels[0]];
             const info=await pg.evaluate(({labelsNow,metadata})=>{
               const bounds=sel=>{const b=document.querySelector(sel).getBoundingClientRect();return [b.x,b.y,b.right,b.bottom];};
@@ -84,13 +91,13 @@ async function run(browser){
               return {clear,ink:labelsNow.map(sel=>getComputedStyle(document.querySelector(sel)).color),menu:bounds('.dws-menu'),scene:bounds('.desktop-wave-stage')};
             },{labelsNow,metadata});
             assert.ok(info.clear,'all label boxes, links and pseudo-elements must be unpainted');
-            assert.deepEqual(info.ink,(bright?['rgb(29, 28, 34)','rgb(50, 48, 57)']:['rgb(255, 255, 255)','rgb(208, 206, 214)']).slice(0,labelsNow.length));
+            assert.deepEqual(info.ink,(pigment.white?['rgb(29, 28, 34)','rgb(50, 48, 57)']:['rgb(255, 255, 255)','rgb(208, 206, 214)']).slice(0,labelsNow.length));
             assert.ok(info.menu[0]>=info.scene[0]&&info.menu[2]<=info.scene[2]+1&&info.menu[3]<=info.scene[3]+1,'ellipsis cut off: '+JSON.stringify(info));
-            if(mode==='cover'&&full&&((w===989&&theme==='dark'&&material==='acrylic')||(w===1440&&theme==='light'&&material==='mica')||(w===2560&&theme==='dark'&&material==='mica'))){
+            if(mode==='cover'&&full&&((w===989&&theme==='dark'&&material==='acrylic')||(w===1440&&theme==='light'&&material==='mica'&&['yellow','white'].includes(pigment.name))||(w===2560&&theme==='dark'&&material==='mica'&&['yellow','white'].includes(pigment.name)))){
               for(const sel of labelsNow){
-                const ratio=await inkPixels(pg,sel);minContrast=Math.min(minContrast,ratio);assert.ok(ratio>=3,sel+' ink contrast '+ratio.toFixed(2)+' : 1 for '+[material,theme,bright]);pixelSets++;
+                const ratio=await inkPixels(pg,sel);minContrast=Math.min(minContrast,ratio);assert.ok(ratio>=3,sel+' ink contrast '+ratio.toFixed(2)+' : 1 for '+[material,theme,pigment.name]);pixelSets++;
               }
-              if(captures&&w===1440)await pg.screenshot({path:path.join(captures,'wave-'+material+'-'+theme+'-'+(bright?'bright':'dark')+'.png')});
+              if(captures&&w===1440)await pg.screenshot({path:path.join(captures,'wave-'+material+'-'+theme+'-'+pigment.name+'.png')});
             }
             count++;
           }

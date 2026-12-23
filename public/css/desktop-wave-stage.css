@@ -53,13 +53,21 @@
   .dws-reset{width:1.55em;height:1.55em;display:grid;place-items:center;flex:none;color:#181821;background:var(--yellow);border-radius:50%;padding:.28em}
   .dws-reset svg{width:100%;height:100%}
   .dws-hero{position:absolute;top:11.2%;bottom:38.2%;inset-inline:0 4%;display:grid;grid-template-rows:auto minmax(0,1fr);justify-items:center;width:auto;z-index:1}
-  /* Keep the title clamp and artist ellipsis. A blurred shadow on either
-     clipped line is cut into a dark rectangle on bright acrylic. Paint only
-     the glyphs; adapt their ink, not the background behind them. */
-  .dws-hero{--dws-title-ink:#fff;--dws-credit-ink:#d0ced6}
-  html.ymm-electron:is(.ymm-acrylic-mode,.ymm-mica-mode) .desktop-wave-stage[data-bright-pigment=true] .dws-hero{
-    --dws-title-ink:#1d1c22;--dws-credit-ink:#323039
+  /* Keep the title clamp and artist ellipsis without any clipped shadows.
+     White title and light-gray byline stay white/gray for colourful artwork,
+     including bright yellow. A single smooth vignette belongs to the whole
+     scene (behind the art and controls), not to a rectangle around a label.
+     Only genuinely white / near-white neutral artwork may switch to dark ink. */
+  .desktop-wave-stage[data-bright-pigment=true]:not([data-white-pigment=true])::before{
+    content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+    background:radial-gradient(ellipse 42% 72% at 69% 35%,rgb(14 12 20 / .37) 0%,rgb(14 12 20 / .37) 45%,rgb(14 12 20 / .18) 68%,transparent 100%)
   }
+  .desktop-wave-stage[data-white-pigment=true]::before{
+    content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+    background:radial-gradient(ellipse 42% 72% at 69% 35%,rgb(255 255 255 / .22) 0%,rgb(255 255 255 / .22) 45%,rgb(255 255 255 / .1) 68%,transparent 100%)
+  }
+  .dws-hero{--dws-title-ink:#fff;--dws-credit-ink:#d0ced6}
+  .desktop-wave-stage[data-white-pigment=true] .dws-hero{--dws-title-ink:#1d1c22;--dws-credit-ink:#323039}
   .dws-stage-name{position:relative;z-index:2;max-width:97%;text-align:center;min-width:0;color:var(--dws-title-ink);text-shadow:none}
   .dws-stage-name strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:700 clamp(32px,min(6.48cqh,5.5cqw),86px)/1.02 var(--font-headline),var(--font-text),sans-serif;letter-spacing:-.043em;overflow-wrap:anywhere}
   .dws-stage-name[data-long=true] strong{font-size:clamp(24px,min(3.9cqh,3.8cqw),62px)}
