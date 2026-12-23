@@ -6,6 +6,8 @@ use tauri::{Manager, State, WebviewWindow, WebviewWindowBuilder, WebviewUrl, Run
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
+mod deep_links;
+
 #[cfg(windows)]
 mod release_update;
 
@@ -89,9 +91,20 @@ fn set_memory_target(window:&WebviewWindow,low:bool) -> Result<(),String>{
 }
 fn owned(url:&tauri::Url)->bool { url.scheme()=="http" && url.host_str()==Some("127.0.0.1") && url.port()==Some(18770) }
 #[tauri::command]
-async fn desktop(window:WebviewWindow, state:State<'_,Desktop>, action:String, payload:Option<Value>, update_progress:Option<tauri::ipc::JavaScriptChannelId>)->Result<Value,String>{
+async fn desktop(window:WebviewWindow, state:State<'_,Desktop>, action:String, payload:Option<Value>, update_progress:Option<tauri::ipc::JavaScriptChannelId>, deep_link_channel:Option<tauri::ipc::JavaScriptChannelId>)->Result<Value,String>{
     if !owned(&window.url().map_err(err)?) {return Err("Untrusted origin".into());}
     let payload=payload.unwrap_or(Value::Null);
+    if action=="ymm-deep-link-listen" || action=="ymm-deep-link-consumed" {
+        let links=window.state::<Mutex<deep_links::Links>>();
+        let mut links=links.lock().map_err(err)?;
+        if action=="ymm-deep-link-listen" {
+            let channel=deep_link_channel.ok_or("Missing deep-link channel")?.channel_on::<_,Value>(window.as_ref().clone());
+            links.listen(channel);
+        } else if let Some(key)=payload.as_str() {
+            links.consumed(key);
+        }
+        return Ok(Value::Null);
+    }
     if action=="ymm-ready" {
         startup("Frontend DOM ready; Rust IPC connected");
         let mode=state.values.lock().map_err(err)?["material"].as_u64().unwrap_or(1);
@@ -118,11 +131,15 @@ async fn desktop(window:WebviewWindow, state:State<'_,Desktop>, action:String, p
 
     // Folder dialog runs outside the event loop; changing the location is applied on the next launch.
     if action=="ymm-data-select" {
+        if std::env::var_os("YMM_DATA_DIR").is_some(){return Err("Папка данных задана переменной YMM_DATA_DIR. Измените её и перезапустите приложение.".into());}
         let start=state.data.clone();
         let choice=tauri::async_runtime::spawn_blocking(move||rfd::FileDialog::new().set_directory(start).pick_folder()).await.map_err(err)?;
         let Some(mut path)=choice else {return Ok(json!({"canceled":true}));};
         if !path.join("sessions.json").exists() && path.join("data/sessions.json").exists(){path=path.join("data");}
         fs::create_dir_all(&path).map_err(err)?;
+        if path.canonicalize().map_err(err)? == state.data.canonicalize().map_err(err)? {
+            let mut result=info(&state.data);result["restarting"]=json!(false);return Ok(result);
+        }
         {
             let mut p=state.values.lock().map_err(err)?;
             p["dataDir"]=json!(path);
@@ -143,16 +160,18 @@ async fn desktop(window:WebviewWindow, state:State<'_,Desktop>, action:String, p
         "ymm-window-control"=>{match payload.as_str().unwrap_or(""){"minimize"=>window.minimize().map_err(err)?,"maximize"=>{if window.is_maximized().map_err(err)?{window.unmaximize().map_err(err)?;}else{window.maximize().map_err(err)?;}},"close"=>{window.close().map_err(err)?;return Ok(Value::Null);},_=>return Err("Unknown window action".into())};sync(&window,&p)},
         "ymm-data-get"=>Ok(info(&state.data)),
         "ymm-data-reveal"=>{open::that(&state.data).map_err(err)?;Ok(info(&state.data))},
-        "ymm-deep-link-consumed"=>Ok(Value::Null),
         _=>Err("Unknown desktop action".into())
     }
 }
 fn run()->Result<(),Box<dyn std::error::Error>>{
     let app=tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app,_,_|{if let Some(w)=app.get_webview_window("main"){let _=w.unminimize();let _=w.show();let _=w.set_focus();}}))
+        .plugin(tauri_plugin_deep_link::init())
+        .manage(Mutex::new(deep_links::Links::default()))
         .invoke_handler(tauri::generate_handler![desktop])
         .setup(|app|{
             startup("Tauri setup entered");
+            deep_links::register(app)?;
             let root=dunce::simplified(&app.path().app_data_dir()?).to_path_buf();
             startup(format!("Data root: {}",root.display()));
             fs::create_dir_all(&root)?;

@@ -11,7 +11,8 @@ tauri = { version = "~2.12", features = [] }
 serde_json = "1"
 dunce = "1"
 open = "5"
-tauri-plugin-single-instance = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-deep-link = "2"
 rfd = "0.15"
 
 [target.'cfg(windows)'.dependencies]
