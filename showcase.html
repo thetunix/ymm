@@ -1,0 +1,67 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>Возможности YMM</title>
+<style>
+@font-face{font-family:Y;src:url(YSText-Medium.woff2)}
+@font-face{font-family:B;src:url(headline.woff2)}
+*{box-sizing:border-box}
+body{margin:0;color:white;font:24px Y}
+section{width:860px;height:754px;display:flex;align-items:center;justify-content:center;gap:26px}
+article{border:2px solid #ffffff25;border-radius:38px;overflow:hidden;background:linear-gradient(130deg,#302832,#121113 80%);padding:26px;box-shadow:0 24px 24px #0005}
+#compare article{width:375px;height:608px;background:linear-gradient(#753945,#28181e 72%);transform:translateY(-28px)}
+#compare article:first-child{filter:grayscale(1);transform:translateY(28px);background:linear-gradient(#424242,#171717)}
+header{display:flex;align-items:center;justify-content:space-between;font:29px B;letter-spacing:-.7px}
+header img{width:42px}
+#compare article>img{width:100%;height:265px;object-fit:cover;object-position:50% 40%;border-radius:16px;margin:20px 0 12px}
+small{font:22px Y;color:#ffffffa8;display:block;margin-top:3px}
+b{font:31px B;letter-spacing:-.7px}
+p{font:31px/1.1 B;letter-spacing:-.65px;margin:21px 0 0}
+em{font-style:normal;color:#ffdf36}
+.wave{height:42px;display:flex;align-items:center;gap:3px;margin-top:22px}
+.wave i{background:#fff4;width:5px;border-radius:10px;flex:auto}
+.wave i:nth-child(-n+21){background:#ffdf36}
+#lyrics article{width:710px;height:650px;padding:38px;background:linear-gradient(115deg,#231734d9,#140e1ceb),url(covers/119890654.webp) center/cover}
+.song{display:flex;align-items:center;gap:22px}
+.song img{width:100px;height:100px;border-radius:15px;object-fit:cover}
+.song svg{width:44px;fill:white;margin-left:auto}
+#lyrics .song img{width:138px;height:138px}
+#lyrics b{font-size:38px}
+#lyrics p{font-size:49px;line-height:1.04;margin-top:21px}
+.faint{opacity:.34}
+#lyrics .wave{margin:26px 0 32px}
+#list article{width:740px;padding:32px 38px;background:linear-gradient(130deg,#312828,#111112 70%)}
+#list header{font-size:38px;margin-bottom:20px}
+#list .song{height:111px}
+#list .song img{width:89px;height:89px}
+time{margin-left:auto;color:#ffffff8c;font-size:23px}
+#list .song span{color:#aaa;font-size:24px;letter-spacing:3px}
+</style>
+<section id="compare"></section>
+<section id="lyrics"><article><div class="song"><img src="covers/119890654.webp"><div><b>грустная история</b><small>madk1d</small></div><svg viewBox="0 0 32 32"><path d="M7 5h6v22H7zm12 0h6v22h-6z"/></svg></div><div class="wave"></div><div id="lines"></div></article></section>
+<section id="list"><article><header>В библиотеке YMM<img src="mark.svg"></header></article></section>
+<script>
+const source='https://raw.githubusercontent.com/thetunix/FkCensorDataYMM/main/';
+const tracks=['u234428085768458','u1794145089092471','u1797716893008818867','u178945547523016','u1789457697182874'];
+async function build(){
+ const [db,first,second]=await Promise.all([fetch(source+'custom_tracks.json').then(r=>r.json()),...['130011719','119890654'].map(id=>fetch(source+'lyrics/'+id+'.lrc').then(r=>r.text()).then(s=>s.trim().split(/\r?\n/).map(x=>x.replace(/^\[.*?\]\s*/,''))))]);
+ for(const muted of [true,false]){
+ const a=document.createElement('article');
+ a.innerHTML='<header>'+(muted?'С цензурой':'Без цензуры')+'<img src="mark.svg"></header><img src="covers/130011719.webp"><b>рехаб</b><small>madk1d</small><div class="wave"></div><p></p>';
+ const p=a.querySelector('p'),word=document.createElement('em');
+ const words=first[0].split(' ');word.textContent=muted?'*****':words[3].replace(',','');
+ p.append(words.slice(0,3).join(' ')+' ',word,', '+words.slice(4).join(' '));
+ document.querySelector('#compare').append(a);
+ }
+ for(let i=0;i<3;i++){const p=document.createElement('p');p.textContent=second[i];if(i!==1)p.className='faint';document.querySelector('#lines').append(p)}
+ for(const id of tracks){
+ const a=db.uploads[id],row=document.createElement('div'),sec=Math.round(a.durationMs/1000);
+ row.className='song';row.innerHTML='<img><div><b></b><small></small></div><time></time><span>•••</span>';
+ row.querySelector('img').src=db.covers[id]?source+'covers/'+id+db.covers[id]:a.albumId?source+'covers/albums/'+a.albumId+db.albums[a.albumId].cover:'covers/'+id+'.webp';
+ row.querySelector('b').textContent=db.renames[id]||a.title;
+ row.querySelector('small').textContent=a.artistName;
+ row.querySelector('time').textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+ document.querySelector('#list article').append(row);
+ }
+ for(const wave of document.querySelectorAll('.wave'))for(let i=0;i<48;i++){const bar=document.createElement('i');bar.style.height=7+32*Math.abs(Math.sin(i*31.4+i*.41)*Math.cos(i*3.4))+'px';wave.append(bar)}
+ await Promise.all([...document.images].map(img=>img.decode()));await document.fonts.ready;
+}
+window.ready=build();
+</script></html>
