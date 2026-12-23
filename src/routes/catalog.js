@@ -2,7 +2,7 @@
 // Каталог (требует авторизации): поиск, библиотека, плейлисты, волна, артисты, альбомы, тексты.
 const ya = require("../yandex");
 const { reportCatalogPlayback, playbackReportMetadata } = require("../yandex/playback-history");
-const { send, readBody } = require("../http");
+const { send, readJsonObject } = require("../http");
 const { applyOverrides } = require("../overrides");
 const { uploadedTrack } = require("../uploads");
 const { db, save } = require("../store");
@@ -87,8 +87,7 @@ function mergeUnique(first, second) {
 }
 
 async function jsonBody(req, limit = 64 * 1024) {
-  try { return JSON.parse(String(await readBody(req, limit) || "{}")); }
-  catch (_) { return {}; }
+  return readJsonObject(req, limit);
 }
 
 async function handle(ctx) {
@@ -444,10 +443,8 @@ async function handle(ctx) {
       return true;
     }
     if (method === "POST" || method === "PUT") {
-      const raw = await readBody(req, 512 * 1024);
-      let body;
-      try { body = JSON.parse(raw.toString("utf8")); } catch (_) {}
-      if (!body || typeof body.text !== "string") {
+      const body = await readJsonObject(req, 512 * 1024);
+      if (typeof body.text !== "string") {
         send(res, 400, { ok: false, error: "Нужно текстовое поле text" });
         return true;
       }

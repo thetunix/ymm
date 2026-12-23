@@ -50,7 +50,12 @@
   window.ymmDirectStream=async (id,processed)=>{const r=await window.ymmDirect.streamInfo(String(id),processed);if(!r.ok)throw Error(r.error||'Яндекс не выдал аудиоссылку');return r.url;};
   window.ymmDirectApi=async function(path,opts={}){
     const u=new URL(path,location.href),p=u.pathname,q=u.searchParams,method=opts.method||'GET';
-    const body=()=>typeof opts.body==='string'?JSON.parse(opts.body||'{}'):{};
+    const body=()=>{
+      let value;
+      try{value=typeof opts.body==='string'?JSON.parse(opts.body||'{}'):{};}catch(_){}
+      if(!value||typeof value!=='object'||Array.isArray(value)){const e=Error('Нужен JSON-объект');e.status=400;throw e;}
+      return value;
+    };
     try{
       if(p==='/api/logout'){accountCache=null;await window.ymmDirect.clearToken();return response(200,{ok:true});}
       if(p==='/api/vibe-shader'){const r=await shellFetch('/js/vibe-shader.json');return response(r.status,await r.json());}
@@ -109,7 +114,10 @@
       if(p==='/api/likes')return result({ids:[...new Set([...(await catalog.likedTrackIds(token,uid)),...Object.keys(readMap(userKey(uid,'likes')))])]});
       if(p.startsWith('/api/like/')){
         const tid=decodeURIComponent(p.slice('/api/like/'.length)),on=method!=='DELETE';
-        if(/^\d+$/.test(tid)){if(on)await catalog.likeTracks(token,uid,[tid]);else await catalog.unlikeTracks(token,uid,[tid]);}
+        if(/^\d+$/.test(tid)){
+          const ok=on?await catalog.likeTracks(token,uid,[tid]):await catalog.unlikeTracks(token,uid,[tid]);
+          if(!ok)return response(502,{ok:false,error:'Яндекс не подтвердил отметку трека'});
+        }
         else{const key=userKey(uid,'likes'),bag=readMap(key);if(on)bag[tid]=Object.assign({id:tid},body());else delete bag[tid];storeMap(key,bag);}
         return result({liked:on});
       }
@@ -192,7 +200,13 @@
       if(p==='/api/lyrics/custom'){
         const key=userKey(uid,'lyrics'),bag=readMap(key);
         if(method==='GET')return result(id?{text:bag[id]||null}:{items:bag});
-        if(method==='DELETE'||!body().text)delete bag[id];else bag[id]=String(body().text).slice(0,60000);storeMap(key,bag);return result({saved:true,deleted:method==='DELETE'});
+        if(!id)return response(400,{ok:false,error:'no id'});
+        if(!['POST','PUT','DELETE'].includes(method))return response(405,{ok:false,error:'method'});
+        const text=method==='DELETE'?'':body().text;
+        if(typeof text!=='string')return response(400,{ok:false,error:'Нужно текстовое поле text'});
+        const deleted=!text.trim();
+        if(deleted)delete bag[id];else bag[id]=text.slice(0,60000);
+        storeMap(key,bag);return result({saved:!deleted,deleted});
       }
       return response(501,{ok:false,error:'Маршрут недоступен в IPA: '+p});
     }catch(error){

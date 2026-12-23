@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const cfg = require("../config");
 const ya = require("../yandex");
-const { send, readBody } = require("../http");
+const { send, readBody, readJsonObject } = require("../http");
 const { db, save } = require("../store");
 const { applyOverrides } = require("../overrides");
 const { isAdmin } = require("../admin");
@@ -64,8 +64,7 @@ async function handle(ctx) {
   const mLike = p.match(/^\/api\/like\/(.+)$/);
   if (mLike && req.method === "POST") {
     const id = decodeURIComponent(mLike[1]);
-    let snap = {};
-    try { snap = JSON.parse((await readBody(req)).toString() || "{}"); } catch (_) {}
+    const snap = await readJsonObject(req);
     const isYandexTrack = /^\d+$/.test(id) && !db.uploads[id];
     if (isYandexTrack) {
       if (!await ya.likeTracks(s.token, s.uid, [id])) {
@@ -169,10 +168,9 @@ async function handle(ctx) {
     const rep = db.replacements[id];
     if (!rep) { send(res, 404, { ok: false, error: "replacement not found" }); return true; }
     if (db.uploads[id]) { send(res, 400, { ok: false, error: "uploaded tracks cannot disable their source" }); return true; }
-    let body = {};
-    try { body = JSON.parse((await readBody(req)).toString() || "{}"); }
-    catch (_) { send(res, 400, { ok: false, error: "invalid json" }); return true; }
-    rep.enabled = body.enabled !== false;
+    const body = await readJsonObject(req);
+    if (typeof body.enabled !== "boolean") { send(res, 400, { ok: false, error: "Нужно поле enabled" }); return true; }
+    rep.enabled = body.enabled;
     save.replacements();
     log("replace", rep.enabled ? "ENABLED" : "DISABLED", id, "by", s.login);
     send(res, 200, { ok: true, id, enabled: rep.enabled });
@@ -191,8 +189,8 @@ async function handle(ctx) {
   if (mRen && req.method === "POST") {
     if (!isAdmin(s)) { send(res, 403, { ok: false, error: "Общие треки может изменять только владелец сервера" }); return true; }
     const id = decodeURIComponent(mRen[1]);
-    const body = JSON.parse((await readBody(req)).toString() || "{}");
-    const title = (body.title || "").trim();
+    const body = await readJsonObject(req);
+    const title = typeof body.title === "string" ? body.title.trim() : "";
     if (!title) { send(res, 400, { ok: false, error: "Empty" }); return true; }
     db.renames[id] = title; save.renames();
     log("rename SET", id, "->", title);

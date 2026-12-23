@@ -43,6 +43,15 @@ function readBody(req, limit) {
     req.on("error", reject);
   });
 }
+async function readJsonObject(req, limit) {
+  const raw = await readBody(req, limit);
+  let value;
+  try { value = JSON.parse(raw.toString("utf8") || "{}"); } catch (_) {}
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    const error = new Error("Нужен JSON-объект"); error.httpStatus = 400; throw error;
+  }
+  return value;
+}
 function imgType(ext) { return ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : ext === ".gif" ? "image/gif" : "image/jpeg"; }
 
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2" };
@@ -51,9 +60,9 @@ function serveStatic(res, rel) {
   fs.readFile(file, (e, buf) => { if (e) return send(res, 404, "Not found"); send(res, 200, buf, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream" }); });
 }
 function err(res, e) {
-  const up = e && e.status; const code = (e && e.httpStatus === 413) ? 413 : (up ? (up === 401 ? 401 : 502) : 500);
+  const up = e && e.status; const code = (e && [400, 413].includes(e.httpStatus)) ? e.httpStatus : (up ? (up === 401 ? 401 : 502) : 500);
   log("ERR", "code=" + code, "upstream=" + up, (e && e.message), "body=" + String((e && e.body) || "").slice(0, 400));
-  send(res, code, { ok: false, error: (e && e.message) || "error", upstream: up || null });
+  send(res, code, { ok: false, error: (e && e.message) || "error", upstream: up || null }, code === 413 ? { Connection: "close" } : undefined);
 }
 
-module.exports = { cookies, sessionOf, send, readBody, imgType, serveStatic, err, MIME };
+module.exports = { cookies, sessionOf, send, readBody, readJsonObject, imgType, serveStatic, err, MIME };

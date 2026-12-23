@@ -166,3 +166,18 @@ test('playlist sheet offers removal only for an owned, ordinary, versioned playl
   await ctx.act_remove_playlist_track();
   assert.deepEqual(Object.fromEntries(request.searchParams), { owner:'1',kind:'9',index:'6',track:'42',revision:'8' });
 });
+
+test('invalid request bodies do not silently create likes or change a replacement', async () => {
+  const key = 'u101';
+  const route = '/api/like/' + key;
+  for (const [body, status] of [['not JSON',400], ['[]',400], ['{"text":"'+'a'.repeat(1_000_100)+'"}',413]]) {
+    assert.equal((await call(route, 'POST', body)).status, status);
+    assert.equal(db.likes[key], undefined);
+  }
+  db.replacements['101']={enabled:false};
+  assert.equal((await call('/api/replace/101', 'PATCH', '{}')).status, 400);
+  assert.equal(db.replacements['101'].enabled, false);
+  assert.equal((await call('/api/replace/101', 'PATCH', '{"enabled":true}')).status, 200);
+  assert.equal(db.replacements['101'].enabled, true);
+  assert.equal((await call('/api/login', 'POST', 'null')).status, 400);
+});

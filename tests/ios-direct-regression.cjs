@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const calls=[];let serverCalls=0;
+const calls=[],storage=new Map();let serverCalls=0;
 const w={fetch:async()=>{serverCalls++;throw Error('unexpected server API request');},ymmDirect:{
 getToken:async()=>({token:'fixture-token'}),
 streamInfo:async id=>({ok:true,url:'https://audio.example/'+id}),
@@ -16,7 +16,7 @@ else if(new URL(url).pathname==='/plays')result='ok';
 return {ok:true,status:200,body:JSON.stringify({result})};}
 }};
 vm.runInNewContext(fs.readFileSync('public/js/ios-direct-api.js','utf8'),{
-window:w,URL,URLSearchParams,location:{href:'https://shell.example/app.html',origin:'https://shell.example'},localStorage:{getItem:()=>null},fetch:w.fetch});
+window:w,URL,URLSearchParams,location:{href:'https://shell.example/app.html',origin:'https://shell.example'},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},fetch:w.fetch});
 (async()=>{
 const coldLyrics=await(await w.ymmDirectApi('/api/lyrics?id=2&source=yandex')).json();
 assert.equal(coldLyrics.lyrics.isSynced,true);
@@ -81,6 +81,11 @@ assert.equal((await w.ymmDirectApi('/api/lyrics?id=2&source=lrclib')).status,409
 assert(!calls.some(c=>c.url.includes('lrclib')||c.url.includes('lrcmux')));
 assert.equal((await w.fetch('/api/not-implemented')).status,501);
 assert.equal(serverCalls,0);
+const custom='/api/lyrics/custom?id=2';
+await w.ymmDirectApi(custom,{method:'PUT',body:JSON.stringify({text:'saved'})});
+for(const payload of ['{}','null','{'])assert.equal((await w.ymmDirectApi(custom,{method:'PUT',body:payload})).status,400);
+assert.equal((await(await w.ymmDirectApi(custom)).json()).text,'saved');
+assert.equal((await w.ymmDirectApi('/api/like/6',{method:'POST',body:'{}'})).status,502);
 const originalRequest=w.ymmDirect.request;
 w.ymmDirect.request=async(url,o)=>url.includes('/feedback')?{ok:false,status:401,body:'{}'}:originalRequest(url,o);
 const feedback=await w.ymmDirectApi('/api/wave/feedback?station=user:onyourwave&type=trackFinished&track=1&seconds=20',{method:'POST'});
