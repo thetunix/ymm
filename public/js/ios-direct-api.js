@@ -13,6 +13,13 @@ function cover(uri, size) {
   return "https://" + value.replace(/^\/+/, "");
 }
 
+// Only the dedicated My Wave asset is a cutout. An artist's profile photo,
+// album art and backgroundImageUrl are different editorial fields.
+function waveCutout(value) {
+  const url = value && typeof value.uri === 'string' && cover(value.uri, 'orig');
+  return url && /^https:\/\/avatars\.(?:mds\.)?yandex\.(?:net|ru)\//i.test(url) ? url : null;
+}
+
 function normTrack(t) {
   if (!t) return null;
   const id = String(t.id || t.trackId || "");
@@ -33,8 +40,9 @@ function normTrack(t) {
     artists,
     artist: artists.join(", "),
     artistId: t.artists && t.artists[0] ? String(t.artists[0].id) : null,
-    artistList: (t.artists || []).filter(a => a && a.name).map(a => ({ id: a.id == null ? null : String(a.id), name: a.name, cover: a.cover && a.cover.uri ? cover(a.cover.uri, "400x400") : null })),
+    artistList: (t.artists || []).filter(a => a && a.name).map(a => ({ id: a.id == null ? null : String(a.id), name: a.name, cover: a.cover && a.cover.uri ? cover(a.cover.uri, "400x400") : null, cutoutCover: waveCutout(a.cutoutCover) })),
     artistCover,
+    cutoutCover: waveCutout(t.cutoutCover),
     album: album.title || "",
     albumId: album.id != null ? String(album.id) : null,
     albumArtists,
@@ -748,7 +756,7 @@ async function artistInfo(token, id) {
   if (!r) return null;
   const a = r.artist || {};
   return {
-    artist: { id: String(a.id), name: a.name, cover: cover(a.cover && a.cover.uri, "1000x1000"), photos: artistPhotos(r, a), listeners: (r.stats && r.stats.lastMonthListeners) || 0, likes: Number(a.likesCount || a.likes || (r.stats && r.stats.likesCount) || 0) },
+    artist: { id: String(a.id), name: a.name, cover: cover(a.cover && a.cover.uri, "1000x1000"), cutoutCover: waveCutout(a.cutoutCover), photos: artistPhotos(r, a), listeners: (r.stats && r.stats.lastMonthListeners) || 0, likes: Number(a.likesCount || a.likes || (r.stats && r.stats.likesCount) || 0) },
     description: (a.description && (a.description.text || a.description.shortDescription)) || "",
     upcomingAlbum: await artistAnnouncement(token,r),
     concerts: (r.concerts || []).length,

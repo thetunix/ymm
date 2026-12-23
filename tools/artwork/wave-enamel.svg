@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-3 -3 187 198" width="374" height="396" color="currentColor"><defs>
+      <path id="ws-dome" d="M-1 110C2 66 27 34 66 14C89 2 113-3 134 3C158 10 174 31 178 56C184 92 174 132 151 172C133 198 61 203 21 181C0 164-6 136-1 110Z"/>
+      <linearGradient id="ws-edge-focus" x1="25%" x2="74%"><stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient>
+      <filter id="ws-soft-edge" x="-8%" y="-8%" width="120%" height="120%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="2.9"/></filter>
+      <linearGradient id="ws-crisp-top" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="31" y2="94"><stop stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+      <mask id="ws-crisp-top-mask" maskUnits="userSpaceOnUse" x="-4" y="-4" width="190" height="202"><rect x="-4" y="-4" width="190" height="202" fill="url(#ws-crisp-top)"/></mask>
+      <mask id="ws-silhouette" maskUnits="userSpaceOnUse" x="-4" y="-4" width="190" height="202"><use xlink:href="#ws-dome" fill="#fff" filter="url(#ws-soft-edge)"/><use xlink:href="#ws-dome" fill="url(#ws-edge-focus)" mask="url(#ws-crisp-top-mask)"/></mask>
+      <linearGradient id="ws-pigment" gradientUnits="userSpaceOnUse" x1="159" y1="1" x2="66" y2="174">
+        <stop stop-color="#fff"/><stop offset=".18" stop-color="#dfdfdf"/><stop offset=".38" stop-color="#929292"/><stop offset=".59" stop-color="#505050"/><stop offset=".79" stop-color="#1b1b1b"/><stop offset="1" stop-color="#000"/>
+      </linearGradient>
+      <mask id="ws-vitreous-light" maskUnits="userSpaceOnUse" x="-4" y="-4" width="190" height="202"><rect x="-4" y="-4" width="190" height="202" fill="url(#ws-pigment)"/></mask>
+      <linearGradient id="ws-fresnel" gradientUnits="userSpaceOnUse" x1="106" y1="0" x2="181" y2="81">
+        <stop stop-color="#fff" stop-opacity="0"/><stop offset=".19" stop-color="#fff" stop-opacity=".45"/><stop offset=".39" stop-color="#fff" stop-opacity=".95"/><stop offset=".71" stop-color="#fff" stop-opacity=".25"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="ws-body-fade" gradientUnits="userSpaceOnUse" x2="0" y1="97" y2="192"><stop stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+      <mask id="ws-base-mask" maskUnits="userSpaceOnUse" x="-4" y="-4" width="190" height="202"><rect x="-4" y="-4" width="190" height="202" fill="url(#ws-body-fade)"/></mask>
+      <symbol id="ws-material" viewBox="-3 -3 187 198" preserveAspectRatio="none">
+        <g mask="url(#ws-silhouette)">
+          <rect x="-4" y="-4" width="190" height="200" fill="#010103" mask="url(#ws-base-mask)"/>
+          <rect x="-4" y="-4" width="190" height="200" fill="currentColor" mask="url(#ws-vitreous-light)"/>
+          <path d="M92 4C106-.9 122-.4 134 3C158 10 174 31 178 56C180 69 180 80 178.5 94" fill="none" stroke="url(#ws-fresnel)" stroke-width="2.7" filter="url(#ws-soft-edge)"/>
+        </g>
+        <path d="M92 4C106-.9 122-.4 134 3C158 10 174 31 178 56C180 69 180 80 178.5 94" fill="none" stroke="url(#ws-fresnel)" stroke-width="1.35"/>
+      </symbol></defs><use xlink:href="#ws-material" x="-3" y="-3" width="187" height="198"/></svg>

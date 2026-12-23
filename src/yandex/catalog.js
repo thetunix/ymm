@@ -2,7 +2,7 @@
 // Каталог: аккаунт, поиск, треки, плейлисты, артисты, альбомы, Моя волна, поток.
 const crypto = require("crypto");
 const { api, SIGN_KEY } = require("./client");
-const { cover, normTrack, normAlbum, normUpcomingAlbum } = require("./normalize");
+const { cover, waveCutout, normTrack, normAlbum, normUpcomingAlbum } = require("./normalize");
 
 // Several views are mounted in quick succession on startup. Coalesce the
 // identical lightweight account requests so they do not compete with the
@@ -688,7 +688,7 @@ async function artistInfo(token, id) {
   if (!r) return null;
   const a = r.artist || {};
   return {
-    artist: { id: String(a.id), name: a.name, cover: cover(a.cover && a.cover.uri, "1000x1000"), photos: artistPhotos(r, a), listeners: (r.stats && r.stats.lastMonthListeners) || 0, likes: Number(a.likesCount || a.likes || (r.stats && r.stats.likesCount) || 0) },
+    artist: { id: String(a.id), name: a.name, cover: cover(a.cover && a.cover.uri, "1000x1000"), cutoutCover: waveCutout(a.cutoutCover), photos: artistPhotos(r, a), listeners: (r.stats && r.stats.lastMonthListeners) || 0, likes: Number(a.likesCount || a.likes || (r.stats && r.stats.likesCount) || 0) },
     description: (a.description && (a.description.text || a.description.shortDescription)) || "",
     upcomingAlbum: await artistAnnouncement(token,r),
     concerts: (r.concerts || []).length,

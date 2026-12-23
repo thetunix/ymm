@@ -1599,11 +1599,24 @@ function bindMobileHomeSettings(c){
 }
 function stopMobileHomeScene(){if(mobileHomeScene){mobileHomeScene.destroy();mobileHomeScene=null;}}
 function startMobileHomeScene(c){
+  // Portraits and station avatars are distinct. Share only the artist metadata
+  // request, never its ordinary avatar as a fallback for the stage portrait.
+  const stageArtists=new Map();
+  function stageArtist(id){
+    const key=String(id);if(!/^\d+$/.test(key))return Promise.resolve(null);
+    if(!stageArtists.has(key)){
+      if(stageArtists.size>=64)stageArtists.delete(stageArtists.keys().next().value);
+      const job=jget('/api/artist?id='+encodeURIComponent(key)).then(d=>d?.info?.artist||null).catch(()=>{if(stageArtists.get(key)===job)stageArtists.delete(key);return null;});stageArtists.set(key,job);
+    }
+    return stageArtists.get(key);
+  }
   mobileHomeScene=window.ymmMobileHomeStage.mount(c,{
     current:cur_track,playing:()=>!audio.paused&&!audio.ended,liked:t=>_likes.has(String(t.id)),like:likeTrack,
     toggle:togglePlay,skip:forward=>forward?next(false,true):prev(),openPlayer:()=>openFull(false),
     settings:()=>go('settings'),search:openSearch,openArtist,artistId:currentArtistId,avatar:directArtistAvatar,
-    artistPhoto:async id=>{if(artistAvatarCache.has(id))return artistAvatarCache.get(id);const d=await jget('/api/artist?id='+encodeURIComponent(id));return d?.info?.artist?.cover||'';},
+    artistPhoto:async id=>artistAvatarCache.get(id)||(await stageArtist(id))?.cover||'',
+    artistCutout:async id=>(await stageArtist(id))?.cutoutCover||'',
+    explicitWarning:()=>getSetting('explicitStyle')===1,
     cover:fullCover,image:plCoverUrl,icon:svg,
     color:(url,cb)=>artColor(plCoverUrl(url),(col,ok,rgb)=>{if(ok){const measured=rgb||(col.match(/\d+/g)||[]).map(Number);if(measured.length===3)cb(measured);}}),
     top:setMobilePageTop,stationIcon:(st,i)=>'/img/wave-stations/station-'+waveLocalIcon(st,i)+'.png',stationColor:(st,i)=>wavePickerColor(st.color,i),

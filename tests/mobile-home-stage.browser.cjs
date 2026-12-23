@@ -13,14 +13,16 @@ const pictures={
 };
 const names={solo:'КВАРЦ',collab:'Север, Тихий Океан'};
 const make=(id,name,artistId,letter,portrait=false)=>({id:String(id),title:portrait?'Берег':'Орбита',artist:name,
-  artists:name.split(', '),artistId:String(artistId),artistList:name.split(', ').map((n,i)=>({id:String(artistId+i),name:n,cover:portrait?'/img/test-stage-face':''})),
-  cover:'/img/test-stage-'+letter,artistCover:portrait?'/img/test-stage-face':'',durationMs:170000,albumId:'9'});
+  artists:name.split(', '),artistId:String(artistId),artistList:name.split(', ').map((n,i)=>({id:String(artistId+i),name:n,cover:'/img/test-stage-b'})),
+  cover:'/img/test-stage-'+letter,artistCover:'/img/test-stage-b',cutoutCover:portrait?'/img/test-stage-face':'',explicit:portrait,durationMs:170000,albumId:'9'});
 const stations=[{id:'mood:night',type:'mood',name:'Ночной пульс',color:'#974f85'},{id:'genre:neo',type:'genre',name:'Электроника',color:''},{id:'artist:91',type:'artist',name:'Север',image:'/img/test-stage-face',color:'#485978'},{id:'artist:92',type:'artist',name:'MORGENSHTERN',color:'#473749'},{id:'activity:drive',type:'activity',name:'В дороге',color:'#527d3d'}];
-async function setup(browser, profile, options={}){
+async function setup(browser, profile, options={}, motionPermission='granted'){
   const small=profile!=='desktop',device=small?(pw.devices[profile==='iphone'?'iPhone 15':'Pixel 7']||{}):{},ctx=await browser.newContext({...device,...options,viewport:small?{width:profile==='iphone'?393:412,height:profile==='iphone'?852:915}:{width:1400,height:900},hasTouch:small,isMobile:small,deviceScaleFactor:options.deviceScaleFactor??1,reducedMotion:'reduce'}),pg=await ctx.newPage();
   const obj={ctx,pg,likes:new Set(),waves:0,stationIds:[],offline:false,empty:false,account:12,errors:[]};
   pg.setDefaultTimeout(18000);
-  await pg.addInitScript(()=>{if(!window.DeviceMotionEvent)window.DeviceMotionEvent=class extends Event{};});
+  // The test page emits synthetic sensor events; it must not depend on a
+  // real OS prompt or grant a system permission to the runner.
+  await pg.addInitScript(permission=>{window.DeviceMotionEvent=class extends Event{static requestPermission(){return Promise.resolve(permission);}};},motionPermission);
   pg.on('pageerror',e=>obj.errors.push(String(e)));
   await pg.route('**/*',async r=>{
     const u=new URL(r.request().url()),p=u.pathname;
@@ -65,6 +67,10 @@ async function mobile(browser,profile){
     await pg.goto('https://ymm.test/');await pg.locator('.home-quicks').waitFor();assert.equal(await pg.locator('.wave-stage').count(),0);
     await setOpt(pg,true,true);await pg.locator('.ws-title:has-text("КВАРЦ")').waitFor();await pg.locator('.wave-stage.is-portrait').waitFor();await pg.locator('.ws-station[data-id="mood:night"]').waitFor();
     assert.equal(await pg.evaluate(()=>Boolean(cur_track())),false,'no autoplay on entry');
+    const badge=pg.getByRole('img',{name:'Ненормативная лексика'});assert.equal(await badge.count(),1);
+    assert.equal(await badge.locator('svg path').count(),2);assert.equal(await badge.textContent(),'','no synthetic text glyph');
+    assert.match(await pg.locator('.ws-portrait').getAttribute('src'),/test-stage-face/);
+    assert.equal(await pg.locator('.ws-portrait').evaluate(e=>getComputedStyle(e).maskImage),'none','keep real transparent outline');
     assert.equal(await pg.locator('#bar').isVisible(),false);assert.equal(await pg.locator('#nav').isVisible(),true);assert.equal(await pg.locator('.ws-play').getAttribute('aria-label'),'Слушать');
     assert.equal(await pg.locator('.wave-stage-back').evaluate(e=>getComputedStyle(e,'::before').animationName),'none');
     await pg.evaluate(()=>document.fonts.ready);
@@ -73,7 +79,7 @@ async function mobile(browser,profile){
     }
 
     const painted=pg.locator('[data-id="mood:night"]');assert.equal(await painted.getAttribute('data-palette'),'station');
-    assert.equal(await painted.locator('.ws-station-coat use').getAttribute('href'),'#ws-material');
+    assert.match(await painted.locator('.ws-station-coat').evaluate(e=>getComputedStyle(e,'::after').backgroundImage),/wave-enamel-light\.png/);
     assert.equal(await painted.locator('.ws-station-coat').evaluate(e=>getComputedStyle(e).color),'rgb(227, 35, 179)');
     await pg.waitForFunction(()=>document.querySelector('[data-id="genre:neo"]')?.dataset.palette==='artwork');
     // Snap the actual card into the viewport; at the side of a circular rail
@@ -98,6 +104,7 @@ async function mobile(browser,profile){
     await pg.locator('.ws-like').click();await pg.waitForFunction(()=>document.querySelector('.ws-like').getAttribute('aria-pressed')==='true');assert.equal(h.likes.size,1);
     await pg.locator('.ws-play').click();await pg.waitForFunction(()=>!!cur_track());const first=await pg.evaluate(()=>cur_track().id);
     await swipe(pg,'.ws-hall',-95,1);await pg.waitForFunction(id=>cur_track()?.id!==id,first);assert.equal(await pg.locator('.wave-stage').getAttribute('class').then(x=>x.includes('is-portrait')),false);
+    assert.equal(await badge.count(),0,'clean track has no explicit badge');assert.equal(await pg.locator('.ws-portrait').getAttribute('src'),null,'no ordinary avatar even when available');
     await swipe(pg,'.ws-hall',0,-110);await pg.locator('#full.on').waitFor();await pg.evaluate(()=>closeFull());await pg.locator('#full.on').waitFor({state:'hidden'});
     const wheel=pg.locator('.ws-rail');const left=await wheel.evaluate(x=>x.scrollLeft);await wheel.evaluate(x=>x.scrollLeft+=172);assert.ok(Math.abs((await wheel.evaluate(x=>x.scrollLeft))-left)>20,'wheel really scrolls');
     await pg.locator('[data-id="mood:night"]').click();await pg.waitForFunction(()=>waveStation==='mood:night');await pg.locator('.ws-title:has-text("Тихий")').waitFor();await shot(pg,profile+'-wheel');
