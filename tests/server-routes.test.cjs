@@ -7,7 +7,7 @@ const path = require('node:path');
 const { test, before, after } = require('node:test');
 const { once } = require('node:events');
 
-let dir, server, origin, db, ya, call;
+let dir, server, origin, db, ya, call, upstream;
 
 before(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ymm-server-routes-'));
@@ -16,7 +16,8 @@ before(async () => {
   process.env.YMM_DEBUG = '0';
 
   const client = require('../src/yandex/client');
-  client.api = async (_, endpoint) => {
+  client.api = (...args) => upstream(...args);
+  upstream = async (_, endpoint) => {
     if (endpoint === '/users/1/dislikes/tracks') return { library: { tracks: [] } };
     throw Error('Unexpected upstream call: ' + endpoint);
   };
@@ -108,4 +109,60 @@ test('unrelated cookie encoding does not break an otherwise valid page request',
   const res = await fetch(origin + '/api/me', { headers:{ Cookie:'layout=100%; ymm_sid=owner' } });
   assert.equal(res.status, 200);
   assert.equal((await res.json()).me.login, 'owner');
+});
+
+test('playlist removal checks the selected occurrence against the displayed revision', async () => {
+  let revision = 5, reads = 0;
+  const changes = [], old = upstream;
+  upstream = async (_, route, options) => {
+    if (route === '/users/1/playlists/9') {
+      reads++;
+      return { revision, tracks:[null, { track:{id:42} }, { track:{id:42} }] };
+    }
+    assert.equal(route, '/users/1/playlists/9/change-relative');
+    changes.push(options.form);
+    return { ok:true };
+  };
+  try {
+    const list = '/api/playlist?id=1:9&offset=0&limit=2';
+    const page = await (await call(list)).json();
+    assert.deepEqual(page.items.map(row => [row.id, row.playlistIndex, row.playlistRevision]), [
+      ['42', 1, '5'], ['42', 2, '5'],
+    ]);
+    const url = '/api/playlist/remove?kind=9&index=2';
+    assert.equal((await call(url, 'POST')).status, 409); // older client: no snapshot to verify
+    assert.equal((await call(url + '&owner=2&track=42&revision=5', 'POST')).status, 403);
+    revision++;
+    assert.equal((await call(url + '&owner=1&track=42&revision=5', 'POST')).status, 409);
+    assert.equal((await call(url + '&owner=1&track=76&revision=6', 'POST')).status, 409);
+    assert.equal(changes.length, 0);
+    const previousReads = reads;
+    assert.equal((await (await call(list)).json()).items[0].playlistRevision, '6');
+    assert.equal(reads, previousReads + 1);
+    assert.equal((await call(url + '&owner=1&track=42&revision=6', 'POST')).status, 200);
+    assert.deepEqual(JSON.parse(changes[0].diff), [{op:'delete', from:2, to:3}]);
+    assert.equal(changes[0].revision, 6);
+  } finally { upstream = old; }
+});
+
+test('playlist sheet offers removal only for an owned, ordinary, versioned playlist', async () => {
+  const vm = require('node:vm');
+  const js = await fs.readFile(require.resolve('../public/js/app.js'), 'utf8');
+  const sheet = { insertAdjacentHTML() { added++; } };
+  let added = 0, request;
+  const ctx = { me:{uid:'1'}, openSheet(){}, $:()=>sheet, sit(){}, paintIcons(){}, closeSheet(){},
+    toast(){}, URLSearchParams, location:{hash:'#elsewhere'}, encodeURIComponent,
+    jaction:async url=>{ request=new URL(url, 'https://fixture'); return {ok:true}; } };
+  vm.runInNewContext('let playlistRemovalContext = null;' +
+    js.slice(js.indexOf('function playlistOwn('), js.indexOf('function openPlaylistActions(')) +
+    js.slice(js.indexOf('function openPlaylistTrackSheet('), js.indexOf('async function act_pl_play(')), ctx);
+  const track = {id:'42', playlistRevision:'8', playlistIndex:6};
+  ctx.openPlaylistTrackSheet(track, '2:9', 5);
+  ctx.openPlaylistTrackSheet(track, '1:3', 5);
+  ctx.openPlaylistTrackSheet({id:'42'}, '1:9', 5);
+  assert.equal(added, 0);
+  ctx.openPlaylistTrackSheet(track, '1:9', 5);
+  assert.equal(added, 1);
+  await ctx.act_remove_playlist_track();
+  assert.deepEqual(Object.fromEntries(request.searchParams), { owner:'1',kind:'9',index:'6',track:'42',revision:'8' });
 });

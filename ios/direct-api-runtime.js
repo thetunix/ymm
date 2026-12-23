@@ -147,7 +147,11 @@
       if(p==='/api/playlist/name'){const b=body();return response(200,{ok:await catalog.renamePlaylist(token,uid,String(b.kind).split(':').pop(),b.title)});}
       if(p==='/api/playlist/delete')return response(200,{ok:await catalog.deletePlaylist(token,uid,String(body().kind).split(':').pop())});
       if(p==='/api/playlist/add')return response(200,{ok:await catalog.addToPlaylist(token,uid,String(q.get('kind')||'').split(':').pop(),q.get('track'),q.get('album')||'')});
-      if(p==='/api/playlist/remove')return response(200,{ok:await catalog.removeFromPlaylist(token,uid,String(q.get('kind')||'').split(':').pop(),q.get('index'))});
+      if(p==='/api/playlist/remove'){
+        if(method!=='POST')return response(405,{ok:false,error:'Требуется POST'});
+        const expected={owner:q.get('owner'),track:q.get('track'),revision:q.get('revision')};
+        return response(200,{ok:await catalog.removeFromPlaylist(token,uid,q.get('kind'),q.get('index'),expected)});
+      }
       if(p==='/api/library/dislikes'){
         const offset=Math.max(0,Number(q.get('offset'))||0),limit=Math.max(1,Math.min(100,Number(q.get('limit'))||30));
         const data=await catalog.dislikedTracksPage(token,uid,offset,limit);

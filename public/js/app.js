@@ -751,7 +751,7 @@ async function jaction(path,method,body){
   const opts={method:method||'POST',headers:{}};
   if(body!==undefined){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(body);}
   const r=await api(path,opts),d=await r.json().catch(()=>({}));
-  if(!r.ok||!d.ok)throw new Error(d.error||('HTTP '+r.status));
+  if(!r.ok||!d.ok){const error=new Error(d.error||('HTTP '+r.status));error.status=r.status;throw error;}
   clearApiReadCache();
   return d;
 }
@@ -5039,8 +5039,11 @@ function openPlaylistActions(id,anchor){
 async function playlistItems(id){var d=await jget('/api/playlist?id='+encodeURIComponent(id));return d.items||[];}
 function openPlaylistTrackSheet(track,playlistId,index,anchor){
   if(!track)return;
-  playlistRemovalContext={id:String(playlistId),index:Number(index)};
+  playlistRemovalContext=null;
   openSheet(track,anchor);
+  const [owner,kind]=String(playlistId).split(':');
+  if(!playlistOwn({uid:owner})||!kind||kind==='3'||!track.id||!Number.isSafeInteger(track.playlistIndex)||track.playlistRevision==null)return;
+  playlistRemovalContext={id:String(playlistId),owner,kind,index:track.playlistIndex,track:String(track.id),revision:String(track.playlistRevision)};
   var sheet=$('sheet');
   if(sheet)sheet.insertAdjacentHTML('beforeend',sit('trash','Убрать из плейлиста','act_remove_playlist_track',true));
   paintIcons(sheet);
@@ -5049,11 +5052,15 @@ async function act_remove_playlist_track(){
   var ctx=playlistRemovalContext;playlistRemovalContext=null;closeSheet();
   if(!ctx)return;
   try{
-    var result=await jaction('/api/playlist/remove?kind='+encodeURIComponent(String(ctx.id).split(':').pop())+'&index='+encodeURIComponent(ctx.index),'POST');
+    const query=new URLSearchParams({owner:ctx.owner,kind:ctx.kind,index:String(ctx.index),track:ctx.track,revision:ctx.revision});
+    var result=await jaction('/api/playlist/remove?'+query,'POST');
     if(!result||!result.ok)throw new Error('Не удалось убрать трек');
     toast('Трек удалён из плейлиста');
-    await openPlaylist(ctx.id);
-  }catch(error){toast(error.message||'Не удалось убрать трек из плейлиста');}
+    if(location.hash==='#playlist/'+encodeURIComponent(ctx.id))await openPlaylist(ctx.id);
+  }catch(error){
+    toast(error.message||'Не удалось убрать трек из плейлиста');
+    if(error.status===409){clearApiReadCache();if(location.hash==='#playlist/'+encodeURIComponent(ctx.id))await openPlaylist(ctx.id);}
+  }
 }
 
 async function act_pl_play(){var p=sheetPlaylist;closeSheet();try{var items=await playlistItems(p.id);if(items.length)playQueue(items,0);else toast('Плейлист пуст');}catch(e){toast('Не удалось открыть плейлист');}}

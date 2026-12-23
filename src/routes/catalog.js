@@ -349,7 +349,20 @@ async function handle(ctx) {
   if (p === "/api/chart") { const chart = await ya.chartTracks(s.token, u.searchParams.get("id") || "russia"); chart.items = applyOverrides(chart.items); send(res, 200, { ok: true, chart }); return true; }
   if (p === "/api/similar") { const id = u.searchParams.get("id"); const items = await ya.similarTracks(s.token, id); send(res, 200, { ok: true, items: applyOverrides(items) }); return true; }
   if (p === "/api/playlist/add" && req.method === "POST") { const kind = u.searchParams.get("kind"); const id = u.searchParams.get("track"); const album = u.searchParams.get("album") || ""; if (!kind || !id) { send(res, 400, { ok: false, error: "Нужны плейлист и трек" }); return true; } try { const ok = await ya.addToPlaylist(s.token, s.uid, kind, id, album); if (ok) invalidatePlaylist(s, String(s.uid) + ":" + kind); send(res, ok ? 200 : 502, { ok }); } catch (e) { send(res, e.status || 502, { ok: false, error: e.message || "Не удалось добавить трек" }); } return true; }
-  if (p === "/api/playlist/remove" && req.method === "POST") { const kind = u.searchParams.get("kind"); const index = u.searchParams.get("index"); if (!kind || index == null) { send(res, 400, { ok: false, error: "Нужны плейлист и позиция трека" }); return true; } try { const ok = await ya.removeFromPlaylist(s.token, s.uid, kind, index); if (ok) invalidatePlaylist(s, String(s.uid) + ":" + kind); send(res, ok ? 200 : 502, { ok }); } catch (e) { send(res, e.status || 502, { ok: false, error: e.message || "Не удалось убрать трек из плейлиста" }); } return true; }
+  if (p === "/api/playlist/remove" && req.method === "POST") {
+    const kind = u.searchParams.get("kind"), index = u.searchParams.get("index");
+    const id = String(s.uid) + ":" + kind;
+    try {
+      const expected = { owner: u.searchParams.get("owner"), track: u.searchParams.get("track"), revision: u.searchParams.get("revision") };
+      const ok = await ya.removeFromPlaylist(s.token, s.uid, kind, index, expected);
+      if (ok) invalidatePlaylist(s, id);
+      send(res, ok ? 200 : 502, { ok });
+    } catch (e) {
+      if (e.status === 409) invalidatePlaylist(s, id);
+      send(res, e.status || 502, { ok:false, error:e.message || "Не удалось убрать трек из плейлиста" });
+    }
+    return true;
+  }
   if (p === "/api/artist/familiar") {
     const id = String(u.searchParams.get("id") || "");
     if (!id) { send(res, 400, { ok: false, error: "no id" }); return true; }

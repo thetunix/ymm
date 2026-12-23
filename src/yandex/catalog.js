@@ -530,7 +530,10 @@ async function userPlaylists(token, uid) {
 async function playlistTracks(token, ownerUid, kind) {
   const r = await api(token, "/users/" + ownerUid + "/playlists/" + kind);
   const tracks = (r && r.tracks) || [];
-  return tracks.map(x => normTrack(x.track || x)).filter(Boolean);
+  return tracks.map((entry, playlistIndex) => {
+    const track = entry && normTrack(entry.track || entry);
+    return track && Object.assign(track, { playlistIndex, playlistRevision: r.revision == null ? null : String(r.revision) });
+  }).filter(Boolean);
 }
 
 /* ---------- поток (get-file-info, transport=raw) ---------- */
@@ -974,18 +977,27 @@ async function similarTracks(token, id) {
   const list = (r && (r.similarTracks || r.tracks)) || [];
   return list.map(x => normTrack(x.track || x)).filter(Boolean);
 }
-async function removeFromPlaylist(token, uid, kind, position) {
+async function removeFromPlaylist(token, uid, kind, position, expected = {}) {
   const index = Number(position);
-  if (!Number.isInteger(index) || index < 0 || index > 10000) {
+  if (position == null || String(position).trim() === "" || !Number.isSafeInteger(index) || index < 0) {
     const error = new Error("Неверная позиция трека в плейлисте"); error.status = 400; throw error;
   }
   const playlistKind = String(kind || "");
   if (!/^\d+$/.test(playlistKind)) {
     const error = new Error("Неверный плейлист"); error.status = 400; throw error;
   }
+  if (!expected.owner || !expected.track || expected.revision == null || expected.revision === "") {
+    const error = new Error("Обновите страницу или клиент и выберите трек заново"); error.status = 409; throw error;
+  }
+  if (String(expected.owner) !== String(uid) || playlistKind === "3") {
+    const error = new Error("Можно изменять только свои обычные плейлисты"); error.status = 403; throw error;
+  }
   const pl = await api(token, "/users/" + uid + "/playlists/" + playlistKind);
-  if (!pl || !Array.isArray(pl.tracks) || index >= pl.tracks.length) {
-    const error = new Error("Трек уже отсутствует в плейлисте"); error.status = 409; throw error;
+  const entry = pl?.tracks?.[index];
+  const track = entry?.track || entry;
+  if (!track || pl.revision == null || String(pl.revision) !== String(expected.revision) ||
+      String(track.id || track.trackId || "") !== String(expected.track)) {
+    const error = new Error("Плейлист изменился. Выберите трек заново"); error.status = 409; throw error;
   }
   const diff = JSON.stringify([{ op: "delete", from: index, to: index + 1 }]);
   const result = await api(token, "/users/" + uid + "/playlists/" + playlistKind + "/change-relative", {
