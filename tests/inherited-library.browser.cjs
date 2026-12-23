@@ -39,12 +39,14 @@ async function check(browser,width){
     const header=page.locator(width<900?'.artist-mobile-listeners':'.artist-desktop-card .artsub');
     const audience=(await header.innerText()).replace(/\s/g,' ');assert.match(audience,/1 584 305 слушателей в месяц · Spotify, 23\.12\.2026/);
     const top=page.locator(width<900?'.artist-mobile-pop .artist-mob-track':'.art-pop-col #lst .tr');
-    assert.equal(await top.count(),ranked.length);
+    assert.equal(await top.count(),Math.min(5,expected));
     const topIds=await top.evaluateAll(rows=>rows.map(r=>r.dataset.id||_artistMobTracks[Number(r.dataset.mi)].id));
-    assert.deepEqual(topIds,ranked.map(t=>t[0]));
-    for(let i=0;i<ranked.length;i++){
+    assert.deepEqual(topIds.slice(0,ranked.length),ranked.map(t=>t[0]));
+    assert(topIds.every(id=>catalog.uploads.get(id)?.artistList.some(a=>a.id===face)));
+    assert.equal(new Set(topIds).size,topIds.length);
+    for(let i=0;i<topIds.length;i++){
       const subtitle=top.nth(i).locator(width<900?'small':'.ar');assert(await subtitle.isVisible());
-      assert((await subtitle.innerText()).replace(/\s/g,'').includes(String(ranked[i][1])));
+      assert.equal((await subtitle.innerText()).trim(),catalog.uploads.get(topIds[i]).artist);
     }
     assert.equal(await page.locator('.artist-chart-source a').getAttribute('href'),'https://open.spotify.com/artist/2z20q6EEfm6w6PiIKsgtb3');
     assert.match(await page.locator('#artRelease h2').innerText(),/библиотек/);
@@ -67,7 +69,7 @@ async function check(browser,width){
     await page.waitForSelector('.tr[data-id="'+track+'"]');assert.match(await page.locator('#content').innerText(),/SLIME/);
     const siblings=await page.locator('.tr[data-id="'+track+'"]').first().innerText();assert.match(siblings,/ПОДРУГА ПОДРУГ/);
     assert.equal(audioRequests.length,0);assert.deepEqual(errors,[]);
-    console.log(width+'px: Spotify monthly listeners + '+ranked.length+' playable ranked tracks and counts; library & search → FACE → '+expected+' uploads → SLIME → ПОДРУГА ПОДРУГ');
+    console.log(width+'px: Spotify monthly listeners + '+ranked.length+' verified ranked tracks, track play counts hidden; library & search → FACE → '+expected+' uploads → SLIME → ПОДРУГА ПОДРУГ');
   }finally{await page.close();}
 }
-(async()=>{const browser=await chromium.launch({executablePath:process.env.YMM_CHROMIUM});try{for(const width of [1440,390])await check(browser,width);}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{const browser=await chromium.launch({executablePath:process.env.YMM_CHROMIUM});try{for(const width of [1440,390]){await check(browser,width);await require('./artist-library-picks.browser.cjs')(browser,width);}}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
