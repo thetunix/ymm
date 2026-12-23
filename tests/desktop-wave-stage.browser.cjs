@@ -63,6 +63,8 @@ async function visualModes(b){
      a.equal(await pg.evaluate(()=>cur_track().id),id);a.ok(!await bar.isVisible(),'duplicate bar must be absent');
      const geom=await pg.evaluate(()=>{const q=s=>document.querySelector(s),box=s=>q(s).getBoundingClientRect(),main=box('#main'),side=box('#side'),stage=box('.desktop-wave-stage'),right=box('.dws-right'),title=box('.dws-stage-name'),cover=box('.dws-cover'),tag=box('.dws-stage-tag'),line=box('.dws-line'),transport=box('.dws-transport');return{gap:Math.abs(main.bottom-side.bottom),stageGap:Math.abs(main.bottom-stage.bottom),width:right.width,stageHeight:stage.height,heroOrder:title.top>=tag.bottom-2&&title.bottom<line.top,playInside:transport.bottom<stage.bottom-2,coverPx:cover.height,lineTop:line.top,artBottom:cover.bottom};});
      a.ok(geom.gap<2&&geom.stageGap<3&&geom.heroOrder&&geom.playInside,JSON.stringify(geom));
+     a.equal(await pg.locator('.desktop-wave-stage canvas').count(),1,'one existing wave canvas; the right hand glow is not a GPU effect');
+     a.match(await pg.locator('.dws-wash').evaluate(el=>getComputedStyle(el).backgroundImage),/^radial-gradient/);
      a.equal(await pg.locator('.dws-cover:visible').count(),1);
      if(v==='portrait'){await pg.locator('.has-portrait .dws-portrait').waitFor();a.ok(geom.coverPx<geom.stageHeight*.14);}
      else {a.ok(!(await pg.locator('.dws-portrait').isVisible()));a.equal(await pg.locator('.dws-portrait').getAttribute('src'),null);}

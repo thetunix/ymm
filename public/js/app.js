@@ -1717,7 +1717,7 @@ function initHomeShader(canvas,source){
 function loadHomeShaderSource(){if(!homeShaderSourcePromise)homeShaderSourcePromise=jget('/api/vibe-shader').then(d=>{if(typeof d.source!=='string'||!d.source.trim())throw new Error('Shader source missing');return d.source;}).catch(e=>{homeShaderSourcePromise=null;throw e;});return homeShaderSourcePromise;}
 function homeShaderOptions(){return {scale:getSetting('waveScale')/100,energy:getSetting('waveEnergy')/100,reaction:getSetting('waveReaction')/100,cover:!!getSetting('waveCoverColor'),motion:!!getSetting('waveMotion'),lite:!!getSetting('waveLite')};}
 function applyHomeShaderSettings(){if(homeShaderGL&&homeShaderGL.configure)homeShaderGL.configure(homeShaderOptions());}
-function updateHomeShaderColor(track){if(!homeShaderGL||!track||!track.cover)return;const active=homeShaderGL;artColor(plCoverUrl(track.cover),function(col){if(homeShaderGL===active)active.setColor(col);});}
+function updateHomeShaderColor(track){if(!homeShaderGL||!track||!track.cover||window.ymmDesktopWave?.ownsPalette(homeShaderCanvas))return;const active=homeShaderGL;artColor(plCoverUrl(track.cover),function(col){if(homeShaderGL===active)active.setColor(col);});}
 async function startHomeShader(){
   if(desktopUiSleeping)return;
   stopHomeShader();const canvas=$('homeShader');if(!canvas)return;homeShaderCanvas=canvas;
