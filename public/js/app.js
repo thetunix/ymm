@@ -1060,7 +1060,9 @@ function route(v){
   if(['liked','saved-albums','saved-artists','dislikes'].includes(v)){setActive('library');return;}
   setActive(['home','search','library','mytracks','collection','playlists','settings'].includes(v)?v:'');}
 function go(v){if(location.hash!=='#'+v)history.pushState(null,'','#'+v);route(v);}
-function router(){var h=decodeURIComponent(location.hash.replace(/^#/,''));var m;
+function router(){var h,m;
+  try{h=decodeURIComponent(location.hash.replace(/^#/,''));}
+  catch(_){history.replaceState(null,'','#home');route('home');return;}
   if(m=h.match(/^artist\/(.+)/)){setHomeShell(false);setSearchShell(false);setLikedShell(false);setActive('');renderArtist(m[1]);return;}
   if(m=h.match(/^playlist\/(.+)/)){openPlaylist(m[1]);return;}
   if(m=h.match(/^album\/(.+)/)){setHomeShell(false);setSearchShell(false);setLikedShell(false);setActive('');renderAlbum(m[1]);return;}
@@ -2274,20 +2276,55 @@ async function showCollectionEntities(type){
   const loader=content.firstElementChild;
   try{
     const entities=await jget('/api/library/entities');
-    const results=await Promise.allSettled((entities[type]||[]).slice(0,24).map(id=>jget('/api/'+(albums?'album':'artist')+'?id='+encodeURIComponent(id))));
     if(!loader.isConnected)return;
-    const items=results.flatMap(entry=>entry.status==='fulfilled'?[albums?entry.value.album:entry.value.info?.artist]:[]).filter(Boolean);
-    content.innerHTML='<h1 class="pt">'+(albums?'Альбомы':'Любимые исполнители')+'</h1><div class="artgrid collection-entities">'+
-      items.map(item=>albums?albumCard(item,item.artist):'<button class="card" onclick="openArtist(&quot;'+q1(item.id)+'&quot;)">'+cardImg(item.cover,'mic')+'<b>'+esc(item.name)+'</b></button>').join('')+
-      '</div>'+(items.length?'':'<div class="empty">Здесь пока пусто</div>');
-    paintIcons(content);content.scrollTop=0;
+    if(entities?.ok===false||!Array.isArray(entities?.[type]))throw Error('Collection unavailable');
+    const ids=[...new Set(entities[type].map(String))],batch=24;
+    content.innerHTML='<h1 class="pt">'+(albums?'Альбомы':'Любимые исполнители')+'</h1>'+
+      '<div class="artgrid collection-entities"></div><p class="collection-status" role="status"></p>'+
+      '<button class="history-more collection-more" type="button" hidden>Загрузить ещё</button>'+
+      '<button class="history-more collection-retry" type="button" hidden>Повторить загрузку</button>';
+    const grid=content.querySelector('.collection-entities'),status=content.querySelector('.collection-status'),
+      more=content.querySelector('.collection-more'),retry=content.querySelector('.collection-retry');
+    const slots=new Map(),failed=new Set();let offset=0,busy=false;
+    function update(){
+      more.hidden=offset>=ids.length;retry.hidden=!failed.size;more.disabled=retry.disabled=busy;
+      grid.setAttribute('aria-busy',String(busy));
+      status.textContent=busy?'Загружаем…':failed.size?'Не удалось загрузить: '+failed.size:!ids.length?'Здесь пока пусто':'';
+    }
+    async function load(retrying=false){
+      if(busy||!grid.isConnected)return;
+      const group=retrying?[...failed].slice(0,batch):ids.slice(offset,offset+batch);
+      if(!group.length){update();return;}
+      if(!retrying){
+        offset+=group.length;
+        // A failed card may arrive on a later retry; reserve its original place.
+        for(const id of group){const marker=document.createComment('');grid.append(marker);slots.set(id,marker);}
+      }
+      busy=true;update();
+      try{
+        await Promise.all(group.map(async id=>{
+          try{
+            const data=await jget('/api/'+(albums?'album':'artist')+'?id='+encodeURIComponent(id));
+            if(!grid.isConnected)return;
+            const item=albums?data?.album:data?.info?.artist;
+            if(data?.ok===false||!item?.id)throw Error('Details unavailable');
+            const html=albums?albumCard(item,item.artist):'<button type="button" class="card">'+cardImg(item.cover,'mic')+'<b>'+esc(item.name)+'</b></button>';
+            const frag=document.createRange().createContextualFragment(html);
+            if(!albums)frag.firstElementChild.onclick=()=>openArtist(item.id);
+            paintIcons(frag);slots.get(id).replaceWith(frag);slots.delete(id);failed.delete(id);
+          }catch(_){failed.add(id);}
+        }));
+      }finally{busy=false;if(grid.isConnected)update();}
+    }
+    more.onclick=()=>load(false);retry.onclick=()=>load(true);
+    content.scrollTop=0;await load();
   }catch(_){if(loader.isConnected)content.innerHTML='<div class="empty">Не удалось загрузить коллекцию</div>';}
 }
 
 /* ---- SEARCH ---- */
 let searchT=null;
 let searchLandingCache=null,searchLandingToken=0;
-const chartCache={};
+const chartCache=Object.create(null);
 function landingSubtitle(item){
   if(item.entityType==='playlist')return trackCountLabel(item.trackCount||0);
   if(item.entityType==='album')return [item.artist,item.year].filter(Boolean).join(' · ')||item.subtitle||'Альбом';
@@ -2407,12 +2444,15 @@ async function showMusicSelection(item){
 function openChart(id){id=id||'russia';setSearchShell(false);setLikedShell(false);history.pushState(null,'','#chart/'+encodeURIComponent(id));renderChart(id);}
 async function renderChart(id){
   setSearchShell(false);setLikedShell(false);const c=$('content');c.innerHTML='<div class="spin"></div>';window.scrollTo(0,0);c.scrollTop=0;
+  const loading=c.firstElementChild;
   try{
-    const d=chartCache[id]||await jget('/api/chart?id='+encodeURIComponent(id));chartCache[id]=d;
-    const chart=d.chart||{},items=chart.items||[];window._chart=items;
+    const d=chartCache[id]||await jget('/api/chart?id='+encodeURIComponent(id));
+    if(!loading.isConnected)return;
+    if(!d?.chart||d.ok===false)throw Error('Chart unavailable');
+    chartCache[id]=d;const chart=d.chart,items=chart.items||[];window._chart=items;
     c.innerHTML='<div class="chart-page"><header class="chart-head"><button class="chart-back" onclick="history.back()"><span class="ic" data-i="back"></span></button><div><span>ЯНДЕКС МУЗЫКА</span><h1>'+esc(chart.title||'Чарт')+'</h1><p>'+esc(chart.description||'Популярные треки прямо сейчас')+'</p></div><button class="chart-play" onclick="playQueue(window._chart||[],0)"><span class="ic" data-i="play"></span><span>Слушать</span></button></header><div class="chart-full" id="chartFull"></div></div>';
     paintIcons(c);renderChartTracks($('chartFull'),items);
-  }catch(e){c.innerHTML='<div class="empty">Не удалось загрузить чарт</div>';}
+  }catch(e){if(loading.isConnected)c.innerHTML='<div class="empty">Не удалось загрузить чарт</div>';}
 }
 function renderSearchLanding(blocks){
   const c=$('content'),itemsByKey={};window._searchLandingItems=itemsByKey;
@@ -2549,9 +2589,13 @@ async function renderArtist(id){closeFull();setArtistShell(true);const c=$('cont
 }
 function openArtistTracks(id,name){setHomeShell(false);setArtistShell(false);history.pushState(null,'','#arttracks/'+encodeURIComponent(id));renderArtistTracks(id,name);}
 async function renderArtistTracks(id,name){closeFull();const c=$('content');c.innerHTML='<div class="spin"></div>';window.scrollTo(0,0);$('content').scrollTop=0;
+  const loading=c.firstElementChild;
   try{
     const jobs=[jget('/api/artist/tracks?id='+encodeURIComponent(id)+'&page=0&limit=20')];if(!name)jobs.push(jget('/api/artist?id='+encodeURIComponent(id)));
-    const loaded=await Promise.allSettled(jobs),first=loaded[0].status==='fulfilled'?loaded[0].value:{items:[],hasMore:false,nextOffset:0};
+    const loaded=await Promise.allSettled(jobs);
+    if(!loading.isConnected)return;
+    const first=loaded[0].value;
+    if(!Array.isArray(first?.items)||first.ok===false)throw Error('Artist tracks unavailable');
     if(!name&&loaded[1]&&loaded[1].status==='fulfilled')name=(loaded[1].value.info&&loaded[1].value.info.artist&&loaded[1].value.info.artist.name)||'';
     const groups=artistGroups(first.items);
     c.innerHTML='<div class="lhead2"><button class="rnd" onclick="history.back()"><span class="ic" data-i="back"></span></button><h1 class="pt" style="margin:0">Треки'+(name?' · '+esc(name):'')+'</h1></div>'+
@@ -2568,12 +2612,15 @@ async function renderArtistTracks(id,name){closeFull();const c=$('content');c.in
     first.items=groups.popular.concat(groups.extras);
     paintIcons(c);const state=pagedTrackList(all,first,function(offset){return jget('/api/artist/tracks?id='+encodeURIComponent(id)+'&page='+Math.floor(offset/20)+'&limit=20');});state.items._queueArtistId=String(id);window._artistTracksPageState=state;
     if(!state.items.length&&!state.hasMore)all.innerHTML='<div class="empty">Треков не найдено</div>';
-  }catch(e){c.innerHTML='<div class="empty">Не удалось загрузить треки</div>';}
+  }catch(e){if(loading.isConnected)c.innerHTML='<div class="empty">Не удалось загрузить треки</div>';}
 }
 function openArtistAlbums(id){setHomeShell(false);setArtistShell(false);history.pushState(null,'','#artalbums/'+encodeURIComponent(id));renderArtistAlbums(id);}
 async function renderArtistAlbums(id){closeFull();const c=$('content');c.innerHTML='<div class="spin"></div>';window.scrollTo(0,0);$('content').scrollTop=0;
+  const loading=c.firstElementChild;
   try{
-    const loaded=await Promise.all([jget('/api/artist?id='+encodeURIComponent(id)),jget('/api/artist/albums?id='+encodeURIComponent(id)+'&page=0&limit=20')]),infoData=loaded[0],first=loaded[1]||{};
+    const loaded=await Promise.all([jget('/api/artist?id='+encodeURIComponent(id)),jget('/api/artist/albums?id='+encodeURIComponent(id)+'&page=0&limit=20')]),infoData=loaded[0],first=loaded[1];
+    if(!loading.isConnected)return;
+    if(!Array.isArray(first?.items)||first.ok===false)throw Error('Discography unavailable');
     const info=(infoData&&infoData.info)||{},artist=info.artist||{};
     const total=Number(first.total)||((first.items||[]).length),countWord=total%10===1&&total%100!==11?'релиз':total%10>=2&&total%10<=4&&(total%100<10||total%100>=20)?'релиза':'релизов';
     let h='<div class="lhead2 discography-head"><button class="rnd" onclick="history.back()"><span class="ic" data-i="back"></span></button><div><div class="discography-kicker">ДИСКОГРАФИЯ</div><h1 class="pt">Все альбомы'+(artist.name?' · '+esc(artist.name):'')+'</h1><div class="discography-count">'+total+' '+countWord+'</div></div></div>';
@@ -2581,18 +2628,33 @@ async function renderArtistAlbums(id){closeFull();const c=$('content');c.innerHT
     c.innerHTML=h;paintIcons(c);
     const grid=$('discographyGrid'),seen={},albums=[];let page=0,busy=false,hasMore=first.hasMore!==false,observer=null;
     function appendAlbums(data){
-      const old=grid.querySelector('.page-sent');if(old)old.remove();
+      const old=grid.querySelector('.page-sent');if(old){observer?.unobserve(old);old.remove();}
       ownArtistAlbums((data&&data.items)||[],id,artist.name).forEach(function(al){if(!al||seen[al.id])return;seen[al.id]=1;albums.push(al);grid.insertAdjacentHTML('beforeend',albumCard(al,(al.year||'')+' · '+albumKindLabel(al)));});
       hasMore=!!(data&&data.hasMore);paintIcons(grid);
       if(hasMore){grid.insertAdjacentHTML('beforeend','<button class="page-sent" type="button" aria-label="Загрузить ещё"><span></span></button>');const sent=grid.querySelector('.page-sent');if(observer)observer.observe(sent);sent.onclick=loadMore;}
     }
-    async function loadMore(){if(busy||!hasMore)return;busy=true;const sent=grid.querySelector('.page-sent');if(sent)sent.classList.add('loading');try{page++;appendAlbums(await jget('/api/artist/albums?id='+encodeURIComponent(id)+'&page='+page+'&limit=20'));}catch(e){}busy=false;}
-    if(typeof IntersectionObserver==='function')observer=new IntersectionObserver(function(entries){entries.forEach(function(entry){if(entry.isIntersecting)loadMore();});},{root:c,rootMargin:'900px 0px'});
+    async function loadMore(){
+      if(busy||!hasMore||!grid.isConnected)return;
+      busy=true;const sent=grid.querySelector('.page-sent'),next=page+1;
+      if(sent){observer?.unobserve(sent);sent.disabled=true;sent.classList.add('loading');}
+      try{
+        const data=await jget('/api/artist/albums?id='+encodeURIComponent(id)+'&page='+next+'&limit=20');
+        if(!grid.isConnected)return;
+        if(!Array.isArray(data?.items)||data.ok===false)throw Error('Discography page unavailable');
+        appendAlbums(data);page=next;
+      }catch(_){
+        if(sent?.isConnected){sent.textContent='Повторить загрузку';sent.setAttribute('aria-label',sent.textContent);}
+      }finally{busy=false;if(sent?.isConnected){sent.disabled=false;sent.classList.remove('loading');}}
+    }
+    if(typeof IntersectionObserver==='function'){
+      observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting&&e.target.isConnected))loadMore();},{root:c,rootMargin:'900px 0px'});
+      watchTrackPage(grid,()=>observer.disconnect(),'discography');
+    }
     appendAlbums(first);
     var alsoDisc=(info.alsoAlbums||[]).filter(Boolean);
     if(alsoDisc.length){c.insertAdjacentHTML('beforeend','<h2 class="sh">\u0412\u0441\u0442\u0440\u0435\u0447\u0430\u0435\u0442\u0441\u044f \u0432 \u0430\u043b\u044c\u0431\u043e\u043c\u0430\u0445</h2><div class="artgrid discography-grid">'+alsoDisc.map(function(al){return albumCard(al,[al.artist,String(al.year||'')].filter(Boolean));}).join('')+'</div>');paintIcons(c);}
     if(!albums.length&&!hasMore)c.insertAdjacentHTML('beforeend','<div class="empty">Альбомов пока нет</div>');
-  }catch(e){c.innerHTML='<div class="empty">Не удалось загрузить альбомы артиста</div>';}
+  }catch(e){if(loading.isConnected)c.innerHTML='<div class="empty">Не удалось загрузить альбомы артиста</div>';}
 }
 function extractImageDominantColor(im,fallbackCol,naturalTone){
   try{
@@ -5993,14 +6055,16 @@ async function renderFamiliar(id,name,tab){
   var token=++famToken,c=$('content');
   setHomeShell(false);setSearchShell(false);setLikedShell(false);setActive('');
   c.innerHTML='<div class="spin"></div>';
+  const loading=c.firstElementChild;
   window.scrollTo(0,0);c.scrollTop=0;
   try{
     if(!name&&id){
       try{var ai=await jget('/api/artist?id='+encodeURIComponent(id));name=(ai&&ai.info&&ai.info.artist&&ai.info.artist.name)||'';}catch(_){}
     }
+    if(token!==famToken||!loading.isConnected)return;
     _famArtist={id:String(id||''),name:String(name||'')};
     var data=id?await famArtistApi(id,name):await famLoad();
-    if(token!==famToken)return;
+    if(token!==famToken||!loading.isConnected)return;
     var pool=famTab==='wave'?data.wave:data.collection;
     var list=(pool||[]).slice();
     var seen={},uniq=[];
@@ -6018,7 +6082,7 @@ async function renderFamiliar(id,name,tab){
     if(uniq.length)renderLikedTracks($('lst'),uniq);
     else $('lst').innerHTML='<div class="empty">Пока пусто</div>';
   }catch(e){
-    c.innerHTML='<div class="empty">Не удалось загрузить</div>';
+    if(loading.isConnected)c.innerHTML='<div class="empty">Не удалось загрузить</div>';
   }
 }
 
