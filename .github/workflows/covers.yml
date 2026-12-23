@@ -2,7 +2,7 @@ name: Build public track metadata
 on:
   push:
     branches: [gh-pages]
-    paths: ['.github/workflows/covers.yml', 'covers.mjs']
+    paths: ['.github/workflows/covers.yml', 'covers.mjs', 'tags.py']
 permissions:
   contents: read
 jobs:
@@ -13,8 +13,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: python -m pip install mutagen==1.47.0 Pillow
+      - run: python tags.py
       - run: node covers.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: public-metadata
-          path: metadata.json
+          path: |
+            metadata.json
+            covers/*.webp

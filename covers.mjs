@@ -1,5 +1,5 @@
 // Public metadata snapshot for browsers where cross-origin Yandex requests fail.
-import {writeFile} from 'node:fs/promises';
+import {readFile,writeFile} from 'node:fs/promises';
 const root='https://api.music.yandex.net/';
 const get=async url=>{
   const r=await fetch(url,{signal:AbortSignal.timeout(6000)});
@@ -7,10 +7,11 @@ const get=async url=>{
   return (await r.json()).result;
 };
 const db=await (await fetch('https://raw.githubusercontent.com/thetunix/FkCensorDataYMM/main/custom_tracks.json')).json();
-const output={};
+const output=JSON.parse(await readFile('tags.json'));
 const list=Object.keys(db.tracks).filter(id=>/^\d+$/.test(id)&&db.tracks[id].enabled!==false);
 const errors={};
 for(const id of list){
+  if(errors[451]||errors[429])break;
   const m=db.tracks[id];
   let track;
   try{
@@ -25,9 +26,10 @@ for(const id of list){
   }
   if(track){
     const a=track.albums?.[0];
-    output[id]={id,title:track.title,artists:track.artists?.map(({id,name})=>({id,name})),coverUri:track.coverUri||a?.coverUri,albums:a?[{id:a.id,coverUri:a.coverUri}]:[],explicit:track.explicit||track.contentWarning==='explicit',durationMs:track.durationMs};
+    output[id]={...output[id],id,title:track.title,artists:track.artists?.map(({id,name})=>({id,name})),coverUri:track.coverUri||a?.coverUri,albums:a?[{id:a.id,coverUri:a.coverUri}]:[],explicit:track.explicit||track.contentWarning==='explicit',durationMs:track.durationMs};
   }
   await new Promise(resolve=>setTimeout(resolve,300));
 }
-console.log('Metadata coverage',Object.keys(output).length,'/',list.length,errors);
+console.log('Metadata coverage',Object.values(output).filter(m=>m.id).length,'/',list.length,errors);
 await writeFile('metadata.json',JSON.stringify(output));
+console.log('Public tags',Buffer.from(JSON.stringify(output)).toString('base64'));
