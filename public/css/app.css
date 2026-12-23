@@ -4785,3 +4785,35 @@ dialog.album-preview{position:fixed;inset:0;width:100%;height:100%;max-width:non
 .artist-desktop-card .art-release-col>.artist-release-heading{height:auto;white-space:normal;overflow-wrap:break-word}
 
 #impbtn[hidden]{display:none!important}
+
+/* Desktop material panes own the outer clipping radius. Insets are for text
+   and controls, not the shader/album/playlist artwork or the scroll track. */
+@media(min-width:900px){
+  html:is(.ymm-acrylic-mode,.ymm-mica-mode) #main.home-mode #content{padding-inline:0}
+  html:is(.ymm-acrylic-mode,.ymm-mica-mode) #content .home-stage{border-inline:0;border-top:0;border-radius:0}
+  html:is(.ymm-acrylic-mode,.ymm-mica-mode) #main #content:has(> .album-page){padding-inline:0}
+  html:is(.ymm-acrylic-mode,.ymm-mica-mode) #content > .album-page{margin-inline:0}
+  html:is(.ymm-acrylic-mode,.ymm-mica-mode) #main #content:has(> .lhead){--ymm-playlist-inset:22px;padding-inline:var(--ymm-playlist-inset)}
+  html:is(.ymm-acrylic-mode,.ymm-mica-mode) #content > .lhead{margin-inline:calc(0px - var(--ymm-playlist-inset));padding-inline:var(--ymm-playlist-inset)}
+  html:is(.ymm-acrylic-mode,.ymm-mica-mode) #content > .lhead > .lbg{inset-inline:0}
+  html:is(.ymm-acrylic-mode,.ymm-mica-mode) #main.search-mode #content{padding-inline:0}
+  html:is(.ymm-acrylic-mode,.ymm-mica-mode) #content > .search-page{max-width:none;border-inline:0!important;border-radius:0}
+  html:is(.ymm-acrylic-mode,.ymm-mica-mode) #content > .artist-desktop-card{border-radius:0;box-shadow:none}
+}
+
+/* Classic Windows scrollbars *reserve* room even when their track is
+   transparent. Paint the real content across the whole pane and overlay a
+   native interactive scrollbar. Overlay-scrollbar OSes need no replacement;
+   forced colours and small screens keep their ordinary native scrollport. */
+.ymm-material-rail{display:none}
+@media(min-width:900px) and (forced-colors:none){
+  #main > .ymm-material-rail{
+    display:block;position:absolute;inset:auto 0 0 auto;z-index:5;width:20px;
+    overflow:hidden scroll;overscroll-behavior:contain;opacity:0;pointer-events:none;
+    padding:0;border:0;background:transparent;scrollbar-width:thin;
+  }
+  #main[data-overlay-rail] #content{scrollbar-width:none}
+  #main[data-overlay-rail] > .ymm-material-rail[data-overflow]{opacity:1;pointer-events:auto}
+  #main > .ymm-material-rail:hover{scrollbar-color:rgba(255,255,255,.55) transparent}
+  .ymm-material-rail > div{width:0;pointer-events:none}
+}
