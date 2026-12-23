@@ -33,6 +33,17 @@ async function run(b){
   const go=async(i)=>{await pg.evaluate(i=>{qi=i;updateNow();},i);};
   try{
     await pg.addInitScript(()=>{localStorage.setItem('ymm.desktop-wave.v1.12','1');localStorage.setItem('ymm.desktop-wave.v1.12.visual','cover');localStorage.setItem('ymm.setting.desktopMaterial','0');});
+    // WebKit's GStreamer backend makes independent range requests. A dummy
+    // 200 full file on every seek can spuriously skip/unpause the test track.
+    const mp3=fs.readFileSync(path.join(__dirname,'../public/silence.mp3'));
+    await pg.route('**/api/stream/**',r=>{
+      const match=/^bytes=(\d+)-(\d*)$/.exec(r.request().headers().range||'');
+      const lo=match?Number(match[1]):0,hi=match?.[2]?Math.min(+match[2],mp3.length-1):mp3.length-1;
+      if(lo>hi)return r.fulfill({status:416,headers:{'Content-Range':'bytes */'+mp3.length}});
+      const headers={'Content-Type':'audio/mpeg','Accept-Ranges':'bytes','Content-Length':String(hi-lo+1)};
+      if(match)headers['Content-Range']='bytes '+lo+'-'+hi+'/'+mp3.length;
+      return r.fulfill({status:match?206:200,headers,body:mp3.subarray(lo,hi+1)});
+    });
     await pg.route('**/api/vibe-shader',r=>r.fulfill({json:shader}));
     await pg.route('**/api/wave?**',r=>r.fulfill({json:{ok:true,station:'user:onyourwave',batchId:'fixed-yellow-station',items:tracks}}));
     await pg.route('**/img/track-palette-*',r=>{
@@ -59,6 +70,7 @@ async function run(b){
       await pg.waitForFunction(id=>cur_track()?.id===id,tracks[i].id);await expect('artwork',rgb(defs[k][1]));
       await pg.evaluate(()=>document.fonts.ready);await shot(pg,'same-station-'+(i+1)+'-'+k);
     }
+    await pg.waitForFunction(()=>!audio.paused&&audio.currentTime>.25&&audio.readyState>=2);
     await capture.locator('.dws-play[aria-label="Пауза"]').click();await pg.waitForFunction(()=>audio.paused);
     // Identical track colours for all compositions and Windows material CSS modes.
     for(const mode of ['portrait','none','cover']){
