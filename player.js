@@ -3,47 +3,42 @@ const $=id=>document.getElementById(id);
 const all=s=>[...document.querySelectorAll(s)];
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const frames=[
-  ['Музыка','без цензуры','Общая база полных версий треков, удалённые релизы и тексты песен в привычном интерфейсе Яндекс Музыки.','var(--yellow)'],
-  ['Тексты','к песням','Нет слов в Яндекс Музыке? YMM ищет текст в общей библиотеке и на других сервисах. Синхронные строки движутся в такт песне.','#73d6ff'],
-  ['Удалённые','треки','Для некоторых артистов в YMM доступны песни и альбомы, которые пропали из каталога Яндекс Музыки.','#ff7094']
+  {title:'Музыка',accent:'без цензуры',body:'Полные версии знакомых песен, тексты по строкам и редкие записи в твоей Яндекс Музыке.',color:'#f5ecea',img:'compare',alt:'Два плеера с треком «рехаб» madk1d. Для сравнения в первом фрагмент полностью скрыт звёздочками, во втором видны слова.'},
+  {title:'Тексты',accent:'по строкам',body:'Когда слова есть в общей библиотеке, YMM показывает их в плеере. Строка подсвечивается вместе с вокалом.',color:'#bad5cd',img:'lyrics',alt:'Фрагмент синхронного текста «грустная история» madk1d в плеере YMM.'},
+  {title:'Архив',accent:'треков',body:'В библиотеке сообщества есть не только замены, но и отдельные релизы. Вот пять записей, которые можно открыть прямо здесь.',color:'#d7c5d8',img:'list',alt:'Пять треков из библиотеки: 12, Розовое Вино 2, Нагреваю, Хоум видео и мориарти.'}
 ];
-$('more').href='#player';let slide=0;
+let slide=0;
 function select(n){
-  slide=(n+3)%3;
-  const [title,accent,body,color]=frames[slide];
-  $('top').style.setProperty('--accent',color);
-  const em=document.createElement('em');em.textContent=accent;
-  document.querySelector('h1').replaceChildren(title,document.createElement('br'),em);
-  document.querySelector('#message p').textContent=body;
-  if(!reduced.matches)$('message').animate([{opacity:.15,transform:'translateY(12px)'},{opacity:1,transform:'none'}],{duration:380});
-  $('index').textContent='0'+(slide+1);
-  $('more').href='#player';
-  all('.choices button').forEach((b,i)=>b.setAttribute('aria-pressed',i===slide));
-  all('.photos img').forEach((b,i)=>b.classList.toggle('on',i===slide));
+  slide=(n+frames.length)%frames.length;
+  const f=frames[slide],art=$('featureArt');
+  $('top').style.setProperty('--accent',f.color);
+  const em=document.createElement('em');em.textContent=f.accent;
+  document.querySelector('h1').replaceChildren(f.title,document.createElement('br'),em);
+  document.querySelector('#message p').textContent=f.body;
+  art.dataset.scene=f.img;$('mobileArt').srcset='screen-'+f.img+(f.img==='compare'?'-mobile':'-sm')+'.webp';art.alt=f.alt;art.srcset='screen-'+f.img+'-sm.webp 480w, screen-'+f.img+'.webp 840w';art.src='screen-'+f.img+'.webp';
+  if(!reduced.matches){art.animate([{opacity:.78},{opacity:1}],{duration:225});$('message').animate([{opacity:.7,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:235})}
+  $('index').textContent=String(slide+1).padStart(2,'0');
+  all('.choices button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===slide)));
 }
-$('more').onclick=()=>mode(slide===2?1:0);
-all('.choices button').forEach((b,i)=>b.onclick=()=>select(i));
+all('.choices button').forEach((b,i)=>{
+  b.onclick=()=>select(i);
+  b.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();select(e.key==='Home'?0:e.key==='End'?2:i+(e.key==='ArrowRight'?1:-1));all('.choices button')[slide].focus()};
+});
 $('left').onclick=()=>select(slide-1);$('right').onclick=()=>select(slide+1);
-let start;
-$('top').addEventListener('touchstart',e=>{start=e.touches.length===1?e.touches[0]:null},{passive:true});
-$('top').addEventListener('touchend',e=>{
-  if(!start)return;
-  const end=e.changedTouches[0],x=start.clientX-end.clientX,y=start.clientY-end.clientY;
-  if(Math.abs(x)>Math.max(58,Math.abs(y)*1.8))select(slide+Math.sign(x));
-  start=null;
-},{passive:true});
+const panel=$('featureArt');let start;
+panel.addEventListener('touchstart',e=>{start=e.touches.length===1?e.touches[0]:null},{passive:true});
+panel.addEventListener('touchcancel',()=>start=null,{passive:true});
+panel.addEventListener('touchend',e=>{if(!start)return;const end=e.changedTouches[0],x=start.clientX-end.clientX,y=start.clientY-end.clientY;start=null;if(Math.abs(x)>Math.max(58,Math.abs(y)*1.8))select(slide+Math.sign(x))},{passive:true});
+$('expandArt').onclick=()=>{const f=frames[slide];$('artDialogTitle').textContent=f.title+' '+f.accent;$('largeArt').alt=f.alt;$('largeArt').src='screen-'+f.img+(f.img==='compare'&&matchMedia('(max-width:500px)').matches?'-mobile':'')+'.webp';$('artDialog').showModal();$('closeArt').focus()};
+$('closeArt').onclick=()=>$('artDialog').close();
+$('artDialog').addEventListener('click',e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.currentTarget.close()});
 function menu(open){
-  $('burger').setAttribute('aria-expanded',open);
+  $('burger').setAttribute('aria-expanded',String(open));$('burger').setAttribute('aria-label',open?'Закрыть меню':'Открыть меню');
   $('menu').classList.toggle('open',open);
 }
 $('burger').onclick=()=>menu(!$('menu').classList.contains('open'));
 document.addEventListener('click',e=>{if(!e.target.closest('#burger'))menu(false)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){menu(false);showQueue(false);$('trackInfo').hidden=true}});
-for(let i=0;i<22;i++){
-  const spark=document.createElement('i');
-  spark.style.cssText='left:'+(32+Math.random()*65)+'%;top:'+(24+Math.random()*55)+'%;animation-delay:-'+Math.random()*7+'s';
-  $('sparks').append(spark);
-}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('menu').classList.contains('open'))$('burger').focus();menu(false);showQueue(false);$('trackInfo').hidden=true}});
 // Real demo player backed by the public YMM community library.
 const LIB='https://raw.githubusercontent.com/thetunix/FkCensorDataYMM/refs/heads/main/';
 const audio=$('audio');
@@ -84,7 +79,8 @@ function merge(t,y={}){
   t.durationMs=Number(up.durationMs||raw.durationMs||y.durationMs)||0;
   const album=up.albumId||y.albums?.[0]?.id||raw.albumId||Object.keys(db.albums||{}).find(a=>db.albums[a].trackIds?.includes(id));
   const own=customCover(id,db.covers?.[id]),parent=customCover(album,db.albumCovers?.[album]||db.albums?.[album]?.cover,true);
-  t.covers=[...new Set([own,parent,yCover(y.coverUri),yCover(y.albums?.[0]?.coverUri),yCover(raw.coverUri),raw.albumArt,/^https:\/\/(?:[\w.-]+\.mzstatic\.com|[\w.-]+\.dzcdn\.net|api\.deezer\.com)\/[\w./%-]+$/.test(y.fallback)?y.fallback:null,y.embedded?'covers/'+id+'.webp':null].filter(Boolean))];
+  const local=y.embedded?'covers/'+id+'.webp':null, pick=featuredById.get(id);
+  t.covers=[...new Set([own,parent,local,pick?.cover,yCover(y.coverUri),yCover(y.albums?.[0]?.coverUri),yCover(raw.coverUri),raw.albumArt,/^https:\/\/(?:[\w.-]+\.mzstatic\.com|[\w.-]+\.dzcdn\.net|api\.deezer\.com)\/[\w./%-]+$/.test(y.fallback)?y.fallback:null].filter(Boolean))];
   t.cover=t.covers[0]||placeholder;
   t.changes=[t.isUpload?'Загруженный трек':'Аудиозамена из библиотеки'];
   if(db.renames?.[id])t.changes.push('Замена названия');
@@ -146,12 +142,12 @@ function paint(t){
   for(const b of all('[data-track-id="'+t.id+'"]')){
     const i=b.querySelector('img');
     if(i&&i.getAttribute('src')!==t.cover)i.src=t.cover;
-    b.querySelector('b').textContent=t.title;
+    b.querySelector('b').textContent=t.title===t.id?'Без названия':t.title;
     b.querySelector('small').textContent=t.artist;
     b.closest('.row').querySelector('time').textContent=t.actual||t.durationMs?fmt(t.actual||t.durationMs/1000):'—';
   }
   if(current!==t)return;
-  $('track').textContent=t.title;$('artistName').textContent=t.artist;
+  $('track').textContent=t.title===t.id?'Без названия':t.title;$('artistName').textContent=t.artist;
   $('artistTitle').textContent=t.artist;$('artistLabel').textContent='ИСПОЛНИТЕЛЬ';
   if($('sleeve').getAttribute('src')!==t.cover)$('sleeve').src=t.cover;
   $('playerBg').style.backgroundImage='url("'+t.cover+'")';
@@ -164,9 +160,24 @@ $('sleeve').onerror=()=>{if($('sleeve').getAttribute('src')!==placeholder)$('sle
 function renderTrackInfo(){
   if(!current)return;
   const box=$('trackInfo');box.hidden=!box.hidden;
-  box.replaceChildren(...[current.title,...current.changes].map((s,i)=>{const d=document.createElement(i?'div':'b');d.textContent=s;return d}));
+  box.replaceChildren(...[current.title===current.id?'Без названия':current.title,...current.changes].map((s,i)=>{const d=document.createElement(i?'div':'b');d.textContent=s;return d}));
 }
 const byId=new Map();
+const featuredById=new Map(YMM_FEATURES.map(t=>[t.id,t]));
+let pendingPick=null,libraryState='loading';
+function openFeatured(id){
+  const t=byId.get(id);
+  if(t){selectQueue();playTrack(t,false);return}
+  pendingPick=id;
+  $('playError').textContent=libraryState==='loading'?'Загружаем выбранный трек…':libraryState==='error'?'Библиотека недоступна. Можно обновить её выше.':'Этой записи сейчас нет в доступных источниках.';
+}
+for(const t of YMM_FEATURES){
+  const a=document.createElement('a');a.className='pick';a.href='#player';a.setAttribute('aria-label','Открыть «'+t.title+'» в плеере');
+  a.innerHTML='<span class="pick-art"><img alt="" width="304" height="304" loading="lazy">'+icon('headphones')+'</span><b></b><small></small>';
+  a.querySelector('img').src=t.cover;a.querySelector('b').textContent=t.title;a.querySelector('small').textContent=t.artist;
+  a.onclick=e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey)openFeatured(t.id)};$('picks').append(a);
+}
+
 async function loadLibrary(){
   const [custom,cache,legacy,primary,dir,oldDir]=await Promise.all([
     get(CUSTOM_LIST_URL+'?v='+Math.floor(Date.now()/30000),12000),get('metadata.json?v=wide1',5000),
@@ -175,9 +186,11 @@ async function loadLibrary(){
   ]);
   const v2=primary||await get(LIB+'list_v2.json',6000);
   snapshot=cache||{};
+  $('partial').textContent='';
   if(!custom?.tracks&&!legacy?.tracks&&!v2?.sources)throw Error('Проверь доступ к GitHub');
   if(!primary||!legacy||!custom||!dir)$('partial').textContent='Часть источников недоступна. Показываем загруженные записи.';
   db=combine(custom,legacy,v2,dir,oldDir);
+  byId.clear();
   catalog=Object.entries(db.tracks).map(([id,t])=>{
     const item=merge({id,isUpload:id.startsWith('u')||t.extra,external:t.source!=='custom',audioUrl:t.url},snapshot[id]);
     byId.set(id,item);
@@ -261,8 +274,8 @@ function rowFor(t,queue=false){
   row.innerHTML='<button class="row-main"><img loading="lazy" referrerpolicy="no-referrer" alt=""><span><b></b><small></small></span></button><time></time>';
   const main=row.firstChild;main.dataset.trackId=t.id;
   const img=main.firstChild;
-  img.onerror=()=>{img.onerror=null;img.src=placeholder};img.src=t.cover;
-  main.querySelector('b').textContent=t.title;main.querySelector('small').textContent=t.artist;
+  img.onerror=()=>{if(img.getAttribute('src')!==placeholder)img.src=placeholder};img.src=t.cover;
+  main.querySelector('b').textContent=t.title===t.id?'Без названия':t.title;main.querySelector('small').textContent=t.artist;
   row.lastChild.textContent=t.actual||t.durationMs?fmt(t.actual||t.durationMs/1000):'—';
   main.onclick=()=>{if(!queue)selectQueue();if(current===t)$('play').click();else playTrack(t);if(queue)showQueue(false)};
   if(!queue){
@@ -281,7 +294,7 @@ function draw(host,items,force=false){
   host.querySelectorAll('.row-main').forEach(b=>observer.unobserve(b));
   const pad=count=>{const el=document.createElement('div');el.style.height=count*64+'px';return el};
   host.replaceChildren(pad(first),...items.slice(first,end).map(t=>rowFor(t,host.id==='queueList')),pad(items.length-end));
-  if(!items.length){const p=document.createElement('p');p.textContent='Ничего не найдено';host.append(p)}
+  if(!items.length){const p=document.createElement('p');p.textContent=host.id==='rows'?'Ничего не найдено. Попробуй другое название или ID.':'В очереди пока нет треков.';host.append(p)}
   refreshList();
 }
 function filter(){
@@ -302,18 +315,19 @@ $('queueList').onscroll=()=>draw($('queueList'),queue);
 function mode(n){
   activeMode=n;
   all('.modes button').forEach((b,i)=>b.setAttribute('aria-pressed',i===n));
-  all('.tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',i===Number(n===1)));
+  all('.tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',i===n));
   $('searchBox').value='';filter();
 }
 all('.modes button').forEach((b,i)=>b.onclick=()=>mode(i));
 all('.tabs button').forEach((b,i)=>b.onclick=()=>mode(i));
 function showQueue(open){
+  const hadFocus=$('queue').contains(document.activeElement);
   $('queue').hidden=!open;$('openQueue').setAttribute('aria-expanded',open);
   if(open){
     const host=$('queueList');host.scrollTop=0;draw(host,queue,true);
     host.scrollTop=Math.max(0,queue.indexOf(current)*64-64);draw(host,queue,true);
     $('closeQueue').focus();
-  }
+  }else if(hadFocus)$('openQueue').focus();
 }
 $('openQueue').onclick=()=>showQueue(true);$('closeQueue').onclick=()=>showQueue(false);
 function likeTrack(t){
@@ -394,19 +408,34 @@ audio.addEventListener('timeupdate',updateTime);
 audio.addEventListener('ended',()=>{if(repeat){audio.currentTime=0;startAudio()}else nextTrack()});
 audio.addEventListener('play',refreshList);audio.addEventListener('pause',refreshList);
 audio.addEventListener('error',()=>{$('playError').textContent='Не удалось загрузить аудио. Попробуй следующий трек.'});
-loadLibrary().then(()=>{selectQueue();const ready=catalog.filter(t=>t.cover!==placeholder&&t.durationMs>55000);playTrack(ready[Math.floor(Math.random()*ready.length)]||chooseRandom(),false)}).catch(e=>{
-  $('track').textContent='Не удалось загрузить библиотеку';$('artistName').textContent=e.message;lyricBox.textContent='Проверь доступ к GitHub.';
-});
+async function bootLibrary(){
+  libraryState='loading';$('retryLibrary').hidden=true;$('amount').textContent='Загрузка…';$('rows').setAttribute('aria-busy','true');
+  try{
+    await loadLibrary();libraryState='ready';selectQueue();
+    const requested=pendingPick;pendingPick=null;
+    const initial=byId.get(requested)||byId.get('119890654')||catalog.find(t=>t.cover!==placeholder&&t.durationMs>55000)||catalog[0];
+    playTrack(initial,false);
+    if(requested&&!byId.has(requested))$('playError').textContent='Этой записи сейчас нет в доступных источниках.';
+    $('retryLibrary').hidden=!$('partial').textContent;
+  }catch{
+    libraryState='error';$('track').textContent='Библиотека недоступна';$('artistName').textContent='Проверь соединение и попробуй ещё раз.';
+    $('artistTitle').textContent='Не удалось загрузить каталог';$('artistLabel').textContent='БИБЛИОТЕКА YMM';
+    $('amount').textContent='Нет данных';$('partial').textContent='Не удалось получить каталог с GitHub.';$('retryLibrary').hidden=false;
+    lyricBox.textContent='Для плеера нужен доступ к источникам библиотеки.';
+  }finally{$('rows').removeAttribute('aria-busy')}
+}
+$('retryLibrary').onclick=()=>{if(libraryState!=='loading')bootLibrary()};
+bootLibrary();
 const repo='https://github.com/thetunix/ymm/releases/';
 fetch('https://api.github.com/repos/thetunix/ymm/releases/latest',{credentials:'omit',cache:'no-store'})
-  .then(r=>r.json()).then(data=>{
-    if(!/^v[\d.]+$/.test(data.tag_name))return;
-    const bundled=$('release').textContent.split(' ').pop();
-    if(data.tag_name.slice(1).localeCompare(bundled,'en',{numeric:true})<0)return;
+  .then(r=>r.ok?r.json():null).then(data=>{
+    if(!/^v[\d.]+$/.test(data?.tag_name)||!Array.isArray(data.assets))return;
+    if(data.tag_name.slice(1).localeCompare('0.9.21','en',{numeric:true})<0)return;
     $('release').textContent='Версия '+data.tag_name.slice(1);
     for(const a of document.querySelectorAll('[data-ext]')){
-      const file=data.assets.find(f=>f.name.endsWith(a.dataset.ext));
-      if(file?.browser_download_url.startsWith(repo+'download/'))a.href=file.browser_download_url;
+      const file=data.assets.find(f=>f.name?.toLowerCase().endsWith(a.dataset.ext));
+      if(file?.browser_download_url?.startsWith(repo+'download/'))a.href=file.browser_download_url;
+      else{a.href=repo+'tag/'+data.tag_name;a.querySelector('small').textContent='Посмотреть файлы релиза'}
     }
     $('status').textContent='YMM Music '+data.tag_name+' · Файлы из GitHub Releases';
   }).catch(()=>{});

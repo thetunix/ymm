@@ -1,67 +1,89 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><title>Возможности YMM</title>
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Исходники иллюстраций · YMM</title>
 <style>
-@font-face{font-family:Y;src:url(YSText-Medium.woff2)}
-@font-face{font-family:B;src:url(headline.woff2)}
-*{box-sizing:border-box}
-body{margin:0;color:white;font:24px Y}
-section{width:860px;height:754px;display:flex;align-items:center;justify-content:center;gap:26px}
-article{border:2px solid #ffffff25;border-radius:38px;overflow:hidden;background:linear-gradient(130deg,#302832,#121113 80%);padding:26px;box-shadow:0 24px 24px #0005}
-#compare article{width:375px;height:608px;background:linear-gradient(#753945,#28181e 72%);transform:translateY(-28px)}
-#compare article:first-child{filter:grayscale(1);transform:translateY(28px);background:linear-gradient(#424242,#171717)}
-header{display:flex;align-items:center;justify-content:space-between;font:29px B;letter-spacing:-.7px}
-header img{width:42px}
-#compare article>img{width:100%;height:265px;object-fit:cover;object-position:50% 40%;border-radius:16px;margin:20px 0 12px}
-small{font:22px Y;color:#ffffffa8;display:block;margin-top:3px}
-b{font:31px B;letter-spacing:-.7px}
-p{font:31px/1.1 B;letter-spacing:-.65px;margin:21px 0 0}
-em{font-style:normal;color:#ffdf36}
-.wave{height:42px;display:flex;align-items:center;gap:3px;margin-top:22px}
-.wave i{background:#fff4;width:5px;border-radius:10px;flex:auto}
-.wave i:nth-child(-n+21){background:#ffdf36}
-#lyrics article{width:710px;height:650px;padding:38px;background:linear-gradient(115deg,#231734d9,#140e1ceb),url(covers/119890654.webp) center/cover}
-.song{display:flex;align-items:center;gap:22px}
-.song img{width:100px;height:100px;border-radius:15px;object-fit:cover}
-.song svg{width:44px;fill:white;margin-left:auto}
-#lyrics .song img{width:138px;height:138px}
-#lyrics b{font-size:38px}
-#lyrics p{font-size:49px;line-height:1.04;margin-top:21px}
-.faint{opacity:.34}
-#lyrics .wave{margin:26px 0 32px}
-#list article{width:740px;padding:32px 38px;background:linear-gradient(130deg,#312828,#111112 70%)}
-#list header{font-size:38px;margin-bottom:20px}
-#list .song{height:111px}
-#list .song img{width:89px;height:89px}
-time{margin-left:auto;color:#ffffff8c;font-size:23px}
-#list .song span{color:#aaa;font-size:24px;letter-spacing:3px}
-</style>
-<section id="compare"></section>
-<section id="lyrics"><article><div class="song"><img src="covers/119890654.webp"><div><b>грустная история</b><small>madk1d</small></div><svg viewBox="0 0 32 32"><path d="M7 5h6v22H7zm12 0h6v22h-6z"/></svg></div><div class="wave"></div><div id="lines"></div></article></section>
-<section id="list"><article><header>В библиотеке YMM<img src="mark.svg"></header></article></section>
-<script>
-const source='https://raw.githubusercontent.com/thetunix/FkCensorDataYMM/main/';
-const tracks=['u234428085768458','u1794145089092471','u1797716893008818867','u178945547523016','u1789457697182874'];
-async function build(){
- const [db,first,second]=await Promise.all([fetch(source+'custom_tracks.json').then(r=>r.json()),...['130011719','119890654'].map(id=>fetch(source+'lyrics/'+id+'.lrc').then(r=>r.text()).then(s=>s.trim().split(/\r?\n/).map(x=>x.replace(/^\[.*?\]\s*/,''))))]);
- for(const muted of [true,false]){
- const a=document.createElement('article');
- a.innerHTML='<header>'+(muted?'С цензурой':'Без цензуры')+'<img src="mark.svg"></header><img src="covers/130011719.webp"><b>рехаб</b><small>madk1d</small><div class="wave"></div><p></p>';
- const p=a.querySelector('p'),word=document.createElement('em');
- const words=first[0].split(' ');word.textContent=muted?'*****':words[3].replace(',','');
- p.append(words.slice(0,3).join(' ')+' ',word,', '+words.slice(4).join(' '));
- document.querySelector('#compare').append(a);
- }
- for(let i=0;i<3;i++){const p=document.createElement('p');p.textContent=second[i];if(i!==1)p.className='faint';document.querySelector('#lines').append(p)}
- for(const id of tracks){
- const a=db.uploads[id],row=document.createElement('div'),sec=Math.round(a.durationMs/1000);
- row.className='song';row.innerHTML='<img><div><b></b><small></small></div><time></time><span>•••</span>';
- row.querySelector('img').src=db.covers[id]?source+'covers/'+id+db.covers[id]:a.albumId?source+'covers/albums/'+a.albumId+db.albums[a.albumId].cover:'covers/'+id+'.webp';
- row.querySelector('b').textContent=db.renames[id]||a.title;
- row.querySelector('small').textContent=a.artistName;
- row.querySelector('time').textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
- document.querySelector('#list article').append(row);
- }
- for(const wave of document.querySelectorAll('.wave'))for(let i=0;i<48;i++){const bar=document.createElement('i');bar.style.height=7+32*Math.abs(Math.sin(i*31.4+i*.41)*Math.cos(i*3.4))+'px';wave.append(bar)}
- await Promise.all([...document.images].map(img=>img.decode()));await document.fonts.ready;
-}
-window.ready=build();
-</script></html>
+@font-face{font-family:Y;src:url(YSText-Medium.woff2)}@font-face{font-family:H;src:url(headline.woff2);font-weight:700}
+*{box-sizing:border-box}body{margin:0;background:#111;font-family:Y,Arial,sans-serif}
+section{width:840px;height:628px;overflow:hidden;position:relative;isolation:isolate;color:#211914;padding:34px 40px;display:flex;flex-direction:column;justify-content:space-between}
+section:before{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background-image:radial-gradient(currentColor .9px,transparent 1.15px);background-size:5px 5px;opacity:.13;mask-image:linear-gradient(125deg,#000 0%,transparent 77%)}
+#compare{background:#ffcf48;color:#201d18}#lyrics{color:#122e33;background:#8be4d7}#list{color:#211d36;background:#b9a2ff}
+.top,.bottom{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:3}
+.meta,.bottom{font:700 15px/1.1 'Courier New',monospace;letter-spacing:.085em;text-transform:uppercase}
+.top .num{display:inline-flex;align-items:center;gap:12px}.num:before{content:"";width:12px;height:12px;border:1.75px solid currentColor;border-radius:50%;box-shadow:inset 0 0 0 2.5px var(--ink,#ffcf48);background:currentColor}#lyrics{--ink:#8be4d7}#list{--ink:#b9a2ff}
+.bottom{border-top:1.5px solid currentColor;padding-top:12px;font-size:13px}.tally{background:repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 6px,currentColor 6px 10px,transparent 10px 13px);width:79px;height:12px}
+h1,h2,h3,p{margin:0}h1,h2,h3{font-family:H,Arial,sans-serif;font-weight:700;line-height:1;letter-spacing:-.043em}
+.album{height:232px;position:relative;display:flex;isolation:isolate;align-items:center;gap:40px;padding-left:22px}
+.sleeve{width:172px;aspect-ratio:1;position:relative;transform:rotate(-8deg);box-shadow:9px 16px 21px #35270844;background:#14120f;flex:none;margin-right:49px}
+.sleeve>img{width:100%;height:100%;object-fit:cover;position:relative;display:block;box-shadow:inset 0 0 0 1px #0006}
+.disc{position:absolute;width:162px;aspect-ratio:1;border-radius:50%;left:58px;top:7px;background:radial-gradient(circle,#f0c24b 0 3%,#735964 3.4% 19%,transparent 20%),repeating-radial-gradient(circle,#171819 0 1px,#48484a 1.35px 2px,#111 2.6px 4px);border:2px solid #131412;transform:rotate(8deg)}
+.disc:before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(transparent 8%,#ddd4 16%,transparent 24% 54%,#fff5 63%,transparent 73%)}
+.album .meta{font-size:15px;margin-bottom:10px}.album h1{font-size:79px}.album p{font-size:30px}
+.comp{display:grid;grid-template-columns:1fr 1fr;border:1.8px solid #211e19;box-shadow:5px 5px #2920182a}
+.comp article{min-height:191px;background:#ffe69a;padding:20px 24px 23px}.comp article+article{background:#23211c;color:#fff4d2}
+.ch{display:flex;align-items:center;gap:10px;font:700 15px monospace;text-transform:uppercase;letter-spacing:.055em}.ch i{border:1.5px solid currentColor;border-radius:50%;width:26px;height:26px;text-align:center;line-height:24px;font-style:normal}.comp article p{margin-top:22px;font:bold 29px/1.1 H,Arial}.comp article p b{display:block;font:700 46px/.98 H;margin-top:3px;color:#fecf43}.comp article:first-child b{color:#67604b;letter-spacing:.06em}
+#lyrics:after{content:"";position:absolute;border:35px double #0f7d772a;width:540px;height:540px;right:-250px;top:-150px;border-radius:50%;z-index:-1}
+.reader{background:#152a2b;color:#effaf4;border:1.5px solid #102324;padding:23px 34px 28px;position:relative;box-shadow:8px 8px #1f686944}
+.track{display:flex;align-items:center;gap:20px}.track img{width:75px;height:75px;border-radius:5px;object-fit:cover}.track h2{font-size:34px}.track small{font-size:21px;color:#c0d8d2}.track .tag{margin-left:auto;border:1px solid #5e8682;border-radius:22px;padding:8px 13px;letter-spacing:.04em;font:700 16px monospace;color:#9be7da}
+.lyr{border-block:1px solid #63838177;margin-top:22px;padding:17px 0 23px}
+.lyr .faint{display:flex;width:240px;gap:9px;opacity:.5}.faint i{height:8px;width:42px;border-radius:6px;background:#769e96}.faint i:nth-child(2){width:94px}.faint i:nth-child(3){width:53px}.lyr h1{font-size:55px;line-height:.98;margin:16px 0 20px;letter-spacing:-.05em}.lyr em{color:#9df4dd;font-style:normal}
+.timeline{display:flex;align-items:center;gap:12px;margin-top:18px;font:15px monospace;color:#b8d5ca}.timeline i{height:4px;flex:1;background:linear-gradient(to right,#a7f3df 0 4%,#63857a 4% 100%);border-radius:8px}
+.archive{display:grid;grid-template-columns:180px 1fr;gap:20px;align-items:start}
+.archive h1{font-size:138px;line-height:.88;letter-spacing:-.09em}.archive .caption{margin-top:18px;font-size:21px;line-height:1.08}.archive .spine{height:100px;border-left:1.5px solid;padding-left:15px;display:flex;align-items:flex-end;font:13px monospace;letter-spacing:.15em;margin-top:22px}
+.stack{padding:9px 19px;background:#242032;color:#f8f4ff;box-shadow:7px 7px #44356348}.item{height:77px;display:flex;gap:15px;align-items:center}.item+.item{border-top:1px solid #474052}.item img{width:54px;height:54px;border-radius:4px;object-fit:cover}.item div{min-width:0}.item h2{font:700 24px/1 H,Arial;letter-spacing:-.03em}.item small{font-size:14px;color:#d4c8e3}.item time{margin-left:auto;font:16px monospace;color:#d4c8e3}
+
+/* Side by side in the same YMM player. Only the track cover is blurred, not the controls. */
+#compare{background:radial-gradient(ellipse at 68% 28%,#37363c 0,#232227 35%,#19181c 77%);color:#f0e9e9;--ink:#302d31;padding:29px 35px}
+#compare:before{display:none}#compare .top{color:#d5c9ca}#compare .bottom{color:#b4a8aa;border-color:#554e52}
+.duo{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:38px;align-items:stretch}
+.app-card{isolation:isolate;position:relative;overflow:hidden;padding:18px 22px 14px;min-width:0;background:#29252c;border:1px solid #67636c;border-bottom-color:#3a373f;border-radius:20px;box-shadow:0 6px 12px #100f1355;text-align:center;color:#fff4f3}
+.app-card:before{content:"";position:absolute;inset:-22px;z-index:-2;background:center 40%/cover url(covers/130011719.webp);filter:blur(19px) saturate(.92) brightness(.75);transform:scale(1.05)}
+.app-card:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#100b1330,#16111766 53%,#161317de 100%)}
+.app-top{display:flex;justify-content:center;align-items:center;gap:8px;font:700 14px Y,sans-serif;letter-spacing:.025em}
+.tiny-wave{display:inline-flex;height:15px;align-items:center;justify-content:center;gap:2px}.tiny-wave i{display:block;width:2px;border-radius:2px;height:7px;background:#ffdd71}.tiny-wave i:nth-child(2){height:13px}.tiny-wave i:nth-child(3){height:9px}
+.app-cover{width:128px;height:128px;object-fit:cover;border:1px solid #ffffff25;border-radius:6px;box-shadow:0 6px 16px #100b1470;display:block;margin:17px auto 8px}
+.app-card .app-name h2{font-size:29px;letter-spacing:-.04em}.app-card small{font-size:16px;color:#e5d7dc}
+.sample{min-height:60px;margin:17px -2px 6px;font:700 40px/1.03 H,sans-serif;letter-spacing:-.04em;display:flex;align-items:center;justify-content:center;gap:.22em;flex-wrap:wrap}
+.sample b{font:inherit;color:#fff5ee}.app-card:first-child .sample b{letter-spacing:.05em;color:#d9cbd1}
+.track-seek{height:3px;border-radius:3px;background:#b8aeb581;margin:8px 0 6px}.track-seek div{position:relative;height:100%;width:10%;background:#fffaf6;border-radius:3px}.track-seek div:after{content:"";position:absolute;right:-2px;top:-2px;width:7px;height:7px;border-radius:50%;background:#fffaf6}.tms{display:flex;justify-content:space-between;font:12px Y;color:#dfd3db}
+.keyrow{display:flex;justify-content:center;align-items:center;gap:21px;margin:4px 0 1px}.keyrow svg{width:19px;height:19px;fill:currentColor}.keyrow i{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#f6eeef;color:#211d21}.keyrow i svg{width:19px;height:19px}
+.bridge{width:63px;height:46px;position:absolute;z-index:2;left:50%;top:61%;transform:translate(-50%,-50%);background:linear-gradient(135deg,#514750,#29272c 65%);border:1px solid #826e74;border-bottom-color:#3d333a;border-radius:24px;display:grid;place-items:center;box-shadow:0 2px 0 #161316,0 4px 9px #08080b78}
+.bridge svg{width:50px;height:34px;fill:none;stroke-linecap:round;stroke-linejoin:round}.rail{stroke:#8a7378;stroke-width:1.5}.shaft{stroke:#f9e3dc;stroke-width:2.6}.notch{stroke:#847378;stroke-width:1.5}
+.archive-vinyl{margin:34px 0 6px 9px}.archive-vinyl .sleeve{width:112px}.archive-vinyl .disc{width:105px;left:38px;top:3px}
+#lyrics{background:#a7cec6;color:#172c2a;--ink:#a7cec6}#list{background:#c9bfce;color:#302733;--ink:#c9bfce}
+body.stack-layout #compare{width:480px;height:568px;padding:17px 18px}
+.stack-layout #compare .meta{font-size:11px}.stack-layout #compare .bottom{font-size:10px;padding-top:8px}
+.stack-layout .duo{display:flex;flex-direction:column;gap:24px}
+.stack-layout .app-card{display:grid;grid-template-columns:91px 1fr;grid-template-rows:24px 56px 49px 9px 14px;gap:3px 15px;padding:13px 15px 11px;text-align:left;border-radius:13px}
+.stack-layout .app-top{grid-area:1/1/2/3;justify-content:flex-start;font-size:12px}
+.stack-layout .app-cover{grid-area:2/1/4/2;width:91px;height:91px;margin:4px 0}
+.stack-layout .app-name{grid-area:2/2;align-self:center}.stack-layout .app-name h2{font-size:28px}.stack-layout .app-name small{font-size:14px}
+.stack-layout .sample{grid-area:3/2;min-height:0;margin:0;font-size:27px;align-items:flex-start;justify-content:flex-start;gap:.18em}
+.stack-layout .track-seek{grid-area:4/1/5/3;margin:3px 0}.stack-layout .tms{grid-area:5/1/6/3;font-size:10px}
+.stack-layout .keyrow{position:absolute;right:13px;top:11px;gap:4px;margin:0}.stack-layout .keyrow svg{width:11px;height:11px}.stack-layout .keyrow i{width:21px;height:21px}.stack-layout .keyrow i svg{width:11px;height:11px}
+.stack-layout .bridge{top:50%;width:35px;height:35px}.stack-layout .bridge svg{width:29px;height:26px;transform:rotate(90deg)}
+
+.duo{gap:43px}.app-card{padding:15px 19px 13px}.app-cover{width:112px;height:112px;margin:12px auto 6px}
+.sample{min-height:0;margin:13px -4px 14px;display:grid;grid-template-columns:1fr;gap:4px;font:700 29px/1 H,Arial;letter-spacing:-.04em}.sample span,.sample b{display:block;color:#f6edef}.sample span:first-child,.sample span:last-child{color:#e0d1d8}.app-card:first-child .sample{font:700 26px/1.1 Y,Arial;letter-spacing:.03em}.app-card:first-child .sample b{letter-spacing:.04em}
+.bridge,.stack-layout .bridge{background:none;border:0;border-radius:0;box-shadow:none;color:#f2e7e8}.bridge{width:39px;height:30px;top:51%}.bridge svg{width:37px;height:27px}
+.stack-layout .duo{gap:32px}.stack-layout .app-card{grid-template-rows:23px 42px 71px 8px 13px;padding:12px 15px 10px}.stack-layout .sample{display:grid;grid-auto-rows:min-content;gap:3px;margin:0;font:700 19px/1.03 H,Arial;align-content:center;align-items:start;justify-items:start}.stack-layout .app-card:first-child .sample{font:700 17px/1.04 Y,Arial}
+.stack-layout .bridge{width:27px;height:27px;top:50%}.stack-layout .bridge svg{width:26px;height:22px}
+</style></head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="sgPrev" viewBox="0 0 24 24"><path d="M5 5h3v14H5zm4 7 11 7V5z"/></symbol><symbol id="sgNext" viewBox="0 0 24 24"><path d="M16 5h3v14h-3zM4 5l11 7-11 7z"/></symbol><symbol id="sgPause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></symbol></defs></svg>
+<section id="compare"><header class="top meta"><span class="num">YMM / Сравнение</span><span>01 : 03</span></header>
+<div class="duo"><article class="app-card"><div class="app-top"><span class="tiny-wave"><i></i><i></i><i></i><i></i></span>С цензурой</div><img class="app-cover" src="covers/130011719.webp" alt=""><div class="app-name"><h2>рехаб</h2><small>madk1d</small></div><div class="sample"><span>* *** * *****</span><b>*****</b><span>***** ******* *****</span></div><div class="track-seek"><div></div></div><div class="tms"><span>0:09</span><span>1:31</span></div><div class="keyrow"><svg><use href="#sgPrev"/></svg><i><svg><use href="#sgPause"/></svg></i><svg><use href="#sgNext"/></svg></div></article><div class="bridge"><svg viewBox="0 0 68 42" aria-hidden="true"><path d="M8 21h48m-13-13 13 13-13 13" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter"/></svg></div><article class="app-card"><div class="app-top"><span class="tiny-wave"><i></i><i></i><i></i><i></i></span>Полная версия</div><img class="app-cover" src="covers/130011719.webp" alt=""><div class="app-name"><h2>рехаб</h2><small>madk1d</small></div><div class="sample"><span>Я лёг в рехаб,</span><b>нахуй,</b><span>через полгода хапну</span></div><div class="track-seek"><div></div></div><div class="tms"><span>0:09</span><span>1:31</span></div><div class="keyrow"><svg><use href="#sgPrev"/></svg><i><svg><use href="#sgPause"/></svg></i><svg><use href="#sgNext"/></svg></div></article></div>
+<footer class="bottom"><span>Пример маски · фрагмент 00:09</span><i class="tally"></i></footer></section>
+<section id="lyrics"><header class="top meta"><span class="num">YMM / Тексты</span><span>02 : 03</span></header>
+<article class="reader"><div class="track"><img src="covers/119890654.webp" alt=""><div><h2>грустная история</h2><small>madk1d</small></div><b class="tag">LRC</b></div>
+<div class="lyr"><div class="faint" aria-hidden="true"><i></i><i></i><i></i></div><h1>Это грустная история<br><em>про грустного пацана</em></h1><div class="faint" aria-hidden="true"><i></i><i></i></div></div>
+<div class="timeline"><span>00:02</span><i></i><span>01:33</span></div></article>
+<footer class="bottom"><span>Синхронный текст · библиотека YMM</span><i class="tally"></i></footer></section>
+<section id="list"><header class="top meta"><span class="num">YMM / Фонотека</span><span>03 : 03</span></header>
+<div class="archive"><div><h1>05</h1><div class="caption">треков из<br>библиотеки</div><div class="archive-vinyl"><div class="sleeve"><div class="disc"></div><img src="art/twelve.webp" alt=""></div></div></div><div class="stack" id="stack"></div></div>
+<footer class="bottom"><span>Подборка / общая библиотека</span><i class="tally"></i></footer></section>
+<script>if(new URLSearchParams(location.search).has("stack"))document.body.classList.add("stack-layout")</script><script src="features.js"></script><script>
+for(const t of YMM_FEATURES){const el=document.createElement('div');el.className='item';el.innerHTML='<img alt=""><div><h2></h2><small></small></div><time></time>';el.querySelector('img').src=t.cover;el.querySelector('h2').textContent=t.title;el.querySelector('small').textContent=t.artist;el.querySelector('time').textContent=t.duration;document.getElementById('stack').append(el)}
+window.ready=Promise.all([document.fonts.ready,...Array.from(document.images,img=>img.decode())]);
+</script></body></html>
