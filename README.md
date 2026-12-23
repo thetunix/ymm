@@ -4,7 +4,7 @@
 
 Неофициальный клиент Яндекс Музыки для Windows, Android, iOS и Web.
 
-[![Version](https://img.shields.io/badge/version-0.9.28-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
+[![Version](https://img.shields.io/badge/version-0.9.29-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
 
 **[Сайт YMM](https://thetunix.github.io/ymm/) · [Скачать приложение](https://github.com/thetunix/ymm/releases) · [Сообщить об ошибке](https://github.com/thetunix/ymm/issues) · [Состояние сборок](https://github.com/thetunix/ymm/actions)**
 
@@ -84,6 +84,13 @@ YMM — альтернативный клиент Яндекс Музыки с �
 | Web | Node.js | Запустить сервер из исходного кода |
 
 Android-приложение с локальными треками нельзя удалять ради обновления: данные могут пропасть. Начиная с 0.9.28 APK для обновления публикуется только при совпадении сертификата с 0.9.27 и после проверки установки поверх неё. Если APK нет в релизе или Android сообщает о несовместимости, оставьте установленную версию. IPA распространяется без подписи.
+
+## Что нового в 0.9.29
+
+- В настольной «Моей волне» свечение меняет цвет вместе с обложкой трека и сохраняется на паузе. Прямоугольные тени под текстом на Acrylic убраны; тёмные буквы появляются только на белом фоне, а на цветном остаются светлыми.
+- У колеса рекомендаций появились оригинальные иллюстрации Яндекс Музыки для восьми станций. Если у станции нет подтверждённой картинки, остаётся подпись: чужие значки не подставляются.
+- В настройках можно искать по всем разделам и сразу переходить к нужному переключателю. На телефоне у результатов есть удобный возврат. Привычная главная по-прежнему включена по умолчанию; новый экран «Моя волна» включается отдельно.
+- На экране запуска используется фирменный знак с полосками. Если обложки нет или она не загрузилась, вместо ноты показываются серые полоски на графитовом фоне.
 
 ## Что нового в 0.9.28
 
@@ -335,13 +342,14 @@ npm start
 
 GitHub Actions проверяет код и собирает Windows, Android и iOS. Публикация выполняется из `main` по условиям release workflow.
 
-Файлы релиза 0.9.28:
+Файлы релиза 0.9.29:
 
-- `YMM-Music-v0.9.28-Rust-Windows-x64-Setup.exe`
-- `YMM-Music-v0.9.28-Android.apk` — только после проверки обновления поверх опубликованной 0.9.27; если APK нет среди файлов релиза, оставьте установленную версию.
-- `YMM-Music-v0.9.28-iOS-arm64-unsigned.ipa`
-- `YMM_Track_Uploader_V3_2.zip` — отдельный инструмент для библиотеки
+- `YMM-Music-v0.9.29-Rust-Windows-x64-Setup.exe`
+- `YMM-Music-v0.9.29-Android.apk` — только после проверки обновления поверх опубликованной 0.9.27; если APK нет среди файлов релиза, оставьте установленную версию.
+- `YMM-Music-v0.9.29-iOS-arm64-unsigned.ipa`
 - `SHA256SUMS.txt`
+
+[Track Uploader 3.2](https://github.com/thetunix/ymm/releases/download/v0.9.24/YMM_Track_Uploader_V3_2.zip) распространяется отдельно.
 
 ## Ресурсы проекта
 

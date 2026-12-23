@@ -3353,7 +3353,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.28 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.28');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.29 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.29');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
