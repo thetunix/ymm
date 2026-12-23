@@ -15,9 +15,9 @@ const names={solo:'КВАРЦ',collab:'Север, Тихий Океан'};
 const make=(id,name,artistId,letter,portrait=false)=>({id:String(id),title:portrait?'Берег':'Орбита',artist:name,
   artists:name.split(', '),artistId:String(artistId),artistList:name.split(', ').map((n,i)=>({id:String(artistId+i),name:n,cover:portrait?'/img/test-stage-face':''})),
   cover:'/img/test-stage-'+letter,artistCover:portrait?'/img/test-stage-face':'',durationMs:170000,albumId:'9'});
-const stations=[{id:'mood:night',type:'mood',name:'Ночной пульс',color:'#974f85'},{id:'genre:neo',type:'genre',name:'Электроника',color:'#006c7e'},{id:'artist:91',type:'artist',name:'Север',image:'/img/test-stage-face',color:'#485978'},{id:'activity:drive',type:'activity',name:'В дороге',color:'#527d3d'}];
+const stations=[{id:'mood:night',type:'mood',name:'Ночной пульс',color:'#974f85'},{id:'genre:neo',type:'genre',name:'Электроника',color:''},{id:'artist:91',type:'artist',name:'Север',image:'/img/test-stage-face',color:'#485978'},{id:'artist:92',type:'artist',name:'MORGENSHTERN',color:'#473749'},{id:'activity:drive',type:'activity',name:'В дороге',color:'#527d3d'}];
 async function setup(browser, profile, options={}){
-  const small=profile!=='desktop',device=small?(pw.devices[profile==='iphone'?'iPhone 15':'Pixel 7']||{}):{},ctx=await browser.newContext({...device,...options,viewport:small?{width:profile==='iphone'?393:412,height:profile==='iphone'?852:915}:{width:1400,height:900},hasTouch:small,isMobile:small,deviceScaleFactor:1,reducedMotion:'reduce'}),pg=await ctx.newPage();
+  const small=profile!=='desktop',device=small?(pw.devices[profile==='iphone'?'iPhone 15':'Pixel 7']||{}):{},ctx=await browser.newContext({...device,...options,viewport:small?{width:profile==='iphone'?393:412,height:profile==='iphone'?852:915}:{width:1400,height:900},hasTouch:small,isMobile:small,deviceScaleFactor:options.deviceScaleFactor??1,reducedMotion:'reduce'}),pg=await ctx.newPage();
   const obj={ctx,pg,likes:new Set(),waves:0,stationIds:[],offline:false,empty:false,account:12,errors:[]};
   pg.setDefaultTimeout(18000);
   await pg.addInitScript(()=>{if(!window.DeviceMotionEvent)window.DeviceMotionEvent=class extends Event{};});
@@ -72,6 +72,27 @@ async function mobile(browser,profile){
       assert.match(await pg.locator(selector).evaluate(e=>getComputedStyle(e).fontFamily),/YSMusic-HeadlineBold/,'correct bundled release typeface');
     }
 
+    const painted=pg.locator('[data-id="mood:night"]');assert.equal(await painted.getAttribute('data-palette'),'station');
+    assert.equal(await painted.locator('.ws-station-coat use').getAttribute('href'),'#ws-material');
+    assert.equal(await painted.locator('.ws-station-coat').evaluate(e=>getComputedStyle(e).color),'rgb(227, 35, 179)');
+    await pg.waitForFunction(()=>document.querySelector('[data-id="genre:neo"]')?.dataset.palette==='artwork');
+    // Snap the actual card into the viewport; at the side of a circular rail
+    // an element screenshot could otherwise contain an overlapping neighbour.
+    const originalCenter=await painted.evaluate(e=>{const rail=e.parentElement,old=rail.scrollLeft;rail.scrollLeft=e._mid-rail.clientWidth/2;return old;});
+    await pg.waitForFunction(()=>{const e=document.querySelector('[data-id="mood:night"]');return e&&!e.classList.contains('ws-distant')&&Math.abs(e._mid-e.parentElement.scrollLeft-e.parentElement.clientWidth/2)<2;});
+    const inkProof=await painted.locator('.ws-station-coat').screenshot();
+    const sheen=await pg.evaluate(async(data)=>{
+      const im=new Image();im.src='data:image/png;base64,'+data;await im.decode();
+      const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const g=c.getContext('2d');g.drawImage(im,0,0);
+      const region=(top,bottom)=>{const a=g.getImageData(Math.round(c.width*.49),Math.round(c.height*top),Math.round(c.width*.27),Math.round(c.height*(bottom-top))).data;
+        let sum=0;for(let i=0;i<a.length;i+=4)sum+=Math.max(0,Math.min(a[i]-a[i+1],a[i+2]-a[i+1]));return sum/(a.length/4);};
+      return [region(.39,.55),region(.79,.92)];
+    },inkProof.toString('base64'));
+    assert.ok(sheen[0]>sheen[1]+13,'the actual painted enamel has a saturated face and fades into the black lower edge: '+sheen);
+    await painted.evaluate((e,x)=>{e.parentElement.scrollLeft=x;},originalCenter);
+    const longName=pg.locator('[data-id="artist:92"] .ws-station-mononym');
+    assert.ok(await longName.evaluate(e=>e.offsetHeight<=parseFloat(getComputedStyle(e).lineHeight)+1&&e.scrollWidth<=e.clientWidth+1),'whole artist stage name fits on a single line without dropping the last letter');
+
     const before=await pg.locator('.wave-stage').boundingBox();assert.ok(before.width>=375&&before.height>=550,'full-height stage '+JSON.stringify(before));await shot(pg,profile+'-artist');
     await pg.reload();await pg.locator('.wave-stage.is-portrait').waitFor();assert.ok(await pg.locator('.ws-portrait').evaluate(e=>e.naturalWidth>0));
     await pg.locator('.ws-like').click();await pg.waitForFunction(()=>document.querySelector('.ws-like').getAttribute('aria-pressed')==='true');assert.equal(h.likes.size,1);
@@ -84,9 +105,10 @@ async function mobile(browser,profile){
     await pg.locator('[data-id=".usual"]').click();await pg.waitForFunction(()=>waveStation==='user:onyourwave');
     const hardwareAvailable=await pg.evaluate(()=>Boolean(window.DeviceMotionEvent&&localStorage.getItem('ymm.mobile-home.motion.v1.12')==='1'));
     if(hardwareAvailable){
-      const count=h.waves;
+      await pg.waitForFunction(()=>document.querySelector('.ws-play')&&!document.querySelector('.ws-play').disabled);
+      const count=h.waves,sensorRequest=pg.waitForRequest(r=>new URL(r.url()).pathname==='/api/wave');
       await pg.evaluate(async()=>{for(const x of [0,30,-25]){const e=new Event('devicemotion');Object.defineProperty(e,'accelerationIncludingGravity',{value:{x,y:0,z:0}});window.dispatchEvent(e);await new Promise(r=>setTimeout(r,80));}});
-      assert.ok(h.waves>count,'two genuine-gesture sensor impulses trigger the same station fetch when enabled');
+      await sensorRequest;assert.ok(h.waves>count,'two genuine-gesture sensor impulses trigger the same station fetch when enabled');
     }
     const navCard=pg.locator('.ws-station:not([aria-hidden])').first();await navCard.focus();await pg.keyboard.press('ArrowRight');assert.equal(await pg.locator('.ws-station:not([aria-hidden])').nth(1).evaluate(e=>e===document.activeElement),true);
     if(mediaKind==='chromium'&&profile==='android'){

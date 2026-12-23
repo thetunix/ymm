@@ -34,7 +34,7 @@
   .ws-cover img{width:100%;height:100%;display:block;object-fit:cover}
   .ws-transport{position:absolute;top:calc(48.5% + 10px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:5px;width:min(84%,360px);height:clamp(45px,12.5vw,60px);color:var(--stage-ink)}
   .ws-transport button{height:100%;padding:0;border-radius:999px;background:rgba(255,255,255,.10);display:flex;align-items:center;justify-content:center;font-weight:760;text-align:center;transition:background .15s,transform .15s}
-  .ws-transport button:active,.ws-station:active{transform:scale(.94)}
+  .ws-transport button:active{transform:scale(.94)}
   .ws-transport .ws-play,.ws-transport .ws-like{width:auto;aspect-ratio:1;flex:0 0 auto}
   .ws-transport svg{width:22px;height:22px}
   .ws-transport .ws-track{padding:0 10px;display:flex;gap:4px;min-width:0;flex:1;font-family:var(--font-headline);font-size:clamp(14px,4.07vw,18px);font-weight:700;font-synthesis:none;letter-spacing:0}
@@ -45,24 +45,34 @@
   .ws-caption{position:absolute;z-index:3;pointer-events:none;top:61%;left:10%;width:80%;text-align:center;font-size:clamp(12px,3.35vw,16px);color:#e8e8ec;line-height:1.15;display:grid;place-items:center;min-height:32px;margin:0}
   .ws-caption.is-spark{color:rgba(255,255,255,.15);font-size:22px}
   .ws-wheel-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .ws-wheel{position:absolute;inset:auto 0 0;height:34%;z-index:2;overflow:hidden;pointer-events:none}
-  .ws-rail{--ws-card:clamp(96px,33vw,164px);height:100%;width:100%;display:flex;align-items:flex-start;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x;pointer-events:auto;padding:21px calc(50% - var(--ws-card)/2) 0;gap:3px}
+  .ws-wheel{position:absolute;inset:auto 0 0;height:30.3%;z-index:2;overflow:hidden;pointer-events:none}
+  .ws-rail{--ws-card:clamp(94px,30.5vw,154px);--ws-art:clamp(44px,15vw,70px);height:100%;width:100%;display:flex;align-items:flex-start;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x;pointer-events:auto;padding:20px calc(50% - var(--ws-card)/2) 0;gap:0}
   .ws-rail::-webkit-scrollbar{display:none}
-  .ws-station{--c:#674b72;position:relative;flex:0 0 var(--ws-card);width:var(--ws-card);min-width:0;height:100%;margin:0;padding:0 4px;display:flex;flex-direction:column;align-items:center;text-align:center;scroll-snap-align:center;isolation:isolate;transform:translateY(var(--arc,0px)) rotate(var(--angle,0deg));transform-origin:50% 95%}
-  .ws-station::before{content:"";position:absolute;z-index:-1;inset:20px 0 0;border-radius:54% 54% 15% 15% / 34% 34% 12% 12%;background:linear-gradient(to bottom,color-mix(in srgb,var(--c),#fff 10%) 0%,color-mix(in srgb,var(--c),#050308 36%) 34%,rgba(5,3,8,.50) 73%,transparent 99%);box-shadow:inset 0 1px 0 rgba(255,255,255,.24)}
-  .ws-station-art{width:clamp(42px,14vw,64px);height:clamp(42px,14vw,64px);flex:none;display:grid;place-items:center;position:relative}
+  .ws-material-defs{position:absolute;width:0;height:0;pointer-events:none}
+  /* The snap targets stay in static flow. Bending the target itself makes a
+     native scroll-snap engine continually correct its changing target. */
+  .ws-station{--c:#2857e0;position:relative;flex:0 0 var(--ws-card);width:var(--ws-card);min-width:0;height:100%;margin:0;padding:0 2px;display:block;text-align:center;scroll-snap-align:center;isolation:isolate}
+  .ws-station-face{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;isolation:isolate;transform:translateY(var(--arc,0px));pointer-events:none}
+  .ws-station-coat{position:absolute;z-index:-1;top:calc(var(--ws-art)*.48);left:-37%;width:149%;height:calc(var(--ws-card)*1.29);max-height:calc(100% - var(--ws-art)*.43);overflow:visible;color:var(--c);transform-origin:66% 20%;transform:perspective(610px) rotateY(var(--yaw,0deg)) rotate(var(--roll,0deg));pointer-events:none}
+  .ws-distant .ws-station-coat{visibility:hidden}
+  .ws-station:not(.is-artist):not(.is-action) .ws-station-name{margin-top:5px}
+  .ws-station-art{width:var(--ws-art);height:var(--ws-art);flex:none;display:grid;place-items:center;position:relative}
   .ws-station-art img{width:100%;height:100%;object-fit:contain}
-  .ws-station.is-artist .ws-station-art{border-radius:50%;background:#27272c;border:1px solid #ffffff3d;overflow:hidden}
+  .ws-station.is-artist .ws-station-art{border-radius:50%;background:#27272c;overflow:hidden}
+  .ws-station.is-artist .ws-station-art::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 .65px rgba(255,255,255,.52);background:linear-gradient(130deg,rgba(255,255,255,.11),transparent 30%,transparent 73%,rgba(0,0,0,.09))}
   .ws-station.is-artist .ws-station-art img{object-fit:cover}
+  .ws-station-initial{color:#e9e9ee;font-size:clamp(14px,4vw,20px)}
   .ws-station-art svg{width:65%;height:65%}
-  #content .ws-station small{font-family:var(--font-text);font-weight:500;letter-spacing:0;color:#dbdae3;font-size:clamp(10px,3.05vw,13px);line-height:1.1;margin:4px 0 1px}
-  .ws-station b{color:#fff;font-family:var(--font-text);font-size:clamp(12px,3.7vw,16px);line-height:1.03;font-weight:500;letter-spacing:0;max-width:95%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:anywhere}
-  .ws-station.is-action::before{display:none}.ws-station.is-action,.ws-station.is-action b{color:#ffeb00}
-  .ws-station[aria-pressed="true"] .ws-station-art{outline:2px solid #ffeb00;outline-offset:2px;border-radius:50%}
+  #content .ws-station small{font-family:var(--font-text);font-weight:500;letter-spacing:0;color:#cbcad3;font-size:clamp(10px,3.05vw,13px);line-height:1.1;margin:4px 0 2px}
+  .ws-station-name{color:#fff;font-family:var(--font-text);font-size:clamp(12px,3.7vw,16px);line-height:1.06;font-weight:500;letter-spacing:0;width:98%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:normal;word-break:normal}
+  .ws-station-mononym{display:block;width:100%;font-size:clamp(11px,3.24vw,15px);white-space:nowrap;overflow-wrap:normal;text-overflow:ellipsis}
+  .ws-station.is-action,.ws-station.is-action .ws-station-name{color:#ffeb00}
+  .ws-station[aria-pressed="true"] .ws-station-art{outline:1px solid color-mix(in srgb,var(--c),white 42%);outline-offset:1px;border-radius:50%}
+  .ws-station:active .ws-station-art{transform:scale(.95)}
   .ws-notice{margin:0}#mobileHomeMotionRow[hidden]{display:none!important}
   .ws-retry{pointer-events:auto;border:0;border-radius:40px;padding:8px 14px;background:#ffffff1a;color:inherit;font:inherit;cursor:pointer}
   .ws-content-change{animation:ws-show .24s ease-out both}@keyframes ws-show{from{opacity:.1;transform:translateY(4px)}to{opacity:1;transform:none}}
-  @media(max-height:615px){.wave-stage{--stage-size:clamp(48px,12vh,72px);min-height:275px}.ws-head{height:32px;top:env(safe-area-inset-top,0px)}.ws-head>button{height:34px}.ws-hall{inset-block-start:calc(env(safe-area-inset-top,0px) + 35px);min-height:80px;height:calc(50% - env(safe-area-inset-top,0px) - 34px)}.ws-transport{top:calc(50% + 3px);height:37px}.ws-caption{top:62%;font-size:12px;min-height:20px}.ws-wheel{height:32%}.ws-rail{--ws-card:clamp(92px,26vw,152px);padding-top:7px}.ws-station-art{height:32px;width:32px}}
+  @media(max-height:615px){.wave-stage{--stage-size:clamp(48px,12vh,72px);min-height:275px}.ws-head{height:32px;top:env(safe-area-inset-top,0px)}.ws-head>button{height:34px}.ws-hall{inset-block-start:calc(env(safe-area-inset-top,0px) + 35px);min-height:80px;height:calc(50% - env(safe-area-inset-top,0px) - 34px)}.ws-transport{top:calc(50% + 3px);height:37px}.ws-caption{top:62%;font-size:12px;min-height:20px}.ws-wheel{height:32%}.ws-rail{--ws-card:clamp(92px,26vw,152px);--ws-art:32px;padding-top:7px}}
   @media(max-height:450px) and (orientation:landscape){.ws-hall{inset:33px 52% auto 5%;height:63%;min-height:83px}.ws-title{height:100%;width:68%;left:0}.ws-cover{bottom:20%;left:83%}.wave-stage.is-portrait .ws-title{height:80%}.ws-portrait{left:60%;width:38%}.ws-transport{top:auto;bottom:18%;left:26%;width:40%;height:36px}.ws-caption{top:auto;bottom:4%;left:5%;width:42%}.ws-wheel{left:52%;height:64%;bottom:6%}.ws-rail{--ws-card:clamp(84px,15vw,120px)}}
-  @media(prefers-reduced-motion:reduce){.wave-stage *,.wave-stage *::before,.wave-stage *::after{animation:none!important;transition:none!important}}
+  @media(prefers-reduced-motion:reduce){.ws-station-coat{transform:none}.wave-stage *,.wave-stage *::before,.wave-stage *::after{animation:none!important;transition:none!important}}
 }
