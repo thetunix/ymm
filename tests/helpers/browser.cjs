@@ -5,6 +5,6 @@ const { chromium } = require(process.env.YMM_PLAYWRIGHT || 'playwright');
 // Local developers may explicitly select a branded browser or an executable.
 exports.launchChromium = () => chromium.launch({
   headless: true,
-  ...(process.env.YMM_TEST_CHROMIUM ? { executablePath: process.env.YMM_TEST_CHROMIUM } :
+  ...(process.env.YMM_CHROMIUM ? { executablePath: process.env.YMM_CHROMIUM } :
     process.env.YMM_TEST_BROWSER ? { channel: process.env.YMM_TEST_BROWSER } : {}),
 });

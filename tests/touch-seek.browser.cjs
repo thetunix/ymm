@@ -13,9 +13,12 @@ const seekCode=source.slice(source.indexOf('var seekInteraction=null;'),source.i
   for(const size of [{width:375,height:812},{width:320,height:568},{width:812,height:375}]){
    await page.setViewportSize(size);
    for(const mode of ['lyhide','lyon']){
+    // setContent does not reset top-level lexical declarations or document listeners.
+    await page.goto('about:blank');
     await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'\n#full{padding-top:90px!important}.f-prog{width:calc(100% - 48px)!important;margin:24px!important}body{font-size:24px}</style><div id="full" class="on '+mode+'">'+progress+'</div>');
     await page.addScriptTag({content:`
       window.$=id=>document.getElementById(id);window.fmtS=x=>Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0');
+      window.desktopUiSleeping=false;window.desktopPlayer=false;
       window.writes=[];window.position=20;window.audio={duration:200,get currentTime(){return position;},set currentTime(value){position=value;writes.push(value);}};
       window.cur_track=()=>({id:'test',durationMs:200000});
     `+seekCode});

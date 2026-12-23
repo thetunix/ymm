@@ -27,12 +27,15 @@ const toolbar = html.slice(fullStart, html.indexOf('<div class="f-body">', fullS
         const result = await page.evaluate(() => {
           const rect = e => {const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,x:r.x+r.width/2,y:r.y+r.height/2,width:r.width,height:r.height};};
           const full=document.getElementById('full'), header=full.querySelector('.f-top');
-          const context=rect(document.getElementById('fcontext'));
+          // The centered context now contains two fixed text rows (title, output route).
+          const context=rect(header.querySelector('.f-context'));
+          const title=rect(document.getElementById('fcontext'));
           const controls=[...header.querySelectorAll('button')].filter(b=>getComputedStyle(b).display!=='none').map(rect);
           const topButtons=[...document.querySelectorAll('#top .rnd')].filter(b=>getComputedStyle(b).display!=='none').map(rect);
-          return {context,controls,topButtons,input:rect(document.getElementById('searchbox')),header:rect(header)};
+          return {context,title,controls,topButtons,input:rect(document.getElementById('searchbox')),header:rect(header)};
         });
         assert(Math.abs(result.context.x-size.width/2)<1,'context centered on screen');
+        assert(result.title.top>=result.context.top && result.title.bottom<=result.context.bottom,'title stays inside its context');
         for (const r of result.controls) {
           assert(r.width>=44 && r.height>=44,'44px hit target');
           assert(Math.abs(r.y-result.context.y)<1,'all controls on same baseline');
