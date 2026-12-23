@@ -140,7 +140,9 @@
           const showNext=()=>{
             const art=candidates[n];if(!art){img.onload=img.onerror=null;icon.replaceChildren();icon.dataset.art='unavailable';
               if(s.type==='artist')icon.textContent=Array.from(s.name)[0]||'';
-              else icon.innerHTML=svgIcon(s.type==='action'?'shake':'wave');return;}
+              else if(s.type==='action')icon.innerHTML=svgIcon('shake');
+              // Keep the text row playable; missing editorial art is not a new icon.
+              return;}
             // src is proxied on desktop, so scan at most 32² alpha samples
             // once on load, never during scrolling. No image bytes leave the app.
             n++;icon.dataset.art=art.kind;if(art.tint)icon.dataset.tint=art.tint;else delete icon.dataset.tint;img.onload=()=>{if(!['portrait','bundled'].includes(art.kind)&&!isCutout(img))showNext();};

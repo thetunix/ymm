@@ -32,6 +32,7 @@ const rows=[
   await check('genre:test_deep','bundled');assert.equal(await art('genre:test_deep').getAttribute('data-tint'),'deep-house');
   await check('genre:hyperpopgenre','bundled');assert.match(await art('genre:hyperpopgenre').locator('img').getAttribute('src'),/station-3\.png$/);
   await check('genre:electronics','unavailable');await check('mood:fixture','unavailable');
+  for(const id of ['genre:electronics','mood:fixture'])assert.equal(await art(id).locator('img,svg').count(),0,'no invented art for an unrelated station');
   await check('genre:fixture','compact');assert.match(await art('genre:fixture').locator('img').getAttribute('src'),/station-17\.png$/);
   await check('artist:91','portrait');assert.equal(await art('artist:91').evaluate(e=>getComputedStyle(e).borderRadius),'50%');assert.equal(await art('genre:fixture').evaluate(e=>getComputedStyle(e).overflow),'visible');
   await check('.shake','bundled');assert.match(await art('.shake').locator('img').getAttribute('src'),/station-20\.png$/);
