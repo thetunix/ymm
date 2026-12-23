@@ -5,6 +5,25 @@
 const { api } = require('./client');
 const { rotorStations } = require('./catalog');
 
+// Exact public station IDs and direct official CDN illustration URLs from the
+// installed app's static station metadata. Each image downloaded and checked.
+// No inference from position, tag synonyms, matching colors or generic icons.
+const VERIFIED_ACTIVITY_ART=Object.freeze({
+  'activity:wake-up':'https://avatars.mds.yandex.net/get-music-misc/28592/rotor-activity-wake-up-agent-cover-RSUMc/200x200',
+  'activity:road-trip':'https://avatars.mds.yandex.net/get-music-misc/70683/rotor-activity-road-trip-agent-cover-S1vPp/200x200',
+  'activity:work-background':'https://avatars.mds.yandex.net/get-music-misc/2413828/rotor-activity-work-background-agent-cover-5t6qb/200x200',
+  'activity:workout':'https://avatars.mds.yandex.net/get-music-misc/2413828/rotor-activity-workout-agent-cover-Wcrjo/200x200',
+  'activity:fall-asleep':'https://avatars.mds.yandex.net/get-music-misc/28592/rotor-activity-fall-asleep-agent-cover-XaOnj/200x200',
+  'mood:energetic':'https://avatars.mds.yandex.net/get-music-misc/70683/rotor-mood-energetic-agent-cover-NrJtV/200x200',
+  'mood:happy':'https://avatars.mds.yandex.net/get-music-misc/70683/rotor-mood-happy-agent-cover-JWFjr/200x200',
+  'mood:sad':'https://avatars.mds.yandex.net/get-music-misc/30221/rotor-mood-sad-agent-cover-IN0O6/200x200',
+});
+function addVerifiedArt(row) {
+  const url=Object.hasOwn(VERIFIED_ACTIVITY_ART,row.id)?VERIFIED_ACTIVITY_ART[row.id]:'';
+  if(url && !row.wheelArt.some(a=>a.url===url)) row.wheelArt.push({kind:'agent',url});
+  return row;
+}
+
 function artworkURL(v) {
   const raw = typeof v === 'string' ? v : v?.uri;
   if (!raw || typeof raw !== 'string') return '';
@@ -50,7 +69,7 @@ function stationRows(waves, settings) {
   }
   for(const block of list(waves?.waves)) for(const item of list(block?.items)) add(item,false);
   for(const block of list(settings?.blocks)) if(block?.type==='contexts') for(const item of list(block.items)) add(item,true);
-  return [...found.values()];
+  return [...found.values()].map(addVerifiedArt);
 }
 function createLoader(request = api, legacy = rotorStations) {
   // Session objects belong to an authenticated account. Weak keys cannot keep logged-out accounts alive.
@@ -75,15 +94,25 @@ function createLoader(request = api, legacy = rotorStations) {
       if (!rows.length && result.error) throw result.error;
       const directory=list(result.items);
       const seen = new Set(rows.map(s=>s.id));
+      const fallback=[];
       for (const s of directory) {
         if (!s?.id || !s.name || seen.has(s.id) || ['user','track','action','return'].includes(s.type)) continue;
         seen.add(s.id);
-        rows.push({id:s.id,type:s.type,tag:s.tag,name:s.name,color:s.color,wheelArt:[]});
+        const candidate={id:s.id,type:s.type,tag:s.tag,name:s.name,color:s.color,wheelArt:[]};
+        // Catalog artist covers are attached to a real artist ID, rather than inheriting the genre radio badge.
+        const photo=s.type==='artist'&&artworkURL(s.image);
+        if(photo&&photo.includes('/get-music-content/'))candidate.wheelArt.push({kind:'portrait',url:photo});
+        fallback.push(addVerifiedArt(candidate));
       }
-      return rows;
+      // Editorial order is authoritative. When falling back to the old directory,
+      // surface rows with verified artwork ahead of the unillustrated legacy rows.
+      // All input station IDs remain available with their original data and playback target.
+      const illustrated=s=>Number(s.wheelArt.length>0 || s.id==='genre:rap' || s.id==='genre:hyperpopgenre');
+      fallback.sort((a,b)=>illustrated(b)-illustrated(a));
+      return rows.concat(fallback);
     })();
     cache.set(session,entry);
     try {return await entry.value;} catch(error){if(cache.get(session)===entry)cache.delete(session);throw error;}
   };
 }
-module.exports={desktopWaveStations:createLoader(),createLoader,stationRows,artworkURL};
+module.exports={desktopWaveStations:createLoader(),createLoader,stationRows,artworkURL,VERIFIED_ACTIVITY_ART};
