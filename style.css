@@ -234,3 +234,12 @@ footer{padding:45px 0;flex-direction:column;align-items:start;gap:14px}
  #trackInfo{bottom:134px}
  #playError:empty{display:none}
 }
+.lookup{display:flex;align-items:center;gap:12px;margin:12px 0}
+#searchBox{min-width:0;flex:1;background:#ffffff0d;color:white;border:1px solid #fff2;padding:11px 16px;font:16px Text,sans-serif;border-radius:30px}
+#amount,#partial{color:#bbb;font-size:14px}
+#partial:not(:empty){display:block;padding:10px}
+#rows,#queueList{overflow-anchor:none;overscroll-behavior:contain}
+#rows .row,#queueList .row{height:64px}
+#rows{height:320px;min-height:0}
+#rows p{font-size:16px;padding:24px 6px}
+@media(max-width:420px){.tabs button{padding:9px 10px;font-size:13px}.lookup{gap:7px}#amount{font-size:12px}}
