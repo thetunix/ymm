@@ -71,10 +71,11 @@ jobs:
           node scripts/package-ios-shell.cjs
           mkdir -p ios/Resources
           ditto build/ios-shell ios/Resources/WebUI
+      - name: Set up XcodeGen
+        uses: ./.github/actions/setup-xcodegen
       - name: Generate app icons and Xcode project
         run: |
           swift scripts/generate-ios-icons.swift ios/Resources/Assets.xcassets
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           cd ios
           xcodegen generate
       - name: Set unique build number
