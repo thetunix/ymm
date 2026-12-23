@@ -1934,7 +1934,7 @@ async function showMyTracks(){
     let h='<div class="mytracks-page"><h1 class="pt">Мои замены</h1>';
     h+='<p class="mytracks-stats">Замен: '+replacementCount+' · переименований: '+((ct.renames||0)+(localCounts.renames||0))+' · обложек: '+((ct.covers||0)+(localCounts.covers||0))+(localItems.length?' · на устройстве: '+localItems.length:'')+'</p>';
     h+='<div class="mtbtns">'+
-      '<button class="mtbtn primary" onclick="$(\'fileImp\').click()"><span class="ic" data-i="download"></span>Импорт бэкапа</button>'+
+      (canImportBackup()?'<button class="mtbtn primary" onclick="$(\'fileImp\').click()"><span class="ic" data-i="download"></span>Импорт бэкапа</button>':'')+
       '<button class="mtbtn" onclick="exportMyBackup()"><span class="ic" data-i="upload"></span>Экспорт</button>'+
       (canEditTrackLibrary()?'<button class="mtbtn" onclick="uploadOwn()"><span class="ic" data-i="plus"></span>Загрузить свой трек</button>':'')+'</div>';
     h+='<section class="mytracks-section"><h2 class="sh">Замены</h2><div id="replacementList"></div></section>';
@@ -5419,9 +5419,12 @@ async function exportMyBackup(){
   if(counts.replacements||counts.covers||counts.renames){try{await local.exportBackup();toast('Бэкап устройства подготовлен');}catch(e){toast('Ошибка экспорта: '+e.message,'error');}return;}
   location.href='/api/export';
 }
-$('impbtn').onclick=()=>$('fileImp').click();
+function deviceBackupImport(){return !!window.ymmIOS||IS_IOS;}
+function canImportBackup(){return deviceBackupImport()?!!window.ymmLocalAudio:!!me?.admin;}
+$('impbtn').onclick=()=>{if(canImportBackup())$('fileImp').click();};
 $('fileImp').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;
-  const deviceOnly=!!window.ymmIOS||IS_IOS;
+  if(!canImportBackup()){e.target.value='';toast('Импорт бэкапа недоступен','error');return;}
+  const deviceOnly=deviceBackupImport();
   prog(0,deviceOnly?'Импорт на устройство':'Загрузка бэкапа');
   try{let d;
     if(deviceOnly){if(!window.ymmLocalAudio)throw new Error('Локальное хранилище недоступно');d=await window.ymmLocalAudio.importBackup(f,p=>prog(p,p<100?'Импорт на устройство':'Сохранено'));
@@ -5478,6 +5481,7 @@ function cur_track(){return queue[qi]||null;}
 (async function init(){
   paintIcons(document);setSrcTabs();
   try{const d=await jget('/api/me');me=d.me;const nm=me.name||me.login||'?';$('sidenm').textContent=nm;$('sidefoot').setAttribute('aria-label','Открыть меню профиля '+nm);if(me.avatar){$('ava2').innerHTML='<img src="'+esc(me.avatar)+'" alt="">';}else{$('ava2').textContent=(nm[0]||'?').toUpperCase();}if(me.plus){$('sidepl').hidden=false;$('sidefoot').classList.add('plus');}}catch(e){}
+  $('impbtn').hidden=!canImportBackup();
   if(me&&me.uid&&window.ymmListeningHistory&&!window.ymmAndroid)window.ymmListeningHistory.useAccount(String(me.uid));
   if(window.ymmDirect&&me&&me.uid){
     LY_SOURCE_MAP_KEY='ymm.lyrics.source.map.'+String(me.uid);LY_CUSTOM_MAP_KEY='ymm.lyrics.custom.map.'+String(me.uid);

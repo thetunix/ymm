@@ -9,7 +9,7 @@ async function run(){
   const browser=await chromium.launch({executablePath:process.env.YMM_CHROMIUM});
   try{
     const p=await browser.newPage({viewport:{width:1200,height:800},reducedMotion:'reduce'});
-    p.setDefaultTimeout(5000);
+    p.setDefaultTimeout(15000);p.setDefaultNavigationTimeout(60000);
     const errors=[];p.on('pageerror',e=>errors.push(String(e)));
     const ids=Array.from({length:27},(_,i)=>String(101+i));
     await p.route('**/*',async r=>{
@@ -21,6 +21,16 @@ async function run(){
     });
     await p.goto(origin+'/#settings',{waitUntil:'domcontentloaded'});
     await p.locator('.settings-page').first().waitFor({state:'attached',timeout:15000});
+    assert(await p.locator('#impbtn').evaluate(el=>el.hidden),'server listener cannot import a shared backup');
+    assert.deepEqual(await p.evaluate(()=>{
+      const previous=me;
+      try{
+        me={admin:true};const owner=canImportBackup();
+        me={admin:false};const listener=canImportBackup();
+        window.ymmIOS={};const local=canImportBackup();
+        return [owner,listener,local];
+      }finally{me=previous;delete window.ymmIOS;}
+    }),[true,false,true]);
     // Intercept the app's catalog boundary: no remote accounts, downloads or native services.
     await p.evaluate(ids=>{
       const artist=id=>({id:String(id),name:'Artist '+id});

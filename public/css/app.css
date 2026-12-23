@@ -4783,3 +4783,5 @@ dialog.album-preview{position:fixed;inset:0;width:100%;height:100%;max-width:non
 .artist-chart-source a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 
 .artist-desktop-card .art-release-col>.artist-release-heading{height:auto;white-space:normal;overflow-wrap:break-word}
+
+#impbtn[hidden]{display:none!important}
