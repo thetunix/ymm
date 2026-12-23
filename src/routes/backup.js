@@ -8,12 +8,14 @@ const { db, save } = require("../store");
 const { log } = require("../log");
 const { zipWrite } = require("../zip");
 const { importBackup } = require("../backupImport");
+const { isAdmin } = require("../admin");
 
 async function handle(ctx) {
   const { req, res, p, s } = ctx;
 
   // ---- ИМПОРТ ----
   if (p === "/api/import" && req.method === "POST") {
+    if (!isAdmin(s)) { send(res, 403, { ok: false, error: "Импортировать общую библиотеку может только владелец сервера" }); return true; }
     const buf = await readBody(req, cfg.MAX_IMPORT);
     let counts; try { counts = importBackup(buf, s.login); } catch (e) { send(res, 400, { ok: false, error: e.message }); return true; }
     log("IMPORT tracks=" + counts.tracks, "covers=" + counts.covers, "renames=" + counts.renames, "uploads=" + counts.uploads, "by", s.login);

@@ -107,3 +107,41 @@ test('monthly artist times use Russian decimal and unit forms',()=>{
   assert.deepEqual([0,31,60,120,660,2760,3600,7200,9000,18000].map(format),
     ['','Меньше минуты','1 минута','2 минуты','11 минут','46 минут','1 час','2 часа','2,5 часа','5 часов']);
 });
+
+test('fresh album combines matching information embedded in different tracks', async () => {
+  request = async (_, path) => {
+    if (path === '/albums') throw Error('metadata temporarily unavailable');
+    return { volumes: [[
+      { id: 1, title: 'One', albums: [{ id: 45, title: album.title }] },
+      { id: 2, title: 'Two', albums: [{ id: 45, artists: album.artists, coverUri: album.coverUri }] }
+    ]] };
+  };
+  const page = await catalog.albumWithTracks('fixture', '45');
+  assert.equal(page.album.artist, 'Артист');
+  assert.equal(page.album.incomplete, false);
+  assert.match(page.album.cover, /400x400/);
+});
+
+test('sparse releases index adds a date without erasing landing artwork or artist', async () => {
+  request = async (_, path) => {
+    if (path === '/landing3') return {blocks:[{type:'new-releases',entities:[{type:'album',data:album}]}]};
+    if (path === '/landing3/new-releases') return {newReleases:[{id:45, title:album.title, releaseDate:'2026-12-22'}]};
+    throw Error('no additional metadata');
+  };
+  const shelf = (await catalog.feedBlocks('fixture', true))[0];
+  assert.equal(shelf.items[0].releaseDate, '2026-12-22');
+  assert.equal(shelf.items[0].artist, 'Артист');
+  assert.match(shelf.items[0].cover, /400x400/);
+});
+
+test('new releases still load when the personalized landing is unavailable', async () => {
+  request = async (_, path) => {
+    if (path === '/landing3') throw Error('temporary landing outage');
+    if (path === '/landing3/new-releases') return {newReleases:[45]};
+    assert.equal(path, '/albums');
+    return [{ ...album, releaseDate:'2026-12-22' }];
+  };
+  const shelf = (await catalog.feedBlocks('fixture', true))[0];
+  assert.equal(shelf.type, 'new-releases');
+  assert.equal(shelf.items[0].title, album.title);
+});

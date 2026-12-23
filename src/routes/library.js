@@ -47,7 +47,7 @@ async function handle(ctx) {
       for (let i = 0; i < oldYandexIds.length; i += 100) {
         const batch = oldYandexIds.slice(i, i + 100);
         try {
-          await ya.likeTracks(s.token, s.uid, batch);
+          if (!await ya.likeTracks(s.token, s.uid, batch)) continue;
           migrated.push(...batch);
           for (const id of batch) delete db.likes[id];
         } catch (e) { log("likes migrate fail", e.message); }
@@ -68,7 +68,10 @@ async function handle(ctx) {
     try { snap = JSON.parse((await readBody(req)).toString() || "{}"); } catch (_) {}
     const isYandexTrack = /^\d+$/.test(id) && !db.uploads[id];
     if (isYandexTrack) {
-      await ya.likeTracks(s.token, s.uid, [id]);
+      if (!await ya.likeTracks(s.token, s.uid, [id])) {
+        send(res, 502, { ok: false, error: "Яндекс не подтвердил отметку трека" });
+        return true;
+      }
       if (db.likes[id]) { delete db.likes[id]; save.likes(); }
     } else {
       db.likes[id] = { addedAt: Date.now(), snapshot: snap };

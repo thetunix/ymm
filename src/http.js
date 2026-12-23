@@ -7,13 +7,20 @@ const { log } = require("./log");
 const { db } = require("./store");
 
 function cookies(req) {
-  const h = req.headers.cookie || ""; const o = {};
-  h.split(";").forEach(p => { const i = p.indexOf("="); if (i > 0) o[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); });
+  const h = req.headers.cookie || ""; const o = Object.create(null);
+  for (const part of h.split(";")) {
+    const i = part.indexOf("=");
+    if (i <= 0) continue;
+    // Ignore one undecodable cookie without breaking unrelated sessions or static files.
+    try { o[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); }
+    catch (_) {}
+  }
   return o;
 }
 function sessionOf(req) {
   const sid = cookies(req).ymm_sid;
-  return sid && db.sessions[sid] ? Object.assign({ sid }, db.sessions[sid]) : null;
+  return sid && Object.hasOwn(db.sessions, sid) && db.sessions[sid]
+    ? Object.assign({ sid }, db.sessions[sid]) : null;
 }
 function send(res, code, body, headers) {
   const h = Object.assign({ "Cache-Control": "no-store" }, headers || {});
@@ -22,9 +29,17 @@ function send(res, code, body, headers) {
 }
 function readBody(req, limit) {
   return new Promise((resolve, reject) => {
-    const c = []; let n = 0;
-    req.on("data", d => { n += d.length; if (n > (limit || 1e6)) { reject(new Error("too big")); req.destroy(); } else c.push(d); });
-    req.on("end", () => resolve(Buffer.concat(c)));
+    const c = []; let n = 0, tooBig = false;
+    req.on("data", d => {
+      if (tooBig) return;
+      n += d.length;
+      if (n > (limit || 1e6)) {
+        tooBig = true; c.length = 0;
+        const error = new Error("Слишком большой запрос"); error.httpStatus = 413;
+        reject(error);
+      } else c.push(d);
+    });
+    req.on("end", () => { if (!tooBig) resolve(Buffer.concat(c)); });
     req.on("error", reject);
   });
 }
@@ -36,7 +51,7 @@ function serveStatic(res, rel) {
   fs.readFile(file, (e, buf) => { if (e) return send(res, 404, "Not found"); send(res, 200, buf, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream" }); });
 }
 function err(res, e) {
-  const up = e && e.status; const code = up ? (up === 401 ? 401 : 502) : 500;
+  const up = e && e.status; const code = (e && e.httpStatus === 413) ? 413 : (up ? (up === 401 ? 401 : 502) : 500);
   log("ERR", "code=" + code, "upstream=" + up, (e && e.message), "body=" + String((e && e.body) || "").slice(0, 400));
   send(res, code, { ok: false, error: (e && e.message) || "error", upstream: up || null });
 }

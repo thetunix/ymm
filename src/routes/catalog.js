@@ -15,7 +15,7 @@ const playlistPageCache = new Map();
 const historyPageCache = new Map();
 
 function pageParams(u, fallback = PAGE_SIZE) {
-  const offset = Math.max(0, Math.min(10000, parseInt(u.searchParams.get("offset") || "0", 10) || 0));
+  const offset = Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, parseInt(u.searchParams.get("offset") || "0", 10) || 0));
   const limit = Math.max(1, Math.min(PAGE_MAX, parseInt(u.searchParams.get("limit") || String(fallback), 10) || fallback));
   return { offset, limit };
 }
@@ -431,9 +431,14 @@ async function handle(ctx) {
       return true;
     }
     if (method === "POST" || method === "PUT") {
-      let body = {};
-      try { body = JSON.parse(String(await readBody(req, 512 * 1024) || "{}")); } catch (_) { body = {}; }
-      const text = typeof body.text === "string" ? body.text : "";
+      const raw = await readBody(req, 512 * 1024);
+      let body;
+      try { body = JSON.parse(raw.toString("utf8")); } catch (_) {}
+      if (!body || typeof body.text !== "string") {
+        send(res, 400, { ok: false, error: "Нужно текстовое поле text" });
+        return true;
+      }
+      const text = body.text;
       if (!text.trim()) {
         delete bag[id];
         save.customLyrics();

@@ -56,6 +56,7 @@ async function createSession(token) {
   const sid = crypto.randomBytes(24).toString("hex");
   db.sessions[sid] = { token, uid: acc.uid, login, name, plus: acc.plus, avatar, createdAt: Date.now() };
   save.sessions();
+  ensureOwner(db.sessions[sid]);
   return { sid, me: { login, name: familyNameFirst(name), plus: acc.plus, avatar } };
 }
 
