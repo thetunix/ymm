@@ -26,3 +26,15 @@ test('keep playable directory station IDs/order as fallback, never its icon; ded
  await loader(sessions[1]);sessions[0].token='new';await loader(sessions[0]);a.deepEqual(ids,['a','b','new']);
  const only=await createLoader(()=>{throw Error('offline');},()=>[{id:'genre:rap',type:'genre',name:'Рэп',image:icon('old')}])({token:''});a.equal(only.length,1);a.deepEqual(only[0].wheelArt,[]);
 });
+test('eight genuine activity/mood artwork records match only their original public station IDs; prefer remote editorial art',async()=>{
+ const {VERIFIED_ACTIVITY_ART:known}=require('../src/yandex/desktop-wave-art');
+ const ids=Object.keys(known);a.equal(ids.length,8);
+ for(const id of ids)a.match(known[id],new RegExp('/rotor-'+id.replace(':','-')+'-agent-cover-'));
+ const modern=stationRows(block([{stationId:'activity:wake-up',title:'Проснуться',agent:{cover:{uri:icon('new-art')}}}]),null);
+ a.deepEqual(modern[0].wheelArt,[{kind:'agent',url:icon('new-art')},{kind:'agent',url:known['activity:wake-up']}]);
+ const legacy=[{id:'genre:electronics',type:'genre',name:'Электроника',image:icon('legacy')},...ids.map(id=>({id,type:id.split(':')[0],name:id})),{id:'activity:wakeup',type:'activity',name:'Другое'}];
+ const rows=await createLoader(()=>null,()=>legacy)({token:'a'});
+ a.deepEqual(rows.slice(0,8).map(s=>s.id),ids);
+ a.deepEqual(rows[8].wheelArt,[]);a.deepEqual(rows[9].wheelArt,[]);a.equal(rows.length,legacy.length);
+ for(const row of rows.slice(0,8))a.deepEqual(row.wheelArt,[{kind:'agent',url:known[row.id]}]);
+});

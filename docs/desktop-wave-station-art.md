@@ -9,3 +9,7 @@ Only the optional desktop wheel asks for `/api/stations?view=desktop-wheel`. Oth
 5. The bundled comparison does **not** establish that the authorized response of every personal station is available. The screenshot report is an isolated app render with named test stations. It is not a capture of the user's live signed-in account.
 
 Run `node --test tests/desktop-wave-station-art.test.cjs` and `node tests/desktop-wave-station-art.browser.cjs` in the same Playwright environment as `tests/desktop-wave-stage.browser.cjs`.
+
+## Verified official activity and mood illustrations
+
+Eight station-ID and URL pairs were observed in the installed public application metadata (no account storage, cache or source code copied); each CDN address returned a standalone transparent illustration. The exact IDs are `activity:wake-up`, `activity:road-trip`, `activity:work-background`, `activity:workout`, `activity:fall-asleep`, `mood:energetic`, `mood:happy`, and `mood:sad`. See the direct, image-only references in `VERIFIED_ACTIVITY_ART`. A live editorial image for the very same station remains preferred, with the verified static artwork as fallback. No asset binary is redistributed. Unknown station IDs, including the electronics reference, do not acquire a different station's image. If no editorial wheel is available, show verified illustrated stations earlier in the actual returned directory without creating additional stations.
