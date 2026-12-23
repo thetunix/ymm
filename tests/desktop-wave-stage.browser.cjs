@@ -102,8 +102,8 @@ async function coverCredits(b){
    a.equal(await by.innerText(),'Первый');a.equal(await pg.locator('.dws-label:visible').count(),0);
    // Artist metadata uses the same dedicated music headline face as the reference,
    // not the generic UI text font or a synthesized bold system fallback.
-   const font=await by.locator('a').evaluate(async e=>{await document.fonts.ready;const s=getComputedStyle(e);return {family:s.fontFamily,weight:s.fontWeight,loaded:Array.from(document.fonts).some(f=>f.family.replace(/["']/g,'')==='YSMusic-HeadlineBold'&&f.status==='loaded')};});
-   a.match(font.family,/^["']?YSMusic-HeadlineBold/);a.equal(font.weight,'700');a.equal(font.loaded,true);
+   const font=await by.locator('a').evaluate(async e=>{await document.fonts.ready;const s=getComputedStyle(e);return {family:s.fontFamily,weight:s.fontWeight,color:s.color,size:parseFloat(s.fontSize),loaded:Array.from(document.fonts).some(f=>f.family.replace(/["']/g,'')==='YSMusic-HeadlineBold'&&f.status==='loaded')};});
+   a.match(font.family,/^["']?YSMusic-HeadlineBold/);a.equal(font.weight,'700');a.equal(font.loaded,true);a.equal(font.color,'rgb(208, 206, 214)');a.ok(font.size>=21&&font.size<=23,'slightly larger artist credit');
    await pg.locator('.dws-play').click();await pg.waitForFunction(()=>!!cur_track());await pg.locator('.dws-next').click();
    await pg.waitForFunction(s=>document.querySelector('.dws-stage-name strong')?.textContent===s,long);
    a.equal(await title.getAttribute('title'),long);a.deepEqual(await by.locator('a').allTextContents(),['Первый','Вторая']);
