@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium } = require('C:/Users/Tunix/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const { launchChromium } = require('./helpers/browser.cjs');
 const root = path.join(__dirname, '..');
 const css = fs.readFileSync(path.join(root, 'public/css/app.css'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/app.html'), 'utf8');
@@ -9,7 +9,7 @@ const top = html.slice(html.indexOf('<div id="top">'), html.indexOf('<div id="co
 const fullStart = html.indexOf('<div class="f-top">');
 const toolbar = html.slice(fullStart, html.indexOf('<div class="f-body">', fullStart));
 (async () => {
-  const browser = await chromium.launch({channel:'msedge', headless:true});
+  const browser = await launchChromium();
   try {
     const page = await browser.newPage();
     await page.route('**/*', route => route.abort());
@@ -62,6 +62,6 @@ const toolbar = html.slice(fullStart, html.indexOf('<div class="f-body">', fullS
     await page.setContent('<style>'+css+'</style><div id="full" class="on lyon" style="--mobile-player-color:#307a3c">'+toolbar+'<div class="f-body">Загрузка текста…</div></div>');
     await page.evaluate(()=>document.documentElement.style.setProperty('--mobile-safe-top','59px'));
     await page.screenshot({path:path.join(root,'out/mobile-toolbar-check.png')});
-    console.log('Mobile toolbars: 320/375/430/812px, status inset, title alignment, lyrics escape, input shrink and seamless home PASS (Edge fixture, not iOS)');
+    console.log('Mobile toolbars: 320/375/430/812px, status inset, title alignment, lyrics escape, input shrink and seamless home PASS (Chromium fixture, not iOS)');
   } finally { await browser.close(); }
 })().catch(e => {console.error(e);process.exitCode=1;});

@@ -1,12 +1,12 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium } = require('C:/Users/Tunix/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const { launchChromium } = require('./helpers/browser.cjs');
 const root = path.join(__dirname, '..');
 const app = fs.readFileSync(path.join(root,'public/js/app.js'),'utf8');
 const toastCode = app.slice(app.indexOf('function toast(m,kind)'),app.indexOf('async function api('));
 (async()=>{
-  const browser=await chromium.launch({channel:'msedge',headless:true});
+  const browser=await launchChromium();
   try {
     const page=await browser.newPage();
     await page.route('**/*',route=>route.abort());
@@ -45,6 +45,6 @@ const toastCode = app.slice(app.indexOf('function toast(m,kind)'),app.indexOf('a
     await page.waitForFunction(()=>window.testChrome.visible);
     await page.evaluate(()=>document.body.classList.add('full-open'));
     await page.waitForFunction(()=>!window.testChrome.visible);
-    console.log('Toast layout, safe text, dismissal, reduced motion and native fallback PASS (Edge fixture, not iOS)');
+    console.log('Toast layout, safe text, dismissal, reduced motion and native fallback PASS (Chromium fixture, not iOS)');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

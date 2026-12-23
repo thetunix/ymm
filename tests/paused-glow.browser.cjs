@@ -1,8 +1,8 @@
-// Isolated Edge CSS regression, no account or real playback required.
-const {chromium}=require('C:/Users/Tunix/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+// Isolated Chromium CSS regression, no account or real playback required.
+const { launchChromium } = require('./helpers/browser.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 (async()=>{
-  const browser=await chromium.launch({channel:'msedge',headless:true});
+  const browser=await launchChromium();
   try{
     for(const viewport of [{width:375,height:812},{width:812,height:375},{width:1280,height:800}]){
       const page=await browser.newPage({viewport});

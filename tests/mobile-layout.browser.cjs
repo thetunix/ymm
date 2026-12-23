@@ -1,14 +1,14 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium } = require('C:/Users/Tunix/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const { launchChromium } = require('./helpers/browser.cjs');
 const root = path.join(__dirname, '..');
 const css = fs.readFileSync(path.join(root, 'public/css/app.css'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'public/app.html'), 'utf8');
 const dockStart = app.indexOf('<div id="mobile-dock"');
 const dock = app.slice(dockStart, app.indexOf('</nav>', dockStart) + 6) + '</div>';
 (async () => {
-  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const browser = await launchChromium();
   try {
     const page = await browser.newPage();
     await page.route('**/*', route => route.abort());
@@ -36,6 +36,6 @@ const dock = app.slice(dockStart, app.indexOf('</nav>', dockStart) + 6) + '</div
     assert(result.gap >= 0 && result.gap <= 6, 'long title badge stays beside ellipsis');
     assert(result.badgeRight < 290, 'badge stays out of playback controls');
     await page.screenshot({ path: path.join(root, 'out/mobile-layout-check.png') });
-    console.log('Mobile layout: short/long title badge, full-width dock, clipped wave PASS (Edge, not real iOS)');
+    console.log('Mobile layout: short/long title badge, full-width dock, clipped wave PASS (Chromium, not real iOS)');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

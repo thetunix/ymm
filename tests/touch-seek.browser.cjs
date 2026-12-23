@@ -1,12 +1,12 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {chromium}=require('C:/Users/Tunix/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const { launchChromium } = require('./helpers/browser.cjs');
 const root=path.join(__dirname,'..'),source=fs.readFileSync(path.join(root,'public/js/app.js'),'utf8');
 const css=fs.readFileSync(path.join(root,'public/css/app.css'),'utf8');
 const html=fs.readFileSync(path.join(root,'public/app.html'),'utf8');
 const progress=html.match(/<div class="f-prog">[^\n]+/)[0];
 const seekCode=source.slice(source.indexOf('var seekInteraction=null;'),source.indexOf('/* volume */'));
 (async()=>{
- const browser=await chromium.launch({channel:'chrome',headless:true});
+ const browser=await launchChromium();
  try{
   const context=await browser.newContext({hasTouch:true,isMobile:true,reducedMotion:'reduce'});
   const page=await context.newPage(),cdp=await context.newCDPSession(page);
