@@ -72,12 +72,11 @@ public final class MainActivity extends ComponentActivity {
  }
  private void saveExport(JSONObject value,JSONObject result)throws Exception{
   byte[] bytes=android.util.Base64.decode(value.getString("base64"),android.util.Base64.DEFAULT);
-  boolean json="application/json".equalsIgnoreCase(value.optString("mime").split(";",2)[0].trim());
-  String ext=json?".json":".zip";
+  ExportName format=ExportName.of(value.optString("name"),value.optString("mime"),System.currentTimeMillis());
   if(Build.VERSION.SDK_INT>=29){
    android.content.ContentValues meta=new android.content.ContentValues();
-   meta.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,"YMM-export-"+System.currentTimeMillis()+ext);
-   meta.put(android.provider.MediaStore.MediaColumns.MIME_TYPE,json?"application/json":"application/zip");
+   meta.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,format.stem+format.extension);
+   meta.put(android.provider.MediaStore.MediaColumns.MIME_TYPE,format.mime);
    meta.put(android.provider.MediaStore.MediaColumns.IS_PENDING,1);
    ContentResolver resolver=getContentResolver();
    Uri uri=resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,meta);
@@ -92,7 +91,7 @@ public final class MainActivity extends ComponentActivity {
    if(dir==null)throw new IOException("Папка загрузок недоступна");
    // Without shared-storage permission these releases use app-specific Downloads.
    // Always create a new file, rather than overwriting the previous backup.
-   File file=File.createTempFile("YMM-export-",ext,dir);
+   File file=File.createTempFile("YMM-"+format.stem+"-",format.extension,dir);
    try(FileOutputStream out=new FileOutputStream(file)){out.write(bytes);}catch(IOException e){file.delete();throw e;}
    result.put("destination",file.getAbsolutePath());
   }

@@ -73,6 +73,15 @@ test('export reads its object URL once and reports the native destination', asyn
   assert.equal(calls.length,1);assert.match(notices[1],/object URL revoked/);
 });
 
+test('Android saves a local audio file with its own name, not as a ZIP export', async () => {
+  const {ctx,calls,notices}=fixture();
+  ctx.FileReader=class { readAsDataURL(){ this.result='data:audio/wav;base64,AQI='; this.onload(); } };
+  await ctx.window.ymmAndroid.saveLocalFile({size:2,type:'audio/wav'},'Мой трек.wav');
+  assert.equal(calls[0].command,'saveExport');
+  assert.deepEqual(calls[0].data,{base64:'AQI=',mime:'audio/wav',name:'Мой трек.wav'});
+  assert.match(notices[0],/Файл сохранён/);
+});
+
 test('native iOS controls do not intercept taps over a fullscreen artist photo', () => {
   const sent=[], listeners={}; let photo=false;
   const artist={classList:{contains:()=>false},querySelector:()=>({})};

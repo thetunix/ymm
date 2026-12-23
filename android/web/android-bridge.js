@@ -109,15 +109,18 @@
   }
   return false;
  }
- async function exportBlob(url){
-  try{
-   const blob=await(await fetch(url)).blob();
-   const r=await call('saveExport',{base64:await blobBytes(blob),mime:blob.type});
-   if(!r.ok)throw Error(r.error||'Не удалось сохранить экспорт');
-   if(typeof toast==='function')toast(r.destination?'Экспорт сохранён: '+r.destination:'Экспорт сохранён в загрузках');
-  }catch(error){if(typeof toast==='function')toast(error.message||'Не удалось сохранить экспорт');}
+ async function saveBlob(blob,name){
+  const payload={base64:await blobBytes(blob),mime:blob.type};
+  if(name)payload.name=String(name);
+  const r=await call('saveExport',payload);
+  if(!r.ok)throw Error(r.error||'Не удалось сохранить файл');
+  if(typeof toast==='function')toast((name?'Файл сохранён':'Экспорт сохранён')+(r.destination?': '+r.destination:' в загрузках'));
  }
- window.ymmAndroid={call,resolve,event,createAudio,nativeLocal,handleBack,exportBlob};
+ async function exportBlob(url){
+  try{await saveBlob(await(await fetch(url)).blob());}
+  catch(error){if(typeof toast==='function')toast(error.message||'Не удалось сохранить экспорт');}
+ }
+ window.ymmAndroid={call,resolve,event,createAudio,nativeLocal,handleBack,exportBlob,saveLocalFile:saveBlob};
  window.ymmDirect=Object.freeze({
   getToken:async()=>{const r=await call('getToken');if(!r.ok)throw Error(r.error);return r;},setToken:token=>call('setToken',{token}),clearToken:()=>call('clearToken'),request:(url,options)=>call('request',{url,options:options||{}}),streamInfo:trackId=>call('streamInfo',{trackId:String(trackId)}),lyricsSignature:trackId=>call('lyricsSignature',{trackId:String(trackId)})
  });
