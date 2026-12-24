@@ -47,7 +47,7 @@ let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
     ticks += 1
     if ticks > 90 { fail("timed out at stage \(stage)") }
     busy = true
-    web.evaluateJavaScript("({ready:typeof me!=='undefined'&&!!me&&!!window.ymmEqualizer,position:typeof audio==='undefined'?0:audio.currentTime,paused:typeof audio==='undefined'?true:audio.paused,wanted:typeof playbackWanted==='undefined'?false:playbackWanted,error:typeof audio==='undefined'||!audio.error?0:audio.error.code,errors:window.__pageErrors||[],href:location.href,title:document.title,activations:window.__nativeActivations||0,fx:typeof playerFxContext==='undefined'||!playerFxContext?'none':playerFxContext.state,energy:window.__audioEnergy?window.__audioEnergy():0,albumReady:!!document.querySelector('.album-page .album-title')})") { value, error in
+    web.evaluateJavaScript("({ready:typeof me!=='undefined'&&!!me&&!!window.ymmEqualizer,position:typeof audio==='undefined'?0:audio.currentTime,paused:typeof audio==='undefined'?true:audio.paused,wanted:typeof playbackWanted==='undefined'?false:playbackWanted,error:typeof audio==='undefined'||!audio.error?0:audio.error.code,errors:window.__pageErrors||[],href:location.href,title:document.title,activations:window.__nativeActivations||0,fx:typeof playerFxContext==='undefined'||!playerFxContext?'none':playerFxContext.state,energy:window.__audioEnergy?window.__audioEnergy():0,fxBlocked:typeof playerFxStreamBlocked==='function'&&playerFxStreamBlocked(),eqNeeds:!!window.ymmEqualizer&&ymmEqualizer.needsProcessing(),albumReady:!!document.querySelector('.album-page .album-title')})") { value, error in
         busy = false
         guard error == nil, let state = value as? [String: Any] else { if ticks % 10 == 0 { print("WebKit probe evaluation: \(String(describing: error))") }; return }
         if ticks % 10 == 0 { print("WebKit stage \(stage): \(state)") }
@@ -84,10 +84,15 @@ let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
                   (state["activations"] as? Int ?? 100) == 0 else { fail("play/activation loop: \(state)") }
             stage = 4; pausedPosition = position
             web.evaluateJavaScript("""
-            ymmEqualizer.profile().enabled=true;ensurePlayerAudioFx();requestAudioPlay();
+            Object.assign(ymmEqualizer.profile(),{enabled:true,preset:'flat',bands:[0,0,0,0,0,0]});
+            if(ensurePlayerAudioFx()||playerFxContext!==null||ymmEqualizer.needsProcessing())throw Error('flat EQ must bypass');
+            Object.assign(ymmEqualizer.profile(),{enabled:true,preset:'bass',bands:[5,3,0,-1,0,1]});
+            ensurePlayerAudioFx();requestAudioPlay();
             window.__analyser=playerFxContext.createAnalyser();playerFxGain.connect(__analyser);
             window.__audioEnergy=()=>{const samples=new Float32Array(__analyser.fftSize);__analyser.getFloatTimeDomainData(samples);return Math.sqrt(samples.reduce((n,v)=>n+v*v,0)/samples.length);};
-            """, completionHandler: nil)
+            """) { _, error in
+                if let error = error { fail("activate nonflat EQ: \(error)") }
+            }
         } else if stage == 4 && position > pausedPosition + 0.5 && state["fx"] as? String == "running" && (state["energy"] as? Double ?? 0) > 0.01 {
             stage = 5; pausedPosition = position
             web.evaluateJavaScript("playerFxContext.suspend()", completionHandler: nil)
@@ -97,11 +102,13 @@ let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
         } else if stage == 6 && position > pausedPosition + 0.5 && state["fx"] as? String == "none" && state["paused"] as? Bool == false {
             stage = 7
             web.evaluateJavaScript("""
-            ymmEqualizer.profile().enabled=true;
+            Object.assign(ymmEqualizer.profile(),{enabled:true,preset:'bass',bands:[5,3,0,-1,0,1]});
+            if(!ymmEqualizer.needsProcessing())throw Error('opaque-stream fallback requires a nonflat EQ profile');
             window.ymmDirectStream=()=>Promise.resolve(window.__fixtureMediaOrigin+'/no-cors.wav');
             playQueue([{id:'900002',title:'CDN without CORS',durationMs:20000}],0);
             """, completionHandler: nil)
         } else if stage == 7 && position > 1 && state["fx"] as? String == "none" && state["paused"] as? Bool == false {
+            guard state["fxBlocked"] as? Bool == true, state["eqNeeds"] as? Bool == true else { fail("opaque-stream fallback must preserve active nonflat EQ profile") }
             stage = 8
             web.evaluateJavaScript("closeFull();history.pushState(null,'','#album/12');renderAlbum('12');", completionHandler: nil)
         } else if stage == 8 && state["albumReady"] as? Bool == true {
