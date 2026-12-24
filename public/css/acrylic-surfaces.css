@@ -72,7 +72,9 @@
   /* Search and settings keep their toolbar in flow. Paint the optional
      playing-cover tint on the common parent, not on just one side of it. */
   html.ymm-acrylic-mode:not(.ymm-solid-mode) #main:is(.search-mode,:has(#content > .settings-page)) {
-    background-image:linear-gradient(160deg,color-mix(in srgb,var(--ymm-playing-tone,#767989) 27%,transparent),transparent 82%)!important;
+    /* Fade on the vertical axis: an angled gradient can still be tinted
+       at the bottom-left of this bounded background, leaving a hard seam. */
+    background-image:linear-gradient(to bottom,color-mix(in srgb,var(--ymm-playing-tone,#767989) 27%,transparent),transparent 82%)!important;
     background-size:100% clamp(240px,30vh,390px)!important;
     background-repeat:no-repeat!important;
   }
