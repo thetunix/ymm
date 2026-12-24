@@ -485,7 +485,7 @@
       if(p==='/api/mytracks'){
         const replacements=[...c.tracks.values()].filter(t=>/^\d+$/.test(t.id)).map(t=>({
           id:t.id,title:'Трек #'+t.id,artist:'',durationMs:t.durationMs,available:t.enabled,
-          sharedReplacement:true,replaced:true,replacementEnabled:t.enabled,catalogMetadataMissing:true
+          sharedReplacement:true,sharedReplacementEnabled:t.enabled,replaced:true,replacementEnabled:t.enabled,catalogMetadataMissing:true
         }));
         data.items=merge(data.items,replacements);
       }
@@ -549,7 +549,7 @@
         if(!t.renamed&&c.renames.has(key)){t.title=c.renames.get(key);t.renamed=true;}
         if(!t.customCover&&c.covers.has(key)){t.cover=t.coverHd=c.covers.get(key);t.customCover=true;}
         if(missingCovers&&p!=='/api/album'&&(!t.inheritedUpload||p==='/api/track'||p==='/api/track/info')&&t.sharedUpload&&!t.cover&&/^\d+$/.test(t.albumId))missingCovers.push(t);
-        if(rep?.enabled&&!t.uploaded){t.sharedReplacement=true;if(!t.replaced){t.replaced=true;t.replacementEnabled=true;}t.available=true;}
+        if(rep?.enabled&&!t.uploaded){t.sharedReplacement=true;t.sharedReplacementEnabled=true;if(!t.replaced){t.replaced=true;t.replacementEnabled=true;}t.available=true;}
       }
       applyMetadata(t,c);
       for(const value of Object.values(t))if(value&&typeof value==='object')visit(value);

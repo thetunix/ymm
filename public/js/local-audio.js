@@ -9,7 +9,7 @@ function ymmCollectLocalCatalogIds(backup, legacyIds, includeUploads) {
 if (typeof module === 'object' && module.exports) module.exports = { collectCatalogIds: ymmCollectLocalCatalogIds };
 (function () {
   'use strict';
-  var db, account = '', generation = 0, ids = new Set(), urls = new Map(), pending = new Map(), coverUrls = new Map(), revisions = new Map();
+  var db, account = '', generation = 0, ids = new Set(), present = new Set(), urls = new Map(), pending = new Map(), coverUrls = new Map(), revisions = new Map();
   var backup = {tracks:{},covers:{},renames:{},uploads:{},catalog:{}};
   function own(map,id) { return Object.prototype.hasOwnProperty.call(map,id) ? map[id] : undefined; }
   function key(id) { return account + ':' + String(id); }
@@ -23,7 +23,7 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
     });
   }
   async function init(uid) {
-    account = String(uid || ''); generation++; pending.clear(); ids.clear(); revisions.clear();
+    account = String(uid || ''); generation++; pending.clear(); ids.clear(); present.clear(); revisions.clear();
     urls.forEach(function (url) { URL.revokeObjectURL(url); }); urls.clear();
     coverUrls.forEach(function (url) { URL.revokeObjectURL(url); }); coverUrls.clear();
     backup = {tracks:{},covers:{},renames:{},uploads:{},catalog:{}};
@@ -40,7 +40,16 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
     keys.forEach(function (value) { if (String(value).startsWith(account + ':')) ids.add(String(value).slice(account.length + 1)); });
     backup = await transaction('readonly',function(store){return store.get(account);},'backupMeta') || backup;
     if(!backup.catalog)backup.catalog={};
-    Object.keys(backup.tracks).forEach(function(id){if(backup.tracks[id].enabled!==false)ids.add(id);else ids.delete(id);});
+    ids.forEach(id=>present.add(id));
+    // A rename, a cover or leftover backup metadata is not a local audio file.
+    // Read keys only (never load blobs just to render a switch).
+    const prefix=account+':';
+    const backed=Object.values(backup.tracks).some(r=>r?.fileKey)
+      ?new Set(await transaction('readonly',s=>s.getAllKeys(typeof IDBKeyRange==='undefined'?undefined:IDBKeyRange.bound(prefix,prefix+'\uffff')),'backupFiles')):new Set();
+    Object.entries(backup.tracks).forEach(([id,r])=>{
+      if(r?.fileKey?.startsWith(prefix)&&backed.has(r.fileKey))present.add(id);
+      if(present.has(id)&&r?.enabled!==false)ids.add(id);else ids.delete(id);
+    });
     for(var id of Object.keys(backup.covers)){
       var cover = await transaction('readonly',function(store){return store.get(backup.covers[id]);},'backupFiles');
       if(cover)coverUrls.set(id,URL.createObjectURL(cover.blob));
@@ -60,7 +69,7 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
     if (!/\.(mp3|m4a|aac|wav)$/i.test(file.name)) throw new Error('Поддерживаются MP3, M4A, AAC и WAV');
     await transaction('readwrite', function (store) { return store.put({ blob: file, name: file.name }, key(id)); });
     if(own(backup.tracks,String(id))){backup.tracks[String(id)].preferLegacy=true;backup.tracks[String(id)].enabled=true;await transaction('readwrite',function(store){return store.put(backup,account);},'backupMeta');}
-    invalidateAudio(id); ids.add(String(id));
+    invalidateAudio(id); ids.add(String(id)); present.add(String(id));
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   }
   async function resolve(id) {
@@ -76,7 +85,7 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
       if(version!==revision(id))return null;
       if(!record && saved && saved.enabled!==false)record=await transaction('readonly',function(store){return store.get(saved.fileKey);},'backupFiles');
       if(version!==revision(id))return null;
-      if (!record) { ids.delete(id); return null; }
+      if (!record) { ids.delete(id); present.delete(id); return null; }
       var url = URL.createObjectURL(record.blob); urls.set(id, url); return url;
     })();
     pending.set(id, loading);
@@ -93,7 +102,7 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
       else delete backup.tracks[id];
       await transaction('readwrite',function(store){return store.put(backup,account);},'backupMeta');
     }
-    ids.delete(id);
+    ids.delete(id);if(!own(backup.tracks,id)?.fileKey)present.delete(id);
     invalidateAudio(id);
   }
   async function download(id) {
@@ -120,7 +129,13 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
       if(catalog&&value.localMetadataPlaceholder){Object.assign(value,catalog);value.localMetadataPlaceholder=false;}
       if(Object.prototype.hasOwnProperty.call(backup.renames,id)&&typeof backup.renames[id]==='string'){value.title=backup.renames[id];value.renamed=true;}
       if(coverUrls.has(id)){value.cover=value.coverHd=coverUrls.get(id);value.customCover=true;}
-      if(own(backup.tracks,id)||ids.has(id)){value.replaced=true;value.replacementEnabled=ids.has(id);value.localReplacement=true;}
+      if(present.has(id)){value.replaced=true;value.replacementEnabled=ids.has(id);value.localReplacement=true;}
+      else if(value.localReplacement){
+        // Queue snapshots outlive files and accounts. Keep only other proven sources.
+        delete value.localReplacement;
+        value.replaced=!!(value.serverReplacement||value.sharedReplacement);
+        value.replacementEnabled=!!((value.serverReplacement&&value.serverReplacementEnabled!==false)||(value.sharedReplacement&&value.sharedReplacementEnabled!==false));
+      }
     }
     Object.keys(value).forEach(function(name){if(value[name]&&typeof value[name]==='object')decorate(value[name],seen);});
     return value;
@@ -159,7 +174,7 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
     }
     return data;
   }
-  function catalogIds(includeUploads){return ymmCollectLocalCatalogIds(backup,ids,includeUploads);}
+  function catalogIds(includeUploads){return ymmCollectLocalCatalogIds({renames:backup.renames,covers:backup.covers,uploads:backup.uploads},present,includeUploads);}
   async function hydrate(fetchTracks){
     var version=generation,uid=account,wanted=catalogIds(false).filter(function(id){return !own(backup.catalog,id);}),changed=0;
     for(var i=0;i<wanted.length;i+=50){
@@ -169,7 +184,7 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
     }
   }
   async function setEnabled(id,enabled){
-    id=String(id);var record=own(backup.tracks,id);if(!record&&ids.has(id))record={preferLegacy:true,enabled:true,title:id};if(!record)throw new Error('Локальная замена не найдена');
+    id=String(id);if(!present.has(id))throw new Error('Локальная замена не найдена');var record=own(backup.tracks,id);if(!record&&ids.has(id))record={preferLegacy:true,enabled:true,title:id};if(!record)throw new Error('Локальная замена не найдена');
     var next=Object.assign({},backup,{tracks:Object.assign({},backup.tracks)});next.tracks[id]=Object.assign({},record,{enabled:!!enabled});
     await transaction('readwrite',function(store){return store.put(next,account);},'backupMeta');backup=next;
     if(enabled)ids.add(id);else{
@@ -185,7 +200,7 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
     id=String(id);await transaction('readwrite',function(store){return store.put({blob:file,name:file.name||('track-'+id+'.mp3')},key(id));});
     var next=Object.assign({},backup,{tracks:Object.assign({},backup.tracks),uploads:Object.assign({},backup.uploads),catalog:Object.assign({},backup.catalog)});
     next.tracks[id]={title:String(meta&&meta.title||file.name||id),enabled:true,preferLegacy:true};next.uploads[id]=Object.assign({},meta||{}, {id:id,title:String(meta&&meta.title||file.name||id)});
-    backup=next;ids.add(id);await transaction('readwrite',function(store){return store.put(backup,account);},'backupMeta');
+    backup=next;ids.add(id);present.add(id);await transaction('readwrite',function(store){return store.put(backup,account);},'backupMeta');
   }
   async function deleteTrack(id){
     if(!db||!account)throw new Error('Войдите в аккаунт');
@@ -195,7 +210,7 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
     await transaction('readwrite',s=>s.put(next,account),'backupMeta');backup=next;
     await transaction('readwrite',s=>s.delete(key(id)));
     for(const file of files)await transaction('readwrite',s=>s.delete(file),'backupFiles');
-    ids.delete(id);if(urls.has(id))URL.revokeObjectURL(urls.get(id));urls.delete(id);if(coverUrls.has(id))URL.revokeObjectURL(coverUrls.get(id));coverUrls.delete(id);
+    ids.delete(id);present.delete(id);if(urls.has(id))URL.revokeObjectURL(urls.get(id));urls.delete(id);if(coverUrls.has(id))URL.revokeObjectURL(coverUrls.get(id));coverUrls.delete(id);
   }
   async function setRename(id,title){
     if(!db||!account)throw new Error('Войдите в аккаунт');
@@ -285,7 +300,7 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
     link.href=url;link.download='ymm-device-backup-'+new Date().toISOString().slice(0,10)+'.zip';document.body.appendChild(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(url);},60000);
     return blob;
   }
-  if (typeof window !== 'undefined') window.ymmLocalAudio = { init: init, put: put, resolve: resolve, remove: remove, download: download, importBackup:importBackup, exportBackup:exportBackup, decorate:decorate, appendUploads:appendUploads, list:list,hydrate:hydrate,setEnabled:setEnabled,putUpload:putUpload,deleteTrack:deleteTrack,setRename:setRename,removeRename:removeRename,setCover:setCover,removeCover:removeCover,contains:function(id){return ids.has(String(id))||!!own(backup.tracks,String(id));}, revision:revision,
-    counts:function(){return {replacements:new Set(Object.keys(backup.tracks).concat(Array.from(ids))).size,covers:Object.keys(backup.covers).length,renames:Object.keys(backup.renames).length};},
+  if (typeof window !== 'undefined') window.ymmLocalAudio = { init: init, put: put, resolve: resolve, remove: remove, download: download, importBackup:importBackup, exportBackup:exportBackup, decorate:decorate, appendUploads:appendUploads, list:list,hydrate:hydrate,setEnabled:setEnabled,putUpload:putUpload,deleteTrack:deleteTrack,setRename:setRename,removeRename:removeRename,setCover:setCover,removeCover:removeCover,contains:function(id){return present.has(String(id));}, revision:revision,
+    counts:function(){return {replacements:present.size,covers:Object.keys(backup.covers).length,renames:Object.keys(backup.renames).length};},
     has: function (id) { return ids.has(String(id)); }, cached: function (id) { return urls.get(String(id)); }, releaseExcept: releaseExcept };
 })();

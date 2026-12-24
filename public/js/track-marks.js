@@ -3,7 +3,8 @@ window.ymmTrackMarks = (() => {
   const icons = {
     upload:['upload','Загруженный трек'],
     libraryUpload:['upload','Загруженный трек из библиотеки'],
-    audio:['swap','Замена аудио'],
+    device:['swap','Локальная замена'],
+    server:['swap','Общая замена на сервере'],
     library:['library','Замена из библиотеки'],
     uncensored:['library','Замена из библиотеки без цензуры'],
     name:['edit','Замена названия'],
@@ -13,32 +14,43 @@ window.ymmTrackMarks = (() => {
   let catalog = new Set(), loading = false, expires = 0;
   let anchor = null, panel = null, pinned = false, position = null;
 
+  const sourceKeys=['device','server','library','uncensored'];
+  function ordered(keys){
+    return [...new Set(keys)].sort((a,b)=>Object.keys(icons).indexOf(a)-Object.keys(icons).indexOf(b));
+  }
   function changes(t) {
-    const id = String(t.id);
-    const shared = window.ymmSharedLibrary?.cachedChanges?.(id);
-    const result = [];
+    const id=String(t.id),shared=window.ymmSharedLibrary?.cachedChanges?.(id);
+    const keys=[],off=[];
     if(t.uploaded || t.sharedUpload || /^u\d+$/.test(id)){
-      result.push(t.sharedUpload || shared?.uploaded ? 'libraryUpload' : 'upload');
+      keys.push(t.sharedUpload || shared?.uploaded ? 'libraryUpload' : 'upload');
     }else{
-      if(t.localReplacement || (t.replaced && !t.sharedReplacement))result.push('audio');
-      else if(t.sharedReplacement || shared?.audio)result.push('library');
-      else if(catalog.has(id) && usesUncensoredTrack(id))result.push('uncensored');
-      if(t.renamed || shared?.renamed)result.push('name');
-      if(t.customCover || shared?.cover)result.push('cover');
+      const files=trackFileSources(t);
+      if(files.device){keys.push('device');if(!files.deviceOn)off.push('device');}
+      if(files.server){keys.push('server');if(!files.serverOn)off.push('server');}
+      if(files.shared || shared?.audio){keys.push('library');if(!libraryOverridesAllowed(id))off.push('library');}
+      else if(catalog.has(id)&&getSetting('uncensoredTracks')){keys.push('uncensored');if(!usesUncensoredTrack(id))off.push('uncensored');}
+      if(t.renamed || shared?.renamed)keys.push('name');
+      if(t.customCover || shared?.cover)keys.push('cover');
     }
-    return result;
+    return {keys:ordered(keys),off:ordered(off)};
   }
 
   function label(key,off) {
-    return icons[key][1]+(off && (key==='audio'||key==='library')?' · выключена':'');
+    return icons[key][1]+(off.includes(key)&&sourceKeys.includes(key)?' · выключена':'');
   }
-  function mark(id,keys,off){
-    const attrs=' data-mark-track="'+esc(id)+'" data-changes="'+keys.join(' ')+'" data-off="'+Number(off)+'"';
+  function mark(id,keys,off=[]){
+    const attrs=' data-mark-track="'+esc(id)+'" data-changes="'+keys.join(' ')+'" data-off-sources="'+off.join(' ')+'"';
     if(!keys.length)return '<span hidden'+attrs+'></span>';
     return '<span class="replacement-mark" role="button" tabindex="0" aria-expanded="false" aria-label="'+
       keys.map(key=>label(key,off)).join(' · ')+'"'+attrs+'>'+star+'</span>';
   }
-  function html(t){return mark(String(t.id),changes(t),t.replacementEnabled===false);}
+  function html(t){const {keys,off}=changes(t);return mark(String(t.id),keys,off);}
+  function domKeys(el){return el.dataset.changes.split(' ').filter(k=>Object.hasOwn(icons,k));}
+  function domOff(el){return (el.dataset.offSources||'').split(' ').filter(k=>sourceKeys.includes(k));}
+  function renderIfChanged(el,keys,off){
+    keys=ordered(keys);off=ordered(off.filter(k=>keys.includes(k)));
+    if(el.dataset.changes!==keys.join(' ')||el.dataset.offSources!==off.join(' '))el.outerHTML=mark(el.dataset.markTrack,keys,off);
+  }
   function dismiss(){
     if(!anchor)return;
     anchor.setAttribute('aria-expanded','false');
@@ -50,7 +62,7 @@ window.ymmTrackMarks = (() => {
     if(anchor===el && pinned && lock){dismiss();return;}
     if(pinned && !lock)return;
     dismiss();
-    const keys=el.dataset.changes.split(' ').filter(k=>Object.hasOwn(icons,k));
+    const keys=domKeys(el),off=domOff(el);
     if(!keys.length)return;
     anchor=el;
     pinned=lock;
@@ -59,7 +71,7 @@ window.ymmTrackMarks = (() => {
     panel.setAttribute('role',lock?'dialog':'tooltip');
     panel.setAttribute('aria-label','Сведения о треке');
     panel.innerHTML='<header>О треке'+(lock?'<button type="button" aria-label="Закрыть">'+svg('close')+'</button>':'')+'</header>'+
-      keys.map(key=>'<div class="change-line"><i>'+svg(icons[key][0])+'</i><span>'+label(key,el.dataset.off==='1')+'</span></div>').join('');
+      keys.map(key=>'<div class="change-line"><i>'+svg(icons[key][0])+'</i><span>'+label(key,off)+'</span></div>').join('');
     document.body.appendChild(panel);
     if(lock)panel.querySelector('button').onclick=()=>{dismiss();el.focus({preventScroll:true});};
     el.setAttribute('aria-expanded','true');
@@ -114,19 +126,23 @@ window.ymmTrackMarks = (() => {
       const icon=document.getElementById(id);
       if(!icon)continue;
       const prev=icon.parentElement.querySelector('[data-mark-track]');
-      const next=html(t);
-      if(prev && prev.dataset.markTrack===String(t.id)&&prev.dataset.changes===changes(t).join(' ')&&prev.dataset.off===String(Number(t.replacementEnabled===false)))continue;
+      const {keys,off}=changes(t), next=mark(String(t.id),keys,off);
+      if(prev && prev.dataset.markTrack===String(t.id)&&prev.dataset.changes===keys.join(' ')&&prev.dataset.offSources===off.join(' '))continue;
       if(prev&&prev===anchor)dismiss();
       prev?.remove();icon.insertAdjacentHTML('afterend',next);
     }
   }
-  function update(id,enabled){
+  function update(id,enabled,source){
+    // Never infer that a library entry is a device/server replacement.
+    if(source!=='device'&&source!=='server')return;
     dismiss();
     for(const el of document.querySelectorAll('[data-mark-track]')){
-      if(el.dataset.markTrack!==id)continue;
-      const keys=el.dataset.changes.split(' ').filter(k=>k&&k!=='uncensored');
-      if(!keys.includes('audio')&&!keys.includes('library'))keys.unshift('audio');
-      el.outerHTML=mark(id,keys,!enabled);
+      if(el.dataset.markTrack!==String(id))continue;
+      const keys=domKeys(el),off=domOff(el).filter(k=>k!==source);
+      if(keys.includes('upload')||keys.includes('libraryUpload'))continue;
+      if(!keys.includes(source))keys.push(source);
+      if(!enabled)off.push(source);
+      renderIfChanged(el,keys,off);
     }
   }
   function refreshLibrary(){
@@ -134,12 +150,13 @@ window.ymmTrackMarks = (() => {
     for(const el of document.querySelectorAll('[data-mark-track]')){
       const id=el.dataset.markTrack;
       if(!/^\d+$/.test(id))continue;
-      const keys=el.dataset.changes.split(' ').filter(Boolean);
-      if(keys.includes('audio')||keys.includes('library'))continue;
-      const has=keys.includes('uncensored');
-      const wanted=catalog.has(id)&&usesUncensoredTrack(id);
-      if(has===!!wanted)continue;
-      el.outerHTML=mark(id,wanted?['uncensored',...keys]:keys.filter(k=>k!=='uncensored'),false);
+      const keys=domKeys(el),off=domOff(el).filter(k=>k!=='library'&&k!=='uncensored');
+      if(keys.includes('upload')||keys.includes('libraryUpload'))continue;
+      const shared=keys.includes('library')||window.ymmSharedLibrary?.cachedChanges?.(id)?.audio;
+      const next=keys.filter(k=>k!=='library'&&k!=='uncensored');
+      if(shared){next.push('library');if(!libraryOverridesAllowed(id))off.push('library');}
+      else if(catalog.has(id)&&getSetting('uncensoredTracks')){next.push('uncensored');if(!usesUncensoredTrack(id))off.push('uncensored');}
+      renderIfChanged(el,next,off);
     }
   }
   async function settings(){

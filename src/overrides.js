@@ -17,6 +17,8 @@ function applyOverrides(items) {
       o.customCover = true;
     }
     if (db.replacements[id]) {
+      o.serverReplacement = true;
+      o.serverReplacementEnabled = db.replacements[id].enabled !== false;
       o.replaced = true;
       o.replacementEnabled = db.replacements[id].enabled !== false;
     }

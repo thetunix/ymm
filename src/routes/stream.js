@@ -44,7 +44,10 @@ async function handle(ctx) {
   if (rep && rep.enabled !== false) { const f = path.join(cfg.AUDIO_DIR, rep.file); if (fs.existsSync(f)) { log("stream REPLACED", id); streamLocal(req, res, f, rep.ext || path.extname(rep.file)); return true; } }
   if (!s) { send(res, 401, { ok: false, error: "auth" }); return true; }
 
-  const sharedUrl = await shared.audio(id);
+  // The personal opt-out applies to both library indexes. Shared uploads have
+  // no official original: do not treat their only file as a replacement.
+  const libraryAllowed = /^u\d{1,20}$/.test(id) || u?.searchParams.get("library") !== "0";
+  const sharedUrl = libraryAllowed ? await shared.audio(id) : "";
   if (sharedUrl) {
     try { if (await streamRemote(req, res, sharedUrl, "mp3", { fallbackOnError: true })) return true; } catch (error) { log("shared audio unavailable", id, error.message); }
   }
@@ -52,7 +55,7 @@ async function handle(ctx) {
 
   // Optional external catalog. Local user replacements above always have priority.
   // If an alternative file is missing or unavailable, continue with the normal Yandex stream.
-  if (u && u.searchParams.get("uncensored") === "1" && /^\d{1,20}$/.test(id)) {
+  if (libraryAllowed && u && u.searchParams.get("uncensored") === "1" && /^\d{1,20}$/.test(id)) {
     try {
       const alternative = await uncensored.findTrack(id);
       if (alternative) {

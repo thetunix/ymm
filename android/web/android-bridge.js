@@ -32,20 +32,48 @@
   await task;
   return local.revision(id)===revision&&local.has(id)?localFiles.get(id).uri:nativeLocal(id);
  }
- async function playNative(state,intent){
+ async function playNative(state,intent,wanted=true){
   const gen=++generation;state.gen=gen;
-  const list=typeof queue!=='undefined'&&queue.length?queue:[];if(!list.length)return;
+  const list=typeof queue!=='undefined'&&queue.length?queue.slice():[];if(!list.length)return;
   const alternativeCatalog=typeof directAlternative==='function'&&typeof getSetting==='function'&&getSetting('uncensoredTracks');
   const tracks=await Promise.all(list.map(async t=>{
    const localUri=window.ymmLocalAudio?.has(t.id)?await nativeLocal(t.id):'';
    return {id:String(t.id),title:t.title||'',artist:t.artist||'',album:t.album||'',cover:t.cover||'',localUri,
     alternative:(alternativeCatalog||window.ymmSharedLibrary)&&!localUri&&typeof directAlternative==='function'?await directAlternative(t.id):''};
   }));
-  if(state.intent!==intent)return;
+  if(state.intent!==intent||state.gen!==gen)return;
+  if(list.map(t=>String(t.id)).join('|')!==queue.map(t=>String(t.id)).join('|'))return playNative(state,intent,wanted);
   const playlistId=typeof queuePlaylistId==='string'&&!(typeof waveMode!=='undefined'&&waveMode)?queuePlaylistId:'';
   const historyGroup=playlistId&&typeof queueHistoryGroup==='string'?queueHistoryGroup:'';
   const index=typeof qi==='number'?qi:0,key=tracks.map(t=>t.id+'@'+t.localUri+'@'+t.alternative).join('|')+(playlistId?'#'+playlistId+'#'+historyGroup:'');lastKey=key;lastQueueIds=list.map(t=>String(t.id)).join('|');
-  const r=await call('player:play',{tracks,index,key,playlistId,historyGroup,generation:gen,repeat:typeof repeat==='number'?repeat:0,position:Math.round(state.time*1000)});if(!r.ok)throw Error(r.error||'Не удалось запустить плеер');
+  const r=await call('player:play',{tracks,index,key,playlistId,historyGroup,generation:gen,wanted,repeat:typeof repeat==='number'?repeat:0,position:Math.round(state.time*1000)});if(!r.ok)throw Error(r.error||'Не удалось запустить плеер');
+ }
+ // Preferences can change while a track is buffered natively, whether it is
+ // current, upcoming, playing or paused. Drop old media items before any async
+ // lookup so no stale URI is left playable by a background media controller.
+ async function invalidatePlaybackSources(id){
+  if(!primary||typeof queue==='undefined'||!queue.length||
+      (id!=null&&!queue.some(t=>String(t.id)===String(id))))return;
+  const {element,state}=primary;
+  if(!state.gen&&!lastKey)return;
+  const wanted=typeof playbackWanted!=='undefined'?!!playbackWanted:!state.paused;
+  const intent=++state.intent,gen=++generation;state.gen=gen;
+  lastKey=null;lastQueueIds='';
+  try{
+   const stopped=await call('player:invalidate',{generation:gen});
+   if(!stopped.ok)throw Error(stopped.error||'Не удалось отключить старый источник');
+   if(state.intent!==intent||state.gen!==gen)return;
+   await playNative(state,intent,wanted);
+  }catch(error){
+   if(state.intent!==intent)return;
+   const canceled=++state.intent;state.gen=++generation;lastKey=null;lastQueueIds='';
+   state.paused=true;state.ready=0;state.error={code:2,message:error.message};
+   if(typeof playbackWanted!=='undefined')playbackWanted=false;
+   try{const stop=await call('player:invalidate',{generation:state.gen});if(!stop.ok)throw Error(stop.error);}catch(_){if(state.intent===canceled)try{await call('player:pause',{});}catch(_){}}
+   if(state.intent!==canceled)return;
+   element.dispatchEvent(new Event('pause'));
+   throw error;
+  }
  }
  function createAudio(){
   // A real DOM node keeps all existing player event handlers and selectors.
@@ -68,7 +96,7 @@
  }
  function event(type,data,error){
   if(!primary)return;const {element,state}=primary;
-  if(type==='player-error'){state.error={code:2,message:error||'Ошибка плеера'};element.dispatchEvent(new Event('error'));return;}
+  if(type==='player-error'){if(data.generation!==state.gen||data.key!==lastKey)return;state.error={code:2,message:error||'Ошибка плеера'};element.dispatchEvent(new Event('error'));return;}
   if(type!=='player-state'||data.generation!==state.gen||data.key!==lastKey)return;
   syncing=true;
   try{
@@ -80,7 +108,7 @@
    if(!data.wanted&&!wasPaused)element.dispatchEvent(new Event('pause'));
    element.dispatchEvent(new Event('timeupdate'));
    if(!data.ended&&data.wanted&&!state.syncPending&&typeof queue!=='undefined'&&queue.map(t=>String(t.id)).join('|')!==lastQueueIds){
-    state.syncPending=true;Promise.resolve().then(()=>element.play()).catch(e=>{if(typeof toast==='function')toast(e.message);}).finally(()=>{state.syncPending=false;});
+    state.syncPending=true;const intent=state.intent,gen=state.gen;Promise.resolve().then(()=>{if(state.intent===intent&&state.gen===gen&&!state.paused)return element.play();}).catch(e=>{if(typeof toast==='function')toast(e.message);}).finally(()=>{state.syncPending=false;});
    }
    if(data.ended&&!state.endedSent){state.endedSent=true;element.dispatchEvent(new Event('ended'));}else if(!data.ended)state.endedSent=false;
   }finally{syncing=false;}
@@ -120,7 +148,7 @@
   try{await saveBlob(await(await fetch(url)).blob());}
   catch(error){if(typeof toast==='function')toast(error.message||'Не удалось сохранить экспорт');}
  }
- window.ymmAndroid={call,resolve,event,createAudio,nativeLocal,handleBack,exportBlob,saveLocalFile:saveBlob};
+ window.ymmAndroid={call,resolve,event,createAudio,nativeLocal,invalidatePlaybackSources,handleBack,exportBlob,saveLocalFile:saveBlob};
  window.ymmDirect=Object.freeze({
   getToken:async()=>{const r=await call('getToken');if(!r.ok)throw Error(r.error);return r;},setToken:token=>call('setToken',{token}),clearToken:()=>call('clearToken'),request:(url,options)=>call('request',{url,options:options||{}}),streamInfo:trackId=>call('streamInfo',{trackId:String(trackId)}),lyricsSignature:trackId=>call('lyricsSignature',{trackId:String(trackId)})
  });

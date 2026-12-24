@@ -69,7 +69,7 @@ public final class PlaybackService extends MediaSessionService {
    @Override public void onMediaItemTransition(MediaItem item,int reason){history.transition();}
    @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition,Player.PositionInfo newPosition,int reason){history.resetPosition();}
    @Override public void onAudioSessionIdChanged(int id){try{if(equalizer!=null)equalizer.release();equalizer=new Equalizer(0,id);applyEq();}catch(Exception ignored){equalizer=null;}}
-   @Override public void onPlayerError(PlaybackException error){MainActivity.emit("player-error",new JSONObject(),error.getMessage());}
+   @Override public void onPlayerError(PlaybackException error){try{MainActivity.emit("player-error",new JSONObject().put("generation",generation).put("key",fingerprint),error.getMessage());}catch(JSONException ignored){}}
   });handler.post(ticker);
  }
  @Override public MediaSession onGetSession(MediaSession.ControllerInfo info){return session;}
@@ -91,7 +91,9 @@ public final class PlaybackService extends MediaSessionService {
     }else if(player.getCurrentMediaItemIndex()!=index)player.seekTo(index,0);
     else if(player.getPlaybackState()==Player.STATE_ENDED)player.seekTo(index,0);
     if(player.getPlaybackState()==Player.STATE_IDLE)player.prepare();
-    player.setRepeatMode(data.optInt("repeat")==2?Player.REPEAT_MODE_ONE:data.optInt("repeat")==1?Player.REPEAT_MODE_ALL:Player.REPEAT_MODE_OFF);player.play();break;
+    player.setRepeatMode(data.optInt("repeat")==2?Player.REPEAT_MODE_ONE:data.optInt("repeat")==1?Player.REPEAT_MODE_ALL:Player.REPEAT_MODE_OFF);player.setPlayWhenReady(data.optBoolean("wanted",true));break;
+   case "invalidate":
+    generation=data.optLong("generation");fingerprint="";player.pause();player.stop();player.clearMediaItems();break;
    case "pause":player.pause();break;
    case "seek":player.seekTo(Math.max(0,data.optLong("position")));break;
    case "volume":player.setVolume((float)data.optDouble("volume",1));break;

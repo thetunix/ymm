@@ -1279,12 +1279,14 @@ function setUncensoredTracks(enabled){
   setSetting('uncensoredTracks',on?1:0);
   clearPreload();
   var track=cur_track(),local=window.ymmLocalAudio;
-  if(window.ymmDirect){
-    if(track&&!local?.has(track.id))refreshLocalPlayback(track.id).catch(()=>toast('Не удалось переключить аудио'));
+  if(window.ymmAndroid?.invalidatePlaybackSources){
+    window.ymmAndroid.invalidatePlaybackSources(null).catch(()=>toast('Настройка сохранена, но запись недоступна','error'));
+  }else if(window.ymmDirect){
+    if(track&&!local?.has(track.id))refreshLocalPlayback(track.id,!on).catch(()=>toast('Не удалось переключить аудио'));
     toast(on?'База треков без цензуры включена':'База треков без цензуры выключена');
     return;
   }
-  if(track&&!(local&&local.has(track.id))){
+  if(!window.ymmAndroid&&track&&!(local&&local.has(track.id))){
     var id=String(track.id),position=audio.currentTime||0,resume=playbackWanted&&!audio.paused,restored=false;
     audio.pause();
     assignPlayerSource(id);
@@ -1520,7 +1522,8 @@ function replacementMark(t){
   return globalThis.ymmTrackMarks?.html(t)||'';
 }
 function trackRow(t,i,ctx){
-  const replacementBadge=t.replaced?'<span class="badge replacement'+(t.replacementEnabled===false?' off':'')+'">'+(t.replacementEnabled===false?'ЗАМЕНА ВЫКЛ':'ЗАМЕНА')+'</span>':'';
+  const replacement=trackReplacementStatus(t);
+  const replacementBadge=replacement===null?'':'<span class="badge replacement'+(replacement?'':' off')+'">'+(replacement?'ЗАМЕНА':'ЗАМЕНА ВЫКЛ')+'</span>';
   const badges=(t.uploaded||t.sharedUpload||/^u\d+$/.test(t.id))?'<span class="badge">ЗАГРУЖЕН</span>':replacementBadge+(t.renamed?'<span class="badge b2">ИМЯ</span>':'')+(t.customCover?'<span class="badge b3">ОБЛ</span>':'');
   const explicit=explicitMarkup(t);
   const arts=artistLinks(t);
@@ -3418,29 +3421,34 @@ function useIOSAudioRelay(){
 const alternativeRelays=new Map();
 function alternativeRelayUrl(id){return alternativeRelays.get(String(id));}
 async function directAlternative(id){
-  if(unavailableAlternatives.has(String(id)))return '';
-  const shared=await window.ymmSharedLibrary?.audio(id);if(shared)return shared;
+  const upload=/^u\d+$/.test(id);
+  if(unavailableAlternatives.has(String(id))||(!upload&&!libraryOverridesAllowed(id)))return '';
+  const shared=await window.ymmSharedLibrary?.audio(id);
+  if(!upload&&!libraryOverridesAllowed(id))return '';
+  if(shared)return shared;
   if(/^u\d+$/.test(id)||!usesUncensoredTrack(id))return '';
-  try{return (await window.ymmUncensored?.findTrack(id))?.url||'';}catch(_){return '';}
+  try{const entry=await window.ymmUncensored?.findTrack(id);return usesUncensoredTrack(id)?entry?.url||'':'';}catch(_){return '';}
 }
 function directStreamKey(id,processed){
-  return String(id)+'/'+Number(processed)+'/'+Number(usesUncensoredTrack(id)&&!unavailableAlternatives.has(String(id)));
+  return String(id)+'/'+String(me?.uid||'')+'/'+Number(processed)+'/'+Number(libraryOverridesAllowed(id))+'/'+Number(usesUncensoredTrack(id)&&!unavailableAlternatives.has(String(id)));
 }
 async function resolveDirectPlayback(id,processed){
+  const allowed=()=>/^u\d+$/.test(id)||libraryOverridesAllowed(id);
   const alternative=await directAlternative(id);
-  if(alternative){
+  if(alternative&&allowed()){
     try{
       if(window.ymmDirect?.alternativeStream){
         const result=await window.ymmDirect.alternativeStream(alternative);
         if(!result.ok)throw Error('Не удалось открыть альтернативную запись');
+        if(!allowed())return window.ymmDirectStream(id,processed);
         alternativeRelays.set(String(id),result.url);
         if(alternativeRelays.size>128)alternativeRelays.delete(alternativeRelays.keys().next().value);
         return result.url;
       }
       const response=await fetch(alternative,{method:'HEAD',redirect:'error',signal:AbortSignal.timeout(3500)});
-      if(response.ok)return alternative;
+      if(response.ok&&allowed())return alternative;
     }catch(_){}
-    unavailableAlternatives.add(String(id));
+    if(allowed())unavailableAlternatives.add(String(id));
   }
   if(/^u\d+$/.test(id))throw Error('Аудиофайл библиотеки недоступен');
   return window.ymmDirectStream(id,processed);
@@ -3463,9 +3471,22 @@ async function ensureDirectStream(id,processed=useIOSAudioRelay()){
   directStreamPending.set(key,pending);return pending;
 }
 function uncensoredDisableKey(id){return SET_PREFIX+'uncensoredOff.'+String(me?.uid||'')+'.'+String(id);}
-function usesUncensoredTrack(id){return !!getSetting('uncensoredTracks')&&localStorage.getItem(uncensoredDisableKey(id))!=='1';}
+// Keep the original account/track preference key (including existing opt-outs).
+// The shared library and the optional uncensored catalogue can point to the
+// same recording. Disabling it for a track must exclude both routes.
+function libraryOverridesAllowed(id){
+  if(/^u\d+$/.test(id))return true;
+  try{return localStorage.getItem(uncensoredDisableKey(id))!=='1';}catch(_){return false;}
+}
+function usesUncensoredTrack(id){return !!getSetting('uncensoredTracks')&&libraryOverridesAllowed(id);}
+function invalidateLibraryStream(id){
+  const prefix=String(id)+'/';
+  for(const cache of [directStreamCache,directStreamCacheTime,directStreamPending])
+    for(const key of cache.keys())if(key.startsWith(prefix))cache.delete(key);
+  unavailableAlternatives.delete(String(id));alternativeRelays.delete(String(id));
+}
 function sourceWithRevision(url){return url+(url.includes('?')?'&':'?')+'replacement-state='+Date.now();}
-function streamUrl(id){const local=window.ymmLocalAudio;if(local&&local.has(id))return local.cached(id)||'';if(window.ymmDirectStream){const key=directStreamKey(id,useIOSAudioRelay()),hit=directStreamCache.get(key),at=directStreamCacheTime.get(key)||0;return hit&&(!at||Date.now()-at<60000)?hit:'';}const url='/api/stream/'+encodeURIComponent(id);return usesUncensoredTrack(id)?url+'?uncensored=1':url;}
+function streamUrl(id){const local=window.ymmLocalAudio;if(local&&local.has(id))return local.cached(id)||'';if(window.ymmDirectStream){const key=directStreamKey(id,useIOSAudioRelay()),hit=directStreamCache.get(key),at=directStreamCacheTime.get(key)||0;return hit&&(!at||Date.now()-at<60000)?hit:'';}const url='/api/stream/'+encodeURIComponent(id);return !libraryOverridesAllowed(id)?url+'?library=0':usesUncensoredTrack(id)?url+'?uncensored=1':url;}
 let sourceAssignment=0,sourcePendingAssignment=0;
 function assignPlayerSource(id,suffix){
   const assignment=++sourceAssignment;
@@ -5060,7 +5081,23 @@ document.addEventListener('touchcancel',function(){mobileTouch=null;},{passive:t
 /* ============ SHEET (track actions) ============ */
 let sheetTrack=null,sheetAnchor=null,sheetPlaylist=null,playlistPickerTrack=null;
 let playlistRemovalContext=null;
-function localTrackAudio(id){return window.ymmLocalAudio?.contains(id);}
+function localTrackAudio(id){return !!window.ymmLocalAudio?.contains?.(id);}
+function trackFileSources(t){
+  const id=String(t.id),device=localTrackAudio(id),server=t.serverReplacement===true;
+  const entry=window.ymmSharedLibrary?.cachedChanges?.(id);
+  const shared=entry?!!entry.audio:!!t.sharedReplacement&&t.sharedReplacementEnabled!==false;
+  return {device,deviceOn:device&&!!window.ymmLocalAudio.has(id),server,serverOn:server&&t.serverReplacementEnabled!==false,shared};
+}
+function trackReplacementStatus(t){
+  const f=trackFileSources(t);
+  return f.device||f.server||f.shared?f.deviceOn||f.serverOn||(f.shared&&libraryOverridesAllowed(t.id)):null;
+}
+function trackFileSwitches(t){
+  if(t.uploaded)return '';
+  const f=trackFileSources(t);
+  return (f.device?sitToggle('swap','Локальная замена','act_toggle_replace',f.deviceOn):'')+
+    (f.server&&me?.admin&&!window.ymmDirect?sitToggle('swap','Общая замена на сервере','act_toggle_server_replace',f.serverOn):'');
+}
 function canReplaceTrackFile(){return !!(window.ymmLocalAudio||me?.admin);}
 function canEditTrackLibrary(){return !!((me&&me.admin)||(window.ymmDirect&&window.ymmLocalAudio));}
 function openSheetLegacy(t){if(!t)return;sheetTrack=t;
@@ -5072,7 +5109,7 @@ function openSheetLegacy(t){if(!t)return;sheetTrack=t;
     sit('trackLyrics','Открыть текст','act_lyrics')+
     sit('share','Поделиться','act_share')+
     (canReplaceTrackFile()?sit('swap','Заменить файл трека','act_replace'):'')+
-    (!t.uploaded&&((t.replaced&&me?.admin)||localTrackAudio(t.id))?sitToggle('swap','Использовать замену','act_toggle_replace',localTrackAudio(t.id)?window.ymmLocalAudio.has(t.id):t.replacementEnabled!==false):'')+
+    trackFileSwitches(t)+
     '<div data-uncensored-track hidden></div>'+
     (canEditTrackLibrary()?sit('edit','Переименовать','act_rename'):'')+
     (canEditTrackLibrary()?sit('image','Своя обложка','act_cover'):'')+
@@ -5102,7 +5139,7 @@ function openSheet(t,anchor){if(!t)return;sheetTrack=t;
     sit('info','О треке','act_info')+
     (canReplaceTrackFile()?sit('swap','Заменить файл трека','act_replace'):'')+
     (localTrackAudio(t.id)?sit('download','Сохранить копию локальной замены','act_local_export')+sit('reset','Убрать локальную замену','act_local_remove'):'')+
-    (!t.uploaded&&((t.replaced&&me?.admin)||localTrackAudio(t.id))?sitToggle('swap','Использовать замену','act_toggle_replace',localTrackAudio(t.id)?window.ymmLocalAudio.has(t.id):t.replacementEnabled!==false):'')+
+    trackFileSwitches(t)+
     '<div data-uncensored-track hidden></div>'+
     sit('trackLyrics','Текст песни','act_lyrics')+
     (canEditTrackLibrary()?sit('edit','Переименовать трек','act_rename'):'')+
@@ -5352,28 +5389,45 @@ function act_replace(){
 }
 async function showUncensoredTrackToggle(track,sheet){
   const id=String(track.id),slot=sheet.querySelector('[data-uncensored-track]');
-  if(!slot||track.uploaded||!getSetting('uncensoredTracks')||!/^\d{1,20}$/.test(id))return;
+  if(!slot||track.uploaded||!/^\d{1,20}$/.test(id))return;
   try{
-    const result=window.ymmDirect?{available:!!(await window.ymmUncensored?.findTrack(id))}:await jget('/api/uncensored/available?id='+encodeURIComponent(id));
-    if(!result.available||sheetTrack!==track||!slot.isConnected||!sheet.classList.contains('on'))return;
-    slot.hidden=false;
-    slot.innerHTML=sitToggle('swap','Аудио из базы без цензуры','act_toggle_uncensored_track',usesUncensoredTrack(id));
+    const shared=trackFileSources(track).shared;
+    if(!shared&&!getSetting('uncensoredTracks'))return;
+    const available=shared||(window.ymmDirect?!!(await window.ymmUncensored?.findTrack(id)):(await jget('/api/uncensored/available?id='+encodeURIComponent(id))).available);
+    if(!available||sheetTrack!==track||!slot.isConnected||!sheet.classList.contains('on'))return;
+    slot.dataset.sourceId=id;slot.hidden=false;
+    slot.innerHTML=sitToggle('swap',shared?'Замена из библиотеки':'Аудио из базы без цензуры','act_toggle_uncensored_track',libraryOverridesAllowed(id));
     paintIcons(slot);
     if(sheetAnchor&&sheet.classList.contains('track-popover'))positionTrackPopover(sheet,sheetAnchor);
   }catch(_){}
 }
+function refreshLegacyReplacementBadges(id){
+  for(const row of document.querySelectorAll('.tr[data-id]')){
+    if(String(row.dataset.id)!==String(id))continue;
+    const badge=row.querySelector('.badge.replacement');if(!badge)continue;
+    const t=sheetTrack&&String(sheetTrack.id)===String(id)?sheetTrack:TRK(id);
+    if(!t)continue;
+    const active=trackReplacementStatus(t);badge.hidden=active===null;
+    badge.classList.toggle('off',!active);badge.textContent=active?'ЗАМЕНА':'ЗАМЕНА ВЫКЛ';
+  }
+}
 async function act_toggle_uncensored_track(){
-  const track=sheetTrack;if(!track||!getSetting('uncensoredTracks'))return;
-  const id=String(track.id),key=uncensoredDisableKey(id),enable=!usesUncensoredTrack(id);
-  closeSheet();
-  if(enable)localStorage.removeItem(key);else localStorage.setItem(key,'1');
-  globalThis.ymmTrackMarks?.refreshLibrary();
-  clearPreload();
+  const track=sheetTrack,id=String(track?.id||''),slot=$('sheet').querySelector('[data-uncensored-track]');
+  if(!track||track.uploaded||!me?.uid||!/^\d{1,20}$/.test(id)||slot?.dataset.sourceId!==id||slot.hidden)return;
+  const key=uncensoredDisableKey(id),enable=!libraryOverridesAllowed(id);
   try{
-    if(!window.ymmLocalAudio?.has(id))await refreshLocalPlayback(id);
-    toast(enable?'Аудио из базы включено для трека':'Аудио из базы выключено для трека');
-  }catch(error){toast(error.message,'error');}
-  finally{preloadNext();}
+    if(enable)localStorage.removeItem(key);else localStorage.setItem(key,'1');
+    if(libraryOverridesAllowed(id)!==enable)throw Error();
+  }catch(_){toast('Не удалось сохранить настройку замены для трека','error');return;}
+  closeSheet();invalidateLibraryStream(id);clearPreload();
+  globalThis.ymmTrackMarks?.refreshLibrary();refreshLegacyReplacementBadges(id);
+  try{
+    if(window.ymmAndroid?.invalidatePlaybackSources)await window.ymmAndroid.invalidatePlaybackSources(id);
+    else if(!window.ymmLocalAudio?.has(id))await refreshLocalPlayback(id,true);
+    toast(enable?'Замена из библиотеки включена для трека':'Замена из библиотеки выключена для трека');
+  }catch(_){
+    toast(enable?'Выбор сохранён, но запись недоступна':'Замена выключена. Обычная запись сейчас недоступна','error');
+  }finally{preloadNext();}
 }
 async function act_local_export(){var id=sheetTrack.id;closeSheet();try{await window.ymmLocalAudio.download(id);}catch(e){toast(e.message);}}
 function waitForBufferedAudio(candidate,ready,prepare){
@@ -5431,52 +5485,81 @@ async function switchDesktopReplacement(id){
     if(candidate!==audio)releaseAudio(candidate);
   }
 }
-async function refreshLocalPlayback(id){
+// A personal opt-out is a hard stop, not the normal seamless crossfade:
+// release the disabled recording before waiting for a replacement source.
+async function refreshLocalPlayback(id,dropSource=false){
   if(!cur_track()||String(cur_track().id)!==String(id))return;
   id=String(id);
-  if(desktopPlayer){await switchDesktopReplacement(id);return;}
+  if(desktopPlayer&&!dropSource){await switchDesktopReplacement(id);return;}
   const element=audio,request=++replacementRequest,local=window.ymmLocalAudio;
   const isCurrent=()=>request===replacementRequest&&audio===element&&String(cur_track()?.id)===id;
+  const wanted=playbackWanted,oldPosition=Number(element.currentTime)||0;
+  if(dropSource){
+    pausePlayback();sourceAssignment++;element.removeAttribute('src');element.load();
+  }
   let source;
-  if(local?.has(id))source=await local.resolve(id);
-  else if(window.ymmAndroid)source='ymm://track/'+encodeURIComponent(id);
-  else if(window.ymmDirect)source=await ensureDirectStream(id);
-  else source=sourceWithRevision(streamUrl(id));
+  try{
+    if(local?.has(id))source=await local.resolve(id);
+    else if(window.ymmAndroid)source='ymm://track/'+encodeURIComponent(id);
+    else if(window.ymmDirect)source=await ensureDirectStream(id);
+    else source=sourceWithRevision(streamUrl(id));
+  }catch(error){if(!isCurrent())return;throw error;}
   if(!isCurrent())return;
-  if(!source)throw new Error('Аудиофайл замены не найден');
-  const resume=playbackWanted,position=Number(element.currentTime)||0;
+  if(!source)throw new Error('Аудиозапись недоступна');
+  const resume=dropSource?wanted:playbackWanted,position=dropSource?oldPosition:Number(element.currentTime)||0;
   cancelPlayerFade();element.pause();element.autoplay=false;
   audioPlayEpoch++;sourceAssignment++;
-  element.src=source;
-  if(element.setNativeStartPosition)element.setNativeStartPosition(position);
-  else if(position>0)element.addEventListener('loadedmetadata',function(){
-    if(!isCurrent())return;
-    try{element.currentTime=Math.min(position,Math.max(0,Number(element.duration)||position));}catch(_){}
-  },{once:true});
-  element.load();
+  const resumeEpoch=audioPlayEpoch;
+  const prepare=()=>{
+    element.src=source;
+    if(element.setNativeStartPosition)element.setNativeStartPosition(position);
+    else if(position>0)element.addEventListener('loadedmetadata',function(){
+      if(!isCurrent())return;
+      try{element.currentTime=Math.min(position,Math.max(0,Number(element.duration)||position));}catch(_){}
+    },{once:true});
+    element.load();
+  };
+  if(dropSource){
+    try{await waitForBufferedAudio(element,()=>element.readyState>=1,prepare);}
+    catch(e){if(!isCurrent())return;pausePlayback();sourceAssignment++;element.removeAttribute('src');element.load();updateNow();throw e;}
+    if(!isCurrent()||audioPlayEpoch!==resumeEpoch)return;
+  }else prepare();
   playbackWanted=resume;
   if(resume)requestAudioPlay();
   updateNow();
 }
 async function act_local_remove(){var id=sheetTrack.id;closeSheet();try{await window.ymmLocalAudio.remove(id);clearApiReadCache();clearPreload();await refreshLocalPlayback(id);preloadNext();refreshView();toast('Локальная замена удалена');}catch(e){toast(e.message);}}
-function updateReplacementState(id,enabled){
-  id=String(id);const lists=[queue,_rowCtx,window._liked,window._plq,window._homeWave,window._homeRecent,window._chart,window._searchChart,window._alb];
-  lists.forEach(function(list){if(!Array.isArray(list))return;list.forEach(function(t){if(t&&String(t.id)===id){t.replaced=true;t.replacementEnabled=enabled;}});});
-  if(sheetTrack&&String(sheetTrack.id)===id){sheetTrack.replaced=true;sheetTrack.replacementEnabled=enabled;}
-  globalThis.ymmTrackMarks?.update(id,enabled);
-  document.querySelectorAll('.tr[data-id]').forEach(function(row){if(String(row.dataset.id)!==id)return;
-    const badge=row.querySelector('.badge.replacement');if(!badge)return;badge.classList.toggle('off',!enabled);badge.textContent=enabled?'ЗАМЕНА':'ЗАМЕНА ВЫКЛ';});
+function updateReplacementState(id,enabled,source){
+  id=String(id);const lists=[queue,queueNatural,_rowCtx,window._liked,window._plq,window._homeWave,window._homeRecent,window._chart,window._searchChart,window._alb,[sheetTrack]];
+  for(const list of lists)if(Array.isArray(list))for(const t of list){
+    if(!t||String(t.id)!==id)continue;
+    if(source==='server'){t.serverReplacement=true;t.serverReplacementEnabled=enabled;}
+    else t.localReplacement=localTrackAudio(id);
+    t.replaced=true;t.replacementEnabled=trackReplacementStatus(t)===true;
+  }
+  globalThis.ymmTrackMarks?.update(id,enabled,source);refreshLegacyReplacementBadges(id);
 }
-async function act_toggle_replace(){
-  const t=sheetTrack;if(!t||t.uploaded||!((t.replaced&&me?.admin)||localTrackAudio(t.id)))return;const enabled=localTrackAudio(t.id)?!window.ymmLocalAudio.has(t.id):t.replacementEnabled===false;closeSheet();
+function act_toggle_server_replace(){return act_toggle_replace('server');}
+async function act_toggle_replace(source='device'){
+  const t=sheetTrack;if(!t||t.uploaded)return;
+  const f=trackFileSources(t),device=source==='device',id=String(t.id);
+  if(device?!f.device:source!=='server'||!f.server||!me?.admin||window.ymmDirect)return;
+  const enabled=!(device?f.deviceOn:f.serverOn);closeSheet();
   try{
-    if(window.ymmLocalAudio&&window.ymmLocalAudio.contains(t.id)){await window.ymmLocalAudio.setEnabled(t.id,enabled);updateReplacementState(t.id,enabled);clearPreload();await refreshLocalPlayback(t.id);preloadNext();saveLast();toast(enabled?'Локальная замена включена':'Локальная замена выключена');return;}
-    const r=await api('/api/replace/'+encodeURIComponent(t.id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:enabled})});
-    const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
-    updateReplacementState(t.id,!!d.enabled);clearPreload();
-    await refreshLocalPlayback(t.id);
-    preloadNext();saveLast();toast(d.enabled?'Замена включена':'Замена выключена');
-  }catch(e){toast(e&&e.message==='admin only'?'Переключать замены может только администратор':'Не удалось изменить состояние замены');}
+    if(device)await window.ymmLocalAudio.setEnabled(id,enabled);
+    else{
+      const r=await api('/api/replace/'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled})});
+      const d=await r.json().catch(()=>({}));if(!r.ok||d.ok!==true||d.enabled!==enabled||String(d.id)!==id)throw Error(d.error||'Изменение не подтверждено сервером');
+    }
+  }catch(e){toast(e?.message==='admin only'?'Общую замену может менять только администратор':'Не удалось сохранить состояние замены','error');return;}
+  clearApiReadCache();clearPreload();updateReplacementState(id,enabled,source);
+  try{
+    if(window.ymmAndroid?.invalidatePlaybackSources)await window.ymmAndroid.invalidatePlaybackSources(id);
+    else await refreshLocalPlayback(id,!enabled);
+    const label=device?'Локальная замена':'Общая замена на сервере';
+    toast(label+(enabled?' включена':' выключена'));
+  }catch(_){toast('Настройка сохранена, но запись недоступна','error');}
+  finally{preloadNext();saveLast();}
 }
 function act_cover(){actTarget=sheetTrack.id;closeSheet();$('fileCov').click();}
 function applyCustomCover(id){

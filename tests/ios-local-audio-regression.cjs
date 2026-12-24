@@ -37,6 +37,15 @@ assert.equal(api.appendUploads(albumPage(),albumRoute).items[1].title,'Renamed')
 await api.setEnabled('123',true);assert.equal(api.has('123'),true);
 await api.deleteTrack('local-one');assert(!api.list().some(t=>t.id==='local-one'));
 assert.equal(api.appendUploads(albumPage(),albumRoute).items.length,1);
+// Even retained queue/backup metadata cannot create an import on another device.
+const meta=bags.get('backupMeta').get('42');
+meta.tracks['456']={fileKey:'42:missing',enabled:true};
+meta.renames['456']='Only a name';
+await api.init('42');assert(!api.contains('456'));assert(!api.has('456'));
+await assert.rejects(api.setEnabled('456',true),/не найдена/);
+const stale=api.decorate({id:'456',durationMs:0,localReplacement:true,replaced:true});
+assert(!stale.localReplacement);assert(!stale.replaced);assert(stale.renamed);
+assert.equal(api.counts().replacements,1);
 await api.init('43');assert.equal(api.list().length,0);
 console.log('PASS: local upload/list/resolve, rename, cover, backup, replacement toggle, deletion, account isolation (in-memory IndexedDB fixture)');
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -67,6 +67,7 @@ jobs:
           node tests/album-native-header.cjs
           node tests/background-next-track.cjs
           node tests/android-player-bridge.cjs
+          node tests/android-replacement-invalidation.cjs
       - name: Use pinned Chromium and WebKit from the official image
         timeout-minutes: 3
         run: |
@@ -83,6 +84,7 @@ jobs:
           node tests/lyrics-priority.browser.cjs
           node tests/desktop-dark-surfaces.browser.cjs
           node tests/inherited-library.browser.cjs
+          node tests/replacement-source.browser.cjs
           node tests/uploader-order.browser.cjs
           node tests/album-carousel-wheel.browser.cjs
           node tests/artist-library-picks.browser.cjs
