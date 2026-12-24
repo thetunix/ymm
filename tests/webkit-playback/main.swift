@@ -90,6 +90,7 @@ let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             ensurePlayerAudioFx();requestAudioPlay();
             window.__analyser=playerFxContext.createAnalyser();playerFxGain.connect(__analyser);
             window.__audioEnergy=()=>{const samples=new Float32Array(__analyser.fftSize);__analyser.getFloatTimeDomainData(samples);return Math.sqrt(samples.reduce((n,v)=>n+v*v,0)/samples.length);};
+            true; // Return a serializable result to WKWebView, not the assigned function.
             """) { _, error in
                 if let error = error { fail("activate nonflat EQ: \(error)") }
             }
