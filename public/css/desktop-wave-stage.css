@@ -51,8 +51,8 @@
   .dws-halo:before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 51% 47%,color-mix(in srgb,var(--dws-pigment) 84%,white),transparent 51%)}
   .dws-halo #homeShader{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
   .dws-live-shader .dws-halo #homeShader{opacity:.94}.dws-live-shader .dws-halo:before{display:none}
-  .dws-stage-tag{position:absolute;z-index:4;top:4.45%;left:var(--axis);transform:translateX(-50%);max-width:84%;display:inline-flex;align-items:center;gap:.45em;padding:.68em 1em;color:var(--yellow);background:rgba(12,9,24,.3);border-radius:2em;font:720 clamp(12px,1.95cqh,22px)/1.08 var(--font-text),sans-serif}
-  .dws-stage-context{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .dws-stage-tag{position:absolute;z-index:4;top:clamp(8px,2.7cqh,38px);left:var(--axis);transform:translateX(-50%);width:max-content;max-width:min(91%,640px);display:inline-flex;align-items:center;gap:.45em;padding:.56em .9em;color:var(--yellow);background:rgba(12,9,24,.3);border-radius:2em;font:720 clamp(12px,min(1.8cqh,2cqw),20px)/1.12 var(--font-text),sans-serif;text-align:center}
+  .dws-stage-context{min-width:0;overflow-wrap:anywhere;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
   .dws-reset{width:1.55em;height:1.55em;display:grid;place-items:center;flex:none;color:#181821;background:var(--yellow);border-radius:50%;padding:.28em}
   .dws-reset svg{width:100%;height:100%}
   .dws-hero{position:absolute;top:11.2%;bottom:38.2%;inset-inline:2% 6%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);justify-items:center;width:auto;min-width:0;z-index:1}

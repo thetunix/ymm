@@ -75,13 +75,43 @@
       return intersection/(maskCount+count-intersection)<.93;
     }catch(_){return false;}
   }
+  // The chosen station and the playing track are different things: a
+  // recommendation from an artist may feature a completely different artist.
+  // Remember labels obtained from real station metadata or an explicit source
+  // action; scope these transient names to the current account.
+  const stationContexts=new Map();let stationOwner='';
+  function rememberStation(st){
+    const owner=typeof me!=='undefined'?String(me?.uid||''):'';if(!owner||!st?.id)return;
+    if(stationOwner!==owner){stationContexts.clear();stationOwner=owner;}
+    const id=String(st.id),name=typeof st.name==='string'?st.name.trim():'',old=stationContexts.get(id);
+    if(stationContexts.size>=48&&!old)stationContexts.delete(stationContexts.keys().next().value);
+    stationContexts.set(id,{...old,id,type:st.type||old?.type||id.split(':')[0],name:name||old?.name||'',color:st.color||old?.color||'',image:imageFor(st)||old?.image||''});
+  }
+  const stationKinds={artist:'Волна по артисту',genre:'Волна по жанру',language:'Волна по языку',mood:'Волна под настроение',activity:'Волна под занятие',epoch:'Волна по эпохе',character:'Волна по характеру',track:'Волна по треку',album:'Волна по альбому',playlist:'Волна по плейлисту',recommendation:'Рекомендации'};
+  function stationCaption(st){
+    if(!st?.id||st.id==='user:onyourwave')return 'Моя волна';
+    const name=typeof st.name==='string'&&!['undefined','null'].includes(st.name)?st.name.trim():'',type=st.type||String(st.id).split(':')[0];
+    const kind=stationKinds[type]||(type==='personal'||type==='user'?'Моя волна':'Волна');
+    return name&&name.toLocaleLowerCase('ru')!==kind.toLocaleLowerCase('ru')?kind+' · '+name:kind;
+  }
   function stop(){if(active){active.dispose();active=null;}}
   function mount(c,uid){
     stop();let live=true,rows=[],rawStations=[],enriched=[],preview=null,choice=currentWaveChoice(),pending=0,artTicket=0,loading=false,error='',currentKey='',rowKey='',anim=0,lastPx=-1,lastCenter=-1,lastGain=-1,likedTrackInFlight=false;
     const visual=visualMode(uid),shutdown=new AbortController(),o={signal:shutdown.signal},portraits=new Map();
+    function actualStation(){
+      const t=cur_track();if(!waveMode||!t)return null;
+      const id=String(t._waveStation||waveStation||'');if(!id)return null;if(id==='user:onyourwave')return defaultWaveChoice();
+      const sources=[stationOwner===String(uid)&&stationContexts.get(id),rawStations.find(x=>String(x.id)===id),enriched.find(x=>String(x.id)===id),String(choice.id)===id&&choice].filter(Boolean);
+      if(sources.length){const known={...sources[0]};for(const key of ['name','type','color','image']){known[key]=sources.find(x=>x[key])?.[key]||'';}return known;}
+      // Only a matching source artist ID is evidence for its name. Never use
+      // the unrelated artist of a recommended track as the station's name.
+      const type=id.split(':')[0],sameArtist=type==='artist'&&t.artistList?.find(a=>'artist:'+String(a.id)===id);
+      return {id,type,name:sameArtist?.name||''};
+    }
+    const playingStation=actualStation();if(playingStation)choice=playingStation;
     const scene=d.createElement('section');scene.className='desktop-wave-stage';scene.dataset.visual=visual;scene.setAttribute('aria-label','Моя волна');
     scene.innerHTML='<div class="dws-wash" aria-hidden="true"></div><section class="dws-left" aria-label="Рекомендации моей волны"><div class="dws-wheel" tabindex="0" role="group" aria-label="Колесо рекомендаций. Используйте стрелки вверх и вниз"><div class="dws-tracklist"></div></div></section>'+
-      '<section class="dws-right" aria-label="Выбранная волна"><div class="dws-halo" aria-hidden="true"><canvas id="homeShader" aria-hidden="true"></canvas></div><div class="dws-stage-tag"><span class="dws-stage-context">Моя волна</span><button type="button" class="dws-reset" aria-label="Вернуться к привычной волне" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>'+
+      '<section class="dws-right" aria-label="Выбранная волна"><div class="dws-halo" aria-hidden="true"><canvas id="homeShader" aria-hidden="true"></canvas></div><div class="dws-stage-tag"><span class="dws-stage-context" aria-live="polite">Моя волна</span><button type="button" class="dws-reset" aria-label="Вернуться к привычной волне" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>'+
       '<div class="dws-hero"><div class="dws-stage-name"><strong>Моя волна</strong></div><div class="dws-visual"><button type="button" class="dws-portrait-link" aria-label="Открыть страницу исполнителя" hidden disabled><img class="dws-portrait" alt="" hidden></button></div></div>'+
       '<div class="dws-console"><div class="dws-thumb-slot"><button type="button" class="dws-cover" aria-label="Открыть полноэкранный плеер"><img alt=""></button></div><div class="dws-line"><div class="dws-gain"></div><div class="dws-time"><button type="button" class="dws-label"></button><span class="dws-explicit" role="img" aria-label="Ненормативная лексика" hidden></span><input class="dws-scrub" type="range" min="0" max="1000" step="1" value="0" aria-label="Позиция в треке"><small class="dws-clock" aria-hidden="true"></small></div></div><div class="dws-transport"></div></div>'+
       '<div class="dws-bottom"><p class="dws-status" aria-live="polite"></p><button class="dws-retry" type="button" hidden>Повторить</button></div></section>';
@@ -214,14 +244,14 @@
     function begin(batch,st){if(!batch?.items?.length)return;waveStation=batch.station||st.id;waveBatchId=batch.batchId||'';window._homeWave=[];playQueue(batch.items,0,true);const ct=d.getElementById('fcontext');if(ct&&st.id!=='user:onyourwave')ct.textContent='Моя волна · '+st.name;}
     let armed=false;
     async function select(st,wantsPlay){
-      const epoch=++pending;choice=st;loading=true;error='';preview=null;armed=!!wantsPlay;
+      const epoch=++pending;choice=st;loading=true;error='';preview=null;armed=!!wantsPlay;rememberStation(st);
       if(wantsPlay)saveChoice(st);refresh();drawWheel();
       try{const batch=await fetchHomeWave(st.id);if(!isActive()||epoch!==pending)return;preview=batch?.items?.length?batch:null;
         if(!preview)error='Пока нет рекомендаций';else{enriched=preview.items.flatMap(t=>(t.artistList||[]).filter(a=>a?.id&&a.name).map(a=>({id:'artist:'+a.id,type:'artist',name:a.name,image:a.cover||''})));if(armed)begin(preview,st);}
       }catch(_){if(epoch===pending)error='Не удалось загрузить волну';}
       finally{if(isActive()&&epoch===pending){loading=false;armed=false;refresh();drawWheel();}}
     }
-    async function stations(){try{const result=(await jget('/api/stations?view=desktop-wheel')).items||[];if(isActive()&&Array.isArray(result)){rawStations=result;drawWheel();}}catch(_){/* The real wave can still supply artist rows. */}}
+    async function stations(){try{const result=(await jget('/api/stations?view=desktop-wheel')).items||[];if(isActive()&&Array.isArray(result)){rawStations=result;refresh();drawWheel();}}catch(_){/* The real wave can still supply artist rows. */}}
     function attemptArt(t,ticket,showPortrait){
       portrait.hidden=portraitLink.hidden=true;portrait.removeAttribute('src');scene.classList.remove('has-portrait');
       if(visual!=='portrait'||!t||!showPortrait)return;
@@ -257,8 +287,16 @@
       const gain=Math.round((audio.muted?0:Math.sqrt(audio.volume))*100);if(gain!==lastGain){lastGain=gain;vol.value=String(gain);symbol(mute,gain?'vol':'mute',gain?'Выключить звук':'Включить звук');}
     }
     function refresh(){
-      if(!isActive())return;const t=track(),current=cur_track(),same=!!(t&&current&&String(t.id)===String(current.id)),playing=same&&!audio.paused&&!audio.ended,key=[t?.id,t?.title,t?.artist,t?.artistId,t?.albumId,t?.artistList?.map(a=>a.id+':'+a.name).join(','),t?.artists?.join(','),t&&fullCover(t),t?.cutoutCover,t?.artistList?.[0]?.cutoutCover,!!t?.explicit,!!current,choice.id,choice.color,t?.cover,!!getSetting('waveCoverColor'),loading&&!t].join('|');
-      if(key!==currentKey){currentKey=key;paintCover(t);}stationName.textContent=choice.id==='user:onyourwave'&&current?.album?current.album:(choice.name||'Моя волна');reset.hidden=choice.id==='user:onyourwave';symbol(play,playing?'pause':'play',playing?'Пауза':'Слушать');scene.dataset.playing=String(playing);const on=!!t&&_likes.has(String(t.id));like.setAttribute('aria-pressed',String(on));like.setAttribute('aria-label',on?'Убрать из «Мне нравится»':'Нравится');like.title=like.getAttribute('aria-label');like.disabled=!t||likedTrackInFlight;dislike.disabled=menu.disabled=!t;prevBtn.disabled=nextBtn.disabled=!current||loading;cover.disabled=!current&&!preview?.items?.length;cover.setAttribute('aria-label',visual==='cover'?'Открыть трек: '+(t?.title||''):'Открыть полноэкранный плеер');
+      if(!isActive())return;
+      if(!loading){
+        const actual=actualStation();
+        if(actual){const changed=String(actual.id)!==String(choice.id);choice=actual;if(changed)drawWheel();}
+      }
+      const caption=stationCaption(choice);
+      if(stationName.textContent!==caption)stationName.textContent=caption;
+      stationName.title=caption;reset.hidden=choice.id==='user:onyourwave';
+      const t=track(),current=cur_track(),same=!!(t&&current&&String(t.id)===String(current.id)),playing=same&&!audio.paused&&!audio.ended,key=[t?.id,t?.title,t?.artist,t?.artistId,t?.albumId,t?.artistList?.map(a=>a.id+':'+a.name).join(','),t?.artists?.join(','),t&&fullCover(t),t?.cutoutCover,t?.artistList?.[0]?.cutoutCover,!!t?.explicit,!!current,choice.id,choice.color,t?.cover,!!getSetting('waveCoverColor'),loading&&!t].join('|');
+      if(key!==currentKey){currentKey=key;paintCover(t);}symbol(play,playing?'pause':'play',playing?'Пауза':'Слушать');scene.dataset.playing=String(playing);const on=!!t&&_likes.has(String(t.id));like.setAttribute('aria-pressed',String(on));like.setAttribute('aria-label',on?'Убрать из «Мне нравится»':'Нравится');like.title=like.getAttribute('aria-label');like.disabled=!t||likedTrackInFlight;dislike.disabled=menu.disabled=!t;prevBtn.disabled=nextBtn.disabled=!current||loading;cover.disabled=!current&&!preview?.items?.length;cover.setAttribute('aria-label',visual==='cover'?'Открыть трек: '+(t?.title||''):'Открыть полноэкранный плеер');
       const message=error||(!t&&loading?'Подбираем музыку…':'');if(status.textContent!==message)status.textContent=message;retry.hidden=!error;progress();
     }
     play.onclick=()=>{if(cur_track())togglePlay();else if(preview?.items?.length)begin(preview,choice);else if(loading)armed=true;else select(choice,true);refresh();};
@@ -279,6 +317,6 @@
     drawWheel();refresh();stations();select(choice,false);syncShader();return true;
   }
   desktop.addEventListener('change',()=>{if(typeof me!=='undefined'&&me?.uid&&enabled(me.uid)&&d.getElementById('main')?.classList.contains('home-mode'))showHome();});
-  w.ymmDesktopWave=Object.freeze({eligible,enabled,choose,setVisual,setting,bindSetting,stop,mount,ownsPalette:canvas=>!!active&&!!canvas?.closest('.desktop-wave-stage'),refresh:()=>active?.refresh(),progress:()=>active?.progress()});
+  w.ymmDesktopWave=Object.freeze({eligible,enabled,choose,setVisual,setting,bindSetting,stop,mount,rememberStation,ownsPalette:canvas=>!!active&&!!canvas?.closest('.desktop-wave-stage'),refresh:()=>active?.refresh(),progress:()=>active?.progress()});
 })(window,document);
 

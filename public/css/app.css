@@ -296,6 +296,10 @@ svg{display:block;width:100%;height:100%;fill:currentColor}
 .logo-copy{display:flex;flex-direction:column;line-height:.85}.logo-copy small{font-size:12px;font-weight:500}.logo-copy b{font-family:var(--font-headline);font-size:22px;font-weight:900}
 .navi{display:flex;align-items:center;gap:13px;padding:9px 12px;border-radius:9px;color:var(--mut);font-size:15px;font-weight:600;white-space:nowrap}
 .navi .ic{width:24px;height:24px;flex:0 0 24px}
+/* The desktop sidebar can be narrower in the optional Wave view. The whole
+   For You label wraps as a separate flex item instead of spilling past its edge. */
+#side .navi[data-v="foryou"]{min-width:0;text-align:left}
+#side .navi[data-v="foryou"] .side-nav-label{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.15}
 .navi:hover{color:#fff;background:#141416}
 .navi.act{color:#fff;background:#17171b}
 .navi.act .ic{color:var(--acc)}
