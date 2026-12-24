@@ -40,6 +40,22 @@ public class NativeEqPlanTest {
   NativeEqPlan plan=NativeEqPlan.create(DEVICE,(short)-900,(short)900,new double[]{12,12,12,12,12,12});
   assertArrayEquals(new short[5],plan.levels);assertFalse(plan.scaled);
  }
+ @Test public void optionalLimiterDefaultsToOnButOffPreservesRequestedBoosts(){
+  double[] gains={6,0,0,0,0,0};
+  NativeEqPlan on=NativeEqPlan.create(WEB,(short)-1500,(short)1500,gains);
+  NativeEqPlan off=NativeEqPlan.create(WEB,(short)-1500,(short)1500,gains,false);
+  assertArrayEquals(new short[]{0,-600,-600,-600,-600,-600},on.levels);
+  assertArrayEquals(new short[]{600,0,0,0,0,0},off.levels);
+  assertEquals(6,on.normalizedDb,0);assertEquals(0,off.normalizedDb,0);
+  assertFalse(off.scaled);
+ }
+ @Test public void disabledLimiterClampsOnlyHardwareAndFlatStaysUnity(){
+  NativeEqPlan off=NativeEqPlan.create(WEB,(short)-500,(short)700,new double[]{12,-12,6,-3,0,3},false);
+  assertArrayEquals(new short[]{700,-500,600,-300,0,300},off.levels);
+  assertTrue(off.scaled);assertEquals(0,off.normalizedDb,0);
+  NativeEqPlan flat=NativeEqPlan.create(WEB,(short)-500,(short)700,new double[6],false);
+  assertArrayEquals(new short[6],flat.levels);assertFalse(flat.scaled);
+ }
  @Test public void invalidCapabilitiesFailClosed(){
   try{NativeEqPlan.create(new double[]{0},(short)-1500,(short)1500,new double[6]);fail();}catch(IllegalArgumentException expected){}
   try{NativeEqPlan.create(new double[]{1000},(short)100,(short)1500,new double[6]);fail();}catch(IllegalArgumentException expected){}

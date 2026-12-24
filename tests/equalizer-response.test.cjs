@@ -25,6 +25,10 @@ for(const rate of [44100,48000,96000]){
   }
   maxHeadroomError=Math.max(maxHeadroomError,Math.abs(r.peakDb-peak));assert.ok(r.peakDb>=peak-.000001&&r.peakDb-peak<.004);
   if(bands.every(n=>n<=0))assert.equal(r.peakDb,0,'cuts must not reduce the entire mix');
+  p.limiter=false;const direct=eq.response();
+  assert.equal(direct.peakDb,0);
+  [20,60,170,350,1000,3500,10000,20000].forEach(f=>assert.ok(Math.abs(direct.at(f)-ref(c,f,rate))<.000001));
+  p.limiter=true;
   p.enabled=false;assert.equal(eq.needsProcessing(),false);assert.equal(eq.response().at(1000),0);regr++;
  }
 }

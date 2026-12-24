@@ -5,7 +5,7 @@
  let lastEqRequest='';
  window.ensurePlayerAudioFx=function(force){
   try{if(window.ymmEqualizer){
-   const p=window.ymmEqualizer.profile(),payload={enabled:p.enabled,bands:p.bands.slice()},key=JSON.stringify(payload);
+   const p=window.ymmEqualizer.profile(),payload={enabled:p.enabled,bands:p.bands.slice(),limiter:p.limiter!==false},key=JSON.stringify(payload);
    if(force!==true&&key===lastEqRequest)return false;
    lastEqRequest=key;
    native.call('player:eq',payload).then(result=>{if(!result.ok&&lastEqRequest===key)lastEqRequest='';}).catch(()=>{if(lastEqRequest===key)lastEqRequest='';});

@@ -5,7 +5,7 @@
   var presets={flat:{name:'Без изменений',bands:[0,0,0,0,0,0]},bass:{name:'Больше баса',bands:[5,3,0,-1,0,1]},vocal:{name:'Вокал',bands:[-2,-1,1,3,2,0]},rock:{name:'Рок',bands:[3,2,-1,-1,2,3]},electronic:{name:'Электроника',bands:[4,2,0,-1,2,3]},soft:{name:'Мягкий звук',bands:[1,1,0,0,-2,-3]}};
   var profiles=Object.create(null),route={id:'browser:default',name:'Системное устройство',kind:'default'},graph=null,pending=new Map(),requestId=0;
   try{var saved=JSON.parse(localStorage.getItem(KEY)||'{}');Object.keys(saved).slice(0,100).forEach(function(key){profiles[key]=normalize(saved[key]);});}catch(_){}
-  function normalize(value){value=value||{};return {enabled:!!value.enabled,preset:String(value.preset||'flat'),name:String(value.name||''),bands:frequencies.map(function(_,i){var n=Number((value.bands||[])[i]);return Number.isFinite(n)?Math.max(-12,Math.min(12,n)):0;})};}
+  function normalize(value){value=value||{};return {enabled:!!value.enabled,limiter:value.limiter!==false,preset:String(value.preset||'flat'),name:String(value.name||''),bands:frequencies.map(function(_,i){var n=Number((value.bands||[])[i]);return Number.isFinite(n)?Math.max(-12,Math.min(12,n)):0;})};}
   function profile(){if(!profiles[route.id])profiles[route.id]=normalize();profiles[route.id].name=route.name;return profiles[route.id];}
   function save(){try{localStorage.setItem(KEY,JSON.stringify(profiles));return true;}catch(_){toast('Не удалось сохранить эквалайзер: хранилище заполнено.','error');return false;}}
   // Magnitude of the same Web Audio peaking biquads, calculated from the
@@ -49,27 +49,30 @@
   function blocked(){return typeof playerFxStreamBlocked==='function'&&playerFxStreamBlocked();}
   function response(){
     var p=profile(),android=!!window.ymmAndroid,native=android&&window.ymmAndroid.equalizerStatus;
-    var disabled=!p.enabled||blocked(),bands=disabled?frequencies.map(function(){return 0;}):p.bands;
+    var disabled=!p.enabled||blocked(),limiter=p.limiter!==false,bands=disabled?frequencies.map(function(){return 0;}):p.bands;
     var curve=design(bands,graph?graph.ctx.sampleRate:48000);
     if(android){
       var levels=native&&native.bandLevelsDb,centers=native&&native.bandsHz;
       var active=!disabled&&native&&['active','limited'].includes(native.state)&&levels&&centers&&levels.length===centers.length&&levels.length>0;
-      return {enabled:p.enabled,blocked:blocked(),native:true,state:native&&native.state||'pending',peakDb:0,at:function(hz){
+      return {enabled:p.enabled,limiter:limiter,blocked:blocked(),native:true,state:native&&native.state||'pending',peakDb:0,at:function(hz){
         if(!active)return 0;
         var i=0;while(i<centers.length-1&&hz>centers[i+1])i++;
         if(hz<=centers[0])return levels[0];if(i===centers.length-1||hz>=centers[centers.length-1])return levels[levels.length-1];
         var t=Math.log(hz/centers[i])/Math.log(centers[i+1]/centers[i]);return levels[i]+(levels[i+1]-levels[i])*t;
       }};
     }
-    return {enabled:p.enabled,blocked:blocked(),native:false,peakDb:curve.peakDb,at:function(hz){return curve.raw(hz)-curve.peakDb;}};
+    var attenuation=limiter?curve.peakDb:0;
+    return {enabled:p.enabled,limiter:limiter,blocked:blocked(),native:false,peakDb:attenuation,at:function(hz){return curve.raw(hz)-attenuation;}};
   }
   function statusText(r){
     if(!r.enabled)return 'Эквалайзер выключен';
     if(r.blocked)return 'Этот поток играет без обработки';
     if(r.native){
       var states={pending:'Ожидание аудиовыхода',flat:'Без обработки · 0 дБ',active:'По полосам устройства',limited:'Диапазон ограничен устройством',unavailable:'Эквалайзер недоступен на этом выходе',inactive:'Обработка выключена'};
-      return states[r.state]||states.pending;
+      var status=states[r.state]||states.pending;
+      return !r.limiter&&['active','limited'].includes(r.state)?status+' · Ограничитель выкл.':status;
     }
+    if(!r.limiter)return 'Ограничитель выключен · Без ослабления';
     return r.peakDb>.005?'Компенсация: −'+r.peakDb.toFixed(1).replace('.',',')+' дБ':'Без ослабления · 0 дБ';
   }
   function updatePanelStatus(){var el=document.getElementById('eqStatus');if(el)el.textContent=statusText(response());}
@@ -85,7 +88,7 @@
     if(!graph)return;
     var p=profile(),ctx=graph.ctx,at=ctx.currentTime;
     var levels=p.enabled&&!blocked()?p.bands.slice():frequencies.map(function(){return 0;});
-    var target=levels.concat(design(levels,ctx.sampleRate).preamp);
+    var target=levels.concat(p.limiter!==false?design(levels,ctx.sampleRate).preamp:1);
     if(graph.ramps&&target.every(function(v,i){return v===graph.ramps[i].to;}))return;
     graph.ramps=graph.params.map(function(param,i){
       var to=target[i],before=graph.ramps&&graph.ramps[i],from=before?rampValue(before,at):to,valley=Math.min(from,to);
@@ -149,7 +152,7 @@
     return '<section id="eqPanel" aria-labelledby="eqTitle"><header class="eq-head"><div><h2 id="eqTitle">Эквалайзер</h2><p id="eqRoute">'+esc(route.name)+'</p></div><button type="button" aria-label="Закрыть эквалайзер" onclick="closeSheet()">'+svg('close')+'</button></header>'+
       (native&&typeof window.ymmIOS.routePicker==='function'?'<button type="button" class="eq-output" onclick="window.ymmIOS.routePicker()">'+svg('cast')+'<span>Устройство вывода</span>'+svg('next')+'</button>':window.ymmAndroid?'<p class="eq-hint">Полосы применяются через системный эквалайзер Android.</p>':'<p class="eq-hint">Браузер не сообщает название Bluetooth-наушников. Здесь используется профиль системного выхода.</p>')+
       (native&&!window.ymmAndroid&&window.ymmIOS.audioSessionOwner==='webkit'&&typeof reconnectIOSOutput==='function'&&cur_track()&&audio.src?'<button type="button" class="eq-output" id="iosRestoreAudio" onclick="reconnectIOSOutput(true);closeSheet()">'+svg('repeat')+'<span>Восстановить звук</span></button>':'')+
-      '<label class="eq-enable">Включить эквалайзер<span class="eq-switch"><input id="eqEnabled" type="checkbox" '+(p.enabled?'checked':'')+'><i aria-hidden="true"></i></span></label><label class="eq-preset" for="eqPreset">Пресет<select id="eqPreset">'+Object.keys(presets).map(function(key){return '<option value="'+key+'" '+(p.preset===key?'selected':'')+'>'+presets[key].name+'</option>';}).join('')+'<option value="custom" '+(p.preset==='custom'?'selected':'')+'>Свои настройки</option></select></label><div class="eq-bands">'+frequencies.map(function(hz,i){var text=hz>=1000?(hz/1000)+' кГц':hz+' Гц';return '<label class="eq-band" for="eqBand'+i+'"><span>'+text+'</span><input id="eqBand'+i+'" data-band="'+i+'" type="range" min="-12" max="12" step="1" value="'+p.bands[i]+'" aria-label="'+text+'" aria-valuetext="'+p.bands[i]+' дБ"><output for="eqBand'+i+'">'+db(p.bands[i])+'</output></label>';}).join('')+'</div><p class="eq-hint">Настройки сохраняются автоматически для этого выхода. При подключении других наушников включится их профиль. Усиление компенсируется запасом громкости.</p><button type="button" class="eq-reset" id="eqReset">Сбросить этот профиль</button><p id="eqStatus" role="status" aria-live="polite"></p></section>';
+      '<label class="eq-enable">Включить эквалайзер<span class="eq-switch"><input id="eqEnabled" type="checkbox" '+(p.enabled?'checked':'')+'><i aria-hidden="true"></i></span></label><label class="eq-enable">Ограничитель<span class="eq-switch"><input id="eqLimiter" type="checkbox" aria-describedby="eqLimiterHint" '+(p.limiter!==false?'checked':'')+'><i aria-hidden="true"></i></span></label><p class="eq-hint eq-limiter-hint" id="eqLimiterHint">Снижает общий уровень при усилении частот, чтобы избежать перегрузки. Без ограничителя на громких треках возможны искажения.</p><label class="eq-preset" for="eqPreset">Пресет<select id="eqPreset">'+Object.keys(presets).map(function(key){return '<option value="'+key+'" '+(p.preset===key?'selected':'')+'>'+presets[key].name+'</option>';}).join('')+'<option value="custom" '+(p.preset==='custom'?'selected':'')+'>Свои настройки</option></select></label><div class="eq-bands">'+frequencies.map(function(hz,i){var text=hz>=1000?(hz/1000)+' кГц':hz+' Гц';return '<label class="eq-band" for="eqBand'+i+'"><span>'+text+'</span><input id="eqBand'+i+'" data-band="'+i+'" type="range" min="-12" max="12" step="1" value="'+p.bands[i]+'" aria-label="'+text+'" aria-valuetext="'+p.bands[i]+' дБ"><output for="eqBand'+i+'">'+db(p.bands[i])+'</output></label>';}).join('')+'</div><p class="eq-hint">Настройки сохраняются автоматически для этого выхода. При подключении других наушников включится их профиль.</p><button type="button" class="eq-reset" id="eqReset">Сбросить этот профиль</button><p id="eqStatus" role="status" aria-live="polite"></p></section>';
   }
   function db(value){return (value>0?'+':'')+value+' дБ';}
   function changed(){
@@ -164,6 +167,13 @@
   function render(){
     var sheet=document.getElementById('sheet');sheet.innerHTML=markup();updatePanelStatus();
     document.getElementById('eqEnabled').onchange=function(){profile().enabled=this.checked;changed();};
+    document.getElementById('eqLimiter').onchange=function(){
+      profile().limiter=this.checked;save();
+      // A gain-only change: keep the current stream, playback intent and
+      // volume slider. In particular do not restart a paused track.
+      if(window.ymmAndroid)ensurePlayerAudioFx();
+      apply();window.dispatchEvent(new Event('ymm-equalizer-changed'));
+    };
     document.getElementById('eqPreset').onchange=function(){var p=profile();p.preset=this.value;if(presets[this.value])p.bands=presets[this.value].bands.slice();changed();render();document.getElementById('eqPreset').focus();};
     sheet.querySelectorAll('[data-band]').forEach(function(input){input.oninput=function(){var p=profile(),i=Number(this.dataset.band);p.bands[i]=Number(this.value);p.preset='custom';this.nextElementSibling.textContent=db(p.bands[i]);this.setAttribute('aria-valuetext',db(p.bands[i]));document.getElementById('eqPreset').value='custom';changed();};});
     document.getElementById('eqReset').onclick=function(){profiles[route.id]=normalize();changed();render();document.getElementById('eqReset').focus();};

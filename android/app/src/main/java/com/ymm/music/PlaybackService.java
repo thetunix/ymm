@@ -112,7 +112,7 @@ public final class PlaybackService extends MediaSessionService {
  }
  private void eqStatus(String state,NativeEqPlan plan,JSONArray hz,JSONArray levels){
   try{
-   JSONObject status=new JSONObject().put("state",state);
+   JSONObject status=new JSONObject().put("state",state).put("limiter",eq.optBoolean("limiter",true));
    if(plan!=null)status.put("normalizedDb",plan.normalizedDb).put("scaled",plan.scaled).put("bandsHz",hz).put("bandLevelsDb",levels);
    String next=status.toString();
    if(!next.equals(lastEqStatus)){lastEqStatus=next;MainActivity.emit("equalizer-status",status,"");}
@@ -134,7 +134,7 @@ public final class PlaybackService extends MediaSessionService {
    if(!equalizer.hasControl())throw new IllegalStateException("Effect has no control");
    short[] range=equalizer.getBandLevelRange();int count=equalizer.getNumberOfBands();
    double[] centers=new double[count];for(short b=0;b<count;b++)centers[b]=equalizer.getCenterFreq(b)/1000.0;
-   NativeEqPlan plan=NativeEqPlan.create(centers,range[0],range[1],gains);
+   NativeEqPlan plan=NativeEqPlan.create(centers,range[0],range[1],gains,eq.optBoolean("limiter",true));
    JSONArray hz=new JSONArray(),levels=new JSONArray();
    boolean any=false;
    for(short b=0;b<count;b++){

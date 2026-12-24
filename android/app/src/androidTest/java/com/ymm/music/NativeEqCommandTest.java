@@ -17,12 +17,17 @@ public class NativeEqCommandTest {
      service.command("volume",new org.json.JSONObject().put("volume",0.37));
      service.command("eq",new org.json.JSONObject("{\"enabled\":true,\"bands\":[0,0,0,0,0,0]}"));
      assertEquals("flat",service.equalizerStatus().getString("state"));
+     assertTrue(service.equalizerStatus().getBoolean("limiter"));
      assertEquals(.37,service.player.getVolume(),.001);
      int items=service.player.getMediaItemCount();
      service.command("eq",new org.json.JSONObject("{\"enabled\":true,\"bands\":[4,2,0,-1,2,3]}"));
      String state=service.equalizerStatus().getString("state");
      // Vendor effect availability is device-specific.
      assertTrue(java.util.Arrays.asList("active","limited","flat","pending","unavailable").contains(state));
+     assertEquals(.37,service.player.getVolume(),.001);
+     service.command("eq",new org.json.JSONObject("{\"enabled\":true,\"bands\":[6,0,0,0,0,0],\"limiter\":false}"));
+     assertFalse(service.equalizerStatus().getBoolean("limiter"));
+     if(service.equalizerStatus().has("normalizedDb"))assertEquals(0,service.equalizerStatus().getDouble("normalizedDb"),0);
      assertEquals(.37,service.player.getVolume(),.001);
      service.command("eq",new org.json.JSONObject("{\"enabled\":false,\"bands\":[4,2,0,-1,2,3]}"));
      assertEquals("inactive",service.equalizerStatus().getString("state"));

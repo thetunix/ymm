@@ -28,6 +28,9 @@ final class NativeEqPlan {
   return gain(gains,CENTERS.length-1);
  }
  static NativeEqPlan create(double[] deviceCenters,short minimum,short maximum,double[] gains){
+  return create(deviceCenters,minimum,maximum,gains,true);
+ }
+ static NativeEqPlan create(double[] deviceCenters,short minimum,short maximum,double[] gains,boolean limiter){
   if(deviceCenters.length==0||minimum>0||maximum<0||minimum>=maximum)
    throw new IllegalArgumentException("Unsupported native equalizer range");
   double[] requested=new double[deviceCenters.length];
@@ -36,6 +39,16 @@ final class NativeEqPlan {
    if(!Double.isFinite(deviceCenters[i])||deviceCenters[i]<=0)throw new IllegalArgumentException("Invalid device frequency");
    requested[i]=interpolate(deviceCenters[i],gains);
    peak=Math.max(peak,requested[i]);floor=Math.min(floor,requested[i]);
+  }
+  if(!limiter){
+   // Explicitly requested unnormalized boosts/cuts. Only hardware band
+   // limits apply; no headroom or clipping protection is implied.
+   short[] levels=new short[requested.length];boolean limited=false;
+   for(int i=0;i<levels.length;i++){
+    long raw=Math.round(requested[i]*100);
+    levels[i]=(short)Math.max(minimum,Math.min(maximum,raw));limited|=levels[i]!=raw;
+   }
+   return new NativeEqPlan(levels,0,limited);
   }
   // AudioTrack volume may be downstream of Android effects. Never rely on
   // ExoPlayer volume as a pre-amp. Shift the native bands into the cut-only

@@ -21,24 +21,47 @@ async function series(b,rate){
   },rate);
   await page.goto('https://ymm.test/');await page.locator('.home-quicks').waitFor();
   await page.locator('#side [data-v=settings]').click();await page.locator('[data-settings-filter=audio]').click();await page.locator('.eq-open').click();
-  const enabled=page.locator('#eqEnabled'),preset=page.locator('#eqPreset');
+  const enabled=page.locator('#eqEnabled'),preset=page.locator('#eqPreset'),limiter=page.locator('#eqLimiter');
+  assert.ok(await limiter.isChecked(),'limiter defaults on');
   await enabled.check();assert.equal(await page.evaluate(()=>playerFxContext),null,'flat truly bypasses even when enabled');
   assert.match(await page.locator('#settingsEqState').innerText(),/0 дБ/);
   const logs=[];
-  async function measure(label){await page.waitForTimeout(100);
+  async function measure(label,compensated=true){await page.waitForTimeout(100);
    const m=await page.evaluate(()=>{
     let a=eqAudit,fr=Float32Array.from({length:4096},(_,i)=>20*Math.pow(1000,i/4095)),v=new Float32Array(fr.length),q=new Float32Array(fr.length),out=new Float64Array(fr.length).fill(a.pre.gain.value),expected=ymmEqualizer.response();
     for(let n of a.filters){n.getFrequencyResponse(fr,v,q);for(let i=0;i<out.length;i++)out[i]*=v[i];}
     let err=0,max=-100;for(let i=0;i<out.length;i++){let db=20*Math.log10(out[i]);err=Math.max(err,Math.abs(db-expected.at(fr[i])));max=Math.max(max,db);}
     return {filters:a.filters.length,sampleRate:a.ctx.sampleRate,peak:max,error:err,preDb:20*Math.log10(a.pre.gain.value)};
    });
-   assert.equal(m.sampleRate,rate);assert.equal(m.filters,6,'one cascade, never doubled');assert.ok(m.error<.001,label+' graph disagrees with active native biquads: '+m.error);assert.ok(m.peak<=.001,label+' clips in steady state: '+m.peak);logs.push([label,m.preDb.toFixed(3),m.peak.toFixed(3)]);
+   assert.equal(m.sampleRate,rate);assert.equal(m.filters,6,'one cascade, never doubled');assert.ok(m.error<.001,label+' graph disagrees with active native biquads: '+m.error);if(compensated)assert.ok(m.peak<=.001,label+' unintentional boost in compensated mode: '+m.peak);logs.push([label,m.preDb.toFixed(3),m.peak.toFixed(3)]);return m;
   }
   for(const s of ['bass','vocal','rock','electronic','soft','bass']){await preset.selectOption(s);await measure(s);}
   const bass1=logs[0],bass2=logs.at(-1);assert.deepEqual(bass1,bass2,'independent of previously selected preset');
   for(const val of ['12','-12']){for(let i=0;i<6;i++)await page.locator('#eqBand'+i).fill(val);await measure('all '+val);}
   assert.equal(Number(logs.at(-1)[1]),0,'cuts alone have zero broad attenuation');
   await preset.selectOption('flat');assert.equal(await page.evaluate(()=>!!playerFxContext),false,'return to flat leaves native output');
+  // The actual user scenario: raising only 60 Hz with automatic headroom on
+  // reduces the untouched spectrum. Off gives the requested boost directly.
+  await page.locator('#eqBand0').fill('6');const auto=await measure('60Hz +6 auto');
+  assert.ok(Math.abs(auto.preDb+6)<.0001);
+  await page.evaluate(()=>{window.beforeLimiter={ctx:playerFxContext,audio,volume:audio.volume,src:audio.getAttribute('src'),queue,qi,paused:audio.paused,wanted:playbackWanted};});
+  await limiter.uncheck();const manual=await measure('60Hz +6 manual',false);
+  assert.equal(manual.preDb,0);assert.ok(Math.abs(manual.peak-6)<.001);
+  assert.equal(await page.evaluate(()=>{let b=window.beforeLimiter;return b.ctx===playerFxContext&&b.audio===audio&&b.volume===audio.volume&&b.src===audio.getAttribute('src')&&b.qi===qi&&b.queue===queue&&b.paused===audio.paused&&b.wanted===playbackWanted;}),true,'limiter is gain-only, no autoplay, source, queue, volume or graph replacement');
+  assert.match(await page.locator('#eqStatus').innerText(),/Ограничитель выключен/);
+  assert.match(await page.locator('#eqLimiterHint').innerText(),/возможны искажения/);
+  await limiter.check();const restored=await measure('60Hz +6 restored');
+  assert.equal(restored.preDb,auto.preDb);assert.deepEqual(await page.evaluate(()=>ymmEqualizer.profile().bands),[6,0,0,0,0,0]);
+  await limiter.uncheck();
+  await preset.selectOption('flat');assert.equal(await page.evaluate(()=>!!playerFxContext),false,'flat+limiter off also bypasses');
+  const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('ymm.equalizer.v1'))['browser:default']);
+  assert.equal(persisted.limiter,false);
+  await page.reload();await page.locator('#settingsPage').waitFor();
+  await page.locator('[data-settings-filter=audio]').click();await page.locator('.eq-open').click();
+  assert.equal(await limiter.isChecked(),false,'saved preference survives restart');assert.equal(await page.evaluate(()=>!!playerFxContext),false);
+  await page.evaluate(()=>ymmEqualizer.setRoute({id:'browser:another',name:'Another output'}));
+  assert.equal(await limiter.isChecked(),true,'new output starts safe');await page.evaluate(()=>ymmEqualizer.setRoute({id:'browser:default',name:'Default'}));assert.equal(await limiter.isChecked(),false);
+  await limiter.check();
   // When fade independently owns a graph, flat EQ is numerically transparent.
   await page.evaluate(()=>localStorage.setItem('ymm.setting.audioFade','1'));await enabled.uncheck();await enabled.check();await measure('fade+flat');
   assert.equal(Number(logs.at(-1)[1]),0);assert.equal(Number(logs.at(-1)[2]),0);

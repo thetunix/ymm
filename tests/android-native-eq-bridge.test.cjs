@@ -14,10 +14,14 @@ test('Android EQ bridge reports effects before a media element exists and follow
  window.ymmEqualizer={profile:()=>profile};
  vm.runInContext(fs.readFileSync('android/web/android-player.js','utf8'),c);
  const first=messages.filter(m=>m.command==='player:eq').at(-1);
- assert.deepEqual(first.data,profile);
+ assert.deepEqual(first.data,{...profile,limiter:true});
  for(let i=0;i<100;i++)window.ensurePlayerAudioFx();
  assert.equal(messages.filter(m=>m.command==='player:eq').length,1);
- profile={enabled:false,bands:[0,0,0,0,0,0]};
+ profile={...profile,limiter:false};
+ window.ensurePlayerAudioFx();
+ assert.deepEqual(messages.filter(m=>m.command==='player:eq').at(-1).data,profile);
+ assert.equal(messages.filter(m=>m.command==='player:eq').length,2);
+ profile={enabled:false,bands:[0,0,0,0,0,0],limiter:true};
  window.dispatchEvent(new DetailEvent('ymm-audio-session',{detail:{type:'route',id:'another'}}));
  assert.deepEqual(messages.filter(m=>m.command==='player:eq').at(-1).data,profile);
  assert.equal(messages.filter(m=>m.command==='player:volume').length,0);
