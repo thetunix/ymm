@@ -9,7 +9,7 @@ const tracks = Array.from({length:8}, (_,i)=>({
   cover:'/img/heart.png?v='+i
 }));
 async function run(){
-  const browser=await chromium.launch();
+  const browser=await chromium.launch({executablePath:process.env.YMM_CHROMIUM});
   try{
     const page=await browser.newPage({viewport:{width:1280,height:800}});
     const errors=[],unexpected=[];
@@ -198,7 +198,7 @@ async function run(){
         tabs[1].lastChild.click();
         return [section.querySelectorAll('.dc-tracks .tr').length,section.querySelector('small').textContent,
           section.querySelector('.dc-artist b').textContent.includes('Артист'),
-          !!section.querySelector('[data-album="92"]'),section.textContent.includes('Избранное')];
+          !!section.querySelector('[data-presave-card="92"]'),section.textContent.includes('Избранное')];
       }finally{jget=original;}
     },tracks);
     assert.deepEqual(collection,[8,'238 треков',true,true,true]);
