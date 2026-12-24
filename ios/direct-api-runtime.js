@@ -135,6 +135,11 @@
         const view=await library.albumView(await library.load(),id,ids=>catalog.getTracks(token,ids));
         return response(view.ok?200:404,view);
       }
+      if(p==='/api/tracks'&&q.get('canonical')==='1'){
+        const ids=[...new Set((q.get('ids')||'').split(',').filter(Boolean))];
+        if(!ids.length||ids.length>50||ids.some(k=>!/^\d{1,20}$/.test(k)))return response(400,{ok:false});
+        return result({items:await catalog.getTracks(token,ids)});
+      }
       if(p==='/api/tracks'&&(q.get('ids')||'').includes('u')){
         const ids=[...new Set(q.get('ids').split(','))];
         if(!library||ids.length>50||ids.some(k=>!/^u?\d{1,20}$/.test(k)))return response(400,{ok:false});

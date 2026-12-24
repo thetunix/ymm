@@ -4904,3 +4904,8 @@ dialog.album-preview{position:fixed;inset:0;width:100%;height:100%;max-width:non
   #settingsPage .setting-copy small{font-size:12px}
   #settingsPage .settings-look-preview,#settingsPage .settings-audio-preview{margin:10px 12px}
 }
+
+/* A catalog reference is distinct from an upload/replacement and is never
+   a claim that the official release contains this recording. */
+.album-reference-badge{font-size:10px;font-weight:650;line-height:1.2;color:var(--mut);border:1px solid currentColor;border-radius:4px;padding:2px 4px;flex-shrink:0;white-space:nowrap;margin-left:4px}
+.album-reference-summary{margin-top:7px;color:rgba(255,255,255,.72);font-size:12px;line-height:1.3}
