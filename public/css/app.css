@@ -2299,8 +2299,13 @@ h2.sh.shlink:hover .sharr,.fam-card:hover .sharr{transform:translateX(5px);color
   #bar{left:248px;right:8px;bottom:8px;border-radius:20px;border:1px solid var(--line)}
 }
 .feed-style-track{padding:0;text-align:left;cursor:default}
-.feed-style-play{display:block;width:100%;padding:0}
-.feed-style-play:hover img,.feed-style-play:focus-visible img{filter:brightness(.8)}
+.feed-style-open{display:block;width:100%;padding:0;border-radius:12px}
+.feed-style-open:hover img,.feed-style-open:focus-visible img{filter:brightness(.8)}
+.feed-style-open:focus-visible{outline:2px solid var(--acc);outline-offset:-3px}
+.feed-style-meta{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px;margin-top:6px}
+.feed-style-meta b.album-card-title{margin-top:0}
+.feed-style-play svg{width:17px;height:17px}
+@media(pointer:coarse){.feed-style-play{width:44px;height:44px}}
 .feed-style-track .card-name{padding:0;font:inherit;color:inherit;text-align:left}
 .feed-style-track .card-name:hover,.feed-style-track .card-name:focus-visible{color:var(--acc)}
 .album-track-target{background:rgba(255,255,255,.09);box-shadow:inset 2px 0 var(--acc)}

@@ -30,9 +30,9 @@ test('album and track links from editorial promotions open inside the app', () =
 });
 
 test('In Style requests an artist station, skips its credits, and ignores a late response from the previous chip', async () => {
-  const play = {}, title = {};
-  const card = { dataset: { trackId: '5', albumId: '44' },
-    querySelector: selector => selector === '.feed-style-play' ? play : title };
+  const cover = {}, play = {}, title = {};
+  const actions = { '.feed-style-open': cover, '.feed-style-play': play, '.card-name': title };
+  const card = { dataset: { trackId: '5', albumId: '44' }, querySelector: selector => actions[selector] };
   const row = { isConnected: true, querySelectorAll: () => [card] };
   const requests = [];
   const played = [], opened = [];
@@ -67,11 +67,13 @@ test('In Style requests an artist station, skips its credits, and ignores a late
   await first;
   assert.match(row.innerHTML, /Похожий трек/);
   assert.match(row.innerHTML, /href="#artist\/15"/);
+  cover.onclick();
   title.onclick();
-  assert.deepEqual(opened, [['44', '5', false]]);
+  assert.deepEqual(opened, [['44', '5', false], ['44', '5', false]]);
   assert.deepEqual(played, []);
   play.onclick();
   assert.deepEqual(played, ['5']);
+  assert.equal(opened.length, 2, 'Play must not also navigate');
 });
 
 test('carousel finds its heading across chips and does not adopt a previous carousel heading', () => {
