@@ -32,7 +32,7 @@ jobs:
         run: |
           curl -fsSL --retry 3 https://github.com/thetunix/ymm/releases/download/v0.9.27/YMM-Music-v0.9.27-Android.apk -o "$RUNNER_TEMP/ymm-legacy.apk"
           printf '%s  %s\n' f21861efd91cccc7d40cdd79b55704dc4bbba48089c5f4afbcdec5bd49c3157e "$RUNNER_TEMP/ymm-legacy.apk" | sha256sum -c -
-          python3 -c 'import pathlib,zipfile,sys; p=pathlib.Path(sys.argv[2]); p.mkdir(exist_ok=True); z=zipfile.ZipFile(sys.argv[1]); [(p/n).write_bytes(z.read("assets/www/js/"+n)) for n in ("device-backup.js","local-audio.js")]' "$RUNNER_TEMP/ymm-legacy.apk" "$RUNNER_TEMP/ymm-legacy-js"
+          node -e 'const fs=require("node:fs"),path=require("node:path"),files=require("./src/zip").unzip(fs.readFileSync(process.argv[1])),out=process.argv[2];fs.mkdirSync(out,{recursive:true});for(const name of ["device-backup.js","local-audio.js"])fs.writeFileSync(path.join(out,name),files.get("assets/www/js/"+name));' "$RUNNER_TEMP/ymm-legacy.apk" "$RUNNER_TEMP/ymm-legacy-js"
       - name: Verify old APK backup against new package source in isolated profiles
         env:
           YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
