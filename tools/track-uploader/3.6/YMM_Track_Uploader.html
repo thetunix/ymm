@@ -1,0 +1,962 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="ymm-local-nonce" content="%%YMM_LOCAL_NONCE%%"><title>YMM Track Uploader 3.6 · Альбомы исполнителей</title>
+<style>
+:root{color-scheme:dark;--bg:#141516;--card:#1d1f21;--line:#343638;--text:#f4f4f2;--muted:#a3a5a9;--yellow:#f9dc48;--green:#76d6a5;--red:#ff9696}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif}button,input{font:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}a{color:var(--yellow);text-decoration:none}a:hover{text-decoration:underline}main{max-width:1070px;margin:auto;padding:35px 24px 60px}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:32px;gap:12px}.brand{display:flex;gap:12px;align-items:center;font-weight:750}.logo{width:37px;height:37px;border-radius:12px;background:var(--yellow);color:#171717;display:grid;place-items:center;font-size:23px}.repo{font-size:13px;color:var(--muted);overflow-wrap:anywhere}h1{font-size:clamp(29px,4vw,39px);line-height:1.13;letter-spacing:-1.3px;margin:0 0 10px}h2{font-size:17px;margin:0 0 16px;letter-spacing:-.25px}p{margin:0}.sub{color:var(--muted);margin-bottom:26px}.layout{display:grid;grid-template-columns: minmax(0,1.4fr) minmax(0,1fr);gap:20px;align-items:start}.stack{display:grid;gap:16px}.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}.field{display:grid;gap:7px;margin:0 0 14px}.field:last-child{margin-bottom:0}label,.lbl{font-weight:600;font-size:13px;color:#dededf}input:not([type=checkbox]){width:100%;min-width:0;background:#141516;border:1px solid #3b3e40;color:var(--text);border-radius:10px;padding:11px 12px;outline:none}input:focus{border-color:var(--yellow);box-shadow:0 0 0 2px #f9dc4824}input::placeholder{color:#777a7e}.hint{font-size:12px;color:var(--muted);line-height:1.5}.row{display:flex;gap:10px;align-items:center}.row>*{min-width:0}.grow{flex:1}.btn{border:1px solid #44474a;background:#292b2e;color:var(--text);padding:10px 14px;border-radius:10px;font-weight:650;white-space:nowrap}.btn:hover:not(:disabled){background:#35383a}.primary{background:var(--yellow);border-color:var(--yellow);color:#181818;font-weight:780}.primary:hover:not(:disabled){background:#ffe771}.full{width:100%}.drop{border:1.5px dashed #55585c;border-radius:13px;padding:18px 14px;text-align:center;display:grid;gap:5px;justify-items:center;cursor:pointer;background:#18191b;min-height:110px;align-content:center;transition:.15s}.drop:hover,.drop.drag{border-color:var(--yellow);background:#292719}.drop input{display:none}.drop strong{font-size:14px;max-width:100%;overflow-wrap:anywhere}.drop svg{width:24px;height:24px;color:var(--yellow)}.drop.ready{border-style:solid;border-color:#516c5b}.drop .hint{max-width:100%;overflow-wrap:anywhere}.files{display:grid;grid-template-columns:1fr 1fr;gap:12px}.artistrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px;gap:8px;align-items:end;margin-bottom:9px}.artistrow .field{margin:0}.artistrow button{border:0;background:transparent;color:var(--muted);font-size:20px;padding:8px 0}.artistrow button:hover{color:var(--red)}.artisttools{display:flex;gap:12px;justify-content:space-between;align-items:center;margin:10px 0 17px;flex-wrap:wrap}.textbtn{border:0;background:none;color:var(--yellow);padding:0;font:inherit;font-size:13px;font-weight:650}.check{display:flex;gap:8px;align-items:flex-start;font-weight:450;color:var(--muted);font-size:13px}.check input{accent-color:var(--yellow);margin-top:4px}.preview{display:flex;gap:15px;align-items:center}.cover{width:90px;aspect-ratio:1;border-radius:12px;background:#303235;display:grid;place-items:center;overflow:hidden;flex-shrink:0;color:#96999c;font-size:36px}.cover img{width:100%;height:100%;object-fit:cover}.previewText{min-width:0}.tracktitle{font-weight:750;font-size:18px;overflow-wrap:anywhere}.artistname{color:var(--muted);overflow-wrap:anywhere}.meta{color:var(--muted);font-size:12px;margin-top:8px}.status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-top:10px;overflow-wrap:anywhere}.dot{width:8px;height:8px;border-radius:50%;background:#7f8386;flex-shrink:0}.dot.good{background:var(--green)}.dot.bad{background:var(--red)}.progress{height:6px;border-radius:6px;background:#343638;overflow:hidden;margin:16px 0 12px}.progress div{height:100%;width:0;background:var(--yellow);transition:width .25s}.log{font-size:12px;color:var(--muted);max-height:160px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}.result{margin-top:12px;font-size:13px;overflow-wrap:anywhere}.result.ok{color:var(--green)}.result.err{color:var(--red)}.badge{border:1px solid #414345;color:var(--muted);border-radius:20px;padding:4px 9px;font-size:11px}.sectiontop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:16px}.sectiontop h2{margin:0}.notice{border-top:1px solid var(--line);padding-top:13px;margin-top:15px;color:var(--muted);font-size:12px}.hidden{display:none!important}.small{font-size:12px}.optional{display:grid;grid-template-columns:1fr 1fr;gap:10px}.optional .field{margin:0 0 14px}audio{width:100%;height:38px;margin-top:15px}.fileicon{display:flex;align-items:center;justify-content:center}footer{margin-top:22px;color:var(--muted);font-size:12px;text-align:center}@media(max-width:740px){main{padding:22px 14px 40px}.layout{grid-template-columns:1fr}header{margin-bottom:23px}.panel{padding:17px}.repo{font-size:11px}.artistrow{grid-template-columns:1fr 1fr 25px}.row .btn{padding:11px 9px}.optional{grid-template-columns:1fr}.cover{width:76px}}@media(max-width:370px){.files{grid-template-columns:1fr}.artistrow{grid-template-columns:1fr 1fr 24px}}
+
+.mode-tabs{display:flex;gap:8px;margin:-8px 0 20px}.mode-tabs button{flex:1;white-space:normal}.mode-tabs .active{background:var(--yellow);color:#141516;border-color:var(--yellow)}.search-list{display:grid;gap:5px;max-height:430px;overflow:auto;margin-top:12px}.search-item{display:flex;align-items:center;text-align:left;gap:11px;width:100%;padding:9px;border:1px solid transparent;background:#252729;border-radius:10px;color:var(--text);white-space:normal}.search-item:hover,.search-item.selected{border-color:var(--yellow)}.search-item img,.search-item .mini-cover{width:46px;height:46px;border-radius:7px;object-fit:cover;flex-shrink:0;background:#353638}.search-item .grow{overflow-wrap:anywhere}.search-item small{display:block;color:var(--muted)}.selection{background:#242823;border:1px solid #536a54;border-radius:10px;padding:12px;margin-top:12px;overflow-wrap:anywhere}.search-status{margin-top:9px;color:var(--muted);font-size:13px}.search-status.err{color:var(--red)}
+.change-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 16px}.change-options .check{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);align-items:center}.change-options .check:has(input:checked){border-color:var(--yellow)}.change-options input{accent-color:var(--yellow)}@media(max-width:520px){.change-options{grid-template-columns:1fr}}
+.manage-row{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--bg)}.manage-row strong,.manage-row small{overflow-wrap:anywhere}.manage-row small{color:var(--muted);display:block}.manage-actions{display:flex;gap:6px;flex-wrap:wrap}.manage-actions .btn{font-size:12px;padding:7px 10px;white-space:normal}.danger{color:var(--red);border-color:#754a4a}.manage-list{display:grid;gap:8px;max-height:65vh;overflow:auto;margin-top:12px}.mode-tabs{flex-wrap:wrap}.mode-tabs button{min-width:125px}@media(max-width:520px){.manage-row{padding:9px}}
+#recordDialog{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:0;width:min(640px,95vw);max-height:92dvh;color:var(--text);box-shadow:0 24px 80px #0008}
+#recordDialog::backdrop{background:#000a;backdrop-filter:blur(6px)}
+#recordForm{margin:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-height:90dvh}
+#recordForm [hidden]{display:none}
+#recordForm header,#recordForm footer{margin:0;padding:16px 22px;gap:14px;background:#232528}
+#recordForm h2{margin:0;font-size:21px}
+#recordForm small,#recordStatus{color:var(--muted);font-size:13px;text-align:left;overflow-wrap:anywhere}
+#recordStatus.error{color:var(--red)}
+.record-body{overflow:auto;overscroll-behavior:contain;padding:22px}
+.record-body details{margin:14px 0;padding:11px 14px;border:1px solid var(--line);border-radius:12px}
+.record-body summary{cursor:pointer;color:var(--yellow)}
+.record-body details>input{margin:12px 0 8px}
+.record-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:12px;align-items:start;margin-bottom:14px}
+.record-grid .field{margin:0}
+.btn.record-save,.manage-actions .record-open{color:#111;background:var(--yellow);border-color:transparent}
+.btn.record-save:hover:not(:disabled),.manage-actions .record-open:hover:not(:disabled){background:#ffe97a}
+.manage-row .manage-actions{align-items:center}
+.manage-row .manage-actions .danger{font-weight:500;background:transparent;border-color:transparent}
+.manage-row .manage-actions .danger:hover{background:#522e32}
+#orderDialog{width:min(650px,95vw);max-height:88vh;overflow:auto;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:22px}#orderDialog::backdrop{background:#000b}.order-line{display:grid;grid-template-columns:30px minmax(0,1fr) 42px 42px;gap:6px;align-items:center;margin:5px 0}.order-line span{overflow-wrap:anywhere}.order-num{color:var(--muted)}#orderList{max-height:40vh;overflow:auto;border-block:1px solid var(--line);padding:4px 0}#orderDialog select,.order-slot{max-width:100%;width:100%;padding:10px;border-radius:8px}.order-target{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.order-target .field{max-width:100px}#orderTitle{margin-block:0 10px}.field[hidden],label[hidden],div[hidden]{display:none!important}
+#artistAlbumDialog{width:min(720px,94vw);max-height:92vh;overflow:auto;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:20px}#artistAlbumDialog::backdrop{background:#000b}#aaForm>section{border-top:1px solid var(--line);margin-top:14px;padding-top:4px}#aaForm h3{margin:10px 0}#aaForm .search-list{max-height:175px;overflow:auto}#aaForm .aa-line{margin:9px 0;flex-wrap:wrap}.aa-chips{display:flex;flex-wrap:wrap;gap:7px;margin:6px 0}.aa-track{display:flex;gap:6px;align-items:center;margin:5px 0}.aa-track>span,.aa-track>input.aa-track-title{flex:1;min-width:0;overflow-wrap:anywhere}.aa-track input.aa-disc{width:63px}.aa-track .btn{padding:7px 9px}#aaForm [hidden]{display:none!important}.aa-note{color:var(--muted);font-size:12px}#aaForm .field{margin-bottom:9px}.aa-source{font-size:12px;color:var(--muted)}@media(max-width:520px){#artistAlbumDialog{padding:12px}.aa-track{flex-wrap:wrap}.aa-track>span,.aa-track>input.aa-track-title{min-width:55%}}
+</style>
+<link rel="stylesheet" href="./task_flow.css">
+</head>
+<body data-task="home"><main>
+<header><div class="brand"><div class="logo" aria-hidden="true"><svg viewBox="0 0 32 32" fill="currentColor" width="25" height="25"><rect x="5" y="13" width="4" height="10" rx="2"/><rect x="12" y="5" width="4" height="22" rx="2"/><rect x="19" y="9" width="4" height="16" rx="2"/><rect x="26" y="15" width="3" height="8" rx="1.5"/></svg></div> YMM <span style="color:var(--muted);font-weight:500">/ Библиотека</span></div><a class="repo" href="https://github.com/thetunix/FkCensorDataYMM" target="_blank" rel="noopener noreferrer">thetunix/FkCensorDataYMM <svg width="12" height="12" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a></header>
+<div id="taskToolbar" hidden><button type="button" class="task-back" id="taskBack"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 5-7 7 7 7M5 12h14"/></svg> Все действия</button><span id="taskCrumb"></span></div>
+<h1 id="pageTitle">Что нужно сделать?</h1><p class="sub" id="pageSub">Выбери действие. Треки, альбомы и замены — отдельно.</p>
+<div class="mode-tabs" hidden role="group" aria-label="Режим загрузки"><button type="button" class="btn primary" id="openArtistAlbum">Создать альбом исполнителя</button><button type="button" class="btn active" id="modeNew" aria-pressed="true">＋ Новый трек</button><button type="button" class="btn" id="modeReplace" aria-pressed="false">⇄ Замена трека</button><button type="button" class="btn" id="modeRename" aria-pressed="false">✎ Переименование</button><button type="button" class="btn" id="modeManage" aria-pressed="false">Управление / удаление</button></div>
+<details class="panel task-connection" id="connectionPanel"><summary><span class="connection-label"><span class="connection-dot" id="taskConnectionDot"></span><b>Токены GitHub и Яндекс Музыки</b><span id="taskConnectionLabel">Настрой доступ один раз</span></span><span class="connection-open">Настроить</span></summary><div class="connection-body">
+<div class="credential-grid"><section class="credential-card"><h2>GitHub</h2><p class="hint">Для чтения и сохранения твоей библиотеки YMM.</p><label for="token">Токен GitHub</label><div class="row"><input id="token" class="grow" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"><button type="button" class="btn" id="showToken" aria-label="Показать токен GitHub">Показать</button></div><p class="hint">Разрешение Contents: Read and write для FkCensorDataYMM. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Создать токен</a></p><div class="credential-actions"><button type="button" id="rememberGithub" class="btn" disabled>Запомнить на этом компьютере</button><button type="button" id="forgetGithub" class="textbtn">Забыть</button></div><p class="hint" id="githubVaultStatus" role="status">Только текущий сеанс</p></section>
+<section class="credential-card"><h2>Яндекс Музыка</h2><p class="hint">Один OAuth для поиска песен, альбомов и исполнителей во всех режимах.</p><label for="ymSharedToken">OAuth Яндекс Музыки</label><div class="row"><input id="ymSharedToken" class="grow" type="password" autocomplete="off" spellcheck="false" placeholder="OAuth-токен"><button type="button" class="btn" id="showYmSharedToken" aria-label="Показать OAuth Яндекс Музыки">Показать</button></div><p class="hint">Используется только для запросов метаданных Яндекс Музыки через локальный помощник.</p><div class="credential-actions"><button type="button" id="rememberYandex" class="btn" disabled>Запомнить на этом компьютере</button><button type="button" id="forgetYandex" class="textbtn">Забыть</button></div><p class="hint" id="yandexVaultStatus" role="status">Только текущий сеанс</p></section></div>
+<div class="credential-bottom"><button class="btn" type="button" id="connect">Проверить GitHub</button><div class="status" role="status"><span class="dot" id="connDot"></span><span id="connText">Не подключено</span></div></div><div class="notice" id="vaultNote">Без явного сохранения токены остаются только в памяти текущей страницы. Запоминание доступно через защищённое хранилище текущего пользователя Windows при запуске START.bat. Токены не записываются в JSON, GitHub или браузерное хранилище.</div></div></details>
+<section id="taskHome" class="task-home" aria-label="Выбери действие">
+  <button class="task-feature official-feature" type="button" data-task-go="official"><span class="task-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="3"/><rect x="12" y="12" width="9" height="9" rx="2"/><path d="M7 12v5h5m5-12v4m-2-2h4"/></svg></span><span><span class="task-badge">Обе записи уже есть в Яндекс Музыке</span><b>Трек Яндекс Музыки → альбом Яндекс Музыки</b><small>Найди оригинальный трек и готовый альбом. Добавь ссылку в YMM без MP3, копирования и замены исходной записи.</small></span><span class="task-enter">Начать <span aria-hidden="true">→</span></span></button>
+  <button class="task-feature" type="button" data-task-go="link"><span class="task-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a4 4 0 0 0 6 0l3-3a4 4 0 1 0-5.7-5.7L11 6.6M14 11a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 5.7 5.7l2.3-2.3"/></svg></span><span><span class="task-badge">Твой собственный загруженный трек?</span><b>Привязать загруженный трек (u…) к альбому Яндекс Музыки</b><small>Выбери загруженный трек, найди существующий альбом и укажи место. Повторно MP3 загружать не нужно.</small></span><span class="task-enter">Начать <span aria-hidden="true">→</span></span></button>
+  <h2 class="task-group">Треки и альбомы</h2>
+  <div class="task-grid">
+    <button class="task-card" type="button" data-task-go="upload"><span class="task-card-icon" data-icon="upload"></span><span><b>Загрузить свой MP3</b><small>Добавить новый трек с компьютера и выбрать, в какой альбом он попадёт.</small></span><span class="task-arrow">›</span></button>
+    <button class="task-card" type="button" data-task-go="album"><span class="task-card-icon" data-icon="album"></span><span><b>Создать свой альбом</b><small>Выбрать исполнителя, обложку и треки. Можно оставить альбом пустым.</small></span><span class="task-arrow">›</span></button>
+    <button class="task-card" type="button" data-task-go="custom"><span class="task-card-icon" data-icon="link"></span><span><b>Добавить готовый трек в свой альбом</b><small>Связать существующую запись с пользовательским альбомом.</small></span><span class="task-arrow">›</span></button>
+    <button class="task-card" type="button" data-task-go="order"><span class="task-card-icon" data-icon="order"></span><span><b>Изменить порядок треков</b><small>Расставить треки и диски в своём альбоме.</small></span><span class="task-arrow">›</span></button>
+  </div>
+  <h2 class="task-group">Редактирование</h2>
+  <div class="task-grid">
+    <button class="task-card" type="button" data-task-go="manage"><span class="task-card-icon" data-icon="edit"></span><span><b>Изменить или удалить запись</b><small>Поиск среди загруженных треков, альбомов и существующих замен.</small></span><span class="task-arrow">›</span></button>
+    <button class="task-card" type="button" data-task-go="metadata"><span class="task-card-icon" data-icon="image"></span><span><b>Название, имя или обложка</b><small>Изменить имя артиста, название альбома или его обложку в YMM.</small></span><span class="task-arrow">›</span></button>
+    <button class="task-card" type="button" data-task-go="replace"><span class="task-card-icon" data-icon="swap"></span><span><b>Заменить аудио или обложку</b><small>Выбрать оригинальный трек и использовать свой разрешённый файл.</small></span><span class="task-arrow">›</span></button>
+    <button class="task-card" type="button" data-task-go="rename"><span class="task-card-icon" data-icon="text"></span><span><b>Переименовать оригинальный трек</b><small>Изменить отображаемое название без загрузки аудио.</small></span><span class="task-arrow">›</span></button>
+  </div><p class="task-footnote">Изменения применяются к общей библиотеке YMM. Официальный каталог Яндекс Музыки не меняется.</p>
+</section>
+<section id="officialWizard" class="task-wizard" hidden aria-label="Ссылка на оригинальную запись в существующем альбоме">
+  <div class="official-top-actions"><button type="button" class="btn" id="officialManage">Управлять добавленными ссылками</button><button type="button" class="textbtn" id="officialNew" hidden>+ Добавить новую ссылку</button></div>
+  <ol class="wizard-steps" id="officialSteps" aria-label="Этапы"><li data-o-step="1" aria-current="step"><span>1</span><strong>Трек ЯМ</strong></li><li data-o-step="2"><span>2</span><strong>Альбом ЯМ</strong></li><li data-o-step="3"><span>3</span><strong>Проверка</strong></li></ol>
+  <div class="wizard-panel" data-o-panel="1"><h2>1. Выбери песню из Яндекс Музыки</h2><p class="hint">Вставь ссылку на песню, её ID или название. Только существующие записи, доступные через каталог Яндекс Музыки.</p><label for="officialOAuth">OAuth Яндекс Музыки для поиска</label><input id="officialOAuth" type="password" autocomplete="off" placeholder="OAuth-токен"><div class="official-search-mode" role="group" aria-label="Способ поиска"><button type="button" class="btn active" id="officialTrackModeTitle" aria-pressed="true">По названию</button><button type="button" class="btn" id="officialTrackModeId" aria-pressed="false">По ссылке / ID</button></div><label for="officialTrackQuery" id="officialTrackQueryLabel">Название песни</label><div class="row wizard-query"><input id="officialTrackQuery" class="grow" placeholder="Например, Windows"><button type="button" class="btn primary" id="officialTrackFind">Найти песню</button></div><div id="officialArtistSearchField"><label for="officialTrackArtist">Исполнитель (необязательно)</label><input id="officialTrackArtist" placeholder="Уточни, если названия совпадают" autocomplete="off"></div><div id="officialTrackList" class="wizard-results"></div></div>
+  <div class="wizard-panel" data-o-panel="2" hidden><h2>2. В какой существующий альбом?</h2><div id="officialSelectedTrack" class="wizard-chosen"></div><label for="officialAlbumQuery">Название, URL или ID альбома Яндекс Музыки</label><div class="row wizard-query"><input id="officialAlbumQuery" class="grow" placeholder="https://music.yandex.ru/album/…"><button type="button" class="btn primary" id="officialAlbumFind">Найти альбом</button></div><div id="officialAlbumList" class="wizard-results"></div><button type="button" class="btn wizard-prev" data-o-back="1">← Другая песня</button></div>
+  <div class="wizard-panel" data-o-panel="3" hidden><h2 id="officialReviewHeading">3. Проверь трек и альбом</h2><div id="officialReviewTrack" class="wizard-chosen"></div><div class="wizard-relation-arrow" aria-hidden="true">↓</div><div id="officialReviewAlbum" class="wizard-chosen"></div><div class="wizard-positions"><label for="officialDisc">Диск<select id="officialDisc" class="order-slot"></select></label><label for="officialPosition">Место на диске (необязательно)<input id="officialPosition" type="number" min="1" max="9999" placeholder="В конец диска"></label></div><p class="hint" id="officialPositionHint"></p><div class="wizard-note"><b>Это ссылка в YMM, а не правка Яндекс Музыки.</b><p>Оригинальный album ID, ID песни, исполнители, обложка и доступ к ней останутся как есть. В альбоме запись будет отмечена «В YMM»; музыка не загружается и не копируется.</p></div><label class="check official-rights"><input type="checkbox" id="officialRights"> Я имею право добавить эту ссылку в общую библиотеку YMM. Понимаю, что доступ зависит от Яндекс Музыки.</label><div class="wizard-actions"><button type="button" class="btn" id="officialCheck">Проверить библиотеку</button><button type="button" class="btn primary" id="officialSave" disabled>Сохранить ссылку</button><button type="button" class="btn" data-o-back="2">← Другой альбом</button></div></div>
+  <div class="wizard-panel wizard-done" data-o-panel="4" hidden><span class="wizard-check">✓</span><h2 id="officialDoneTitle">Ссылка сохранена</h2><p id="officialReceipt"></p><p class="hint">Нужна версия YMM с поддержкой ссылок в оригинальных альбомах. Никакие файлы и официальный каталог не изменены.</p><div class="wizard-actions"><button type="button" class="btn primary" id="officialAgain">Добавить ещё одну ссылку</button><button type="button" class="btn" id="officialManageDone">Управлять ссылками</button></div></div>
+  <div class="wizard-panel" data-o-panel="5" hidden><h2>Добавленные ссылки YMM</h2><p class="hint">Здесь только твои метаданные-ссылки на записи в существующих альбомах. Даже недоступную запись можно убрать по ID, не удаляя оригинальную песню.</p><label for="officialManageOAuth">OAuth Яндекс Музыки (только для изменения места)</label><input id="officialManageOAuth" type="password" autocomplete="off" placeholder="Не нужен для удаления"><button type="button" class="btn primary" id="officialRefresh">Загрузить ссылки</button><label for="officialFilter">Поиск по ID альбома или песни</label><input id="officialFilter" placeholder="Например, 42"><div id="officialManagedList" class="wizard-results"></div></div>
+  <p id="officialStatus" role="status" aria-live="polite"></p>
+</section>
+<section id="linkWizard" class="task-wizard" hidden aria-label="Привязка трека к альбому">
+  <ol class="wizard-steps" aria-label="Этапы">
+    <li data-w-step="1" aria-current="step"><span>1</span><strong>Трек</strong></li><li data-w-step="2"><span>2</span><strong>Альбом</strong></li><li data-w-step="3"><span>3</span><strong>Проверка</strong></li>
+  </ol>
+  <div class="wizard-panel" data-w-panel="1"><h2>1. Какой трек нужно привязать?</h2><p class="hint">Показываем только уже загруженные в твою библиотеку записи. Аудиофайл не нужен.</p>
+    <button id="wizardLoad" type="button" class="btn primary">Загрузить мою библиотеку</button>
+    <div id="wizardTrackPicker" hidden><label for="wizardTrackQuery">Найти загруженный трек</label><input id="wizardTrackQuery" type="search" placeholder="Название, исполнитель или uID" autocomplete="off"><span id="wizardTrackCount" class="hint"></span><div id="wizardTrackList" class="wizard-results"></div></div>
+  </div>
+  <div class="wizard-panel" data-w-panel="2" hidden><h2>2. В какой альбом добавить?</h2><div class="wizard-chosen" id="wizardChosenTrack"></div><p class="hint">Найди альбом по названию или вставь ссылку из Яндекс Музыки. Для поиска используй OAuth Яндекс Музыки, не токен GitHub.</p>
+    <label for="wizardOAuth">OAuth Яндекс Музыки</label><input id="wizardOAuth" type="password" autocomplete="off" placeholder="Токен для поиска альбома">
+    <label for="wizardAlbumQuery">Название, ссылка или ID альбома</label><div class="row wizard-query"><input id="wizardAlbumQuery" class="grow" placeholder="https://music.yandex.ru/album/…"><button type="button" id="wizardFind" class="btn primary">Найти альбом</button></div><div id="wizardAlbumList" class="wizard-results"></div>
+    <button type="button" class="btn wizard-prev" data-w-back="1">← Выбрать другой трек</button>
+  </div>
+  <div class="wizard-panel" data-w-panel="3" hidden><h2>3. Проверь привязку</h2><div id="wizardReviewTrack" class="wizard-chosen"></div><div class="wizard-relation-arrow" aria-hidden="true">↓</div><div id="wizardReviewAlbum" class="wizard-chosen"></div>
+    <div class="wizard-positions"><label for="wizardDisc">Номер диска<input id="wizardDisc" type="number" min="1" max="999" value="1"></label><label for="wizardPosition">Место на диске<input id="wizardPosition" type="number" min="1" max="9999" placeholder="В конец диска"></label></div><p class="hint" id="wizardPositionHint"></p>
+    <div class="wizard-note"><b>Что изменится?</b><p>Только привязка и порядок в библиотеке YMM. ID трека, его MP3, индивидуальная обложка и исполнители останутся прежними. Из старого альбома запись будет отвязана.</p></div>
+    <div class="wizard-actions"><button type="button" id="wizardCommit" class="btn primary">Сохранить привязку</button><button type="button" class="btn" data-w-back="2">← Выбрать другой альбом</button></div>
+  </div>
+  <div class="wizard-panel wizard-done" data-w-panel="4" hidden><span class="wizard-check">✓</span><h2>Привязка сохранена</h2><p id="wizardReceipt"></p><p class="hint">Новый альбом появится в YMM после обновления каталога. Ничего повторно загружать не нужно.</p><div class="wizard-actions"><button type="button" class="btn primary" id="wizardAgain">Привязать ещё один трек</button><button type="button" class="btn" data-task-go="home">Все действия</button></div></div>
+  <p id="wizardStatus" role="status" aria-live="polite"></p>
+</section>
+<div class="task-brief panel" id="taskAlbumBrief" hidden><h2>Создай свой альбом</h2><p class="hint">Выбери артиста, название и обложку. Затем добавь готовые записи или свои файлы.</p><button class="btn primary" type="button" id="taskCreateAlbum">Открыть редактор альбома</button></div>
+<div class="layout" id="workLayout">
+<section class="stack hidden" id="manageSection"><div class="panel" id="taskManagePanel"><h2>1. Найти запись для редактирования</h2><p class="hint">Найди трек или альбом и нажми «Изменить». Все правки сохраняются в общей библиотеке GitHub. Удалённые файлы остаются в истории Git.</p><div class="row" style="margin-top:12px"><input class="grow" id="manageQuery" placeholder="Название, исполнитель, ID"><button class="btn" id="manageLoad" type="button">Загрузить библиотеку</button></div><div class="row" style="margin-top:9px;flex-wrap:wrap"><label for="manageFilter">Показать</label><select id="manageFilter" class="btn grow"><option value="all">Всё</option><option value="uploads">Загруженные треки</option><option value="albums">Пользовательские альбомы</option><option value="replacements">Замены оригинальных треков</option></select></div><div id="manageStatus" class="result" role="status">Введи токен GitHub и нажми «Обновить».</div><div id="manageList" class="manage-list"></div></div>
+<div class="panel" id="taskReferencePanel"><h2 id="taskReferenceTitle">1. Выбрать свой альбом</h2>
+<p class="hint" id="taskReferenceHelp">Загрузи список с токеном GitHub и выбери свой альбом.</p>
+<div class="row"><select class="grow" id="refAlbum" aria-label="Пользовательский альбом" style="min-width:0;padding:10px;border-radius:10px"><option value="">Выберите альбом</option></select><button class="btn" type="button" id="refLoad">Загрузить альбомы</button></div>
+<div id="taskReferenceControls"><h3 class="task-reference-heading">2. Найти готовый трек</h3><div class="field"><label for="refOAuth">OAuth Яндекс Музыки · только для поиска</label><input id="refOAuth" type="password" autocomplete="off"></div>
+<div class="row"><input class="grow" id="refQuery" placeholder="Название, ID или ссылка на трек"><button class="btn" type="button" id="refSearch">Найти</button></div>
+<div id="refHits" class="search-list"></div><p class="hint" id="refHint"></p>
+<h3 class="task-reference-heading">3. Выбрать место и сохранить</h3><div class="field"><label for="refDisc">Диск</label><input id="refDisc" type="number" min="1" value="1"></div>
+<div class="field" hidden><label for="refSlot">Куда вставить</label><select class="order-slot" id="refSlot"></select></div>
+<div class="field"><label for="refPosition">Место на диске</label><input id="refPosition" type="number" min="1" placeholder="В конец"></div>
+<div class="row"><button class="btn" type="button" id="refAdd">Добавить в альбом</button><button type="button" class="textbtn" id="refRemove">Убрать из альбома</button></div>
+</div><button type="button" class="btn primary" id="openOrderRef">Открыть порядок треков</button><p class="hint" id="refStatus" role="status"></p></div>
+<div class="panel" id="taskMetadataPanel"><h2>1. Выбрать, что изменить</h2>
+<div class="field"><select id="editKind" style="padding:12px;border-radius:10px;width:100%"><option value="artist">Имя артиста</option><option value="albumTitle">Название альбома</option><option value="album">Обложка альбома</option></select></div>
+<div class="field"><input id="editOAuth" type="password" placeholder="OAuth Яндекс Музыки для поиска" autocomplete="off"></div>
+<div class="row"><input id="editQuery" class="grow" placeholder="Поиск по названию"><button class="btn" id="editFind">Найти</button></div>
+<div id="editHits" class="search-list"></div><p id="editHint" class="hint"></p>
+<div class="field hidden" id="ownTitleBox"><label>Или выбери пользовательский альбом</label><div class="row"><select class="grow" id="ownTitleList" style="padding:10px;min-width:0;border-radius:10px"><option value="">Загрузить список →</option></select><button class="btn" type="button" id="ownTitleLoad">Обновить</button></div></div>
+<div class="field"><label>ID или ссылка · для своего альбома укажи a…</label><input id="editId"></div>
+<div class="field" id="aliasBox"><label>Имя в YMM</label><input id="alias" maxlength="160"></div>
+<div class="field hidden" id="artBox"><label>JPG, PNG или WebP до 8 МБ</label><input id="artFile" type="file" accept="image/jpeg,image/png,image/webp"></div>
+<div class="row"><button id="applyEdit" class="btn primary">Сохранить изменение</button><button id="undoEdit" class="textbtn">Вернуть оригинал ЯМ</button></div>
+<p id="editStatus" role="status" class="hint"></p></div></section><section class="stack" id="uploadSection">
+<div class="panel hidden" id="searchPanel"><h2>1. Найти оригинальный трек</h2><div class="field"><label for="ymToken">OAuth-токен Яндекс Музыки (отдельно от GitHub)</label><input id="ymToken" type="password" autocomplete="off" spellcheck="false" placeholder="Токен, с которым входишь в YMM"><p class="hint">Для полного поиска используй тот же токен, что и в YMM. Он передаётся только Яндекс Музыке через локальный помощник. Для запуска поиска открой START.bat из архива.</p></div><div class="field"><label for="searchQuery">Название, исполнитель, ID или ссылка на трек</label><div class="row"><input id="searchQuery" placeholder="Например, MORGENSHTERN 12" class="grow"><button id="searchBtn" class="btn primary" type="button">Найти</button></div></div><div class="row" style="flex-wrap:wrap"><button class="textbtn" id="searchExisting" type="button">Искать среди уже добавленных замен</button><button class="textbtn" id="manualToggle" type="button">Ввести ID вручную</button></div><div id="searchStatus" class="search-status" role="status"></div><div id="searchResults" class="search-list"></div><div id="manualPanel" class="hidden" style="margin-top:12px"><div class="field"><label for="manualID">ID трека или ссылка</label><input id="manualID" placeholder="https://music.yandex.ru/album/…/track/…"></div><div class="field"><label for="manualTitle">Название оригинала</label><input id="manualTitle" maxlength="320"></div><div class="field"><label for="manualArtist">Исполнитель оригинала</label><input id="manualArtist" maxlength="320"></div><button id="manualSelect" class="btn" type="button">Выбрать по ID</button></div><div id="selectedTrack" class="selection hidden" aria-live="polite"></div></div>
+<div class="panel"><div class="sectiontop"><h2 id="audioHeading">1. Аудио и обложка</h2><span class="badge" id="modeBadge">Новый трек</span></div>
+<div id="changeOptions" class="hidden"><p class="hint">Отметь только то, что хочешь изменить. Можно выбрать несколько вариантов.</p><div class="change-options"><label class="check"><input type="checkbox" id="changeAudio" checked> <span>Аудио</span></label><label class="check"><input type="checkbox" id="changeCover"> <span>Обложка</span></label><label class="check"><input type="checkbox" id="changeTitle"> <span>Название</span></label></div><div class="field" id="renameField"><label for="renameTitle">Новое название трека</label><input id="renameTitle" maxlength="320" placeholder="Новое название"><p class="hint">Введи новое название — изменение имени включится автоматически. MP3 и обложка не обязательны.</p></div></div><div class="files" id="fileGrid">
+<label class="drop" id="audioDrop"><input id="audioFile" type="file" accept=".mp3,audio/mpeg" aria-label="MP3 файл"><span class="fileicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 18V5l12-3v13M9 18c0 1.7-1.6 3-3.5 3S2 19.7 2 18s1.6-3 3.5-3S9 16.3 9 18Zm12-3c0 1.7-1.6 3-3.5 3S14 16.7 14 15s1.6-3 3.5-3S21 13.3 21 15Z"/></svg></span><strong id="audioLabel">Выбрать MP3</strong><span class="hint" id="audioHint">или перетащить · до 50 МБ</span></label>
+<label class="drop" id="coverDrop"><input id="coverFile" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" aria-label="Обложка"><span class="fileicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 6"/></svg></span><strong id="coverLabel">Выбрать обложку</strong><span class="hint" id="coverHint">JPG, PNG, WEBP · до 8 МБ</span></label>
+</div><audio id="audioPlayer" class="hidden" controls preload="metadata"></audio>
+</div>
+<div class="panel" id="newMetadata"><h2>2. Информация о треке</h2><div class="field"><label for="title">Название</label><input id="title" maxlength="320" placeholder="Например, 12"></div>
+<div class="field"><label for="albumMode">Куда добавить трек</label><select id="albumMode" style="width:100%;padding:10px;background:#252729;color:inherit;border:1px solid #444;border-radius:8px"><option value="single">Как отдельный сингл исполнителя</option><option value="none">Без альбома</option><option value="original">В существующий альбом Яндекс Музыки</option><option value="custom">В свой уже созданный альбом</option><option value="create">Создать новый свой альбом</option></select></div><div id="albumControls" class="hidden"><div id="albumSearch" class="hidden"><div class="field"><label for="albumToken">OAuth Яндекс Музыки (для поиска)</label><input id="albumToken" type="password" autocomplete="off" placeholder="OAuth-токен"></div><div class="row"><input id="albumQuery" class="grow" placeholder="Название, исполнитель, ID или ссылка на альбом"><button type="button" class="btn" id="findAlbum">Найти</button></div><div id="albumResults" class="search-list"></div></div><div id="customChooser" class="hidden"><div class="row"><select id="customAlbums" class="grow" style="padding:10px;background:#252729;color:inherit;border:1px solid #444;border-radius:8px"><option value="">Выбрать альбом</option></select><button type="button" class="btn" id="loadAlbums">Обновить</button></div></div><div class="optional"><div class="field"><label for="album">Альбом <span class="hint">(необязательно)</span></label><input id="album" maxlength="320" placeholder="Название альбома"></div><div class="field"><label for="albumId">ID альбома <span class="hint">(необязательно)</span></label><input id="albumId" placeholder="ID или ссылка"></div></div><div id="createFields" class="hidden"><div class="optional"><div class="field"><label>Дата релиза</label><input id="albumDate" type="date"></div><div class="field"><label>Тип</label><select id="albumType" style="width:100%;padding:10px;background:#252729;color:inherit;border:1px solid #444;border-radius:8px"><option value="album">Альбом</option><option value="ep">EP</option><option value="single">Сингл</option><option value="compilation">Сборник</option></select></div></div><p class="hint">Исполнители и Explicit берутся из формы. Выбранная обложка станет обложкой альбома.</p><label class="drop" id="albumCoverDrop" style="margin:12px 0">
+<input type="file" id="albumCoverFile" accept=".jpg,.jpeg,.png,.webp" aria-label="Обложка альбома">
+<img id="albumCoverThumb" class="hidden" alt="Обложка альбома" style="width:112px;height:112px;object-fit:cover;border-radius:10px">
+<strong id="albumCoverLabel">Выбрать обложку альбома</strong>
+<span class="hint">Нажми или перетащи JPG, PNG или WebP до 8 МБ</span></label><button class="btn full" type="button" id="createAlbumOnly">Создать альбом без трека</button></div><div id="positionFields" class="optional"><div class="field" hidden><label for="newSlot">Куда вставить на диске</label><select id="newSlot" class="order-slot"></select></div><div class="field"><label>Место на диске (необязательно)</label><input id="trackPosition" type="number" min="1" placeholder="В конец"></div><div class="field"><label>Диск (необязательно)</label><input id="discPosition" type="number" min="1" placeholder="1"></div></div><p id="albumMessage" class="hint"></p></div><div id="inheritArtists" class="hidden" style="margin:14px 0"><p id="inheritedArtistNames" class="hint"></p><label class="check"><input id="overrideArtists" type="checkbox"> <span>Указать других исполнителей трека (например, фит)</span></label></div><div id="artistFields"><div class="lbl" style="margin-bottom:9px">Исполнители</div><div class="field"><input id="artistOAuth" type="password" placeholder="OAuth Яндекс Музыки для поиска" autocomplete="off"></div>
+<div class="row"><input class="grow" id="artistQuery" placeholder="Имя, ID или ссылка на артиста"><button class="btn" type="button" id="searchArtist">Найти</button></div>
+<div class="search-list" id="artistHits"></div><p class="hint" id="artistHint"></p><div id="artists"></div><datalist id="knownArtists"></datalist><div class="artisttools"><button type="button" class="textbtn" id="addArtist">+ Добавить соисполнителя</button><button type="button" class="textbtn" id="findArtist">Открыть сайт Яндекс Музыки ↗</button></div><p class="hint" style="margin:-5px 0 16px">Поиск добавит имя и ID. Для совместного трека выбери ещё одного артиста. Можно ввести данные вручную.</p></div><label class="check"><input type="checkbox" id="explicit"> <span>Ненормативная лексика (Explicit)</span></label></div>
+</section>
+<aside class="stack">
+<div class="panel" id="uploadPreviewPanel"><h2>Предпросмотр</h2><div class="preview"><div class="cover" id="previewCover" aria-hidden="true">♫</div><div class="previewText"><div class="tracktitle" id="previewTitle">Название трека</div><div class="artistname" id="previewArtist">Исполнитель</div><div class="meta" id="previewMeta">MP3 · длительность не определена</div></div></div></div>
+<div class="panel" id="uploadPublishPanel"><h2>3. Проверка и сохранение</h2><p class="hint" id="publishHint">Будет создан новый ID <code>u…</code>, добавлены аудио, обложка и записи в <code>custom_tracks.json</code>. Все изменения попадут в один коммит ветки main.</p><label class="check" style="margin:15px 0"><input id="rights" type="checkbox"> <span>У меня есть право публиковать эти файлы в открытом репозитории.</span></label><button class="btn primary full" id="publish" type="button">Загрузить в GitHub</button><div class="progress" role="progressbar" aria-label="Этапы публикации" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress"><div id="bar"></div></div><div class="log" id="log" aria-live="polite">Готово к загрузке.</div><div class="result" id="result" role="status"></div><button type="button" class="textbtn hidden" id="reset" style="margin-top:15px">+ Загрузить ещё один трек</button></div>
+</aside></div><footer>YMM Track Uploader 3.6 · Локальный HTML · без сторонних библиотек</footer>
+</main><dialog id="artistAlbumDialog" aria-labelledby="aaHeading"><form id="aaForm">
+  <div class="sectiontop"><div><p class="hint">YMM БИБЛИОТЕКА · 3.6</p><h2 id="aaHeading">Новый альбом исполнителя</h2></div><button type="button" class="btn" id="aaClose" aria-label="Закрыть">Закрыть</button></div>
+  <p class="hint">Один альбом в карточках выбранных исполнителей. Готовые песни добавятся по ссылке: исходники и их альбомы не изменятся.</p>
+  <div class="row aa-line"><button class="textbtn" type="button" id="aaRefresh">Обновить библиотеку</button><span class="hint" id="aaCatalogHint" role="status"></span></div>
+  <section><h3>1. Исполнители</h3><label for="aaArtist">Имя или ID исполнителя из библиотеки</label><input id="aaArtist" placeholder="FACE, Фейс, DK…" autocomplete="off"><div class="search-list" id="aaArtistHits"></div><div class="aa-chips" id="aaArtists"></div><details id="aaIdHelp" hidden><summary>У старой записи нет ID исполнителя</summary><p class="hint">Вместо догадки можно сверить авторов исходного трека с карточкой Яндекс Музыки. Для этого поиска нужен START.bat и OAuth Яндекс Музыки.</p><label for="aaYmToken">OAuth Яндекс Музыки (не GitHub)</label><input id="aaYmToken" autocomplete="off" type="password"><div class="search-list" id="aaOfficialCredits"></div></details></section>
+  <section><h3>2. Альбом</h3><div class="field"><label for="aaTitle">Название альбома</label><input id="aaTitle" maxlength="320" required></div>
+  <div class="optional"><div class="field"><label for="aaType">Тип</label><select class="order-slot" id="aaType"><option value="album">Альбом</option><option value="ep">EP</option><option value="single">Сингл</option><option value="compilation">Сборник</option></select></div><div class="field"><label for="aaDate">Дата релиза (необязательно)</label><input id="aaDate" type="date"></div></div>
+  <div class="field"><label for="aaCover">Своя обложка · необязательно</label><input id="aaCover" type="file" accept="image/jpeg,image/png,image/webp"></div><label class="check"><input type="checkbox" id="aaExplicit"> Explicit</label></section>
+  <section><h3>3. Треклист</h3><label for="aaQuery">Готовая песня из библиотеки или ссылка Яндекс Музыки</label><div class="row"><input id="aaQuery" class="grow" placeholder="Название, u… или ссылка на трек" autocomplete="off"><button type="button" class="btn" id="aaAddLink">Добавить по ID</button></div><label class="check aa-line"><input id="aaOnly" type="checkbox" checked> Только выбранные исполнители в поиске</label><div class="search-list" id="aaTrackHits"></div>
+  <div class="field"><label for="aaAudio">Или свои MP3 с компьютера · можно несколько</label><input type="file" id="aaAudio" accept="audio/mpeg,.mp3" multiple></div><div id="aaList" aria-live="polite"></div><p class="hint">Номера внутри диска пересчитываются автоматически. Можно создать пустой альбом и наполнить его позже.</p></section>
+  <details class="aa-line" id="aaAuth"><summary>GitHub: доступ к публикации</summary><label class="field" for="aaToken">Токен GitHub с разрешением Contents: Read and write</label><input id="aaToken" type="password" autocomplete="off" spellcheck="false" placeholder="Только для публикации"><p class="hint">Токен используется в памяти этой страницы и в кэш не записывается. Для просмотра и поиска он не нужен.</p></details>
+  <label class="check aa-line" id="aaRightsBox" hidden><input type="checkbox" id="aaRights"> У меня есть право опубликовать выбранные локальные файлы.</label>
+  <div class="row aa-line"><button id="aaSave" class="btn primary" type="submit">Создать альбом</button><button type="button" id="aaOpenManage" class="btn" hidden>Открыть треклист</button><button type="button" id="aaMoreMp3" class="btn" hidden>Добавить ещё MP3</button></div><p id="aaStatus" role="status" class="hint aa-line"></p>
+</form></dialog>
+
+<dialog id="recordDialog" aria-labelledby="recordHeading">
+<form id="recordForm">
+  <header class="row"><div class="grow"><small id="recordKey"></small><h2 id="recordHeading">Редактирование</h2></div><button type="button" class="btn" id="recordCancel">Закрыть</button></header>
+  <div class="record-body">
+    <div class="row" style="align-items:center;margin-bottom:16px">
+      <img id="recordPicture" hidden width="82" height="82" style="border-radius:11px;object-fit:cover" alt="Обложка">
+      <label class="field grow" style="min-width:0">Название<input id="recordTitle" maxlength="320"></label>
+    </div>
+    <div id="recordAlbum" class="record-grid">
+      <label class="field">Тип релиза<select class="btn" id="recordType"><option value="album">Альбом</option><option value="single">Сингл</option><option value="ep">EP</option><option value="compilation">Сборник</option></select></label>
+      <label class="field">Дата выхода<input type="date" id="recordDate"></label>
+    </div>
+    <div id="recordPositions" class="record-grid">
+      <label class="field">Номер диска<input type="number" id="recordDisc" min="1" max="999"></label>
+      <label class="field">Место на диске<input type="number" id="recordPosition" min="1" max="9999"></label>
+    </div>
+    <section id="recordLinkAlbum" class="field" hidden style="border:1px solid var(--line);border-radius:11px;padding:12px;margin:12px 0">
+      <h3 style="font-size:15px;margin:0 0 7px">Привязка к существующему альбому</h3>
+      <p class="hint" id="recordLinkCurrent"></p>
+      <details id="recordLinkDetails"><summary>Выбрать альбом в Яндекс Музыке</summary>
+        <p class="hint">Только для уже загруженных треков. Ссылка изменится в YMM, не в каталоге сервиса. MP3 и индивидуальная обложка останутся на месте.</p>
+        <label class="field">OAuth Яндекс Музыки для поиска<input id="recordLinkToken" type="password" autocomplete="off" placeholder="OAuth-токен"></label>
+        <label class="field">Название, ID или ссылка на оригинальный альбом</label>
+        <div class="row"><input id="recordLinkQuery" class="grow" placeholder="Название / music.yandex.ru/album/…"><button type="button" class="btn" id="recordLinkFind">Найти</button></div>
+        <div id="recordLinkResults" class="search-list"></div><p id="recordLinkMessage" class="hint" role="status"></p>
+        <div id="recordLinkSelected" hidden>
+          <div class="row" style="align-items:center;margin:10px 0"><img id="recordLinkCover" alt="Обложка альбома" hidden width="64" height="64" style="object-fit:cover;border-radius:8px"><div class="grow"><b id="recordLinkTitle"></b><small id="recordLinkSubtitle" style="display:block;color:var(--muted)"></small></div></div>
+          <div class="record-grid"><label class="field">Номер диска<input id="recordLinkDisc" type="number" min="1" max="999" value="1"></label><label class="field">Место на диске (пусто — в конец)<input id="recordLinkPosition" type="number" min="1" max="9999"></label></div>
+          <p class="hint" id="recordLinkPositionHint"></p>
+          <button type="button" class="btn primary" id="recordLinkSave">Сохранить привязку</button>
+          <p class="hint">Это отдельное сохранение только альбома и позиции; остальные поля в редакторе не меняются.</p>
+        </div>
+      </details>
+    </section>
+    <div class="row"><strong class="grow">Исполнители</strong><button class="btn" type="button" id="recordAdd">+ Исполнитель</button></div>
+    <p id="recordHint" class="hint"></p>
+    <div id="recordArtists"></div>
+    <details><summary>Найти исполнителя в Яндекс Музыке</summary>
+      <input id="recordOAuth" type="password" placeholder="OAuth Яндекс Музыки" autocomplete="off">
+      <div class="row"><input id="recordQuery" placeholder="Имя или ID артиста"><button id="recordFind" class="btn" type="button">Найти</button></div>
+      <div class="hint" id="recordSearchHint"></div><div class="search-list" id="recordResults"></div>
+    </details>
+    <div class="record-grid">
+      <label class="field">Ненормативная лексика<select class="btn" id="recordExplicit"><option value="original">Как в Яндекс Музыке</option><option value="yes">Explicit · 18+</option><option value="no">Без отметки</option></select></label>
+      <label class="field" id="recordEnableBox">Аудиозамена<select class="btn" id="recordEnable"><option value="yes">Включена</option><option value="no">Выключена</option></select></label>
+    </div>
+    <audio id="recordPlayer" controls preload="none" style="width:100%;margin:0 0 10px" hidden></audio>
+    <label class="field" id="recordAudioBox">Заменить аудио · MP3 до 50 МБ<input type="file" id="recordAudio" accept=".mp3,audio/mpeg"></label>
+    <label class="field">Заменить обложку · JPG, PNG или WebP до 8 МБ<input id="recordCover" type="file" accept=".png,.webp,.jpg,.jpeg"></label>
+    <label class="check" id="recordInheritBox"><input id="recordInherit" type="checkbox">Использовать обложку альбома вместо индивидуальной</label>
+    <p class="hint">Оставь поля выбора файлов пустыми, чтобы сохранить текущие. ID и ссылки на запись сохранятся.</p>
+  </div>
+  <footer class="row"><div class="grow" id="recordStatus" role="status"></div><button class="btn record-save" type="submit">Сохранить</button></footer>
+</form>
+</dialog>
+<dialog id="orderDialog" aria-labelledby="orderTitle"><div class="hint">Порядок треков</div><h2 id="orderTitle"></h2>
+<div id="orderList"></div><label class="field">Переместить трек<select id="orderTrack"></select></label>
+<div class="order-target"><label class="field">На диск<input id="toDisc" type="number" min="1"></label><label class="field">На место<input id="toSlot" type="number" min="1"></label><button type="button" class="btn" id="orderMove">Переместить</button></div>
+<p id="orderStatus" class="hint" role="status"></p><div class="row"><button id="orderSave" class="btn primary" type="button">Сохранить порядок</button><button id="orderClose" type="button" class="btn">Закрыть</button></div></dialog>
+<script src="./album_order.js"></script><script src="./library_index.js"></script><script src="./library_panel.js"></script><script src="./album_link.js"></script><script>
+'use strict';
+const REPO='thetunix/FkCensorDataYMM', API='https://api.github.com/repos/'+REPO, BRANCH='main';
+const $=id=>document.getElementById(id);
+let audio=null,cover=null,audioURL='',coverURL='',durationMs=0,connected=false,busy=false,published=false;
+let mode='new',selected=null,searchSeq=0;
+let albumCatalog={}, albumSelected=null;
+let artists=new Map();
+function status(msg,kind=''){ $('connText').textContent=msg;$('connDot').className='dot '+kind; }
+function stage(p,msg){$('bar').style.width=p+'%';$('progress').setAttribute('aria-valuenow',p);$('log').textContent+=( $('log').textContent?'\n':'')+msg;$('log').scrollTop=$('log').scrollHeight;}
+function result(msg,kind=''){const e=$('result');e.className='result '+kind;e.replaceChildren(document.createTextNode(msg));}
+function formatDuration(ms){let n=Math.round(ms/1000);return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}
+function size(n){return (n/1024/1024).toFixed(2)+' МБ';}
+function getToken(){const t=$('token').value.trim();if(!t){window.YMMCredentials?.prompt('github');throw Error('Введи токен GitHub.');}return t;}
+function getYandexToken(){return $('ymSharedToken').value.trim();}
+async function request(path,method='GET',body,token=getToken()){
+  const response=await fetch(API+path,{method,headers:{...(token?{'Authorization':'Bearer '+token}:{}),'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'omit',redirect:'error'});
+  let data;try{data=await response.json();}catch{data={};}
+  if(!response.ok){const hints={401:'Токен недействителен или просрочен.',403:'Нет разрешения на действие или исчерпан лимит GitHub API.',404:'Репозиторий или файл недоступен. Проверь доступ токена к репозиторию.',409:'Конфликт изменений. Попробуй снова.',422:'GitHub отклонил изменение. Проверь права, защиту ветки и актуальность каталога.'};const message=typeof data.message==='string'?(token?data.message.replaceAll(token,'[скрыто]'):data.message):'';const remaining=response.headers.get('x-ratelimit-remaining');const permission=response.headers.get('x-accepted-github-permissions');const info=[message,hints[response.status],permission?'Требуемые права: '+permission:'',remaining==='0'?'Лимит API исчерпан.':''].filter(Boolean).join(' · ');let err=Error('GitHub '+response.status+' ('+method+' '+path.split('?')[0]+'): '+(info||'Ошибка запроса'));err.status=response.status;throw err;}
+  return data;
+}
+function decodeBase64(s){const bytes=Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0));return new TextDecoder('utf-8',{fatal:true}).decode(bytes).replace(/^\uFEFF/,'');}
+/* Cache contains ONLY fixed public catalog metadata. Never place secrets in it. */
+const CACHE_KEY='ymm.uploader.v31.catalog.'+REPO+'.'+BRANCH;
+let knownSnapshot=null,cachedNames={},cacheWrites=Promise.resolve();
+const isHelper=location.protocol==='http:'&&location.hostname==='127.0.0.1';
+function validCache(x){return x?.schema===1&&x.repo===REPO&&x.branch===BRANCH&&/^[a-f\d]{40}$/.test(x.sha)&&/^[a-f\d]{40}$/.test(x.tree)&&
+  ['albums','tracks','uploads','renames','covers'].every(k=>x.catalog?.[k]&&typeof x.catalog[k]==='object'&&!Array.isArray(x.catalog[k]));}
+function rememberSnapshot(s){
+  if(!s?.catalog)return;
+  // Serialize now: callers may mutate their copy before pressing Save.
+  const item={schema:1,repo:REPO,branch:BRANCH,sha:s.sha,tree:s.tree,catalog:s.catalog,savedAt:Date.now(),titles:cachedNames};
+  if(!validCache(item))return;
+  const body=JSON.stringify(item);knownSnapshot=JSON.parse(body);
+  try{localStorage.setItem(CACHE_KEY,body);}catch(_){}
+  if(isHelper)cacheWrites=cacheWrites.catch(()=>{}).then(async()=>{
+    const r=await fetch('/api/catalog-cache',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:AbortSignal.timeout(2500)});
+    if(!r.ok)throw Error('cache');
+  }).catch(()=>{});
+}
+function acceptCache(x){if(!validCache(x))return false;
+  knownSnapshot=x;
+  cachedNames=Object.fromEntries(Object.entries(x.titles||{}).filter(([id,v])=>/^\d{1,20}$/.test(id)&&typeof v==='string'&&v.length<=320).slice(-600));
+  return true;}
+async function restoreCache(){
+  let local,file;
+  try{local=JSON.parse(localStorage.getItem(CACHE_KEY)||'null');}catch(_){}
+  if(isHelper)try{const r=await fetch('/api/catalog-cache',{cache:'no-store',signal:AbortSignal.timeout(1500)});if(r.ok)file=await r.json();}catch(_){}
+  if(knownSnapshot)return;
+  const best=[file,local].filter(validCache).sort((a,b)=>(b.savedAt||0)-(a.savedAt||0))[0];
+  if(!acceptCache(best))return;
+  if(!manageSnapshot&&!busy){manageSnapshot=structuredClone(knownSnapshot);rebuildArtists(manageSnapshot.catalog);renderManagement();
+    manageMessage('Локальный кэш · '+best.sha.slice(0,8)+'. Перед записью сверяем GitHub.');}
+}
+function saveKnownTitle(id,title){if(!/^\d{1,20}$/.test(id)||typeof title!=='string'||!title.trim())return;
+  cachedNames=Object.fromEntries(Object.entries({...cachedNames,[id]:title.trim().slice(0,320)}).slice(-600));
+  if(knownSnapshot)rememberSnapshot(knownSnapshot);
+}
+
+
+async function snapshot(token,allowCache=false){const ref=await request('/git/ref/heads/'+BRANCH,'GET',undefined,token);const sha=ref.object.sha;if(allowCache&&knownSnapshot?.sha===sha)return {sha,tree:knownSnapshot.tree,catalog:structuredClone(knownSnapshot.catalog)};const [commit,file]=await Promise.all([request('/git/commits/'+sha,'GET',undefined,token),request('/contents/custom_tracks.json?ref='+encodeURIComponent(sha),'GET',undefined,token)]);let catalog;if(file.encoding==='base64'&&file.content){catalog=JSON.parse(decodeBase64(file.content));}else{const blob=await request('/git/blobs/'+file.sha,'GET',undefined,token);catalog=JSON.parse(decodeBase64(blob.content));}if(catalog.albums==null)catalog.albums={};if(typeof catalog.albums!=='object'||Array.isArray(catalog.albums))throw Error('Некорректный раздел albums');for(const key of ['tracks','uploads','renames','covers']){if(!catalog[key]||typeof catalog[key]!=='object'||Array.isArray(catalog[key]))throw Error('Неожиданный формат каталога: '+key);}const current={sha,tree:commit.tree.sha,catalog};rememberSnapshot(current);return current;}
+function rebuildArtists(catalog){albumCatalog=catalog.albums||{};renderCustomAlbums();indexOwner(catalog);renderOptions();for(const id of ['artists','recordArtists'])for(const row of $(id)?.children||[])fillArtist(row);}
+function renderOptions(){const list=$('knownArtists');list.replaceChildren();for(const a of [...artists.values()].sort((a,b)=>a.name.localeCompare(b.name,'ru'))){const o=document.createElement('option');o.value=a.name;o.label='ID '+a.id;list.append(o);}}
+function parseId(value,kind){const v=value.trim();if(kind==='album'&&/^a\d{1,20}$/.test(v))return v;if(/^\d{1,20}$/.test(v))return v;if(!v)return '';try{let u=new URL(/^https?:\/\//i.test(v)?v:'https://'+v);if(!/^music\.yandex\.(ru|com|by|kz|uz|am|kg|az|ge|md|tj|tm)$/i.test(u.hostname))return '';let m=u.pathname.match(new RegExp('^/'+kind+'/(\\d{1,20})(?:/|$)'));return m?m[1]:'';}catch{return '';}}
+function fillArtist(row){let name=row.querySelector('.aname'),id=row.querySelector('.aid'),match=artistExact(name.value);if(match&&(!id.value.trim()||id.dataset.autofilled==='1')){id.value=match.id;id.dataset.autofilled='1';}else if(!match&&id.dataset.autofilled==='1'){id.value='';delete id.dataset.autofilled;}}
+function addArtist(name='',id='',target='artists'){const row=document.createElement('div');row.className='artistrow';row.innerHTML='<div class="field"><label>Имя артиста</label><input class="aname" list="knownArtists" maxlength="160" placeholder="MORGENSHTERN"></div><div class="field"><label>ID / ссылка</label><input class="aid" placeholder="5781113"></div><button type="button" title="Удалить исполнителя" aria-label="Удалить исполнителя">×</button>';const inputs=row.querySelectorAll('input');inputs[0].value=name;inputs[1].value=id;inputs[0].addEventListener('input',()=>{fillArtist(row);if(target==='artists')preview()});inputs[1].addEventListener('input',()=>{delete inputs[1].dataset.autofilled;});inputs[1].addEventListener('blur',()=>{const v=parseId(inputs[1].value,'artist');if(v){inputs[1].value=v;const match=[...artists.values()].find(a=>a.id===v);if(match&&!inputs[0].value.trim())inputs[0].value=match.name;if(target==='artists')preview();}});row.querySelector('button').onclick=()=>{if(busy)return;if($(target).children.length===1){inputs[0].value=inputs[1].value='';delete inputs[1].dataset.autofilled;}else row.remove();if(target==='artists')preview();};$(target).append(row);fillArtist(row);if(target==='artists')preview();}
+function existingAlbumMode(){return ['original','custom'].includes($('albumMode').value);}
+function albumArtists(a){return [...new Map((Array.isArray(a?.artists)?a.artists:[]).filter(x=>x&&/^\d{1,20}$/.test(String(x.id))&&typeof x.name==='string'&&x.name.trim()).map(x=>[String(x.id),{id:String(x.id),name:x.name.trim()}])).values()];}
+function effectiveArtists(){if(!existingAlbumMode()||$('overrideArtists').checked)return readArtists();const list=albumArtists(albumSelected);if(!list.length)throw Error('Выбери альбом с данными об исполнителях или укажи исполнителей вручную.');return list;}
+function updateArtistUI(){const inherit=existingAlbumMode(),list=albumArtists(albumSelected);$('inheritArtists').classList.toggle('hidden',!inherit);$('artistFields').classList.toggle('hidden',inherit&&!$('overrideArtists').checked);$('inheritedArtistNames').textContent=list.length?'Из альбома: '+list.map(x=>x.name).join(', '):'Исполнители будут взяты из выбранного альбома.';}
+function readArtists(target='artists',optional=false){const a=[];for(const row of $(target).children){let name=row.querySelector('.aname').value.trim(),raw=row.querySelector('.aid').value.trim();if(!name&&!raw)continue;let id=parseId(raw,'artist');if(!name||!id)throw Error('Для каждого артиста укажи имя и действительный ID Яндекс Музыки.');const known=artists.get(id);if(target==='artists'&&known?.id===id)name=known.name;if(target==='recordArtists'&&a.some(x=>x.id===id))throw Error('Исполнитель с ID '+id+' уже есть в списке.');if(!a.some(x=>x.id===id))a.push({id,name});}if(!optional&&!a.length)throw Error('Добавь хотя бы одного исполнителя.');return a;}
+function changes(){return {audio:$('changeAudio').checked,cover:$('changeCover').checked,title:$('changeTitle').checked};}
+function markEdited(){published=false;$('publish').disabled=busy;$('reset').classList.add('hidden');}
+function updateChangeUI(){const rep=mode==='replace',c=changes();$('changeOptions').classList.toggle('hidden',!rep);$('audioDrop').classList.toggle('hidden',rep&&!c.audio);$('coverDrop').classList.toggle('hidden',rep?!c.cover:['original','custom'].includes($('albumMode').value));$('renameField').classList.toggle('hidden',!rep);const renameOnly=rep&&c.title&&!c.audio&&!c.cover;for(const [id,active] of [['modeNew',!rep],['modeReplace',rep&&!renameOnly],['modeRename',renameOnly]]){$(id).classList.toggle('active',active);$(id).setAttribute('aria-pressed',String(active));}if(!rep)updateAlbumUI();if(rep)$('publish').textContent=renameOnly?'Сохранить название':'Сохранить изменения';$('fileGrid').classList.toggle('hidden',rep&&!c.audio&&!c.cover);$('fileGrid').style.gridTemplateColumns=rep&&!(c.audio&&c.cover)?'1fr':'';if(rep&&!c.audio)$('audioPlayer').pause();$('audioPlayer').classList.toggle('hidden',!audio||(rep&&!c.audio));if(rep){const chosen=[c.audio?'аудио':'',c.cover?'обложка':'',c.title?'название':''].filter(Boolean);$('publishHint').textContent=chosen.length?'Изменятся только: '+chosen.join(', ')+'. ID и остальные данные останутся прежними. Один коммит в main.':'Выбери хотя бы один тип изменения.';}preview();}
+function preview(){
+ if(mode==='replace'){const c=changes();$('previewTitle').textContent=(c.title&&$('renameTitle').value.trim())||selected?.title||'Выбери оригинальный трек';$('previewArtist').textContent=selected?.artist||'Исполнитель';$('previewMeta').textContent=[selected?'ID '+selected.id:'',c.audio?(durationMs?'MP3 '+formatDuration(durationMs):'выбери MP3'):(selected?.durationMs?formatDuration(selected.durationMs):''),c.audio&&audio?size(audio.size):''].filter(Boolean).join(' · ');const url=c.cover&&cover?coverURL:selected?.cover||'';const box=$('previewCover');if(box.dataset.src!==url||!box.firstChild){box.dataset.src=url;box.textContent='♫';if(url){const img=document.createElement('img');img.src=url;img.alt='Обложка';img.onerror=()=>{if(box.dataset.src===url){box.textContent='♫';delete box.dataset.src;}};box.replaceChildren(img);}}return;}
+ $('previewTitle').textContent=$('title').value.trim()||'Название трека';$('previewArtist').textContent=(existingAlbumMode()&&!$('overrideArtists').checked?albumArtists(albumSelected).map(a=>a.name):[...document.querySelectorAll('.aname')].map(e=>e.value.trim()).filter(Boolean)).join(', ')||'Исполнитель';$('previewMeta').textContent='MP3 · '+(durationMs?formatDuration(durationMs):'длительность не определена')+(audio?' · '+size(audio.size):'');
+}
+function fileError(msg){result(msg,'err');}
+async function setAudio(file){if(!file)return;if(!/\.mp3$/i.test(file.name)||file.size===0||file.size>50*1024*1024){fileError('Нужен непустой MP3 размером до 50 МБ.');return;}markEdited();durationMs=0;audio=file;if(audioURL)URL.revokeObjectURL(audioURL);audioURL=URL.createObjectURL(file);$('audioLabel').textContent=file.name;$('audioHint').textContent=size(file.size)+' · определяем длительность';$('audioDrop').classList.add('ready');const player=$('audioPlayer');player.classList.remove('hidden');player.onloadedmetadata=()=>{if(audio!==file)return;if(Number.isFinite(player.duration)&&player.duration>0){durationMs=Math.round(player.duration*1000);$('audioHint').textContent=size(file.size)+' · '+formatDuration(durationMs);preview();}else fileError('Не удалось определить длительность MP3.');};player.onerror=()=>{if(audio===file){durationMs=0;fileError('Не удалось прочитать MP3. Проверь файл.');preview();}};player.src=audioURL;
+if(mode==='new'&&!$('title').value.trim()){const name=file.name.replace(/\.mp3$/i,'').replace(/_/g,' ').trim();let parts=name.split(/\s+-\s+/);if(parts.length>1){let artist=parts.shift().trim();$('title').value=parts.join(' - ').replace(/\s+\d{7,}$/,'').trim();const first=$('artists').firstElementChild;if(!first.querySelector('.aname').value.trim()){first.querySelector('.aname').value=artist;fillArtist(first);}}else $('title').value=name;}preview();}
+async function setCover(file){if(!file)return;const ext=(file.name.match(/\.(jpe?g|png|webp)$/i)||[])[1];if(!ext||file.size===0||file.size>8*1024*1024){fileError('Обложка должна быть JPG, PNG или WEBP до 8 МБ.');return;}const url=URL.createObjectURL(file);const img=new Image();try{img.src=url;await img.decode();if(!img.naturalWidth||!img.naturalHeight)throw Error();}catch{URL.revokeObjectURL(url);fileError('Не удалось прочитать изображение.');return;}if(coverURL)URL.revokeObjectURL(coverURL);coverURL=url;cover={file,ext:'.'+ext.toLowerCase()};syncAlbumCover();markEdited();img.alt='Обложка';if(mode==='new')$('previewCover').replaceChildren(img);$('coverLabel').textContent=file.name;$('coverHint').textContent=img.naturalWidth+' × '+img.naturalHeight+' · '+size(file.size);$('coverDrop').classList.add('ready');preview();}
+function dropZone(zone,input,handler){$(input).addEventListener('change',e=>{if(!busy)handler(e.target.files[0]);e.target.value='';});const el=$(zone);for(const type of ['dragenter','dragover'])el.addEventListener(type,e=>{e.preventDefault();if(!busy)el.classList.add('drag')});for(const type of ['dragleave','drop'])el.addEventListener(type,e=>{e.preventDefault();el.classList.remove('drag')});el.addEventListener('drop',e=>{if(!busy)handler(e.dataTransfer.files[0]);});}
+function setBusy(value){busy=value;for(const el of document.querySelectorAll('input,button,select'))el.disabled=value;window.YMMCredentials?.render();}
+function encodeFile(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('Не удалось прочитать '+file.name));reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(file);});}
+function newID(catalog){let id;do{const n=crypto.getRandomValues(new Uint32Array(1))[0]%1000000;id='u'+Date.now()+String(n).padStart(6,'0');}while(catalog.tracks[id]||catalog.uploads[id]||catalog.covers[id]||catalog.renames[id]);return id;}
+function normalize(v){return String(v||'').normalize('NFKC').toLocaleLowerCase('ru').trim().replace(/\s+/g,' ');}
+function duplicate(catalog,title,artistList){const key=artistList.map(a=>String(a.id)).sort().join(',');return Object.entries(catalog.uploads).find(([id,u])=>normalize(catalog.renames[id]||u.title)===normalize(title)&&(u.artists||[]).map(a=>String(a.id)).sort().join(',')===key);}
+async function connect(){if(busy)return;setBusy(true);status('Проверяем GitHub…');try{const t=getToken(),repo=await request('','GET',undefined,t),s=await snapshot(t);rebuildArtists(s.catalog);connected=false;status('Каталог доступен. Проверяем запись…');await request('/git/blobs','POST',{encoding:'utf-8',content:''},t);connected=true;status('Чтение и запись доступны · '+Object.keys(s.catalog.uploads).length+' треков','good');}catch(e){connected=false;status(e.message,'bad');}finally{setBusy(false);}}
+async function publish(){if(busy||published)return;if(mode==='replace')return publishReplacement();let title,artistList,token,album,albumId,explicit;try{token=getToken();if(!audio||!durationMs)throw Error('Выбери исправный MP3 и дождись определения длительности.');const am=uploadMode();if((am==='none'||am==='create')&&!cover)throw Error('Выбери обложку.');title=$('title').value.trim();if(!title)throw Error('Укажи название трека.');album=$('album').value.trim();let raw=$('albumId').value.trim();albumId=parseId(raw,'album');if(am==='none'){album='';albumId='';}else if(am==='create'){if($('albumMode').value==='single')album=title;if(!album)throw Error('Укажи название альбома.');albumId='';validateDate();}else if(!albumId||!album||!albumSelected||String(albumSelected.id)!==albumId||((am==='custom')!==albumId.startsWith('a')))throw Error('Выбери альбом из результатов поиска или списка.');artistList=effectiveArtists();explicit=$('explicit').checked;if(!$('rights').checked)throw Error('Подтверди право на публикацию.');}catch(e){result(e.message,'err');return;}
+setBusy(true);$('log').textContent='';result('');stage(5,'Чтение актуальной ветки main…');let commitSha='',trackID='';try{let s=await snapshot(token);rebuildArtists(s.catalog);connected=true;status('Каталог доступен','good');let dup=duplicate(s.catalog,title,artistList);if(dup&&!confirm('Трек с таким названием и исполнителем уже есть ('+dup[0]+'). Создать ещё один?')){stage(0,'Отменено: возможный дубликат.');return;}
+const am=uploadMode(), ownCover=am==='none'||am==='create', ext=ownCover?cover.ext:'', pos=$('albumMode').value==='single'?1:readPosition('trackPosition'), disc=$('albumMode').value==='single'?1:readPosition('discPosition');stage(15,'Подготовка файлов…');const ab=await encodeFile(audio);stage(25,'Загрузка MP3 в GitHub…');const a=await request('/git/blobs','POST',{content:ab,encoding:'base64'},token);const b=ownCover?await request('/git/blobs','POST',{content:await encodeFile(cover.file),encoding:'base64'},token):null;stage(70,'Создание записи каталога…');
+// One optimistic retry if another uploader moved main while the files were uploading.
+for(let attempt=0;attempt<2;attempt++){
+ if(attempt){s=await snapshot(token);if(duplicate(s.catalog,title,artistList)&&!dup)throw Error('За время загрузки уже появился такой трек. Проверь каталог перед повтором.');stage(75,'Ветка изменилась: обновляем каталог без потери чужих изменений…');}
+ trackID=newID(s.catalog);if(am==='create'){albumId=newAlbumId(s.catalog);s.catalog.albums[albumId]=makeAlbum(album,artistList,explicit,ext);}if(am==='custom'){if(!s.catalog.albums[albumId])throw Error('Пользовательский альбом больше не существует.');album=s.catalog.albums[albumId].title;if(!$('overrideArtists').checked){const latest=albumArtists(s.catalog.albums[albumId]);if(JSON.stringify(latest)!==JSON.stringify(artistList))throw Error('Исполнители альбома изменились. Обнови список и выбери альбом заново.');}}const name=artistList.map(a=>a.name).join(', ');if(am==='custom')assertInsertionCurrent(s.catalog,albumId,'newSlot',pos);const prior=(am==='custom'||am==='create')?YMMOrder.rows(s.catalog,albumId):null;s.catalog.tracks[trackID]={title,artist:name,durationMs,enabled:true};s.catalog.uploads[trackID]={title,artistName:name,durationMs,explicit,artists:artistList,...(album?{album}:{}),...(albumId?{albumId}:{}) ,...(albumId&&pos?{trackNumber:pos}:{}),...(albumId&&disc?{discNumber:disc}:{})};if(am==='none')s.catalog.covers[trackID]=ext;if(am==='create'||am==='custom'){YMMOrder.store(s.catalog,albumId,YMMOrder.place(prior,trackID,disc||1,pos));}else if(am==='original')YMMOrder.originalPosition(s.catalog,albumId,trackID,disc,pos,null);s.catalog.renames[trackID]=title;
+ const cat=await request('/git/blobs','POST',{content:JSON.stringify(s.catalog,null,2)+'\n',encoding:'utf-8'},token);const tree=await request('/git/trees','POST',{base_tree:s.tree,tree:[{path:'tracks/'+trackID,mode:'100644',type:'blob',sha:a.sha},...(b?[{path:am==='create'?'covers/albums/'+albumId+ext:'covers/'+trackID+ext,mode:'100644',type:'blob',sha:b.sha}]:[]),{path:'custom_tracks.json',mode:'100644',type:'blob',sha:cat.sha}]},token);stage(85,'Создание коммита…');const commit=await request('/git/commits','POST',{message:'Добавить трек: '+name+' — '+title,tree:tree.sha,parents:[s.sha]},token);commitSha=commit.sha;
+ try{await request('/git/refs/heads/'+BRANCH,'PATCH',{sha:commitSha,force:false},token);adoptSnapshot({sha:commitSha,tree:tree.sha,catalog:s.catalog});break;}catch(e){if(attempt===0&&(e.status===409||e.status===422)){let current=await request('/git/ref/heads/'+BRANCH,'GET',undefined,token);if(current.object.sha!==s.sha)continue;}throw e;}
+}
+stage(95,'Проверка опубликованной записи…');published=true;let verified=false;try{const final=await snapshot(token);verified=!!final.catalog.uploads[trackID]&&(!albumId||final.catalog.uploads[trackID].albumId===albumId)&&(am==='none'?final.catalog.covers[trackID]===ext:am==='original'||final.catalog.albums[albumId]?.trackIds?.includes(trackID));}catch(e){stage(97,'Коммит принят, повторная проверка не удалась: '+e.message);}
+stage(100,verified?'Трек опубликован и проверен.':'Коммит принят GitHub.');result((verified?'Трек добавлен!':'Коммит принят; проверь каталог.')+' ID: '+trackID+' · ','ok');const link=document.createElement('a');link.href='https://github.com/'+REPO+'/commit/'+commitSha;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Открыть коммит ↗';$('result').append(link);$('reset').classList.remove('hidden');
+}catch(e){stage(0,'Ошибка публикации.');result(e.message+(commitSha?' Если соединение прервалось после отправки коммита, проверь ветку main перед повтором.':''),'err');}finally{setBusy(false);$('publish').disabled=published;}}
+function resetForm(){$('artistQuery').value='';$('artistHint').textContent='';$('artistHits').replaceChildren(); const renameOnly=mode==='replace'&&changes().title&&!changes().audio&&!changes().cover;$('changeAudio').checked=!renameOnly;$('changeCover').checked=false;$('changeTitle').checked=renameOnly;$('renameTitle').value='';delete $('previewCover').dataset.src;selected=null;searchSeq++;$('searchResults').replaceChildren();$('selectedTrack').classList.add('hidden');$('searchStatus').textContent='';$('searchQuery').value='';$('manualID').value=$('manualTitle').value=$('manualArtist').value='';$('manualPanel').classList.add('hidden');audio=null;cover=null;durationMs=0;published=false;$('audioPlayer').pause();$('audioPlayer').removeAttribute('src');$('audioPlayer').load();$('audioPlayer').classList.add('hidden');if(audioURL)URL.revokeObjectURL(audioURL);if(coverURL)URL.revokeObjectURL(coverURL);audioURL=coverURL='';$('audioLabel').textContent='Выбрать MP3';$('audioHint').textContent='или перетащить · до 50 МБ';$('coverLabel').textContent='Выбрать обложку';$('coverHint').textContent='JPG, PNG, WEBP · до 8 МБ';$('audioDrop').classList.remove('ready');$('coverDrop').classList.remove('ready');$('previewCover').textContent='♫';$('title').value=$('album').value=$('albumId').value='';$('albumMode').value='single';$('overrideArtists').checked=false;$('trackPosition').value=$('discPosition').value='';albumSelected=null;updateAlbumUI();$('artists').replaceChildren();addArtist();$('explicit').checked=$('rights').checked=false;$('reset').classList.add('hidden');$('log').textContent='';stage(0,'Готово к загрузке.');result('');$('publish').disabled=false;updateChangeUI();}
+function setMode(next){if(busy||next===mode)return;if((audio||cover||$('renameTitle').value.trim())&&!published&&!confirm('Переключить режим и очистить выбранные файлы?'))return;resetForm();mode=next;const rep=next==='replace';$('changeAudio').checked=true;$('changeCover').checked=$('changeTitle').checked=false;for(const [id,active] of [['modeNew',!rep],['modeReplace',rep]]){$(id).classList.toggle('active',active);$(id).setAttribute('aria-pressed',String(active));}$('searchPanel').classList.toggle('hidden',!rep);$('newMetadata').classList.toggle('hidden',rep);$('coverDrop').classList.toggle('hidden',rep);$('fileGrid').style.gridTemplateColumns=rep?'1fr':'';$('pageTitle').textContent=rep?'Изменить трек':'Добавить трек';$('pageSub').textContent=rep?'Найди оригинал в Яндекс Музыке и измени аудио, обложку или название под его ID.':'Новый самостоятельный трек в общую библиотеку YMM. Без клонирования репозитория.';$('modeBadge').textContent=rep?'Замена':'Новый трек';$('audioHeading').textContent=rep?'2. Что изменить':'1. Аудио и обложка';$('publishHint').textContent=rep?'Будут обновлены только tracks/<ID> и запись tracks в custom_tracks.json. Оригинальные название, обложка и альбом остаются в Яндекс Музыке.':'Будет создан новый ID u…, добавлены аудио, обложка и записи в custom_tracks.json. Все изменения попадут в один коммит ветки main.';$('publish').textContent=rep?'Сохранить изменения':'Загрузить в GitHub';updateChangeUI();}
+function trackId(v){v=String(v||'').trim();if(/^\d{1,20}$/.test(v))return v;try{const u=new URL(/^https?:\/\//i.test(v)?v:'https://'+v);if(!/^music\.yandex\.(ru|com|by|kz|uz|am|kg|az|ge|md|tj|tm)$/i.test(u.hostname))return '';return u.pathname.match(/(?:^|\/)track\/(\d{1,20})(?:\/|$)/)?.[1]||'';}catch{return '';}}
+function searchStatus(msg,err=false){$('searchStatus').textContent=msg;$('searchStatus').classList.toggle('err',err);}
+function safeCover(v){if(typeof v!=='string'||!v)return '';let url=v.replace(/%%/g,'100x100');if(!/^https?:\/\//i.test(url))url='https://'+url;try{const u=new URL(url);return u.protocol==='https:'&&/(^|\.)yandex\.(net|ru)$/.test(u.hostname)&&!u.username&&!u.password?u.href:'';}catch{return '';}}
+function normalizeTrack(t){const id=String(t.id||'').split(':')[0];if(!/^\d{1,20}$/.test(id))return null;const artist=Array.isArray(t.artists)?t.artists.map(a=>a.name).filter(Boolean).join(', '):String(t.artist||'');return {id,title:String(t.title||'').slice(0,320),artist:artist.slice(0,320),album:String(t.albums?.[0]?.title||t.album||'').slice(0,320),cover:safeCover(t.coverUri||t.cover||t.albums?.[0]?.coverUri),durationMs:Number(t.durationMs)||0};}
+function selectTrack(t){if(busy)return;selected=t;markEdited();$('selectedTrack').classList.remove('hidden');$('selectedTrack').textContent='Выбран: '+t.artist+' — '+t.title+' · ID '+t.id;$('renameTitle').value=t.title;preview();for(const b of $('searchResults').children)b.classList.toggle('selected',b.dataset.id===t.id);}
+function renderResults(items){const root=$('searchResults');root.replaceChildren();const seen=new Set();for(const t of items){if(!t||!t.title||seen.has(t.id))continue;seen.add(t.id);const b=document.createElement('button');b.type='button';b.className='search-item';b.dataset.id=t.id;const thumb=document.createElement(t.cover?'img':'span');if(t.cover){thumb.src=t.cover;thumb.alt='';thumb.loading='lazy';}else{thumb.className='mini-cover';thumb.textContent='♪';}const info=document.createElement('span');info.className='grow';const name=document.createElement('strong');name.textContent=t.title;const sub=document.createElement('small');sub.textContent=[t.artist,t.album,'ID '+t.id,t.durationMs?formatDuration(t.durationMs):''].filter(Boolean).join(' · ');info.append(name,sub);b.append(thumb,info);b.onclick=()=>selectTrack(t);root.append(b);}searchStatus(seen.size?'Найдено: '+seen.size+' · выбери нужную версию.':'Ничего не найдено. Попробуй другое название или ссылку.');}
+async function searchTracks(existing=false){if(busy)return;const q=$('searchQuery').value.trim();if(!q){searchStatus('Введи название или ID.',true);return;}const seq=++searchSeq;$('searchResults').replaceChildren();searchStatus('Ищем…');try{let items;if(existing){const {catalog}=await snapshot(getToken(),true),id=trackId(q),words=normalize(q).split(' ');items=[...new Set([...Object.keys(catalog.tracks),...Object.keys(catalog.renames),...Object.keys(catalog.covers)])].filter(k=>/^\d+$/.test(k)).map(k=>({...catalog.tracks[k],id:k,title:catalog.renames[k]||catalog.tracks[k]?.title||('Трек #'+k)})).filter(t=>id?t.id===id:words.every(w=>normalize(t.title+' '+(t.artist||'')).includes(w))).map(normalizeTrack);}else{const id=trackId(q),token=getYandexToken();if(!token){window.YMMCredentials?.prompt('yandex');throw Error('Введи OAuth-токен Яндекс Музыки для поиска по полному каталогу.');}if(location.protocol!=='http:'||location.hostname!=='127.0.0.1')throw Error('Для поиска запусти START.bat из архива. В обычном HTML доступны поиск среди замен и ручной ID.');const response=await fetch('/api/ym-search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,id,token}),cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(30000)});const d=await response.json();if(!response.ok)throw Error(d.error||'Ошибка поиска '+response.status);items=(d.items||[]).map(normalizeTrack);}if(seq!==searchSeq||mode!=='replace')return;renderResults(items);}catch(e){if(seq===searchSeq&&mode==='replace')searchStatus(e.message,true);}}
+async function publishReplacement(){const t=selected,c=changes(),name=$('renameTitle').value.trim();let token;try{token=getToken();if(!t||!/^\d{1,20}$/.test(t.id))throw Error('Сначала выбери оригинальный трек.');if(!c.audio&&!c.cover&&!c.title)throw Error('Выбери, что изменить.');if(c.audio&&(!audio||!durationMs))throw Error('Выбери исправный MP3 и дождись определения длительности.');if(c.cover&&!cover)throw Error('Выбери новую обложку.');if(c.title&&!name)throw Error('Укажи новое название.');if(!$('rights').checked)throw Error('Подтверди право на публикацию.');}catch(e){result(e.message,'err');return;}
+ const id=t.id,ext=c.cover?cover.ext:null,ms=durationMs;const fields=[...(c.audio?['tracks']:[]),...(c.cover?['covers']:[]),...(c.title?['renames']:[])];const description=[c.audio?'аудио':'',c.cover?'обложка':'',c.title?'название':''].filter(Boolean).join(', ');
+ setBusy(true);$('log').textContent='';result('');let commitSha='';try{stage(5,'Чтение актуального каталога…');let s=await snapshot(token);const previous=Object.fromEntries(fields.map(k=>[k,JSON.stringify(s.catalog[k][id])]));if(fields.some(k=>Object.hasOwn(s.catalog[k],id))&&!confirm('Для трека ID '+id+' уже есть выбранные изменения. Перезаписать их ('+description+')?')){stage(0,'Отменено.');return;}
+ const entries=[];if(c.audio){stage(20,'Загрузка MP3…');const a=await request('/git/blobs','POST',{encoding:'base64',content:await encodeFile(audio)},token);entries.push({path:'tracks/'+id,mode:'100644',type:'blob',sha:a.sha});}if(c.cover){stage(40,'Загрузка обложки…');const b=await request('/git/blobs','POST',{encoding:'base64',content:await encodeFile(cover.file)},token);entries.push({path:'covers/'+id+ext,mode:'100644',type:'blob',sha:b.sha});}
+ for(let attempt=0;attempt<2;attempt++){if(attempt){s=await snapshot(token);if(fields.some(k=>JSON.stringify(s.catalog[k][id])!==previous[k]))throw Error('Выбранные данные изменились во время загрузки. Проверь каталог и повтори.');stage(55,'Ветка изменилась: обновляем каталог…');}if(c.audio)s.catalog.tracks[id]={...s.catalog.tracks[id],title:t.title,artist:t.artist,durationMs:ms,enabled:true};if(c.cover)s.catalog.covers[id]=ext;if(c.title)s.catalog.renames[id]=name;
+ stage(65,'Обновление каталога…');const cat=await request('/git/blobs','POST',{content:JSON.stringify(s.catalog,null,2)+'\n',encoding:'utf-8'},token);const tree=await request('/git/trees','POST',{base_tree:s.tree,tree:[...entries,{path:'custom_tracks.json',mode:'100644',type:'blob',sha:cat.sha}]},token);stage(80,'Создание коммита…');const commit=await request('/git/commits','POST',{message:'Изменить трек: '+t.artist+' — '+t.title+' ('+id+'): '+description,tree:tree.sha,parents:[s.sha]},token);commitSha=commit.sha;try{await request('/git/refs/heads/'+BRANCH,'PATCH',{sha:commitSha,force:false},token);adoptSnapshot({sha:commitSha,tree:tree.sha,catalog:s.catalog});break;}catch(e){if(attempt===0&&(e.status===409||e.status===422)){const current=await request('/git/ref/heads/'+BRANCH,'GET',undefined,token);if(current.object.sha!==s.sha)continue;}throw e;}}
+ published=true;let verified=false;try{const final=await snapshot(token);const files=await Promise.all(entries.map(e=>request('/contents/'+e.path+'?ref='+encodeURIComponent(final.sha),'GET',undefined,token)));verified=files.every((f,i)=>f.sha===entries[i].sha)&&(!c.audio||(final.catalog.tracks[id]?.enabled===true&&final.catalog.tracks[id]?.durationMs===ms))&&(!c.cover||final.catalog.covers[id]===ext)&&(!c.title||final.catalog.renames[id]===name);}catch(e){stage(95,'Коммит принят; повторная проверка не удалась.');}stage(100,verified?'Изменения опубликованы и проверены.':'Коммит принят GitHub.');result('Изменения сохранены · ID '+id+' · ','ok');const link=document.createElement('a');link.href='https://github.com/'+REPO+'/commit/'+commitSha;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Открыть коммит ↗';$('result').append(link);$('reset').classList.remove('hidden');}catch(e){stage(0,'Ошибка публикации.');result(e.message+(commitSha?' Проверь main перед повтором.':''),'err');}finally{setBusy(false);$('publish').disabled=published;}}
+for(const key of ['changeAudio','changeCover','changeTitle'])$(key).onchange=()=>{markEdited();updateChangeUI();};$('renameTitle').oninput=()=>{if(mode==='replace')$('changeTitle').checked=true;markEdited();updateChangeUI();};
+$('modeNew').onclick=()=>setMode('new');$('modeReplace').onclick=()=>{if(busy)return;if(mode!=='replace')setMode('replace');if(mode!=='replace')return;if(changes().title&&!changes().audio&&!changes().cover){$('changeAudio').checked=true;markEdited();updateChangeUI();}};$('modeRename').onclick=()=>{if(busy)return;if(mode!=='replace')setMode('replace');if(mode!=='replace')return;$('changeAudio').checked=$('changeCover').checked=false;$('changeTitle').checked=true;markEdited();updateChangeUI();$('searchQuery').focus();};$('searchBtn').onclick=()=>searchTracks();$('searchExisting').onclick=()=>searchTracks(true);$('searchQuery').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();searchTracks();}};$('manualToggle').onclick=()=>$('manualPanel').classList.toggle('hidden');$('manualSelect').onclick=()=>{const id=trackId($('manualID').value),title=$('manualTitle').value.trim(),artist=$('manualArtist').value.trim();if(!id||!title||!artist){searchStatus('Укажи ID, название и исполнителя.',true);return;}selectTrack({id,title,artist,cover:'',album:'',durationMs:0});};
+$('showToken').onclick=()=>{const e=$('token');e.type=e.type==='password'?'text':'password';$('showToken').textContent=e.type==='password'?'Показать':'Скрыть';};$('token').addEventListener('input',()=>{connected=false;status('Токен изменён — проверь подключение');});$('connect').onclick=connect;$('publish').onclick=publish;$('reset').onclick=resetForm;$('title').addEventListener('input',preview);$('addArtist').onclick=()=>{if($('artists').children.length<30)addArtist();};$('findArtist').onclick=()=>{const q=document.querySelector('.aname:last-of-type')?.value||document.querySelector('.aname')?.value||'';window.open('https://music.yandex.ru/search?text='+encodeURIComponent(q),'_blank','noopener,noreferrer');};dropZone('audioDrop','audioFile',setAudio);dropZone('coverDrop','coverFile',setCover);renderOptions();addArtist();
+
+function uploadMode(){return $('albumMode').value==='single'?'create':$('albumMode').value;}
+function newAlbumId(c){let id;do{id='a'+Date.now()+String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0');}while(c.albums[id]||catalogIndex.albumIds.has(id)||YMMLibIndex.virtualAlbum(id.slice(1)));return id;}
+function validateDate(){const d=$('albumDate').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(Date.parse(d))||!new Date(d).toISOString().startsWith(d))throw Error('Укажи корректную дату релиза.');return d;}
+function makeAlbum(title,artists,explicit,ext){return {title,artists,type:$('albumMode').value==='single'?'single':$('albumType').value,releaseDate:validateDate(),cover:ext,explicit,trackIds:[]};}
+function readPosition(id){const v=$(id).value;if(!v)return null;const n=Number(v);if(!Number.isSafeInteger(n)||n<1)throw Error('Номер трека и диска должны быть положительными целыми числами.');return n;}
+function renderCustomAlbums(){const sel=$('customAlbums'),prior=sel.value;sel.replaceChildren(new Option('Выбрать альбом',''));for(const [id,a] of Object.entries(albumCatalog).sort((a,b)=>String(a[1].title).localeCompare(String(b[1].title),'ru'))){if(!/^a\d{1,20}$/.test(id))continue;sel.add(new Option(a.title+' — '+(a.artists||[]).map(x=>x.name).join(', '),id));}sel.value=prior;}
+function syncAlbumCover(){
+ const thumb=$('albumCoverThumb');
+ thumb.classList.toggle('hidden',!cover);
+ if(cover)thumb.src=coverURL;else thumb.removeAttribute('src');
+ $('albumCoverLabel').textContent=cover?'Заменить обложку · '+cover.file.name:'Выбрать обложку альбома';
+ $('albumCoverDrop').classList.toggle('ready',!!cover);
+}
+dropZone('albumCoverDrop','albumCoverFile',setCover);
+function updateAlbumUI(){
+ syncAlbumCover();const single=$('albumMode').value==='single',m=uploadMode();
+for(const e of [$('album').closest('.optional'),$('albumType').parentElement,$('createAlbumOnly'),$('positionFields')])e.classList.toggle('hidden',single);
+$('albumControls').classList.toggle('hidden',m==='none');$('albumSearch').classList.toggle('hidden',m!=='original');$('customChooser').classList.toggle('hidden',m!=='custom');$('createFields').classList.toggle('hidden',m!=='create');$('albumId').disabled=m==='create';$('albumId').parentElement.classList.toggle('hidden',m==='create');$('album').readOnly=existingAlbumMode();$('albumId').readOnly=existingAlbumMode();updateArtistUI();$('albumMessage').textContent=m==='original'||m==='custom'?'Трек автоматически наследует обложку альбома.':m==='create'?'Обложка загружается один раз в covers/albums/.':'';if(mode==='new'){$('coverDrop').classList.toggle('hidden',m==='original'||m==='custom');$('fileGrid').style.gridTemplateColumns=m==='original'||m==='custom'?'1fr':''; $('publishHint').textContent=single?'Сингл с названием и обложкой трека появится в дискографии.':m==='none'?'Будут добавлены аудио, обложка и новый ID u… одним коммитом.':m==='create'?'Будет создан альбом a… с обложкой и треком u… одним коммитом.':'Будет создан трек u… с привязкой к выбранному альбому; отдельная обложка не нужна.';}}
+function selectAlbum(a,id){albumSelected={...a,id:String(id)};$('overrideArtists').checked=false;$('album').value=a.title||'';$('albumId').value=id;const img=a.coverUri?safeCover(a.coverUri):(/^\.(png|jpe?g|webp)$/.test(a.cover||'')?'https://raw.githubusercontent.com/'+REPO+'/refs/heads/main/covers/albums/'+id+a.cover:'');$('previewCover').textContent='♫';if(img){const el=new Image();el.src=img;el.alt='Обложка альбома';$('previewCover').replaceChildren(el);}updateArtistUI();$('trackPosition').value='';syncOrderSlots();preview();markEdited();}
+$('albumMode').addEventListener('change',()=>queueMicrotask(syncOrderSlots));
+$('albumMode').onchange=()=>{$('album').value=$('albumId').value='';$('customAlbums').value='';$('albumResults').replaceChildren();albumSelected=null;$('overrideArtists').checked=false;$('previewCover').textContent='♫';if(cover&&!existingAlbumMode()){const img=new Image();img.src=coverURL;$('previewCover').replaceChildren(img);}markEdited();updateAlbumUI();preview();};
+$('customAlbums').onchange=()=>{const id=$('customAlbums').value;if(albumCatalog[id])selectAlbum(albumCatalog[id],id);else {$('album').value=$('albumId').value='';albumSelected=null;$('overrideArtists').checked=false;$('previewCover').textContent='♫';updateArtistUI();preview();markEdited();}};
+$('overrideArtists').onchange=()=>{if($('overrideArtists').checked){const list=albumArtists(albumSelected);if(list.length){$('artists').replaceChildren();for(const a of list)addArtist(a.name,a.id);}}updateArtistUI();preview();markEdited();};
+$('loadAlbums').onclick=async()=>{try{const s=await snapshot(getToken(),true);rebuildArtists(s.catalog);$('albumMessage').textContent='Пользовательских альбомов: '+Object.keys(albumCatalog).length;}catch(e){$('albumMessage').textContent=e.message;}};
+$('findAlbum').onclick=async()=>{const q=$('albumQuery').value.trim(),token=getYandexToken();if(!q||!token){$('albumMessage').textContent='Введи название и OAuth-токен.';return;}try{$('albumMessage').textContent='Поиск…';const r=await fetch('/api/ym-search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,token,kind:'album',id:parseId(q,'album')}),cache:'no-store',signal:AbortSignal.timeout(30000)}),d=await r.json();if(!r.ok)throw Error(d.error);const root=$('albumResults');root.replaceChildren();for(const a of d.items||[]){if(!a.title||!/^\d+$/.test(String(a.id)))continue;const b=document.createElement('button');b.type='button';b.className='search-item';b.textContent=a.title+' — '+(a.artists||[]).map(x=>x.name).join(', ')+' · '+a.id;const img=safeCover(a.coverUri);if(img){const e=new Image();e.src=img;e.alt='';b.prepend(e);}b.onclick=()=>selectAlbum(a,String(a.id));root.append(b);}$('albumMessage').textContent='Найдено: '+root.children.length;if(parseId(q,'album')&&root.children.length===1)root.firstElementChild.click();}catch(e){$('albumMessage').textContent=e.message+' (для поиска запусти START.bat)';}};
+$('createAlbumOnly').onclick=async()=>{if(busy)return;let token,title,list,meta;try{token=getToken();title=$('album').value.trim();if(!title||!cover)throw Error('Укажи название и выбери обложку альбома.');list=readArtists();meta=makeAlbum(title,list,$('explicit').checked,cover.ext);if(!$('rights').checked)throw Error('Подтверди право на публикацию.');}catch(e){result(e.message,'err');return;}setBusy(true);try{const b=await request('/git/blobs','POST',{content:await encodeFile(cover.file),encoding:'base64'},token);let id,commit;for(let i=0;i<2;i++){const s=await snapshot(token);id=newAlbumId(s.catalog);s.catalog.albums[id]=meta;const c=await request('/git/blobs','POST',{content:JSON.stringify(s.catalog,null,2)+'\n',encoding:'utf-8'},token);const tree=await request('/git/trees','POST',{base_tree:s.tree,tree:[{path:'covers/albums/'+id+meta.cover,mode:'100644',type:'blob',sha:b.sha},{path:'custom_tracks.json',mode:'100644',type:'blob',sha:c.sha}]},token);commit=await request('/git/commits','POST',{message:'Создать альбом: '+title,tree:tree.sha,parents:[s.sha]},token);try{await request('/git/refs/heads/'+BRANCH,'PATCH',{sha:commit.sha,force:false},token);adoptSnapshot({sha:commit.sha,tree:tree.sha,catalog:s.catalog});break;}catch(e){if(i===0&&(e.status===409||e.status===422)){const now=await request('/git/ref/heads/'+BRANCH,'GET',undefined,token);if(now.object.sha!==s.sha)continue;}throw e;}}albumCatalog[id]=meta;renderCustomAlbums();$('albumMode').value='custom';$('customAlbums').value=id;selectAlbum(meta,id);result('Альбом создан: '+id,'ok');stage(100,'Альбом создан. Можно добавить трек.');}catch(e){result(e.message,'err');}finally{setBusy(false);updateAlbumUI();}};
+{const d=new Date();$('albumDate').value=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);}updateAlbumUI();
+
+
+// Management operates on a fresh immutable snapshot; no force pushes.
+let managing=false, manageSnapshot=null;
+const ownKey=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+function managementPlan(c,id,action){
+  const paths=[], removeRefs=()=>{for(const a of Object.values(c.albums))if(Array.isArray(a.trackIds))a.trackIds=a.trackIds.filter(k=>String(k)!==id);};
+  const detach=u=>{for(const k of ['albumId','album','trackNumber','discNumber'])delete u[k];};
+  const coverPaths=()=>{delete c.trackCoverVersions?.[id];for(const ext of ['.jpg','.jpeg','.png','.webp'])paths.push('covers/'+id+ext);};
+  if(action==='album'){
+    if(!/^a\d{1,20}$/.test(id)||!ownKey(c.albums,id))throw Error('Альбом не найден.');
+    for(const u of Object.values(c.uploads))if(String(u.albumId)===id)detach(u);
+    for(const ext of ['.jpg','.jpeg','.png','.webp'])paths.push('covers/albums/'+id+ext);
+    delete c.albums[id];delete c.albumRenames?.[id];delete c.albumCoverVersions?.[id];
+  }else if(action==='detach'){
+    if(!/^u\d{1,20}$/.test(id)||!ownKey(c.uploads,id))throw Error('Трек не найден.');
+    detach(c.uploads[id]);removeRefs();
+  }else if(action==='upload'){
+    if(!/^u\d{1,20}$/.test(id)||!['uploads','tracks','covers','renames'].some(k=>ownKey(c[k],id)))throw Error('Трек не найден.');
+    removeRefs();for(const k of ['uploads','tracks','covers','renames'])delete c[k][id];paths.push('tracks/'+id);coverPaths();
+  }else if(['audio','cover','title','metadata','replacement'].includes(action)){
+    if(!/^\d{1,20}$/.test(id))throw Error('Некорректный ID оригинала.');
+    if(action==='audio'||action==='replacement'){delete c.tracks[id];paths.push('tracks/'+id);}
+    if(action==='cover'||action==='replacement'){delete c.covers[id];coverPaths();}
+    if(action==='title'||action==='replacement')delete c.renames[id];
+    if(action==='metadata'||action==='replacement')delete c.trackMetadata?.[id];
+  }else throw Error('Неизвестное действие.');
+  return paths;
+}
+function manageMessage(t,kind=''){const e=$('manageStatus');e.textContent=t;e.className='result '+kind;}
+function managementRows(c){
+  const rows=[];
+  for(const [id,a] of Object.entries(c.albums))if(/^a\d{1,20}$/.test(id)){
+    const ids=new Set((a.trackIds||[]).map(String));for(const [k,u] of Object.entries(c.uploads))if(String(u.albumId)===id)ids.add(k);
+    rows.push({id,type:'albums',name:c.albumRenames?.[id]||a.title||id,sub:[(a.artists||[]).map(x=>x.name).join(', '),'Альбом',ids.size+' треков',id].filter(Boolean).join(' · '),actions:[['album','Удалить альбом']]});
+  }
+  for(const id of new Set(['uploads','tracks','covers','renames','trackMetadata'].flatMap(k=>Object.keys(c[k]||{})))){
+    const u=c.uploads[id],t=c.tracks[id],name=c.renames[id]||u?.title||t?.title||('Трек #'+id);
+    if(/^u\d{1,20}$/.test(id)){
+      const a=[['upload','Удалить полностью']];if(u&&(u.albumId||Object.values(c.albums).some(x=>(x.trackIds||[]).map(String).includes(id))))a.unshift(['detach','Убрать из альбома']);
+      rows.push({id,type:'uploads',name,sub:[u?.artistName||t?.artist,c.albums[u?.albumId]?.title||u?.album,'Загруженный трек',id].filter(Boolean).join(' · '),actions:a});
+    }else if(/^\d{1,20}$/.test(id)){
+      const a=[];if(ownKey(c.tracks,id))a.push(['audio','Отменить аудио']);if(ownKey(c.covers,id))a.push(['cover','Отменить обложку']);if(ownKey(c.renames,id))a.push(['title','Отменить название']);if(c.trackMetadata?.[id])a.push(['metadata','Сбросить артистов и Explicit']);if(a.length>1)a.push(['replacement','Удалить все замены']);
+      rows.push({id,type:'replacements',name,sub:[c.trackMetadata?.[id]?.artists?.map(a=>a.name).join(', ')||t?.artist,'Оригинал Яндекс Музыки',id].filter(Boolean).join(' · '),actions:a});
+    }
+  }
+  return rows.sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+}
+function renderManagement(){
+  const root=$('manageList');root.replaceChildren();if(!manageSnapshot)return;
+  const q=normalize($('manageQuery').value),f=$('manageFilter').value,rows=managementRows(manageSnapshot.catalog).filter(r=>(f==='all'||r.type===f)&&q.split(' ').every(w=>normalize(r.name+' '+r.sub).includes(w)));
+  for(const r of rows){const row=document.createElement('div');row.className='manage-row';const info=document.createElement('div'),name=document.createElement('strong'),sub=document.createElement('small');name.textContent=r.name;sub.textContent=r.sub;info.append(name,sub);const actions=document.createElement('div');actions.className='manage-actions';
+    const edit=document.createElement('button');edit.type='button';edit.className='btn record-open';edit.textContent='Изменить';edit.onclick=()=>openRecord(r);actions.append(edit);if(r.type==='albums'){const order=document.createElement('button');order.type='button';order.className='btn';order.textContent='Порядок треков';order.onclick=()=>openOrder(r.id);actions.append(order);}
+    for(const [action,label] of r.actions){const b=document.createElement('button');b.type='button';b.className='btn danger';b.textContent=label;b.onclick=()=>deleteManaged(r,action,label);actions.append(b);}row.append(info,actions);root.append(row);}
+  if(!rows.length){const e=document.createElement('p');e.className='hint';e.textContent='Ничего не найдено.';root.append(e);}
+}
+async function loadManagement(){if(busy)return;setBusy(true);manageSnapshot=null;renderManagement();manageMessage('Чтение каталога…');try{manageSnapshot=await snapshot(getToken(),true);rebuildArtists(manageSnapshot.catalog);renderManagement();manageMessage('Каталог загружен · '+managementRows(manageSnapshot.catalog).length+' записей.','ok');}catch(e){manageMessage(e.message,'err');}finally{setBusy(false);}}
+async function deleteManaged(r,action,label){
+  if(busy||!manageSnapshot)return;
+  const extra=action==='album'?'Альбом и его обложка будут удалены; загруженные треки останутся без этого альбома.':action==='detach'?'Аудио останется в библиотеке. Обложка альбома больше не наследуется.':action==='upload'?'MP3, индивидуальная обложка и записи во всех альбомах будут удалены.':'Изменения YMM будут отменены; оригинал в Яндекс Музыке не затрагивается.';
+  if(!confirm(label+': '+r.name+' ('+r.id+')?\n\n'+extra))return;
+  setBusy(true);manageMessage('Проверка актуальности каталога…');let committed=false;
+  try{
+    const token=getToken(),s=await snapshot(token);
+    if(s.sha!==manageSnapshot.sha){manageSnapshot=s;renderManagement();throw Error('Каталог изменился. Проверь обновлённый список и повтори действие.');}
+    const paths=managementPlan(s.catalog,r.id,action),entries=[];
+    if(paths.length){const tree=await request('/git/trees/'+s.tree+'?recursive=1','GET',undefined,token);if(tree.truncated||!Array.isArray(tree.tree))throw Error('Не удалось получить полный список файлов. Удаление отменено.');const existing=new Set(tree.tree.filter(x=>x.type==='blob').map(x=>x.path));for(const path of paths)if(existing.has(path))entries.push({path,mode:'100644',type:'blob',sha:null});}
+    manageMessage('Подготовка коммита…');const cat=await request('/git/blobs','POST',{content:JSON.stringify(s.catalog,null,2)+'\n',encoding:'utf-8'},token);entries.push({path:'custom_tracks.json',mode:'100644',type:'blob',sha:cat.sha});
+    const tree=await request('/git/trees','POST',{base_tree:s.tree,tree:entries},token),commit=await request('/git/commits','POST',{message:label+': '+r.name+' ('+r.id+')',tree:tree.sha,parents:[s.sha]},token);
+    await request('/git/refs/heads/'+BRANCH,'PATCH',{sha:commit.sha,force:false},token);committed=true;
+    manageSnapshot=null;renderManagement();manageMessage('Изменения сохранены в GitHub.','ok');
+    try{manageSnapshot=await snapshot(token);rebuildArtists(manageSnapshot.catalog);renderManagement();}catch(e){manageMessage('Коммит принят. Нажми «Обновить» для повторной проверки.','ok');}
+    const a=document.createElement('a');a.href='https://github.com/'+REPO+'/commit/'+commit.sha;a.target='_blank';a.rel='noopener noreferrer';a.textContent=' Открыть коммит ↗';$('manageStatus').append(a);
+  }catch(e){manageMessage((committed?'Коммит принят. ': '')+e.message,'err');}finally{setBusy(false);}
+}
+function showManagement(on){managing=on;$('manageSection').classList.toggle('hidden',!on);for(const id of ['uploadSection','uploadPreviewPanel','uploadPublishPanel'])$(id).classList.toggle('hidden',on);$('modeManage').classList.toggle('active',on);$('modeManage').setAttribute('aria-pressed',String(on));if(on){for(const id of ['modeNew','modeReplace','modeRename']){$(id).classList.remove('active');$(id).setAttribute('aria-pressed','false');}$('pageTitle').textContent='Управление библиотекой';$('pageSub').textContent='Имена исполнителей, обложки, загруженные треки и замены.';if($('token').value.trim())loadManagement();}else{$('pageTitle').textContent=mode==='replace'?'Изменить трек':'Добавить трек';$('pageSub').textContent=mode==='replace'?'Изменение оригинального трека.':'Новый трек в общую библиотеку YMM.';updateChangeUI();}}
+$('modeManage').onclick=()=>{if(!busy&&!managing)showManagement(true);};for(const id of ['modeNew','modeReplace','modeRename']){const prev=$(id).onclick;$(id).onclick=()=>{if(busy)return;if(managing)showManagement(false);prev();};}
+$('manageLoad').onclick=loadManagement;$('manageQuery').oninput=renderManagement;$('manageFilter').onchange=renderManagement;
+$('token').addEventListener('input',()=>{manageSnapshot=null;renderManagement();if(managing)manageMessage('Токен изменён. Нажми «Обновить».');});
+
+function lookup(input,button,results,hint,kind,choose){
+  let seq=0;
+  $(button).onclick=async(ev)=>{
+    const k=kind(),q=$(input).value.trim(),root=$(results),label=$(hint),n=++seq;
+    root.replaceChildren();
+    const token=getYandexToken();
+    if(!ev?.ymmOnline&&q&&(k==='artist'||input==='refQuery')){try{const idx=await loadFullCatalog();if(seq!==n||$(input).value.trim()!==q)return;const found=k==='artist'?YMMLibIndex.findArtists(idx,q):YMMLibIndex.findTracks(idx,q);if(found.length){for(const v of found){const b=document.createElement('button');b.type='button';b.className='search-item';b.textContent=(v.name||v.title)+' · '+v.id;b.onclick=()=>{choose(v.name||v.title,v.id);label.textContent=b.textContent;root.replaceChildren();};root.append(b);}label.textContent='Из библиотеки: '+found.length;if(token){const other=document.createElement('button');other.type='button';other.className='textbtn';other.textContent='Также искать в Яндекс Музыке';other.onclick=()=>$(button).onclick({ymmOnline:true});root.append(other);}return;}if(!token){label.textContent='В библиотеке ничего не найдено. Для поиска по всему Яндексу введи OAuth или используй известный ID.';return;}}catch(e){if(!token){label.textContent=e.message;return;}}}
+    if(!q||!token){label.textContent='Для поиска по всему Яндексу укажи запрос и OAuth.';return;}
+    label.textContent='Ищем…';
+    try{
+      const resp=await fetch('/api/ym-search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,id:k==="track"?trackId(q):parseId(q,k),kind:k,token}),signal:AbortSignal.timeout(30000)});
+      const data=await resp.json();
+      if(k!==kind()||seq!==n||q!==$(input).value.trim())return;
+      if(!resp.ok)throw Error(data.error);
+      for(const row of data.items){
+        const id=String(row.id).split(':')[0],name=k==='artist'?row.name:row.title;
+        if(!/^\d{1,20}$/.test(id)||!name)continue;
+        const b=document.createElement('button');b.type='button';b.className='search-item';
+        const img=safeCover(row.cover?.uri||row.coverUri||row.albums?.[0]?.coverUri);
+        if(img){const el=new Image();el.src=img;el.alt='';b.append(el);}
+        const detail=k==='artist'?(row.counts?.tracks!=null?row.counts.tracks+' треков':''):(row.artists||[]).map(a=>a.name).join(', ');
+        b.append(document.createTextNode([name,detail,row.year,'ID '+id].filter(Boolean).join(' · ')));
+        b.onclick=()=>{if(!busy&&kind()===k){if(input==='editQuery')$('ownTitleList').value='';if(k==='track')saveKnownTitle(id,name);choose(name,id);label.textContent=name+' · ID '+id;root.replaceChildren();}};
+        root.append(b);
+      }
+      label.textContent=root.children.length?'Выбери из списка':'Ничего не найдено';
+    }catch(e){if(n===seq)label.textContent=e.message+' · Для поиска открой START.bat';}
+  };
+  $(input).oninput=()=>{seq++;$(results).replaceChildren();$(hint).textContent='';};
+  $(input).onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$(button).click();}};
+}
+lookup('artistQuery','searchArtist','artistHits','artistHint',()=> 'artist',(name,id)=>{
+ const rows=[...$('artists').children];
+ if(rows.some(r=>parseId(r.querySelector('.aid').value,'artist')===id))return;
+ const row=rows.find(r=>!r.querySelector('.aid').value.trim());
+ if(row){row.querySelector('.aname').value=name;const box=row.querySelector('.aid');box.value=id;delete box.dataset.autofilled;}
+ else if(rows.length<30)addArtist(name,id);
+ rememberSearchArtist(name,id);renderOptions();preview();markEdited();
+});
+lookup('editQuery','editFind','editHits','editHint',()=>$('editKind').value==='artist'?'artist':'album',(name,id)=>{$('editId').value=id;$('alias').value='';});
+$('editKind').onchange=()=>{
+ const art=$('editKind').value==='album',rename=$('editKind').value==='albumTitle';
+ $('ownTitleBox').classList.toggle('hidden',!rename);
+ $('aliasBox').querySelector('label').textContent=rename?'Новое название альбома':'Имя в YMM';
+ $('alias').maxLength=rename?320:160;
+ $('undoEdit').textContent=rename?'Вернуть исходное название':'Вернуть оригинал ЯМ';
+ $('ownTitleList').value='';
+ $('aliasBox').classList.toggle('hidden',art);$('artBox').classList.toggle('hidden',!art);
+ $('editHits').replaceChildren();$('editHint').textContent=$('editStatus').textContent='';
+ for(const key of ['editQuery','editId','alias','artFile'])$(key).value='';
+};
+$('ownTitleLoad').onclick=async()=>{
+ if(busy)return;
+ setBusy(true);
+ try{
+   const {catalog}=await snapshot(getToken(),true),sel=$('ownTitleList');
+   sel.replaceChildren(new Option('Выбрать альбом',''));
+   for(const [id,a] of Object.entries(catalog.albums)){
+     const name=catalog.albumRenames?.[id]||a.title;
+     sel.append(new Option(name+' · '+albumArtists(a).map(x=>x.name).join(', ')+' · '+id,id));
+   }
+   $('editStatus').textContent='Альбомов: '+(sel.children.length-1);
+ }catch(e){$('editStatus').textContent=e.message;}finally{setBusy(false);}
+};
+$('ownTitleList').onchange=()=>{
+ $('editId').value=$('ownTitleList').value;$('alias').value='';$('editHint').textContent='';
+};
+$('editId').oninput=()=>{$('ownTitleList').value='';$('editHint').textContent='';};
+async function saveLibraryEdit(reset){
+ if(busy)return;
+ const kind=$('editKind').value,rename=kind==='albumTitle',id=parseId($('editId').value,rename?'album':kind),name=$('alias').value.trim(),file=$('artFile').files[0],status=$('editStatus');
+ setBusy(true);
+ try{
+   const token=getToken(),artist=kind==='artist',custom=id.startsWith('a');
+   if(!id)throw Error('Нужен корректный ID или ссылка.');
+   if(custom&&reset&&!rename)throw Error('У пользовательского альбома нет оригинала Яндекс Музыки. Выбери другую обложку.');
+   if(!reset&&rename&&!name)throw Error('Введи новое название альбома.');
+   if(!reset&&artist&&!name)throw Error('Введи новое имя.');
+   const ext=file?.name.match(/\.(png|jpe?g|webp)$/i)?.[0].toLowerCase();
+   if(!reset&&!artist&&!rename){
+     if(!ext||!file.size||file.size>8388608)throw Error('Выбери изображение до 8 МБ.');
+     const img=await createImageBitmap(file);img.close();
+   }
+   const message=(reset?'Сбросить': 'Изменить')+(rename?' название альбома ':artist?' имя артиста ':' обложку альбома ')+id+(reset?'':' → '+(artist||rename?name:file.name));
+   if(!confirm(message+' в общей библиотеке YMM?'))return;
+   status.textContent='Читаем каталог…';
+   const s=await snapshot(token),c=s.catalog,entries=[];
+   for(const k of ['artistRenames','albumCovers','albumCoverVersions','albumRenames']){
+     c[k]??={};if(typeof c[k]!=='object'||Array.isArray(c[k]))throw Error('Некорректный раздел '+k);
+   }
+   if(custom&&!c.albums[id])throw Error('Нет такого альбома в библиотеке.');
+   if(reset){
+     const map=rename?c.albumRenames:artist?c.artistRenames:c.albumCovers;
+     if(!Object.hasOwn(map,id))throw Error('Замены нет.');
+     delete map[id];if(!artist&&!rename)delete c.albumCoverVersions[id];
+   }else if(rename)c.albumRenames[id]=name;
+   else if(artist)c.artistRenames[id]=name;
+   else{
+     if(custom)c.albums[id].cover=ext;else c.albumCovers[id]=ext;
+     c.albumCoverVersions[id]=Date.now();
+     const image=await request('/git/blobs','POST',{content:await encodeFile(file),encoding:'base64'},token);
+     entries.push({path:'covers/albums/'+id+ext,mode:'100644',type:'blob',sha:image.sha});
+   }
+   const cat=await request('/git/blobs','POST',{content:JSON.stringify(c,null,2)+'\n',encoding:'utf-8'},token);
+   entries.push({path:'custom_tracks.json',mode:'100644',type:'blob',sha:cat.sha});
+   const tree=await request('/git/trees','POST',{base_tree:s.tree,tree:entries},token);
+   const commit=await request('/git/commits','POST',{message,tree:tree.sha,parents:[s.sha]},token);
+   await request('/git/refs/heads/'+BRANCH,'PATCH',{sha:commit.sha,force:false},token);
+   adoptSnapshot({catalog:c,sha:commit.sha,tree:tree.sha});
+   status.textContent='Сохранено в общей библиотеке · '+commit.sha.slice(0,8);
+ }catch(e){status.textContent=e.message;}finally{setBusy(false);}
+}
+$('applyEdit').onclick=()=>saveLibraryEdit(false);
+$('undoEdit').onclick=()=>saveLibraryEdit(true);
+
+lookup('refQuery','refSearch','refHits','refHint',()=> 'track',(name,id)=>{$('refQuery').value=id;});
+$('refLoad').onclick=async()=>{
+ if(busy)return;
+ setBusy(true);
+ try{
+  const {catalog:c}=await snapshot(getToken(),true),sel=$('refAlbum'),old=sel.value;
+  sel.replaceChildren(new Option('Выберите альбом',''));
+  for(const [id,a] of Object.entries(c.albums))if(/^a\d{1,20}$/.test(id)){
+    sel.append(new Option([c.albumRenames?.[id]||a.title,albumArtists(a).map(x=>x.name).join(', '),id].filter(Boolean).join(' · '),id));
+  }
+  sel.value=old;syncOrderSlots();
+  $('refStatus').textContent='Альбомов: '+(sel.children.length-1);
+ }catch(e){$('refStatus').textContent=e.message;}finally{setBusy(false);}
+};
+function changeReference(c,albumId,id,pos,remove,disc=1){
+ const a=c.albums[albumId];
+ if(!/^a\d{1,20}$/.test(albumId)||!a)throw Error('Выбери пользовательский альбом.');
+ if(!YMMLibIndex.tid(id))throw Error('Найди трек или вставь его ID либо ссылку.');
+ if(a.trackIds!=null&&!Array.isArray(a.trackIds))throw Error('Повреждён список треков.');
+ const current=YMMOrder.rows(c,albumId),old=YMMOrder.position(current,id);
+ if(remove&&!old)throw Error('Этого трека в альбоме нет.');
+ const next=remove?current.filter(x=>x.id!==id):YMMOrder.place(current,id,disc,pos);
+ if(remove&&c.uploads?.[id]?.albumId===albumId){const u=c.uploads[id];for(const k of ['albumId','album','trackNumber','discNumber'])delete u[k];}
+ YMMOrder.store(c,albumId,next);return remove?old.at:YMMOrder.position(next,id).at;
+}
+async function saveReference(remove){
+ if(busy)return;
+ const albumId=$('refAlbum').value,rawKey=$('refQuery').value,msg=$('refStatus');
+ setBusy(true);
+ try{
+  const token=getToken(),s=await snapshot(token),c=s.catalog;
+  const refIndex=!remove&&(rawKey.trim().startsWith('u')||YMMLibIndex.virtual(trackId(rawKey)))?await loadFullCatalog({s,token,strict:true}):YMMLibIndex.combine(c,forkCache?.data);
+  const id=YMMLibIndex.refKey(rawKey,refIndex,remove?(c.albums[albumId]?.trackIds||[]).map(String):[]);
+  if(!remove)assertInsertionCurrent(c,albumId,'refSlot',readPosition('refPosition'));
+  const n=changeReference(c,albumId,id,remove?null:readPosition('refPosition'),remove,readPosition('refDisc')||1);
+  const title=c.albumRenames?.[albumId]||c.albums[albumId].title;
+  const message=(remove?'Убрать трек ':'Добавить трек ')+id+(remove?' из альбома ':' в альбом ')+title+' ('+albumId+')';
+  if(!confirm(message+'? Позиция '+n+'. Изменится общая библиотека YMM.'))return;
+  msg.textContent='Сохраняем…';
+  const blob=await request('/git/blobs','POST',{content:JSON.stringify(c,null,2)+'\n',encoding:'utf-8'},token);
+  const tree=await request('/git/trees','POST',{base_tree:s.tree,tree:[{path:'custom_tracks.json',mode:'100644',type:'blob',sha:blob.sha}]},token);
+  const commit=await request('/git/commits','POST',{message,tree:tree.sha,parents:[s.sha]},token);
+  await request('/git/refs/heads/'+BRANCH,'PATCH',{sha:commit.sha,force:false},token);
+  adoptSnapshot({catalog:c,sha:commit.sha,tree:tree.sha});
+  msg.textContent=(remove?'Убран из альбома':'Добавлен под номером '+n)+' · ID '+id+' · '+title;
+  $('refPosition').value='';syncOrderSlots();
+ }catch(e){msg.textContent=e.message;}finally{setBusy(false);}
+}
+$('refAdd').onclick=()=>saveReference(false);
+$('refRemove').onclick=()=>saveReference(true);
+let editing=null;
+function recordPreview(){
+  if(!editing)return;
+  const {id,sha,type}=editing,c=manageSnapshot.catalog,parent=c.uploads[id]?.albumId;
+  const raw='https://raw.githubusercontent.com/'+REPO+'/'+sha+'/';
+  const picture=$('recordPicture'),audio=$('recordPlayer');
+  const coverFile=$('recordCover').files[0],audioFile=$('recordAudio').files[0];
+  const album=type==='albums'?id:parent;
+  const own=type!=='albums'&&!$('recordInherit').checked&&c.covers[id];
+  const ext=own||c.albums[album]?.cover||c.albumCovers?.[album];
+  const path=own?id:'albums/'+album;
+  const source=/^\.(?:png|webp|jpe?g)$/.test(ext)&&/^(?:u?\d+|albums\/a?\d+)$/.test(path)?raw+'covers/'+path+ext:'';
+  function media(node,file,fallback){
+    if(node._file===file&&node._original===fallback)return;
+    if(node._url)URL.revokeObjectURL(node._url);
+    node._file=file;node._original=fallback;node._url=file?URL.createObjectURL(file):'';
+    const src=node._url||fallback;
+    node.hidden=!src;
+    if(src)node.src=src;else node.removeAttribute('src');
+  }
+  media(picture,coverFile,source);
+  media(audio,audioFile,c.tracks[id]?raw+'tracks/'+id:'');
+}
+function releaseRecordPreview(){
+  $('recordPlayer').pause();
+  for(const node of [$('recordPicture'),$('recordPlayer')]){
+    node.removeAttribute('src');node.hidden=true;
+    if(node._url)URL.revokeObjectURL(node._url);
+    node._url=node._original=node._file=null;
+  }
+  $('recordPlayer').load();
+}
+$('recordPicture').onerror=()=>{$('recordPicture').hidden=true;};
+$('recordAudio').onchange=recordPreview;
+$('recordCover').onchange=()=>{if($('recordCover').files.length)$('recordInherit').checked=false;recordPreview();};
+$('recordInherit').onchange=()=>{if($('recordInherit').checked)$('recordCover').value='';recordPreview();};
+
+function openRecord(r){
+  if(busy||!manageSnapshot)return;
+  const {id,type}=r,c=manageSnapshot.catalog,a=c.albums[id],u=c.uploads[id],t=c.tracks[id];
+  const album=type==='albums',original=type==='replacements',meta=album?a:original?c.trackMetadata?.[id]:u;
+  if(!original&&!meta)return manageMessage('Запись неполная. Обнови каталог.','err');
+  $('recordForm').reset();
+  $('recordOAuth').value=getYandexToken();
+  editing={id,type,sha:manageSnapshot.sha};
+  $('recordKey').textContent=(album?'Альбом':original?'Замена':'Трек')+' · '+id;
+  $('recordHeading').textContent=album?'Изменить альбом':'Изменить трек';
+  $('recordTitle').value=album?c.albumRenames?.[id]||a.title:original?c.renames[id]||'':r.name;
+  $('recordTitle').required=!original;
+  $('recordTitle').placeholder=original?(t?.title||'Название из Яндекс Музыки'):'Название';
+  $('recordArtists').replaceChildren();
+  for(const a of meta?.artists||[])addArtist(a.name,a.id||'','recordArtists');
+  if(!original&&!$('recordArtists').children.length)addArtist(meta?.artistName||'','','recordArtists');
+  $('recordHint').textContent=original?'Пустое название и пустой список исполнителей возвращают соответствующие данные Яндекс Музыки.':'Первый исполнитель считается основным.';
+  $('recordExplicit').options[0].hidden=!original;
+  $('recordExplicit').value=original&&typeof meta?.explicit!=='boolean'?'original':meta?.explicit?'yes':'no';
+  $('recordAlbum').hidden=!album;
+  $('recordType').value=a?.type||'album';
+  $('recordDate').value=a?.releaseDate||'';
+  $('recordAudioBox').hidden=album;
+  $('recordEnableBox').hidden=!original;
+  $('recordEnable').value=t?.enabled===false?'no':'yes';
+  $('recordInheritBox').hidden=!(u?.albumId&&c.covers[id]);
+  $('recordPositions').hidden=!u?.albumId;
+  const loc=c.albums[u?.albumId]?YMMOrder.position(YMMOrder.rows(c,String(u.albumId)),id):null;
+  $('recordPosition').value=loc?.at||u?.trackNumber||'';
+  $('recordDisc').value=loc?.disc||u?.discNumber||'';
+  $('recordResults').replaceChildren();
+  $('recordSearchHint').textContent='';
+  $('recordStatus').textContent='Изменения увидят все пользователи библиотеки';
+  $('recordStatus').className='';
+  $('recordDialog').querySelectorAll('details').forEach(e=>e.open=false);
+  resetAlbumLink(r, c);
+  recordPreview();
+  $('recordDialog').showModal();
+  $('recordDialog').querySelector('.record-body').scrollTop=0;
+}
+function patchRecord(c,id,type,v){
+  const album=type==='albums',original=type==='replacements';
+  if(!(album?/^a\d{1,20}$/:original?/^\d{1,20}$/:/^u\d{1,20}$/).test(id))throw Error('Неверный ID');
+  const artist=v.artists.map(a=>a.name).join(', ');
+  if(!original&&(!v.title||!artist))throw Error('Укажи название и исполнителя');
+  if(v.artists.length>30)throw Error('Допустимо до 30 исполнителей');
+  const fields={title:v.title,artists:v.artists,explicit:v.explicit==='yes'};
+  if(album){
+    const a=c.albums[id];
+    if(!a)throw Error('Альбом не найден');
+    if(!['single','album','ep','compilation'].includes(v.kind))throw Error('Выбери тип релиза');
+    Object.assign(a,fields,{type:v.kind,releaseDate:v.date});
+    if(c.albumRenames?.[id])c.albumRenames[id]=v.title;
+    for(const u of Object.values(c.uploads))if(u.albumId===id)u.album=v.title;
+  }else if(!original){
+    const u=c.uploads[id],t=c.tracks[id];
+    if(!u||!t)throw Error('Нет записи или аудио трека');
+    Object.assign(u,fields,{artistName:artist});
+    Object.assign(t,{title:v.title,artist});
+    c.renames[id]=v.title;
+    if(v.durationMs)u.durationMs=t.durationMs=v.durationMs;
+    if(u.albumId){
+      const aid=String(u.albumId),disc=YMMOrder.positive(v.disc||null,1),at=YMMOrder.positive(v.position||null,null);
+      if(c.albums[aid]){
+        const rows=YMMOrder.rows(c,aid),current=YMMOrder.position(rows,id);
+        if(current&&(current.at!==at||current.disc!==disc))YMMOrder.store(c,aid,YMMOrder.place(rows,id,disc,at,true));
+      }else if(disc!==(u.discNumber||1)||at!==(u.trackNumber||null)){
+        YMMOrder.originalPosition(c,aid,id,disc,at,{disc:u.discNumber,at:u.trackNumber});
+      }
+    }
+    if(v.inherit){delete c.covers[id];delete c.trackCoverVersions?.[id];}
+  }else{
+    if(v.title)c.renames[id]=v.title;else delete c.renames[id];
+    const meta=c.trackMetadata?.[id]||{};
+    if(v.artists.length)meta.artists=v.artists;else delete meta.artists;
+    if(v.explicit==='original')delete meta.explicit;else meta.explicit=fields.explicit;
+    if(Object.keys(meta).length)(c.trackMetadata??={})[id]=meta;else delete c.trackMetadata?.[id];
+    if(v.durationMs)(c.tracks[id]??={}).durationMs=v.durationMs;
+    if(c.tracks[id])c.tracks[id].enabled=v.enabled;
+  }
+  if(v.ext){
+    if(album){c.albums[id].cover=v.ext;(c.albumCoverVersions??={})[id]=Date.now();}
+    else{c.covers[id]=v.ext;(c.trackCoverVersions??={})[id]=Date.now();}
+  }
+}
+async function inspectMp3(file){
+  if(!/\.mp3$/i.test(file.name)||!file.size||file.size>50*1024*1024)throw Error('Нужен MP3 до 50 МБ');
+  const player=new Audio(),url=URL.createObjectURL(file);
+  let timer;
+  try{
+    return await new Promise((resolve,reject)=>{
+      const fail=()=>reject(Error('Не удалось определить длительность MP3'));
+      timer=setTimeout(fail,15000);
+      player.onloadedmetadata=()=>Number.isFinite(player.duration)&&player.duration>0?resolve(Math.round(player.duration*1000)):fail();
+      player.onerror=fail;player.preload='metadata';player.src=url;
+    });
+  }finally{clearTimeout(timer);player.onerror=player.onloadedmetadata=null;player.removeAttribute('src');player.load();URL.revokeObjectURL(url);}
+}
+async function inspectImage(file){
+  const ext=file.name.toLowerCase().match(/\.(?:png|webp|jpe?g)$/)?.[0];
+  if(!ext||!file.size||file.size>8*1024*1024)throw Error('Нужна обложка JPG, PNG или WebP до 8 МБ');
+  const url=URL.createObjectURL(file),img=new Image();
+  try{img.src=url;await img.decode();return ext;}
+  catch{throw Error('Не удалось прочитать обложку');}
+  finally{URL.revokeObjectURL(url);}
+}
+async function saveRecord(e){
+  e.preventDefault();
+  if(!editing||busy)return;
+  const {id,type,sha}=editing,album=type==='albums',status=$('recordStatus');
+  status.className='';
+  try{
+    const token=getToken(),audio=$('recordAudio').files[0],image=$('recordCover').files[0];
+    const v={title:$('recordTitle').value.trim(),artists:readArtists('recordArtists',type==='replacements'),
+      explicit:$('recordExplicit').value,enabled:$('recordEnable').value==='yes',inherit:$('recordInherit').checked,
+      date:$('recordDate').value,kind:$('recordType').value,disc:Number($('recordDisc').value),position:Number($('recordPosition').value)};
+    if(image&&v.inherit)throw Error('Выбери новую обложку или наследование от альбома');
+    setBusy(true);status.textContent='Проверяем файлы и версию каталога…';
+    if(audio)v.durationMs=await inspectMp3(audio);
+    if(image)v.ext=await inspectImage(image);
+    const s=await snapshot(token),c=s.catalog;
+    if(s.sha!==sha)throw Error('Библиотека изменилась. Закрой редактор, нажми «Обновить» и проверь запись.');
+    const before=JSON.stringify(c);
+    patchRecord(c,id,type,v);
+    if(!audio&&!image&&before===JSON.stringify(c))throw Error('Нет изменений для сохранения');
+    if(!confirm('Сохранить изменения '+id+' в общей библиотеке YMM?')){status.textContent='Сохранение отменено';return;}
+    status.textContent='Сохраняем изменения…';
+    const entries=[];
+    async function blob(path,content,encoding='base64'){
+      const data=await request('/git/blobs','POST',{content,encoding},token);
+      entries.push({path,mode:'100644',type:'blob',sha:data.sha});
+    }
+    if(audio)await blob('tracks/'+id,await encodeFile(audio));
+    if(image)await blob((album?'covers/albums/':'covers/')+id+v.ext,await encodeFile(image));
+    await blob('custom_tracks.json',JSON.stringify(c,null,2)+'\n','utf-8');
+    const tree=await request('/git/trees','POST',{base_tree:s.tree,tree:entries},token);
+    const commit=await request('/git/commits','POST',{message:'Обновить '+id,tree:tree.sha,parents:[s.sha]},token);
+    await request('/git/refs/heads/'+BRANCH,'PATCH',{sha:commit.sha,force:false},token);
+    adoptSnapshot({catalog:c,sha:commit.sha,tree:tree.sha});
+    $('recordDialog').close();
+    manageMessage('Сохранено · '+id+' · '+commit.sha.slice(0,8),'ok');
+  }catch(error){status.className='error';status.textContent=error.message;}
+  finally{setBusy(false);}
+}
+$('recordDialog').oncancel=e=>{if(busy)e.preventDefault();};
+$('recordDialog').onclose=()=>{releaseRecordPreview();cancelAlbumLink();editing=null;$('recordForm').reset();$('recordArtists').replaceChildren();};
+$('recordCancel').onclick=()=>$('recordDialog').close();
+$('recordAdd').onclick=()=>addArtist('','','recordArtists');
+$('recordForm').onsubmit=saveRecord;
+// A separate save avoids rewriting titles, artists, audio and covers when a
+// user only wants to move an already uploaded MP3 to another release.
+let linkState=null,linkSeq=0;
+function cancelAlbumLink(){linkSeq++;linkState=null;$('recordLinkToken').value='';$('recordLinkResults').replaceChildren();}
+function resetAlbumLink(r,c){
+  cancelAlbumLink();const u=c.uploads[r.id];
+  const allowed=r.type==='uploads'&&!!u&&!!c.tracks[r.id]&&/^u\d{1,20}$/.test(r.id);
+  $('recordLinkAlbum').hidden=!allowed;$('recordLinkDetails').open=false;$('recordLinkSelected').hidden=true;$('recordLinkMessage').textContent='';
+  if(!allowed)return;
+  $('recordLinkCurrent').textContent=u.albumId?'Сейчас: '+(c.albums[u.albumId]?.title||u.album||'Альбом')+' · ID '+u.albumId:'Сейчас: без альбома';
+  $('recordLinkToken').value=getYandexToken();$('recordLinkQuery').value='';
+}
+function linkContext(seq){return seq===linkSeq&&editing?.type==='uploads'&&$('recordDialog').open;}
+function setLinkSelection(album){
+  linkState=album;const img=$('recordLinkCover'),src=safeCover(album.cover);
+  img.hidden=!src;if(src)img.src=src;else img.removeAttribute('src');
+  img.onerror=()=>{img.hidden=true;};$('recordLinkTitle').textContent=album.title;$('recordLinkSubtitle').textContent=[album.artists.join(', '),album.date,'ID '+album.id].filter(Boolean).join(' · ');
+  const old=manageSnapshot.catalog.uploads[editing.id],same=String(old.albumId)===album.id;
+  $('recordLinkDisc').value=same?(old.discNumber||1):1;
+  $('recordLinkPosition').value=same&&old.trackNumber?old.trackNumber:'';
+  $('recordLinkSelected').hidden=false;$('recordLinkResults').replaceChildren();$('recordLinkMessage').textContent='Альбом подтверждён по ID.';linkPositionHint();
+}
+function linkPositionHint(){
+  if(!linkState)return;const disc=Number($('recordLinkDisc').value)||1,positions=linkState.discs?.[disc-1];
+  const attached=Object.entries(manageSnapshot.catalog.uploads).filter(([id,u])=>id!==editing.id&&String(u.albumId)===linkState.id&&(u.discNumber||1)===disc).length;
+  $('recordLinkPositionHint').textContent=positions!=null?'На диске '+positions+' оригинальных треков'+(attached?' + '+attached+' загрузок YMM':'')+'. Оригинальные треки сохранят свой порядок.':'Существующие загрузки на этом диске: '+attached+'. Оригинальные треки сохранят свой порядок.';
+}
+async function lookupLinkAlbum(query,id,token){
+  if(!isHelper)throw Error('Для поиска альбомов запусти START.bat.');
+  if(!token){window.YMMCredentials?.prompt('yandex');throw Error('Укажи общий OAuth-токен Яндекс Музыки.');}
+  const reply=await fetch('/api/ym-search',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',signal:AbortSignal.timeout(30000),body:JSON.stringify({query,token,kind:'album',id})});
+  const d=await reply.json();if(!reply.ok)throw Error(d.error||'Альбом не найден.');return Array.isArray(d.items)?d.items:[];
+}
+async function findLinkAlbum(confirmedId=''){
+  if(busy||editing?.type!=='uploads')return;
+  const q=confirmedId||$('recordLinkQuery').value.trim(),token=getYandexToken(),id=parseId(q,'album'),seq=++linkSeq;
+  linkState=null;$('recordLinkSelected').hidden=true;$('recordLinkResults').replaceChildren();$('recordLinkMessage').textContent='Ищем…';
+  try{
+    if(!q||/^a\d+$/.test(id))throw Error('Укажи ID, название или ссылку на настоящий альбом Яндекс Музыки.');
+    const items=await lookupLinkAlbum(q,id,token);if(!linkContext(seq))return;
+    if(id){const album=items.map(YMMAlbumLink.normalize).find(a=>a?.id===id);if(!album)throw Error('Яндекс Музыка не подтвердила этот альбом.');setLinkSelection(album);return;}
+    for(const item of items){const album=YMMAlbumLink.normalize(item);if(!album)continue;
+      const button=document.createElement('button');button.type='button';button.className='search-item';button.dataset.album=album.id;
+      const src=safeCover(album.cover);if(src){const img=new Image();img.src=src;img.alt='';button.append(img);}
+      button.append(document.createTextNode([album.title,album.artists.join(', '),album.date,'ID '+album.id].filter(Boolean).join(' · ')));button.onclick=()=>findLinkAlbum(album.id);$('recordLinkResults').append(button);
+    }
+    $('recordLinkMessage').textContent=$('recordLinkResults').children.length?'Выбери альбом из списка.':'Ничего не найдено.';
+  }catch(e){if(linkContext(seq))$('recordLinkMessage').textContent=e.message;}
+}
+$('recordLinkFind').onclick=()=>findLinkAlbum();$('recordLinkQuery').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();findLinkAlbum();}};
+$('recordLinkQuery').oninput=()=>{linkSeq++;linkState=null;$('recordLinkSelected').hidden=true;$('recordLinkResults').replaceChildren();$('recordLinkMessage').textContent='';};
+$('recordLinkDisc').oninput=linkPositionHint;
+$('recordLinkSave').onclick=async()=>{
+  if(busy||!linkState||editing?.type!=='uploads')return;
+  const {id,sha}=editing,album=linkState,info=$('recordLinkMessage');
+  try{
+    const token=getToken(),disc=YMMOrder.positive($('recordLinkDisc').value,1),at=YMMOrder.positive($('recordLinkPosition').value,null);
+    setBusy(true);info.textContent='Проверяем актуальную версию каталога…';
+    const s=await snapshot(token,false);if(s.sha!==sha)throw Error('Библиотека изменилась. Закрой редактор, обнови список и выбери альбом заново.');
+    const c=s.catalog,before=JSON.stringify(c);YMMAlbumLink.relink(c,id,album,disc,at);
+    if(before===JSON.stringify(c))throw Error('Привязка уже сохранена.');
+    if(!confirm('Перепривязать «'+(c.renames[id]||c.uploads[id].title||id)+'» к «'+album.title+'» (ID '+album.id+')? Диск '+disc+', '+(at?'место '+at:'в конец диска')+'.\n\nMP3, индивидуальная обложка и исполнители не изменятся. Другие несохранённые поля редактора будут закрыты без сохранения. Это изменение только YMM.')){info.textContent='Сохранение отменено.';return;}
+    info.textContent='Сохраняем только метаданные…';
+    const blob=await request('/git/blobs','POST',{encoding:'utf-8',content:JSON.stringify(c,null,2)+'\n'},token);
+    const tree=await request('/git/trees','POST',{base_tree:s.tree,tree:[{path:'custom_tracks.json',mode:'100644',type:'blob',sha:blob.sha}]},token);
+    const commit=await request('/git/commits','POST',{message:'Привязать '+id+' к альбому '+album.id,tree:tree.sha,parents:[s.sha]},token);
+    await request('/git/refs/heads/'+BRANCH,'PATCH',{sha:commit.sha,force:false},token);
+    adoptSnapshot({catalog:c,sha:commit.sha,tree:tree.sha});$('recordDialog').close();manageMessage('Привязка сохранена · '+id+' → '+album.title+' · '+album.id,'ok');
+  }catch(e){info.textContent=e.message;}finally{setBusy(false);}
+};
+
+$('recordQuery').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('recordFind').click();}};
+lookup('recordQuery','recordFind','recordResults','recordSearchHint',()=> 'artist',(name,id)=>{
+  for(const row of [...$('recordArtists').children]){
+    if(!row.querySelector('.aname').value&&!row.querySelector('.aid').value)row.remove();
+    else if(row.querySelector('.aid').value===id)return;
+  }
+  addArtist(name,id,'recordArtists');
+});
+
+let orderState=null;
+function orderLabel(c,id){return c.renames?.[id]||c.uploads?.[id]?.title||c.tracks?.[id]?.title||catalogIndex.tracks.get(id)?.title||cachedNames[id]||(id.startsWith('u')?'Загрузка ':'Трек Яндекс Музыки ')+id;}
+function adoptSnapshot(s){
+  rememberSnapshot(s);manageSnapshot=structuredClone(s);rebuildArtists(s.catalog);renderManagement();
+  const sel=$('refAlbum'),old=sel.value;sel.replaceChildren(new Option('Выберите альбом',''));
+  for(const [id,a] of Object.entries(s.catalog.albums||{}))if(/^a\d{1,20}$/.test(id))sel.add(new Option(s.catalog.albumRenames?.[id]||a.title||id,id));
+  sel.value=old;syncOrderSlots();
+}
+function syncOrderSlots(){
+  for(const [mode,aid,selector,pos,disc] of [
+    ['new',$('albumMode').value==='custom'?$('albumId').value:'','newSlot','trackPosition','discPosition'],
+    ['ref',$('refAlbum').value,'refSlot','refPosition','refDisc']]){
+    const target=$(selector),wrap=target.parentElement,current=$(pos).value,c=knownSnapshot?.catalog;
+    wrap.hidden=!c?.albums?.[aid];$(pos).parentElement.hidden=!wrap.hidden;
+    if(wrap.hidden)continue;
+    let list;try{list=YMMOrder.rows(c,aid);}catch(_){wrap.hidden=true;$(pos).parentElement.hidden=false;continue;}
+    const discN=Number($(disc).value)||1,rows=list.filter(x=>x.disc===discN);
+    target.dataset.aid=aid;target.dataset.signature=JSON.stringify(list);
+    target.replaceChildren(new Option('В конец диска ('+(rows.length+1)+')',''));
+    rows.forEach((r,i)=>target.add(new Option((i+1)+'. Перед «'+orderLabel(c,r.id)+'»',String(i+1))));
+    target.value=[...target.options].some(o=>o.value===current)?current:'';
+    $(pos).value=target.value;
+  }
+}
+function assertInsertionCurrent(c,aid,selector,pos){
+  const el=$(selector);
+  if(pos&&el.dataset.aid===aid&&el.dataset.signature&&el.dataset.signature!==JSON.stringify(YMMOrder.rows(c,aid)))
+    throw Error('Порядок треков изменился. Обнови список и заново выбери место.');
+}
+function drawOrder(selectedId){
+  const st=orderState;if(!st)return;
+  const root=$('orderList'),sel=$('orderTrack'),prior=selectedId||sel.value;root.replaceChildren();sel.replaceChildren();
+  let disc=0;
+  st.list.forEach(r=>{
+    const loc=YMMOrder.position(st.list,r.id),n=st.list.filter(y=>y.disc===r.disc).length;
+    if(r.disc!==disc){disc=r.disc;const header=document.createElement('h3');header.textContent='Диск '+disc;root.append(header);}
+    const label=orderLabel(st.catalog,r.id),line=document.createElement('div'),num=document.createElement('span'),txt=document.createElement('span');line.className='order-line';num.className='order-num';num.textContent=loc.at+'.';txt.textContent=label;line.append(num,txt);
+    for(const [delta,mark,desc] of [[-1,'↑','Выше'],[1,'↓','Ниже']]){
+      const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=mark;b.setAttribute('aria-label',desc+': '+label);
+      b.disabled=!(loc.at+delta>=1&&loc.at+delta<=n);b.onclick=()=>orderMove(r.id,r.disc,loc.at+delta);line.append(b);
+    }
+    root.append(line);sel.add(new Option('Диск '+disc+' · '+loc.at+'. '+label,r.id));
+  });
+  if(st.list.some(r=>r.id===prior))sel.value=prior;
+  syncOrderTarget();$('orderSave').disabled=JSON.stringify(st.list)===st.base;
+  if(!st.list.length)root.textContent='В альбоме пока нет треков.';
+}
+function syncOrderTarget(){if(!orderState)return;const pos=YMMOrder.position(orderState.list,$('orderTrack').value);$('toDisc').value=pos?.disc||1;$('toSlot').value=pos?.at||1;}
+function orderMove(id,disc,at){if(!orderState||busy)return;try{
+  orderState.list=YMMOrder.place(orderState.list,id,disc,at,true);drawOrder(id);$('orderStatus').textContent='Черновик. Нажми «Сохранить порядок».';
+}catch(e){$('orderStatus').textContent=e.message;}}
+function openOrder(aid){
+  if(busy)return;
+  try{
+    const c=knownSnapshot?.catalog||manageSnapshot?.catalog;
+    if(!aid||!c?.albums?.[aid])throw Error('Сначала нажми «Обновить» и выбери свой альбом.');
+    const list=YMMOrder.rows(c,aid);
+    orderState={aid,catalog:c,base:JSON.stringify(list),list};$('orderTitle').textContent=c.albumRenames?.[aid]||c.albums[aid].title;
+    $('orderStatus').textContent='Переставляй стрелками или укажи диск и место ниже.';drawOrder();$('orderDialog').showModal();
+  }catch(e){manageMessage(e.message,'err');$('refStatus').textContent=e.message;}
+}
+async function saveOrder(){
+  const st=orderState;if(!st||busy||JSON.stringify(st.list)===st.base)return;
+  try{
+    const token=getToken();setBusy(true);$('orderStatus').textContent='Сверяем список с GitHub…';
+    const s=await snapshot(token),c=s.catalog;
+    if(JSON.stringify(YMMOrder.rows(c,st.aid))!==st.base)throw Error('Треклист был изменён в другой вкладке. Изменения не записаны. Закрой редактор, обнови список и повтори.');
+    YMMOrder.store(c,st.aid,st.list);
+    const message='Изменить порядок треков: '+(c.albumRenames?.[st.aid]||c.albums[st.aid].title)+' ('+st.aid+')';
+    if(!confirm(message+'? Изменится общая библиотека YMM.')){$('orderStatus').textContent='Не сохранено.';return;}
+    const blob=await request('/git/blobs','POST',{encoding:'utf-8',content:JSON.stringify(c,null,2)+'\n'},token);
+    const tree=await request('/git/trees','POST',{base_tree:s.tree,tree:[{path:'custom_tracks.json',mode:'100644',type:'blob',sha:blob.sha}]},token);
+    const commit=await request('/git/commits','POST',{message,tree:tree.sha,parents:[s.sha]},token);
+    await request('/git/refs/heads/'+BRANCH,'PATCH',{sha:commit.sha,force:false},token);
+    adoptSnapshot({sha:commit.sha,tree:tree.sha,catalog:c});await cacheWrites;
+    $('orderDialog').close();manageMessage('Порядок сохранён · '+commit.sha.slice(0,8),'ok');
+    $('refStatus').textContent='Порядок сохранён.';
+  }catch(e){$('orderStatus').textContent=e.message;}finally{setBusy(false);if($('orderDialog').open)drawOrder();}
+}
+$('orderDialog').oncancel=e=>{if(busy)e.preventDefault();};
+$('orderClose').onclick=()=>$('orderDialog').close();$('orderDialog').onclose=()=>{orderState=null;};
+$('orderSave').onclick=saveOrder;$('openOrderRef').onclick=()=>openOrder($('refAlbum').value);
+$('orderTrack').onchange=syncOrderTarget;$('orderMove').onclick=()=>orderMove($('orderTrack').value,$('toDisc').value,$('toSlot').value);
+$('newSlot').onchange=()=>{$('trackPosition').value=$('newSlot').value;};$('refSlot').onchange=()=>{$('refPosition').value=$('refSlot').value;};
+$('refAlbum').addEventListener('change',()=>{$('refPosition').value='';syncOrderSlots();});
+for(const k of ['discPosition','refDisc'])$(k).addEventListener('input',()=>{ $(k==='refDisc'?'refPosition':'trackPosition').value='';syncOrderSlots();});
+restoreCache();
+
+
+</script><script src="./task_flow.js"></script><script src="./official_refs.js"></script><script src="./official_flow.js"></script><script src="./credentials.js"></script></body></html>
