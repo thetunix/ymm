@@ -5,6 +5,24 @@ const engine=process.env.YMM_PRESAVE_BROWSER||'chromium',browserType=require(pro
 const root=path.resolve(process.env.YMM_PRESAVE_UI_ROOT||path.join(__dirname,'../public')),plain={id:'80321',name:'Тестовый исполнитель'};
 const sample={id:'812345',title:'Тестовый анонс',type:'single',artist:plain.name,artistId:plain.id,artistList:[plain],releaseDate:'2030-10-24T21:00:00Z',cover:'/fixtures/presave-cover.svg',explicit:true};
 const prior={...sample,id:'700',title:'Старый альбом',releaseDate:'2020-01-01',available:true};
+// Realistic shape: liked albums mixed with prior pre-saves, some lacking availability.
+const pastCatalog=[
+ ['901','Две стороны неба','Бумажный город','album','#354bb6','#9ee5df'],
+ ['902','Северный ветер','Линии','single','#141721','#ce81f1'],
+ ['903','Жёлтый сад','Линии','album','#e7c713','#5d3c13'],
+ ['904','После дождя','Бумажный город','album','#46312b','#ef8264'],
+ ['905','Перегон','Спутник','single','#d23443','#241b29']
+].map(([id,title,artist,type,ink,accent],i)=>({id,title,artist,type,cover:'/fixtures/art-'+i+'.svg',releaseDate:'2024-12-24',explicit:i===1,ink,accent}));
+function albumArtwork(i){
+ const a=pastCatalog[i],shape=[
+ '<g fill="none" stroke-width="2">'+Array.from({length:10},(_,i)=>'<circle cx="125" cy="112" r="'+(12+i*13)+'"/>').join('')+'</g>',
+ '<g fill="none" stroke-width="5">'+Array.from({length:7},(_,i)=>'<path d="M-25 '+(i*22)+' Q90 '+(196+i*6)+' 225 '+(i*20)+'"/>').join('')+'</g>',
+ '<g fill="none" stroke-width="22"><path d="M10 250L40 100l42 35 45-121 70-41"/><path d="M95 250l25-74 67-52"/></g>',
+ '<g fill="none" stroke-width="3">'+Array.from({length:8},(_,i)=>'<ellipse cx="'+(100+i*4)+'" cy="90" rx="'+(22+i*12)+'" ry="'+(70+i*11)+'" transform="rotate(-32 105 100)"/>').join('')+'</g>',
+ '<path d="M-32 160l188-198h60L12 170zm60 85L243 21v67L109 245z"/>'
+ ][i];
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><defs><linearGradient id="b" x2="1" y2="1"><stop stop-color="'+a.ink+'"/><stop offset="1" stop-color="'+a.accent+'"/></linearGradient></defs><rect width="200" height="200" fill="url(#b)"/><g stroke="'+a.accent+'" fill="'+a.ink+'">'+shape+'</g></svg>';
+}
 // DOM visibility and Playwright click alone missed the old photo gradient: it covered
 // title, artwork and button, but its pointer-events:none still passed interaction checks.
 async function assertPaint(page,card){
@@ -28,9 +46,9 @@ async function assertPaint(page,card){
 }
 async function run(browser,width){
  const page=await browser.newPage({viewport:{width,height:900},timezoneId:width<900?'Asia/Tokyo':'America/Los_Angeles',locale:'ru-RU',reducedMotion:'reduce',...(width<900?{isMobile:true,hasTouch:true}:{})}),writes=[],media=[],errors=[],albums=[],details=[],listCalls=[];
- let selected=false,release=false,sparse=false,denied=0,selectionKnown=true,delayMutation=null,delayList=null,readError=0;
+ let selected=false,release=false,rights=true,sparse=false,denied=0,selectionKnown=true,delayMutation=null,delayList=null,readError=0;
  const upcoming=()=>({...sample,...(sparse?{title:'',cover:null,releaseDate:''}:{}),upcoming:true,available:false,presaved:selectionKnown?selected:null});
- const official=()=>({...sample,available:true});
+ const official=()=>({...sample,available:rights});
  page.on('pageerror',e=>errors.push(String(e)));
  try{
   await page.route('**/*',async r=>{
@@ -38,13 +56,16 @@ async function run(browser,width){
     if(r.request().resourceType()==='media'||p.startsWith('/api/stream')||p.startsWith('/api/download')){media.push(p);return r.abort();}
     if(u.hostname==='raw.githubusercontent.com'&&p.endsWith('.json'))return r.fulfill({json:{},headers:{'access-control-allow-origin':'*'}});
     if(u.hostname!=='ymm.test')return r.abort();
+    const artwork=/art-([0-4])\.svg/.exec(p==='/api/img'?decodeURIComponent(u.search):p);
+    if(artwork)return r.fulfill({contentType:'image/svg+xml',body:albumArtwork(Number(artwork[1]))});
     if(p==='/fixtures/presave-cover.svg'||p==='/api/img'&&u.search.includes('presave-cover'))return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect width="160" height="160" fill="#d32444"/><path d="M0 5L155 160" stroke="#57b9ac" stroke-width="24"/></svg>'});
     if(p==='/api/img')return r.fulfill({path:path.join(root,'img/heart.png')});
     if(p==='/api/vibe-shader')return r.fulfill({path:path.join(root,'js/vibe-shader.json')});
     if(p==='/api/presaves'){
       assert.equal(u.searchParams.get('account'),'42');
       if(m==='GET'){
-        listCalls.push(1);const snapshot=release?{upcoming:[],released:[official()]}:{upcoming:selected?[{...upcoming(),presaved:true}]:[],released:[]};
+        listCalls.push(1);const wasSaved=[{...pastCatalog[1],cover:null}, {...pastCatalog[2],available:false},pastCatalog[3],{...pastCatalog[4],available:true}];
+        const snapshot=release?{upcoming:[],released:[...wasSaved,official()]}:{upcoming:selected?[{...upcoming(),presaved:true}]:[],released:wasSaved};
         if(delayList){const d=delayList;delayList=null;await d;}
         if(readError)return r.fulfill({status:readError,json:{ok:false,error:'Тест: доступ ограничен'}});
         return r.fulfill({json:{ok:true,...snapshot}});
@@ -59,10 +80,10 @@ async function run(browser,width){
       return r.fulfill({json:{ok:true,info:{artist:plain,upcomingAlbum:release?null:upcoming(),albums:release?[official(),prior]:[prior],popularTracks:[],alsoAlbums:[],similar:[]}}});
     }
     if(p==='/api/album'){
-      albums.push(u.searchParams.get('id'));return r.fulfill({json:{ok:true,album:release?official():upcoming(),items:[]}});
+      const id=u.searchParams.get('id');albums.push(id);return r.fulfill({json:{ok:true,album:pastCatalog.find(a=>a.id===id)||(release?official():upcoming()),items:[]}});
     }
     if(p.startsWith('/api/')){
-      const data={'/api/me':{me:{uid:'42',name:'Тест'},stats:{}},'/api/artist/familiar':{collection:[],wave:[]},'/api/searchall':{albums:[upcoming()],artists:[],tracks:[]}}[p]||{items:[],ids:[],blocks:[],hasMore:false};
+      const data={'/api/me':{me:{uid:'42',name:'Тест'},stats:{}},'/api/collection/albums':{items:[pastCatalog[0],{...pastCatalog[1],id:Number(pastCatalog[1].id)}]},'/api/artist/familiar':{collection:[],wave:[]},'/api/searchall':{albums:[upcoming()],artists:[],tracks:[]}}[p]||{items:[],ids:[],blocks:[],hasMore:false};
       return r.fulfill({json:{ok:true,...data}});
     }
     const filename=path.join(root,p==='/'?'app.html':p);
@@ -125,8 +146,46 @@ async function run(browser,width){
   denied=451;await btn.click();await page.waitForFunction(()=>!document.querySelector('[data-presave-action]').disabled);
   assert.equal(await btn.getAttribute('aria-pressed'),'true');assert.equal(selected,true);denied=0;
   // Collection membership is server state, and refreshes after explicit removal.
-  await page.evaluate(()=>go('collection'));
-  const saved=page.locator('.desktop-collection [data-presave-action]');await saved.waitFor();assert.equal(await saved.getAttribute('aria-pressed'),'true');
+  if(process.env.YMM_COLLECTION_SNAPS){
+    // Use the app's own solid material in headless Chrome: no Windows compositor behind acrylic.
+    await page.evaluate(()=>setSetting('desktopMaterial',0));
+    const dismiss=page.locator('#toast.on .toast-close');if(await dismiss.isVisible())await dismiss.click();
+  }
+  const nav=page.locator('.navi[data-v="collection"]');
+  if(await nav.isVisible())await nav.click();else await page.evaluate(()=>go('collection'));
+  const shelf=page.locator('.desktop-collection section').filter({has:page.getByRole('heading',{name:'Любимые альбомы'})}),row=shelf.locator('.dc-album-row');
+  const albumsTab=shelf.getByRole('button',{name:'Альбомы',exact:true}),nextTab=shelf.getByRole('button',{name:'Будущие релизы',exact:true});
+  await row.locator('[data-album="905"]').waitFor();assert.equal(await albumsTab.getAttribute('aria-pressed'),'true');
+  assert.equal(await page.getByRole('heading',{name:'Будущие релизы'}).count(),0);
+  assert.deepEqual(await row.locator('.album-card .card-name').allTextContents(),pastCatalog.map(a=>a.title));
+  assert.equal(await row.locator('[data-presave-action]').count(),0);assert.doesNotMatch(await shelf.innerText(),/Релиз вышел|Недоступен для воспроизведения|Уже вышли/);
+  assert.equal(await row.locator('[data-album="902"] .explicit-ic').count(),1);assert.equal(await row.locator('[data-album="902"] .card-art img').getAttribute('src'),pastCatalog[1].cover);
+  for(const id of ['902','903','904'])assert.equal(await row.locator('[data-album="'+id+'"] .cc.play').count(),0);
+  assert.equal(await row.locator('[data-album="905"] .cc.play').count(),1);
+  const artBoxes=await row.locator('.card-art').evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return [r.width,r.height];}));
+  assert.ok(artBoxes.every(([w,h])=>w>120&&Math.abs(w-h)<2));
+  if(process.env.YMM_COLLECTION_SNAPS&&(width===1440||width===390)){
+    fs.mkdirSync(process.env.YMM_COLLECTION_SNAPS,{recursive:true});
+    await shelf.evaluate(el=>{el.scrollIntoView({block:'start',behavior:'instant'});const c=document.getElementById('content');c.scrollTop=c.scrollHeight;});await row.locator('.card-art img').evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));await page.evaluate(()=>document.fonts.ready);
+    await page.mouse.move(1,1);await shelf.screenshot({path:path.join(process.env.YMM_COLLECTION_SNAPS,'albums-'+width+'.png'),animations:'disabled'});
+  }
+  // Denied catalog playback doesn't make a published album cease to be an album.
+  await row.locator('[data-album="903"] .card-name').click();await page.locator('.album-page[data-album-id="903"]').waitFor();
+  assert.equal(albums.pop(),'903');assert.deepEqual(media,[]);
+  await page.evaluate(()=>go('collection'));await nextTab.click();
+  const saved=row.locator('[data-presave-action]');await saved.waitFor();assert.equal(await saved.getAttribute('aria-pressed'),'true');
+  assert.equal(await row.locator('[data-album]').count(),0);
+  const pendingCard=row.locator('.dc-upcoming-album');
+  const pendingBox=await pendingCard.locator('.card-art').boundingBox();
+  assert.ok(Math.abs(pendingBox.width-artBoxes[0][0])<1&&Math.abs(pendingBox.height-artBoxes[0][1])<1,'future artwork must be exactly the size of a regular album cover');
+  assert.equal(await pendingCard.locator('a,[onclick],.cc.play').count(),0);
+  assert.equal(await pendingCard.locator('.ymm-presave-lock svg').count(),1);
+  assert.match(await pendingCard.innerText(),/25 октября 2030/);assert.match(await pendingCard.innerText(),new RegExp(plain.name));
+  if(process.env.YMM_COLLECTION_SNAPS&&(width===1440||width===390)){
+    await shelf.evaluate(el=>{el.scrollIntoView({block:'start',behavior:'instant'});const c=document.getElementById('content');c.scrollTop=c.scrollHeight;});
+    await pendingCard.locator('.ymm-presave-art img').evaluate(img=>img.decode());await page.mouse.move(1,1);
+    await shelf.screenshot({path:path.join(process.env.YMM_COLLECTION_SNAPS,'upcoming-'+width+'.png'),animations:'disabled'});
+  }
   await saved.click();await page.getByText('Пока нет предстоящих релизов в пресейвах.').waitFor();
   assert.equal(selected,false);assert.deepEqual(writes,['POST','DELETE','DELETE']);
   // Unknown is not false: after an error the retry button reads, it cannot write.
@@ -144,13 +203,32 @@ async function run(browser,width){
   const unlocked=page.locator(width<900?'#artRelease .artist-mob-release button':'#artRelease .art-release').filter({hasText:sample.title});
   await unlocked.waitFor();assert.equal(await card.count(),0);assert.deepEqual(albums,[]);await unlocked.click();
   await page.waitForSelector('.album-page');assert.ok(albums.includes(sample.id));
-  await page.evaluate(()=>go('collection'));await page.getByRole('heading',{name:'Уже вышли'}).waitFor();
-  assert.equal(await page.locator('.desktop-collection [data-album="812345"]').count(),1);
+  await page.evaluate(()=>go('collection'));await row.locator('[data-album="812345"]').waitFor();
+  assert.equal(await row.locator('[data-album="812345"]').count(),1);
+  assert.equal(await row.locator('[data-presave-action]').count(),0);await nextTab.click();
+  await row.getByText('Пока нет предстоящих релизов в пресейвах.').waitFor();
+  await albumsTab.click();await row.locator('[data-album="812345"]').waitFor();
   // A standalone catalog card also refreshes itself without requesting the prerelease track list.
   release=false;await page.evaluate(a=>{document.getElementById('content').innerHTML=albumCard(a);},upcoming());
   await page.locator('#content [data-presave-card]').waitFor();const beforeCatalog=albums.length;
   release=true;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.locator('#content [data-album="812345"]').waitFor();assert.equal(albums.length,beforeCatalog);
-  await page.evaluate(()=>go('collection'));await page.getByRole('heading',{name:'Уже вышли'}).waitFor();
+  await page.evaluate(()=>go('collection'));await row.locator('[data-album="812345"]').waitFor();
+  // The release ledger confirms publication even without playback rights. Stale
+  // announcement locks vanish; future-only controls must not survive the transition.
+  release=false;selected=true;await nextTab.click();await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await saved.waitFor();
+  release=true;rights=undefined;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await row.getByText('Пока нет предстоящих релизов в пресейвах.').waitFor();
+  await albumsTab.click();const historical=row.locator('[data-album="812345"]');await historical.waitFor();
+  assert.equal(await historical.locator('.cc.play').count(),0);
+  assert.equal(await page.evaluate(id=>!!ymmPresaves.locked(id),sample.id),false);
+  // A denied refresh should report in the future tab, not replace valid favorites;
+  // retry does not collapse the active tab or issue any write.
+  readError=403;const beforeRetry=writes.length;
+  await nextTab.click();await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  const retry=shelf.getByRole('button',{name:'Повторить'});await retry.waitFor();
+  await albumsTab.click();await row.locator('[data-album="904"]').waitFor();assert.equal(await retry.isVisible(),false);
+  await nextTab.click();readError=0;await retry.click();await retry.waitFor({state:'hidden'});
+  assert.equal(await nextTab.getAttribute('aria-pressed'),'true');assert.equal(writes.length,beforeRetry);
   // Switch account during a delayed read: no old private shelf is displayed or mutated.
   release=false;selected=true;let doneRead;delayList=new Promise(r=>doneRead=r);
   const n=listCalls.length;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
@@ -159,6 +237,6 @@ async function run(browser,width){
   await page.waitForFunction(()=>{const el=document.querySelector('[data-presave-owner="42"]');return !el||el.hidden;});
   assert.equal(await page.locator('[data-presave-owner="42"]:visible').count(),0);
   assert.deepEqual(media,[]);assert.deepEqual(errors,[]);console.log(engine,width+'px: actual paint',paint,'; announcement, date, add/remove, failure/retry, account change and release handoff passed.');
- }finally{await page.close();}
+ }catch(e){console.error('Fixture state',width,JSON.stringify({selected,release,readError,writes,media,errors}),await page.locator('#artRelease [data-presave-action]').evaluateAll(nodes=>nodes.map(el=>[el.getAttribute('aria-label'),el.getAttribute('aria-pressed'),el.disabled])));throw e;}finally{await page.close();}
 }
 if(require.main===module)(async()=>{const browser=await browserType.launch({executablePath:engine==='webkit'?process.env.YMM_WEBKIT:process.env.YMM_CHROMIUM});try{for(const width of [1440,390,320])await run(browser,width);}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

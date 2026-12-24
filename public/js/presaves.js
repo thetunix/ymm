@@ -79,8 +79,18 @@
       (item.artist?'<span class="art-release-artist">'+esc(item.artist)+'</span>':'')+'<span class="art-release-meta"><span class="ymm-presave-date">'+esc(meta)+'</span>'+
       (item.type?' · '+esc(albumKindLabel(item)):'')+'</span></div></article>';
   }
-  function unavailable(a){
-    return '<article class="ymm-presave-card"><h2 class="ymm-presave-heading">Релиз вышел</h2><div class="ymm-presave-line"><div class="ymm-presave-art">'+cardImg(a.cover,'album')+'</div><div class="ymm-presave-info"><strong>'+esc(a.title)+'</strong><span class="ymm-presave-date">Недоступен для воспроизведения</span></div></div></article>';
+  // The collection is an album rail, not the artist page's compact announcement.
+  // Keep the square .card-art geometry and text hierarchy of neighboring albums.
+  function upcomingAlbumCard(a){
+    const item=remember(a);if(!item)return '';
+    const s=state(),id=item.id,b=button(s,id),name=item.title||'Название пока не указано';
+    return '<article class="card album-card dc-upcoming-album" data-presave-card="'+id+'" data-presave-owner="'+esc(s.uid)+'">'+
+      '<div class="card-art"><div class="ymm-presave-art" data-presave-cover="'+esc(item.cover||'')+'">'+artwork(item.cover)+'</div>'+lockMark()+
+      '<button type="button" class="ymm-presave-action dc-upcoming-heart" data-presave-action title="'+b.label+'" aria-label="'+b.label+'" aria-busy="'+b.busy+'"'+
+      (typeof b.selected==='boolean'?' aria-pressed="'+b.selected+'"':'')+(b.busy?' disabled':'')+'>'+heart(b.selected)+'</button></div>'+
+      '<b class="album-card-title ymm-presave-title"><strong class="card-name" title="'+esc(name)+'">'+esc(name)+'</strong>'+explicitMarkup(item)+'</b>'+
+      (item.artist?'<span class="card-sub">'+esc(item.artist)+'</span>':'')+
+      '<span class="card-sub ymm-presave-date">'+esc(dateLabel(item.releaseDate))+'</span></article>';
   }
   function paint(){
     const s=state();
@@ -116,7 +126,9 @@
       for(const id of s.albums.keys())s.chosen.set(id,ids.has(id));
       for(const a of data.released){
         if(!a||!valid(a.id))continue;
-        if(a.available===true){s.albums.delete(String(a.id));s.chosen.delete(String(a.id));}
+        // The published list establishes publication, not listening rights. A released
+        // album can open its catalog page even when playback is restricted or unknown.
+        s.albums.delete(String(a.id));s.chosen.delete(String(a.id));
       }
       paint();return data;
     })().finally(()=>{if(s.reading===request)s.reading=null;});
@@ -212,26 +224,74 @@
       },s);
     }
   }
-  function shelf(el){
-    const s=state();el.dataset.presaveOwner=s.uid;let haveData=false;
+  // The actual collection entry point. The two sources arrive independently: a
+  // failed pre-save read must never erase favorites, or vice versa.
+  async function collection(el,loadFavorites){
+    const s=state();el.dataset.presaveOwner=s.uid;
+    let favorites,ledger,error='',future=false,previous=null;
+    el.innerHTML='<div class="dc-tabs"><button type="button" aria-pressed="true">Альбомы</button><button type="button" aria-pressed="false">Будущие релизы</button></div><div class="row dc-album-row" data-album-rail></div><p class="ymm-presave-error" role="status" hidden></p>';
+    const [bar,row,status]=el.children;
+    function current(){return el.isConnected&&state()===s;}
+    function draw(reset=false){
+      if(!current())return;
+      // IDs, not titles or calendar dates, unify a favorite with a past pre-save.
+      // Source ordering is kept; a sparse released entry cannot erase favorite metadata.
+      const published=new Map((ledger?.released||[]).map(a=>[String(a.id),a]));
+      const announced=new Map((ledger?.upcoming||[]).map(a=>[String(a.id),a]));
+      const all=new Map((favorites||[]).filter(a=>a?.id&&a.type!=='podcast').map(a=>[String(a.id),a]));
+      for(const [id,a] of published)if(a.type!=='podcast'&&!all.has(id))all.set(id,a);
+      const ordinary=[],pending=new Map();
+      for(const [id,a] of all){
+        const pub=published.get(id);
+        const scheduled=announced.get(id)||(!pub&&(a.upcoming?a:locked(id)));
+        if(!pub&&(scheduled||valid(id)&&a.available!==true&&calendarDay(a.releaseDate)>localDay())){
+          pending.set(id,scheduled||{...a,upcoming:true,available:false});continue;
+        }
+        let item=a;
+        if(pub){
+          item={...pub,...a,upcoming:false};
+          for(const k of ['cover','title','artist','artistId','type','version'])if(!item[k]&&pub[k])item[k]=pub[k];
+          if(!item.artistList?.length&&pub.artistList?.length)item.artistList=pub.artistList;
+          item.explicit=!!(a.explicit||pub.explicit);
+          item.available=pub.available??(!a.upcoming?a.available:undefined);
+        }
+        ordinary.push({item,showPlay:item.available!==false&&(!pub||item.available===true)});
+      }
+      for(const [id,a] of announced)if(a.type!=='podcast'&&!published.has(id))pending.set(id,a);
+      const loading='<div class="spin" aria-label="Загрузка"></div>';
+      const html=future?
+        [...pending.values()].map(upcomingAlbumCard).join('')||(ledger?'Пока нет предстоящих релизов в пресейвах.':error?'':loading):
+        ordinary.map(({item,showPlay})=>albumCard(item,[item.artist,item.type==='single'?'Сингл':''],'',showPlay)).join('')||
+          (favorites===undefined?loading:favorites===null?'Не удалось загрузить альбомы':'Пока нет любимых альбомов');
+      if(html!==previous||reset){
+        const left=reset?0:row.scrollLeft;row.innerHTML=html;row.scrollLeft=left;paintIcons(row);previous=html;
+      }
+      status.hidden=!(future&&error);
+      if(!status.hidden&&status.dataset.message!==error){
+        status.dataset.message=error;status.textContent=error+' ';
+        const retry=document.createElement('button');retry.type='button';retry.textContent='Повторить';retry.onclick=watcher.run;status.append(retry);
+      }
+    }
+    [...bar.children].forEach((btn,i)=>btn.onclick=()=>{
+      if(future===!!i)return;future=!!i;
+      for(const tab of bar.children)tab.setAttribute('aria-pressed',String(tab===btn));
+      draw(true);
+    });
     const watcher=watch(el,async active=>{
       try{
         const data=await list();if(!active()||!data)return;
-        haveData=true;
-        const upcoming=data.upcoming.map(card).join('');
-        const released=data.released.map(a=>a.available===true?albumCard(a):unavailable(a)).join('');
-        el.innerHTML=(upcoming?'<div class="ymm-presave-row">'+upcoming+'</div>':'<p class="ymm-presave-empty">Пока нет предстоящих релизов в пресейвах.</p>')+
-          (released?'<h3>Уже вышли</h3><div class="row">'+released+'</div>':'');
-      }catch(error){
+        ledger=data;error='';
+      }catch(err){
         if(!active())return;
-        if(!haveData)el.replaceChildren();let msg=el.querySelector('.ymm-presave-error');if(!msg){msg=document.createElement('p');msg.className='ymm-presave-error';el.append(msg);}
-        msg.textContent='Не удалось обновить пресейвы. '+(error.message==='401'?'Проверьте авторизацию.':error.message||'');
-        const retry=document.createElement('button');retry.type='button';retry.textContent='Повторить';retry.onclick=watcher.run;msg.append(' ',retry);
+        error='Не удалось обновить пресейвы. '+(err.message==='401'?'Проверьте авторизацию.':err.message||'');
       }
+      draw();
     },s,true);
-    watcher.run();return watcher;
+    draw();watcher.run();
+    try{favorites=await loadFavorites();}catch(_){favorites=null;}
+    draw();
   }
   window.addEventListener('focus',()=>{if(scope)paint();});
   document.addEventListener('click',click);
-  window.ymmPresaves={card,desktopCard,locked,artist,shelf,dateLabel};
+  window.ymmPresaves={card,desktopCard,locked,artist,collection,dateLabel};
 })();

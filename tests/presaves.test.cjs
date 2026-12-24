@@ -35,7 +35,7 @@ for(const platform of ['desktop','native-direct']){
      seen.push(p);
      if(p==='/artists/80321/brief-info')return {artist:pending.artists[0],upcomingAlbum:pending,albums:[]};
      if(p==='/albums/812345/with-tracks')return pending;
-     if(p==='/users/42/presaves'){assert.deepEqual({...o.params},{includeReleased:'true',includeUpcoming:'true'});return {upcomingAlbums:[pending,pending,{id:'bad',title:'bad'}],releasedAlbums:[{id:70,title:'Released',available:true,millisecondsUntilRelease:0},{id:71,title:'Restricted',available:false}]};}
+     if(p==='/users/42/presaves'){assert.deepEqual({...o.params},{includeReleased:'true',includeUpcoming:'true'});return {upcomingAlbums:[pending,pending,{id:'bad',title:'bad'}],releasedAlbums:[{id:70,title:'Released',available:true,millisecondsUntilRelease:0},{id:71,title:'Restricted',available:false},{id:72,title:'No rights flag',millisecondsUntilRelease:0},{id:73,title:'Contradictory pending',millisecondsUntilRelease:12000},{id:74,title:'Explicit upcoming',upcoming:true}]};}
      assert.ok(p==='/users/42/presaves/add'||p==='/users/42/presaves/remove');assert.equal(o.method,'POST');if(o.headers)assert.equal(o.headers['Content-Type'],'application/x-www-form-urlencoded');
      assert.deepEqual({...o.form},p.endsWith('/add')?{albumId:'812345',likeAfterRelease:'true'}:{albumId:'812345'});return 'ok';
    };
@@ -43,7 +43,7 @@ for(const platform of ['desktop','native-direct']){
    assert.deepEqual(seen,['/artists/80321/brief-info']);
    const album=await(await call('/api/album?id=812345')).json();assert.deepEqual(Array.from(album.items),[]);assert.equal(album.album.upcoming,true);
    const res=await call('/api/presaves?account=42');assert.equal(res.status,200);if(platform==='desktop')assert.match(res.headers.get('cache-control'),/no-store/);
-   const {upcoming,released}=await res.json();assert.equal(upcoming.length,1);assert.equal(upcoming[0].presaved,true);assert.deepEqual(Array.from(released,x=>x.available),[true,false]);
+   const {upcoming,released}=await res.json();assert.equal(upcoming.length,1);assert.equal(upcoming[0].presaved,true);assert.deepEqual(Array.from(released,x=>x.available),[true,false,undefined]);
    for(const [method,selected] of [['POST',true],['DELETE',false]]){
      const result=await call('/api/presaves?id=812345&account=42',method);
      assert.equal(result.status,200);assert.deepEqual({...await result.json()},{ok:true,id:'812345',presaved:selected});

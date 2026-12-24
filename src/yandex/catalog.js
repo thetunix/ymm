@@ -634,9 +634,10 @@ async function presavesRequest(token, uid, method, query) {
           [r.upcomingAlbums,r.releasedAlbums].some(v=>v!=null&&!Array.isArray(v))) return fail(502,'Яндекс не подтвердил список пресейвов.');
       const seen=new Set(), unique=a=>a && !seen.has(a.id) && Boolean(seen.add(a.id));
       const released=(r.releasedAlbums||[]).filter(a=>a && /^[1-9]\d{0,19}$/.test(String(a.id)) && a.title).map(a=>{
-        const album=normAlbum({...a,artists:Array.isArray(a.artists)?a.artists.filter(Boolean):[]});
-        // A release can be withdrawn or restricted. Do not unlock on the calendar alone.
-        return album.upcoming ? null : {...album,available:a.available === true};
+        const album=normAlbum({...a,artists:Array.isArray(a.artists)?a.artists.filter(Boolean):[]},'released-list');
+        // Publication and playback are separate: absent availability is unknown, not false.
+        // Never reinterpret a still-scheduled announcement as a published album.
+        return album.upcoming ? null : album;
       }).filter(unique);
       const upcoming=(r.upcomingAlbums||[]).map(a=>normUpcomingAlbum(a,true)).filter(unique);
       return {status:200,body:{ok:true,upcoming,released}};

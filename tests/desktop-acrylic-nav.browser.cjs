@@ -10,17 +10,21 @@ const album={id:'19',title:'Тестовый альбом',cover:artist.cover,ar
 const tracks=Array.from({length:42},(_,i)=>({id:String(i+1),title:'Запись '+(i+1),artist:artist.name,artistId:artist.id,artistList:[artist],albumId:album.id,durationMs:187000,cover:artist.cover}));
 const playlist={id:'12:4',uid:'12',kind:'4',title:'Тестовый плейлист',cover:artist.cover,trackCount:tracks.length};
 const transparent=c=>c==='transparent'||c==='rgba(0, 0, 0, 0)';
-async function fixture(browser,width,full){
+async function fixture(browser,width,full,material=1){
   const page=await browser.newPage({viewport:{width,height:width>1600?1440:900},reducedMotion:'reduce'});
   page.setDefaultTimeout(30000);
-  await page.addInitScript(flag=>{
-    localStorage.setItem('ymm.setting.desktopMaterial','1');
+  await page.addInitScript(({flag,material})=>{
+    localStorage.setItem('ymm.setting.desktopMaterial',String(material));
     localStorage.setItem('ymm.setting.desktopFullTranslucent',String(flag));
     window.ymmDesktop={setWindowMaterial: async n=>{window.materialRequest=n;}};
-  },full);
+  },{flag:full,material});
   await page.route('**/*',r=>{
     const u=new URL(r.request().url()),p=u.pathname;
     if(u.hostname!=='ymm.test')return r.abort();
+    if(p==='/img/test-yellow.svg'||p==='/img/test-blue.svg'){
+      const pigment=p.includes('yellow')?'#ffd000':'#164bff';
+      return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="'+pigment+'"/><circle cx="150" cy="150" r="52" fill="#121216"/></svg>'});
+    }
     if(p==='/api/img')return r.fulfill({path:path.join(publicDir,'img/vibe-cover.png')});
     // Home is only the entry point here. Use its normal no-shader fallback
     // so a software GPU need not compile or animate a 2560px wave in CI.
@@ -107,7 +111,7 @@ async function check(browser,width,full){
     await pg.locator('#q').fill(artist.name);await pg.locator('.search-card,.search-row,.tr').first().waitFor();
     await photo(pg,width,full,'search');
     await pg.locator('#side [data-v="settings"]').click();await pg.locator('#settingsLookPreview').waitFor();
-    main=await surface();assert.match(main.paint,/gradient/);await seam(pg,main.x,main.top,'settings');
+    main=await surface();assert.equal(main.paint,'none','settings has a neutral surface independent of track');await seam(pg,main.x,main.top,'settings');
     // Use the ordinary renderer's now-playing entry point, without playback or credentials.
     await pg.evaluate(t=>{queue=[t];qi=0;updateNow()},tracks[0]);
     await pg.waitForFunction(()=>getComputedStyle(document.querySelector('.settings-look-cover')).backgroundImage.includes('vibe-cover.png'));
@@ -126,5 +130,5 @@ async function check(browser,width,full){
   }finally{await pg.close()}
 }
 async function run(browser){for(const [width,full] of [[1440,1],[1440,0],[2560,1],[2560,0]])await check(browser,width,full);}
-module.exports={run};
+module.exports={run,fixture,pixels,seam,tracks};
 if(require.main===module){(async()=>{const {chromium}=require(process.env.YMM_PLAYWRIGHT||'playwright');const b=await chromium.launch({executablePath:process.env.YMM_CHROMIUM});try{await run(b);console.log('Desktop acrylic navigation and surface pixels passed in full and frame-only modes at 1440 and 2560.')}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1;});}
