@@ -5935,9 +5935,10 @@ function feedStyleChip(a,on){return '<button class="feed-style-chip'+(on?' on':'
 function feedStyleCard(track){
   const title=esc(track.title||'Без названия');
   return '<div class="card feed-style-track" data-track-id="'+esc(track.id)+'" data-album-id="'+esc(track.albumId||'')+'">'+
-    '<button type="button" class="feed-style-play" aria-label="Слушать: '+title+'">'+cardImg(track.cover,'play')+'</button>'+
-    '<b class="album-card-title"><button type="button" class="card-name" title="'+esc([track.title,track.version].filter(Boolean).join(' '))+'">'+title+albumVersion(track)+'</button>'+
-    explicitMarkup(track)+replacementMark(track)+'</b><span class="card-sub">'+artistLinks(track)+'</span></div>';
+    '<button type="button" class="feed-style-open" aria-label="Открыть трек: '+title+'">'+cardImg(track.cover,'play')+'</button>'+
+    '<div class="feed-style-meta"><div><b class="album-card-title"><button type="button" class="card-name" title="'+esc([track.title,track.version].filter(Boolean).join(' '))+'">'+title+albumVersion(track)+'</button>'+
+    explicitMarkup(track)+replacementMark(track)+'</b><span class="card-sub">'+artistLinks(track)+'</span></div>'+
+    '<button type="button" class="cbtn feed-style-play" aria-label="Слушать: '+title+'">'+svg('play')+'</button></div></div>';
 }
 function isTrackInArtistStyle(track,id){
   return String(track.artistId)!==id&&!(track.artistList||[]).some(a=>a&&String(a.id)===id);
@@ -5957,8 +5958,10 @@ async function feedStyle(id){
     const items=result.items.slice(0,14);
     row.innerHTML=items.length?items.map(feedStyleCard).join(''):'<div class="empty">Похожие треки пока недоступны</div>';
     row.querySelectorAll('.feed-style-track').forEach(function(card,i){
+      const open=()=>openAlbumTrack(card.dataset.albumId,card.dataset.trackId,false);
+      card.querySelector('.feed-style-open').onclick=open;
+      card.querySelector('.card-name').onclick=open;
       card.querySelector('.feed-style-play').onclick=()=>rowActivate(items,i);
-      card.querySelector('.card-name').onclick=()=>openAlbumTrack(card.dataset.albumId,card.dataset.trackId,false);
     });
     row.scrollLeft=0;paintIcons(row);
   }catch(e){if(row.isConnected&&row._styleRequest===request){row.innerHTML='<div class="empty">Не удалось загрузить похожие треки</div>';rowNavSync(row);}}
