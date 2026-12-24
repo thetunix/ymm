@@ -4,7 +4,7 @@
 
 Неофициальный клиент Яндекс Музыки для Windows, Android, iOS и Web.
 
-[![Version](https://img.shields.io/badge/version-0.9.30-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
+[![Version](https://img.shields.io/badge/version-0.9.31-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
 
 **[Сайт YMM](https://thetunix.github.io/ymm/) · [Скачать приложение](https://github.com/thetunix/ymm/releases) · [Сообщить об ошибке](https://github.com/thetunix/ymm/issues) · [Состояние сборок](https://github.com/thetunix/ymm/actions)**
 
@@ -84,6 +84,13 @@ YMM — альтернативный клиент Яндекс Музыки с �
 | Web | Node.js | Запустить сервер из исходного кода |
 
 Android-приложение с локальными треками нельзя удалять ради обновления: данные могут пропасть. Начиная с 0.9.28 APK для обновления публикуется только при совпадении сертификата с 0.9.27 и после проверки установки поверх неё. Если APK нет в релизе или Android сообщает о несовместимости, оставьте установленную версию. IPA распространяется без подписи.
+
+## Что нового в 0.9.31
+
+- Новые экраны «Моя волна» на компьютере и телефоне получают настоящие рекомендации и иллюстрации Яндекс Музыки вместе, из одной подборки. Старые жанровые значки «Яндекс Радио» больше не подставляются. При отсутствии изображения остаётся подпись станции.
+- В настольной Волне заголовок показывает выбранную станцию, а не случайное название альбома текущего трека. Подборка обновляется для текущего контекста.
+- Исправлено обрезание элементов справа и расположение сцены на узких окнах. Полное название «Для вас и Тренды» помещается в боковом меню.
+- Нажатие на портрет или имя артиста открывает его страницу. Название трека и большая обложка открывают альбом с выделенным треком, не сбрасывая текущую музыку и очередь. Маленькая обложка открывает привычный полноэкранный плеер.
 
 ## Что нового в 0.9.30
 
@@ -349,11 +356,11 @@ npm start
 
 GitHub Actions проверяет код и собирает Windows, Android и iOS. Публикация выполняется из `main` по условиям release workflow.
 
-Файлы релиза 0.9.30:
+Файлы релиза 0.9.31:
 
-- `YMM-Music-v0.9.30-Rust-Windows-x64-Setup.exe`
-- `YMM-Music-v0.9.30-Android.apk` — только после проверки обновления поверх опубликованной 0.9.27; если APK нет среди файлов релиза, оставьте установленную версию.
-- `YMM-Music-v0.9.30-iOS-arm64-unsigned.ipa`
+- `YMM-Music-v0.9.31-Rust-Windows-x64-Setup.exe`
+- `YMM-Music-v0.9.31-Android.apk` — только после проверки обновления поверх опубликованной 0.9.27; если APK нет среди файлов релиза, оставьте установленную версию.
+- `YMM-Music-v0.9.31-iOS-arm64-unsigned.ipa`
 - `SHA256SUMS.txt`
 
 [Track Uploader 3.2](https://github.com/thetunix/ymm/releases/download/v0.9.24/YMM_Track_Uploader_V3_2.zip) распространяется отдельно.
