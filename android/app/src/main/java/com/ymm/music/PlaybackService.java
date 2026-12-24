@@ -19,6 +19,8 @@ public final class PlaybackService extends MediaSessionService {
  private ListeningHistory history;
  private Equalizer equalizer;
  private JSONObject eq=new JSONObject();
+ private String lastEqStatus="";
+ private int eqSessionId=0;
  private String fingerprint="";
  private long generation=0;
  private final Handler handler=new Handler(Looper.getMainLooper());
@@ -68,9 +70,9 @@ public final class PlaybackService extends MediaSessionService {
    @Override public void onEvents(Player p,Player.Events events){history.sample(p);broadcast();}
    @Override public void onMediaItemTransition(MediaItem item,int reason){history.transition();}
    @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition,Player.PositionInfo newPosition,int reason){history.resetPosition();}
-   @Override public void onAudioSessionIdChanged(int id){try{if(equalizer!=null)equalizer.release();equalizer=new Equalizer(0,id);applyEq();}catch(Exception ignored){equalizer=null;}}
+   @Override public void onAudioSessionIdChanged(int id){openEqualizer(id);}
    @Override public void onPlayerError(PlaybackException error){MainActivity.emit("player-error",new JSONObject(),error.getMessage());}
-  });handler.post(ticker);
+  });openEqualizer(player.getAudioSessionId());handler.post(ticker);
  }
  @Override public MediaSession onGetSession(MediaSession.ControllerInfo info){return session;}
  void command(String command,JSONObject data)throws Exception{
@@ -99,7 +101,49 @@ public final class PlaybackService extends MediaSessionService {
    case "eq":eq=data;applyEq();break;
   }broadcast();
  }
- private void applyEq(){if(equalizer==null)return;try{boolean enabled=eq.optBoolean("enabled");equalizer.setEnabled(enabled);JSONArray bands=eq.optJSONArray("bands");double[] hz={60,170,350,1000,3500,10000};short[] range=equalizer.getBandLevelRange();for(short b=0;b<equalizer.getNumberOfBands();b++){double freq=equalizer.getCenterFreq(b)/1000.0;int best=0;for(int i=1;i<hz.length;i++)if(Math.abs(Math.log(freq/hz[i]))<Math.abs(Math.log(freq/hz[best])))best=i;int gain=(int)((bands==null?0:bands.optDouble(best))*100);equalizer.setBandLevel(b,(short)Math.max(range[0],Math.min(range[1],gain)));}}catch(Exception ignored){}}
+ private void closeEqualizer(){
+  if(equalizer!=null){try{equalizer.release();}catch(Exception ignored){}equalizer=null;}
+ }
+ private void openEqualizer(int id){
+  if(eqSessionId==id&&equalizer!=null)return;
+  closeEqualizer();eqSessionId=id;applyEq();
+ }
+ private void eqStatus(String state,NativeEqPlan plan,JSONArray hz,JSONArray levels){
+  try{
+   JSONObject status=new JSONObject().put("state",state);
+   if(plan!=null)status.put("normalizedDb",plan.normalizedDb).put("scaled",plan.scaled).put("bandsHz",hz).put("bandLevelsDb",levels);
+   String next=status.toString();
+   if(!next.equals(lastEqStatus)){lastEqStatus=next;MainActivity.emit("equalizer-status",status,"");}
+  }catch(JSONException ignored){}
+ }
+ JSONObject equalizerStatus() throws JSONException{return lastEqStatus.isEmpty()?new JSONObject():new JSONObject(lastEqStatus);}
+ void resendEqStatus(){
+  try{if(!lastEqStatus.isEmpty())MainActivity.emit("equalizer-status",equalizerStatus(),"");}catch(JSONException ignored){}
+ }
+ private void applyEq(){
+  double[] gains=new double[6];JSONArray bands=eq.optJSONArray("bands");
+  for(int i=0;i<gains.length;i++)gains[i]=bands==null?0:bands.optDouble(i,0);
+  boolean enabled=eq.optBoolean("enabled"),flat=NativeEqPlan.flat(gains);
+  // Bypass must not touch the user's volume, or leave a flat audio effect enabled.
+  if(!enabled||flat){closeEqualizer();eqStatus(enabled?"flat":"inactive",null,null,null);return;}
+  if(eqSessionId<=0){eqStatus("pending",null,null,null);return;}
+  try{
+   if(equalizer==null)equalizer=new Equalizer(0,eqSessionId);
+   if(!equalizer.hasControl())throw new IllegalStateException("Effect has no control");
+   short[] range=equalizer.getBandLevelRange();int count=equalizer.getNumberOfBands();
+   double[] centers=new double[count];for(short b=0;b<count;b++)centers[b]=equalizer.getCenterFreq(b)/1000.0;
+   NativeEqPlan plan=NativeEqPlan.create(centers,range[0],range[1],gains);
+   JSONArray hz=new JSONArray(),levels=new JSONArray();
+   boolean any=false;
+   for(short b=0;b<count;b++){
+    if(equalizer.getBandLevel(b)!=plan.levels[b])equalizer.setBandLevel(b,plan.levels[b]);
+    hz.put(centers[b]);levels.put(equalizer.getBandLevel(b)/100.0);any|=plan.levels[b]!=0;
+   }
+   if(equalizer.getEnabled()!=any&&equalizer.setEnabled(any)!=android.media.audiofx.AudioEffect.SUCCESS)throw new IllegalStateException("Effect unavailable");
+   if(!any)closeEqualizer();
+   eqStatus(plan.scaled?"limited":any?"active":"flat",plan,hz,levels);
+  }catch(Exception ignored){closeEqualizer();eqStatus("unavailable",null,null,null);}
+ }
  void broadcast(){if(player==null)return;try{long duration=player.getDuration();JSONObject state=new JSONObject().put("generation",generation).put("key",fingerprint).put("index",player.getCurrentMediaItemIndex()).put("id",player.getCurrentMediaItem()==null?"":player.getCurrentMediaItem().mediaId).put("position",player.getCurrentPosition()/1000.0).put("duration",duration>0?duration/1000.0:0).put("playing",player.isPlaying()).put("wanted",player.getPlayWhenReady()).put("ready",player.getPlaybackState()==Player.STATE_READY).put("ended",player.getPlaybackState()==Player.STATE_ENDED);MainActivity.emit("player-state",state,"");}catch(Exception ignored){}}
- @Override public void onDestroy(){handler.removeCallbacksAndMessages(null);if(equalizer!=null)equalizer.release();history.sample(player);history.close();removeSession(session);session.release();player.release();instance=null;super.onDestroy();}
+ @Override public void onDestroy(){handler.removeCallbacksAndMessages(null);closeEqualizer();history.sample(player);history.close();removeSession(session);session.release();player.release();instance=null;super.onDestroy();}
 }

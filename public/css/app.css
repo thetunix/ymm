@@ -4249,7 +4249,8 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
 .settings-audio-preview{margin:12px 16px 4px;padding:12px 13px 10px;border:1px solid rgba(255,255,255,.07);border-radius:13px;background:rgba(0,0,0,.18)}
 .settings-audio-chart{height:104px;position:relative}
 .settings-audio-chart canvas{display:block;width:100%;height:84px}
-.settings-chart-scale{display:flex;justify-content:space-between;color:var(--mut);font-size:9px;font-variant-numeric:tabular-nums}
+.settings-chart-scale{position:relative;display:flex;justify-content:space-between;color:var(--mut);font-size:9px;font-variant-numeric:tabular-nums}
+.settings-chart-scale>span:nth-child(2){position:absolute;left:56.6323%;transform:translateX(-50%)}
 .settings-audio-caption{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}
 .settings-audio-caption>div{display:flex;flex-direction:column;gap:3px}
 .settings-audio-caption b{font-size:12px;color:var(--tx)}
