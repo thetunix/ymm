@@ -35,7 +35,7 @@ public final class MainActivity extends ComponentActivity {
   web.setWebViewClient(new WebViewClient(){
    @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){return loader.shouldInterceptRequest(request.getUrl());}
    @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){Uri u=request.getUrl();if(own(u))return false;if(request.hasGesture()&&("https".equals(u.getScheme())||"http".equals(u.getScheme())))try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception ignored){}return true;}
-   @Override public void onPageFinished(WebView v,String url){if(own(Uri.parse(url))){routes();if(PlaybackService.instance!=null)PlaybackService.instance.broadcast();}}
+   @Override public void onPageFinished(WebView v,String url){if(own(Uri.parse(url))){routes();if(PlaybackService.instance!=null){PlaybackService.instance.broadcast();PlaybackService.instance.resendEqStatus();}}}
   });
   if(!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){new AlertDialog.Builder(this).setMessage("Обновите Android System WebView через Google Play и откройте YMM снова.").setPositiveButton("Закрыть",(d,w)->finish()).show();return;}
   WebViewCompat.addWebMessageListener(web,"ymmNativeAndroid",Collections.singleton(ORIGIN),(view,message,source,isMain,replyProxy)->{if(!isMain||!ORIGIN.equals(source.toString().replaceAll("/$","")))return;try{JSONObject payload=new JSONObject(message.getData());handle(payload);}catch(Exception ignored){}});

@@ -95,6 +95,11 @@
   return element;
  }
  function event(type,data,error){
+  if(type==='equalizer-status'){
+   window.ymmAndroid.equalizerStatus=data;
+   window.dispatchEvent(new CustomEvent('ymm-android-equalizer-status',{detail:data}));
+   return;
+  }
   if(!primary)return;const {element,state}=primary;
   if(type==='player-error'){if(data.generation!==state.gen||data.key!==lastKey)return;state.error={code:2,message:error||'Ошибка плеера'};element.dispatchEvent(new Event('error'));return;}
   if(type!=='player-state'||data.generation!==state.gen||data.key!==lastKey)return;

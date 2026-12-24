@@ -78,6 +78,7 @@ jobs:
           YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
         run: |
           node tests/equalizer.browser.cjs
+          node tests/equalizer-response.browser.cjs
           node tests/audio-session-integration.browser.cjs
           node tests/lyrics-artist.browser.cjs
           node tests/feed-style-navigation.browser.cjs
