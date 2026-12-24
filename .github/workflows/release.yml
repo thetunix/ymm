@@ -79,6 +79,7 @@ jobs:
           node tests/equalizer.browser.cjs
           node tests/audio-session-integration.browser.cjs
           node tests/lyrics-artist.browser.cjs
+          node tests/feed-style-navigation.browser.cjs
           node tests/lyrics-priority.browser.cjs
           node tests/desktop-dark-surfaces.browser.cjs
           node tests/inherited-library.browser.cjs
@@ -102,6 +103,8 @@ jobs:
           YMM_PRESAVE_BROWSER=webkit node tests/presaves.browser.cjs
           node tests/desktop-acrylic-edge.browser.cjs
           node tests/desktop-acrylic-nav.browser.cjs
+          node tests/settings-neutral-surface.browser.cjs
+          node tests/settings-acrylic-continuity.browser.cjs
           node tests/collection-navigation.browser.cjs
           node tests/desktop-titlebar.browser.cjs
 
