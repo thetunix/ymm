@@ -73,7 +73,9 @@ async function visualModes(b){
      else {a.ok(!(await pg.locator('.dws-portrait').isVisible()));a.equal(await pg.locator('.dws-portrait').getAttribute('src'),null);}
      if(v==='cover'){
        a.ok(geom.coverPx>geom.stageHeight*.29&&geom.artBottom<geom.lineTop,JSON.stringify(geom));a.equal(await pg.locator('.dws-thumb-slot img').count(),0);
-       await pg.locator('.dws-cover').click();await pg.locator('#full.on').waitFor();await pg.evaluate(()=>closeFull());await pg.locator('#full.on').waitFor({state:'hidden'});
+       await pg.route('**/api/album?**',async r=>{const t=await pg.evaluate(()=>cur_track());await r.fulfill({json:{ok:true,album:{id:t.albumId,title:'Тестовый альбом',artist:t.artist,artistId:t.artistId,cover:t.cover},items:[t]}});});
+       await pg.locator('.dws-cover').click();await pg.locator('.album-tracklist .album-track-target').waitFor();
+       a.equal(await pg.evaluate(()=>cur_track().id),id);a.ok(await bar.isVisible());await home.click();await pg.locator('.desktop-wave-stage[data-visual=cover]').waitFor();
      }
      await pg.locator('#side [data-v=search]').click();await pg.locator('.search-page').waitFor();a.ok(await bar.isVisible(),'mini-player was not restored on Search');
      await home.click();await pg.locator('.desktop-wave-stage[data-visual="'+v+'"]').waitFor();
