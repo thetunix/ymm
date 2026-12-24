@@ -5,6 +5,13 @@ const engine=process.env.YMM_PRESAVE_BROWSER||'chromium',browserType=require(pro
 const root=path.resolve(process.env.YMM_PRESAVE_UI_ROOT||path.join(__dirname,'../public')),plain={id:'80321',name:'Тестовый исполнитель'};
 const sample={id:'812345',title:'Тестовый анонс',type:'single',artist:plain.name,artistId:plain.id,artistList:[plain],releaseDate:'2030-10-24T21:00:00Z',cover:'/fixtures/presave-cover.svg',explicit:true};
 const prior={...sample,id:'700',title:'Старый альбом',releaseDate:'2020-01-01',available:true};
+const recentHistory=[
+  {...prior,id:'701',title:'Релиз на границе окна',releaseDate:'2030-09-25T21:00:00Z'},
+  {...prior,id:'702',title:'За границей окна',releaseDate:'2030-09-25T20:59:59Z'},
+  {...prior,id:'703',title:'Дата неизвестна',releaseDate:''},
+  {...prior,id:'704',title:'Будущая дата',releaseDate:'2030-10-25T21:00:00Z'},
+  {...prior,id:'705',title:'Релиз ещё недоступен',releaseDate:'2030-10-24',available:false}
+];
 // DOM visibility and Playwright click alone missed the old photo gradient: it covered
 // title, artwork and button, but its pointer-events:none still passed interaction checks.
 async function assertPaint(page,card){
@@ -44,7 +51,7 @@ async function run(browser,width){
     if(p==='/api/presaves'){
       assert.equal(u.searchParams.get('account'),'42');
       if(m==='GET'){
-        listCalls.push(1);const snapshot=release?{upcoming:[],released:[official()]}:{upcoming:selected?[{...upcoming(),presaved:true}]:[],released:[]};
+        listCalls.push(1);const snapshot=release?{upcoming:[],released:[official(),prior,...recentHistory]}:{upcoming:selected?[{...upcoming(),presaved:true}]:[],released:[]};
         if(delayList){const d=delayList;delayList=null;await d;}
         if(readError)return r.fulfill({status:readError,json:{ok:false,error:'Тест: доступ ограничен'}});
         return r.fulfill({json:{ok:true,...snapshot}});
@@ -62,7 +69,7 @@ async function run(browser,width){
       albums.push(u.searchParams.get('id'));return r.fulfill({json:{ok:true,album:release?official():upcoming(),items:[]}});
     }
     if(p.startsWith('/api/')){
-      const data={'/api/me':{me:{uid:'42',name:'Тест'},stats:{}},'/api/artist/familiar':{collection:[],wave:[]},'/api/searchall':{albums:[upcoming()],artists:[],tracks:[]}}[p]||{items:[],ids:[],blocks:[],hasMore:false};
+      const data={'/api/me':{me:{uid:'42',name:'Тест'},stats:{}},'/api/artist/familiar':{collection:[],wave:[]},'/api/collection/albums':{items:[prior]},'/api/searchall':{albums:[upcoming()],artists:[],tracks:[]}}[p]||{items:[],ids:[],blocks:[],hasMore:false};
       return r.fulfill({json:{ok:true,...data}});
     }
     const filename=path.join(root,p==='/'?'app.html':p);
@@ -140,12 +147,22 @@ async function run(browser,width){
   await page.reload();await page.evaluate(id=>openArtist(id),plain.id);await card.waitFor();
   assert.equal(await btn.getAttribute('aria-pressed'),'true');
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await card.waitFor();assert.deepEqual(albums,[]);
+  // Freeze the browser wall clock at the actual release date. Keep timers real.
+  await page.clock.setFixedTime(new Date('2030-10-25T12:00:00Z'));
   release=true;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   const unlocked=page.locator(width<900?'#artRelease .artist-mob-release button':'#artRelease .art-release').filter({hasText:sample.title});
   await unlocked.waitFor();assert.equal(await card.count(),0);assert.deepEqual(albums,[]);await unlocked.click();
   await page.waitForSelector('.album-page');assert.ok(albums.includes(sample.id));
   await page.evaluate(()=>go('collection'));await page.getByRole('heading',{name:'Уже вышли'}).waitFor();
-  assert.equal(await page.locator('.desktop-collection [data-album="812345"]').count(),1);
+  const releasedShelf=page.locator('.desktop-collection section').filter({has:page.getByRole('heading',{name:'Уже вышли',exact:true})});
+  assert.deepEqual(await releasedShelf.locator('[data-album]').evaluateAll(nodes=>nodes.map(el=>el.dataset.album)),['812345','701']);
+  assert.match(await releasedShelf.innerText(),/Релиз ещё недоступен/);
+  const favoriteShelf=page.locator('.desktop-collection section').filter({has:page.getByRole('button',{name:/Любимые альбомы/})});
+  await favoriteShelf.locator('[data-album="700"]').waitFor(); // historical likes are not filtered
+  await page.clock.setFixedTime(new Date('2030-10-26T12:00:00Z'));
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await releasedShelf.locator('[data-album="701"]').waitFor({state:'detached'});
+  assert.equal(await releasedShelf.locator('[data-album="812345"]').count(),1);
   // A standalone catalog card also refreshes itself without requesting the prerelease track list.
   release=false;await page.evaluate(a=>{document.getElementById('content').innerHTML=albumCard(a);},upcoming());
   await page.locator('#content [data-presave-card]').waitFor();const beforeCatalog=albums.length;

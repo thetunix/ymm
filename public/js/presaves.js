@@ -24,20 +24,37 @@
     return item;
   }
   function locked(id){return state().albums.get(String(id));}
+  // Keep the 30-day shelf and the announcement label on the same calendar.
+  // Date-only and zone-less values already describe a civil release date;
+  // zoned instants must be converted to the Yandex catalogue's Moscow day.
+  function releaseDay(iso){
+    if(typeof iso!=='string')return NaN;
+    const match=/^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/i.exec(iso);
+    if(!match)return NaN;
+    const civil=new Date(match[1]+'T00:00:00Z');
+    if(!Number.isFinite(+civil)||civil.toISOString().slice(0,10)!==match[1])return NaN;
+    if(!match[2])return +civil;
+    const instant=new Date(iso);
+    if(!Number.isFinite(+instant))return NaN;
+    const parts=new Intl.DateTimeFormat('en-CA',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'Europe/Moscow'}).formatToParts(instant);
+    const part=k=>parts.find(p=>p.type===k).value;
+    return Date.parse(part('year').padStart(4,'0')+'-'+part('month')+'-'+part('day')+'T00:00:00Z');
+  }
   function dateLabel(iso){
-    const unknown='Дата выхода пока не объявлена';
-    if(typeof iso!=='string')return unknown;
-    const match=/^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/i.exec(iso);
-    if(!match)return unknown;
-    // YYYY-MM-DD is already a civil date. A zoned timestamp is an instant: a midnight
-    // release in the Russian Yandex catalog may arrive as 21:00Z on the preceding day.
-    const civil=new Date(match[1]+'T12:00:00Z');
-    if(!Number.isFinite(+civil)||civil.toISOString().slice(0,10)!==match[1])return unknown;
-    const day=match[2]?new Date(iso):civil;
-    if(!Number.isFinite(+day))return unknown;
-    const parts=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:match[2]?'Europe/Moscow':'UTC'}).formatToParts(day);
+    const day=releaseDay(iso);
+    if(!Number.isFinite(day))return 'Дата выхода пока не объявлена';
+    const parts=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).formatToParts(day);
     const part=k=>parts.find(p=>p.type===k).value;
     return 'выйдет '+part('day')+' '+part('month')+' '+part('year');
+  }
+  function recentReleased(albums){
+    const today=releaseDay(new Date().toISOString());
+    // Inclusive window: today and the preceding 29 calendar days. Never
+    // change the raw official list, locks or likes based on the display date.
+    return albums.filter(album=>{
+      const day=releaseDay(album?.releaseDate);
+      return day<=today&&day>=today-29*86400000;
+    });
   }
   function button(s,id){
     const value=s.chosen.get(id),busy=s.busy.has(id);
@@ -219,7 +236,7 @@
         const data=await list();if(!active()||!data)return;
         haveData=true;
         const upcoming=data.upcoming.map(card).join('');
-        const released=data.released.map(a=>a.available===true?albumCard(a):unavailable(a)).join('');
+        const released=recentReleased(data.released).map(a=>a.available===true?albumCard(a):unavailable(a)).join('');
         el.innerHTML=(upcoming?'<div class="ymm-presave-row">'+upcoming+'</div>':'<p class="ymm-presave-empty">Пока нет предстоящих релизов в пресейвах.</p>')+
           (released?'<h3>Уже вышли</h3><div class="row">'+released+'</div>':'');
       }catch(error){
