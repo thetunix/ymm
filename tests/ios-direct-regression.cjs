@@ -6,6 +6,7 @@ getToken:async()=>({token:'fixture-token'}),
 streamInfo:async id=>({ok:true,url:'https://audio.example/'+id}),
 lyricsSignature:async()=>({ok:true,timestamp:123,sign:'fixture-sign'}),
 request:async(url,o)=>{calls.push({url,...o});if(url==='https://storage.mds.yandex.net/fixture-lyrics')return {ok:true,status:200,body:'[00:01.00]First line\\n[00:02.00]Second line'};let result={};
+if(new URL(url).pathname==='/wheel/new')return {ok:true,status:200,body:JSON.stringify({wheelId:'sample',items:[{type:'WAVE',id:'analytics',data:{agent:{cover:{uri:'avatars.mds.yandex.net/get-music-misc/70850/img.fixture/%%'}},wave:{name:'Моя настоящая станция',seeds:['genre:fixture']}}}]})};
 if(new URL(url).pathname.endsWith('/lyrics'))result={downloadUrl:'https://storage.mds.yandex.net/fixture-lyrics'};
 else if(url.includes('/account/status'))result={account:{uid:42,login:'fixture'},plus:{hasPlus:true}};
 else if(new URL(url).pathname.endsWith('/likes/tracks'))result={library:{tracks:Array.from({length:320},(_,i)=>({id:i+1}))}};
@@ -50,6 +51,7 @@ assert.equal(new URLSearchParams(calls.at(-1).body).get('revision'),'7');
 assert.equal(JSON.parse(new URLSearchParams(calls.at(-1).body).get('diff'))[0].op,'delete');
 assert.equal(JSON.parse(new URLSearchParams(calls.at(-1).body).get('diff'))[0].from,2);
 assert.equal(JSON.parse(new URLSearchParams(calls.at(-1).body).get('diff'))[0].to,3);
+const wheelReply=await w.ymmDirectApi('/api/stations?view=wave-wheel&station=artist%3A123');assert.equal(wheelReply.body.items[0].id,'genre:fixture');assert.equal(wheelReply.body.items[0].wheelArt[0].url,'https://avatars.mds.yandex.net/get-music-misc/70850/img.fixture/200x200');const wheelCall=calls.find(c=>new URL(c.url).pathname==='/wheel/new');assert.equal(wheelCall.method,'POST');assert.deepEqual(JSON.parse(wheelCall.body),{context:{type:'WAVE',data:{seeds:['artist:123']}},feedbacks:[]});
 const playback={trackId:'123',albumId:'456',playId:'123e4567-e89b-12d3-a456-426614174000',timestamp:new Date().toISOString(),duration:180,played:42.125,position:42.2,reportedAt:new Date().toISOString(),fromWave:true,station:'user:onyourwave',batchId:'fixture.batch',changedTrack:true,local:false};
 const reported=await w.ymmDirectApi('/api/history/playback',{method:'POST',body:JSON.stringify(playback)});
 assert.equal(reported.status,200,'iOS must submit playback to Yandex server history');

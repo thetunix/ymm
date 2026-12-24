@@ -43,41 +43,17 @@
   function setImage(im,raw,fail){if(!raw||typeof raw!=='string'){fail?.();return;}const src=plCoverUrl(raw);if(!src){fail?.();return;}im.onerror=fail||null;im.src=src;}
   function actionChoice(){return {id:'.shake',type:'action',name:'Встряхнуть Мою волну'};}
   function imageFor(st){const raw=st.image||st.cover||st.icon;if(typeof raw==='string')return raw;if(raw&&typeof raw.url==='string')return raw.url;return '';}
-  // Static fallbacks are restricted to photographed matches. The public /genres
-  // gives these two station IDs ("hyperpopgenre", not "hyperpop"). Settings
-  // seeds and related subgenres are NOT equivalent. Never choose by row index.
-  const verifiedArt=new Map([['genre:rap',8],['genre:hyperpopgenre',3]]);
-  const verifiedTitles=new Map([['йо, рэп',8],['это очень гиперпоп',3],['погрузиться в дип-хаус',25]]);
+  // The wheel already supplies the artwork for this exact seed. Do not select an icon
+  // by a translated label, CSS recolouring, a silhouette test or a radio directory tile.
   function cropCandidates(s){
-    const art=Array.isArray(s.wheelArt)?s.wheelArt.filter(a=>a&&typeof a.url==='string'):[];
-    if(s.type==='artist'){
-      const photo=imageFor(s);
-      return (photo?[{kind:'portrait',url:photo}]:[]).concat(art.filter(a=>a.kind==='portrait'));
-    }
-    const clean=art.filter(a=>['agent','compact','context'].includes(a.kind));
-    const known=s.type==='genre'&&(verifiedArt.get(s.id)||verifiedTitles.get(String(s.name||'').trim().toLowerCase()));
-    if(known)clean.push({kind:'bundled',url:'/img/wave-stations/station-'+known+'.png',tint:known===25?'deep-house':''});
-    return clean;
-  }
-  // Compact and context art can still be an opaque banner, or a full circular
-  // legacy radio tile on transparent corners. Both are different UI surfaces.
-  function isCutout(img){
-    try{
-      const dim=32,c=d.createElement('canvas');c.width=c.height=dim;
-      const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0,dim,dim);
-      const data=ctx.getImageData(0,0,dim,dim).data,opaque=new Uint8Array(dim*dim);let count=0,x0=dim,y0=dim,x1=-1,y1=-1;
-      for(let y=0;y<dim;y++)for(let x=0;x<dim;x++){const i=y*dim+x;if(data[4*i+3]<90)continue;opaque[i]=1;count++;x0=Math.min(x,x0);x1=Math.max(x,x1);y0=Math.min(y,y0);y1=Math.max(y,y1);}
-      if(count<10||count>dim*dim*.95)return false;
-      const w=x1-x0+1,h=y1-y0+1;let maskCount=0,intersection=0;
-      for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
-        if(((2*(x-x0+.5)/w-1)**2+(2*(y-y0+.5)/h-1)**2)<=1){maskCount++;intersection+=opaque[y*dim+x];}
-      }
-      return intersection/(maskCount+count-intersection)<.93;
-    }catch(_){return false;}
+    const kind=s.type==='artist'?'portrait':'agent';
+    const art=(Array.isArray(s.wheelArt)?s.wheelArt:[]).filter(a=>a?.kind===kind&&typeof a.url==='string');
+    if(!art.length&&kind==='portrait'&&!s.wheelSource&&imageFor(s))return [{kind,url:imageFor(s)}];
+    return art;
   }
   function stop(){if(active){active.dispose();active=null;}}
   function mount(c,uid){
-    stop();let live=true,rows=[],rawStations=[],enriched=[],preview=null,choice=currentWaveChoice(),pending=0,artTicket=0,loading=false,error='',currentKey='',rowKey='',anim=0,lastPx=-1,lastCenter=-1,lastGain=-1,likedTrackInFlight=false;
+    stop();let live=true,wheelRequest=0,rows=[],rawStations=[],enriched=[],preview=null,choice=currentWaveChoice(),pending=0,artTicket=0,loading=false,error='',currentKey='',rowKey='',anim=0,lastPx=-1,lastCenter=-1,lastGain=-1,likedTrackInFlight=false;
     const visual=visualMode(uid),shutdown=new AbortController(),o={signal:shutdown.signal},portraits=new Map();
     const scene=d.createElement('section');scene.className='desktop-wave-stage';scene.dataset.visual=visual;scene.setAttribute('aria-label','Моя волна');
     scene.innerHTML='<div class="dws-wash" aria-hidden="true"></div><section class="dws-left" aria-label="Рекомендации моей волны"><div class="dws-wheel" tabindex="0" role="group" aria-label="Колесо рекомендаций. Используйте стрелки вверх и вниз"><div class="dws-tracklist"></div></div></section>'+
@@ -165,7 +141,8 @@
       function add(s){if(!s||!s.name||!s.id||s.type==='track'||s.id==='user:onyourwave'||s.id==='.shake')return;
         const id=String(s.id),existing=seen.get(id);if(existing){if(s.type==='artist'&&!imageFor(existing)&&imageFor(s))existing.image=imageFor(s);return;}
         const row={...s};seen.set(id,row);out.push(row);}
-      rawStations.slice(0,2).forEach(add);enriched.slice(0,1).forEach(add);rawStations.slice(2,5).forEach(add);enriched.slice(1,2).forEach(add);rawStations.slice(5).forEach(add);enriched.slice(2).forEach(add);
+      if(rawStations.some(s=>s.wheelSource))rawStations.forEach(add);
+      else {rawStations.slice(0,2).forEach(add);enriched.slice(0,1).forEach(add);rawStations.slice(2,5).forEach(add);enriched.slice(1,2).forEach(add);rawStations.slice(5).forEach(add);enriched.slice(2).forEach(add);}
       const real=out.slice(0,28),mid=Math.floor(real.length/2);
       if(choice.id==='user:onyourwave')real.splice(mid,0,actionChoice());
       else{real.splice(mid,0,{...defaultWaveChoice(),type:'return',name:'Назад к привычному'});real.push(actionChoice());}return real;
@@ -179,19 +156,17 @@
         const icon=d.createElement('span'),txt=d.createElement('span');icon.className='dws-station-art';txt.className='dws-station-copy';
         if(s.type==='artist'){const t=d.createElement('small');t.textContent='Артист';txt.append(t);}
         const name=d.createElement('strong');name.textContent=s.name;txt.append(name);el.append(icon,txt);
-        if(s.type==='return'){icon.innerHTML=svgIcon('reset');}
-        else {
-          const candidates=s.type==='action'?[{kind:'bundled',url:'/img/wave-stations/station-20.png'}]:cropCandidates(s),img=d.createElement('img');
+        {
+          const action=s.type==='action'||s.type==='return';
+          const candidates=action?waveStageActionImages(s.type==='return').map(url=>({kind:'control',url})):cropCandidates(s),img=d.createElement('img');
           img.alt='';img.loading='lazy';img.decoding='async';icon.append(img);let n=0;
           const showNext=()=>{
             const art=candidates[n];if(!art){img.onload=img.onerror=null;icon.replaceChildren();icon.dataset.art='unavailable';
               if(s.type==='artist')icon.textContent=Array.from(s.name)[0]||'';
-              else if(s.type==='action')icon.innerHTML=svgIcon('shake');
+              // Action labels still work offline even if the official pictogram is unavailable.
               // Keep the text row playable; missing editorial art is not a new icon.
               return;}
-            // src is proxied on desktop, so scan at most 32² alpha samples
-            // once on load, never during scrolling. No image bytes leave the app.
-            n++;icon.dataset.art=art.kind;if(art.tint)icon.dataset.tint=art.tint;else delete icon.dataset.tint;img.onload=()=>{if(!['portrait','bundled'].includes(art.kind)&&!isCutout(img))showNext();};
+            n++;icon.dataset.art=art.kind;
             setImage(img,art.url,showNext);
           };
           showNext();
@@ -206,14 +181,14 @@
     function begin(batch,st){if(!batch?.items?.length)return;waveStation=batch.station||st.id;waveBatchId=batch.batchId||'';window._homeWave=[];playQueue(batch.items,0,true);const ct=d.getElementById('fcontext');if(ct&&st.id!=='user:onyourwave')ct.textContent='Моя волна · '+st.name;}
     let armed=false;
     async function select(st,wantsPlay){
-      const epoch=++pending;choice=st;loading=true;error='';preview=null;armed=!!wantsPlay;
+      const epoch=++pending,changed=choice?.id!==st.id;choice=st;if(changed)stations();loading=true;error='';preview=null;armed=!!wantsPlay;
       if(wantsPlay)saveChoice(st);refresh();drawWheel();
       try{const batch=await fetchHomeWave(st.id);if(!isActive()||epoch!==pending)return;preview=batch?.items?.length?batch:null;
         if(!preview)error='Пока нет рекомендаций';else{enriched=preview.items.flatMap(t=>(t.artistList||[]).filter(a=>a?.id&&a.name).map(a=>({id:'artist:'+a.id,type:'artist',name:a.name,image:a.cover||''})));if(armed)begin(preview,st);}
       }catch(_){if(epoch===pending)error='Не удалось загрузить волну';}
       finally{if(isActive()&&epoch===pending){loading=false;armed=false;refresh();drawWheel();}}
     }
-    async function stations(){try{const result=(await jget('/api/stations?view=desktop-wheel')).items||[];if(isActive()&&Array.isArray(result)){rawStations=result;drawWheel();}}catch(_){/* The real wave can still supply artist rows. */}}
+    async function stations(){const seq=++wheelRequest;try{const result=(await jget('/api/stations?view=desktop-wheel&station='+encodeURIComponent(choice.id))).items||[];if(isActive()&&seq===wheelRequest&&Array.isArray(result)){rawStations=result;refresh();drawWheel();}}catch(_){/* The real wave can still supply artist rows. */}}
     function attemptArt(t,ticket,showPortrait){
       portrait.hidden=true;portrait.removeAttribute('src');scene.classList.remove('has-portrait');
       if(visual!=='portrait'||!t||!showPortrait)return;

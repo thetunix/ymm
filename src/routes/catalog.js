@@ -1,7 +1,8 @@
 "use strict";
 // Каталог (требует авторизации): поиск, библиотека, плейлисты, волна, артисты, альбомы, тексты.
 const ya = require("../yandex");
-const { desktopWaveStations } = require("../yandex/desktop-wave-art");
+const { createOfficialWheel } = require("../yandex/official-wave-wheel");
+const officialWaveStations = createOfficialWheel(require("../yandex/client").api);
 const { reportCatalogPlayback, playbackReportMetadata } = require("../yandex/playback-history");
 const { send, readJsonObject } = require("../http");
 const { applyOverrides } = require("../overrides");
@@ -288,7 +289,7 @@ async function handle(ctx) {
   }
   if (p === "/api/feed") { const blocks = await ya.feedBlocks(s.token, u.searchParams.get("refresh") === "1"); for (const block of blocks) block.items = block.items.map(item => item.entityType === "track" ? applyOverrides([item])[0] : item); send(res, 200, { ok: true, blocks }); return true; }
   if (p === "/api/stations") {
-    const items = u.searchParams.get("view") === "desktop-wheel" ? await desktopWaveStations(Object.hasOwn(db.sessions,s.sid) ? db.sessions[s.sid] : s) : await ya.rotorStations(s.token);
+    const items = ["desktop-wheel","wave-wheel"].includes(u.searchParams.get("view")) ? await officialWaveStations(Object.hasOwn(db.sessions,s.sid) ? db.sessions[s.sid] : s,u.searchParams.get("station")) : await ya.rotorStations(s.token);
     send(res, 200, { ok: true, items }, { "Cache-Control":"private, no-store" }); return true;
   }
   if (p === "/api/wave") {

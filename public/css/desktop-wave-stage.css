@@ -34,7 +34,6 @@
   .dws-station[data-kind=artist] .dws-station-art img{object-fit:cover}
   .dws-station:hover .dws-station-art,.dws-station:focus-visible .dws-station-art{transform:scale(1.055)}
   /* Same confirmed silhouette; the installed variant is slate, the deep-house scene blue. Never retint server artwork. */
-  .dws-station-art[data-art=bundled][data-tint=deep-house] img{filter:saturate(2.75) hue-rotate(8deg) brightness(1.13)}
   .dws-station-art[data-art=unavailable]{color:var(--secondary);}
   .dws-station-art svg{width:68%;height:68%}
   .dws-station[data-kind=action],.dws-station[data-kind=return]{color:var(--yellow)}

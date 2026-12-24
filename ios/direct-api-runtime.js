@@ -6,7 +6,7 @@
     return {items:selected,offset,limit,total:items.length,nextOffset:offset+selected.length,hasMore:offset+selected.length<items.length};
   }
   const local=()=>window.ymmLocalAudio;
-  let accountCache=null;
+  let accountCache=null,wheelSession=null,directWheel=null;
   async function currentAccount(token){if(accountCache&&accountCache.token===token&&Date.now()-accountCache.time<15000)return accountCache.value;const value=await catalog.accountStatus(token);accountCache={token,time:Date.now(),value};return value;}
   const session=()=>window.ymmDirect.getToken().then(r=>r.token||'');
   async function api(token,path,options={}){
@@ -57,7 +57,7 @@
       return value;
     };
     try{
-      if(p==='/api/logout'){accountCache=null;await window.ymmDirect.clearToken();return response(200,{ok:true});}
+      if(p==='/api/logout'){accountCache=null;wheelSession=null;await window.ymmDirect.clearToken();return response(200,{ok:true});}
       if(p==='/api/vibe-shader'){const r=await shellFetch('/js/vibe-shader.json');return response(r.status,await r.json());}
       const token=await session();if(!token)return response(401,{ok:false,error:'auth',authRequired:true});
       const id=q.get('id')||'';
@@ -194,7 +194,10 @@
         }
       }
       if(p==='/api/history'){const h=await catalog.musicHistoryPage(token,q.get('date')||'',Number(q.get('offset')||0),Number(q.get('limit')||20));return result({...h,items:override(h.items),hasMore:h.nextOffset<h.total});}
-      if(p==='/api/stations')return result({items:await catalog.rotorStations(token)});
+      if(p==='/api/stations'){
+        if(['desktop-wheel','wave-wheel'].includes(q.get('view'))){if(!directWheel)directWheel=wheelTools.createOfficialWheel(api);if(!wheelSession||wheelSession.token!==token)wheelSession={token};return result({items:await directWheel(wheelSession,q.get('station'))});}
+        return result({items:await catalog.rotorStations(token)});
+      }
       if(p==='/api/wave'){const station=q.get('station')||'user:onyourwave',data=await catalog.waveTracks(token,station,q.get('queue')||'');return result({...data,items:override(data.items),station});}
       if(p==='/api/wave/feedback')return response(200,{ok:await catalog.waveFeedback(token,q.get('station')||'user:onyourwave',q.get('type'),q.get('track'),q.get('batch'),Number(q.get('seconds')||0))});
       if(p==='/api/album'){const data=await catalog.albumWithTracks(token,id);return data?result({album:data.album,items:override(data.tracks)}):response(404,{ok:false,error:'Альбом не найден'});}
