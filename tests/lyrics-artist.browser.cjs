@@ -13,7 +13,7 @@ async function run(){
   try{
     const page=await browser.newPage({viewport:{width:1280,height:800}});
     const errors=[],unexpected=[];
-    const catalog={tracks:{u77:{durationMs:61000}},uploads:{u77:{title:'Песня'}},
+    const catalog={tracks:{'2':{durationMs:180000,enabled:true},u77:{durationMs:61000}},uploads:{u77:{title:'Песня'}},
       albums:{a77:{title:'Сборник',artists:[{id:'77',name:'Гость'}],releaseDate:'2026-03-20',trackIds:['u77']}}};
     page.on('pageerror',err=>errors.push(err.message));
     await page.route('**/*',async route=>{
@@ -122,6 +122,14 @@ async function run(){
     const star=page.locator('#lst .tr[data-id="2"] .replacement-mark');
     assert.equal(await star.getAttribute('title'),null);
     assert.match(await star.getAttribute('aria-label'),/библиотеки.*обложки/);
+    // Library provenance follows the authoritative synthetic catalog; the cover
+    // remains an independent metadata change when audio replacement is disabled.
+    assert.equal(await star.getAttribute('data-changes'),'library cover');
+    await page.evaluate(()=>{localStorage.setItem(uncensoredDisableKey('2'),'1');ymmTrackMarks.refreshLibrary();});
+    assert.equal(await star.getAttribute('data-off-sources'),'library');
+    assert.match(await star.getAttribute('aria-label'),/библиотеки.*выключена.*обложки/);
+    await page.evaluate(()=>{localStorage.removeItem(uncensoredDisableKey('2'));ymmTrackMarks.refreshLibrary();});
+    assert.equal(await star.getAttribute('data-off-sources'),'');
     await star.scrollIntoViewIfNeeded();
     await star.hover();
     await page.waitForSelector('.track-changes',{timeout:3000}).catch(async error=>{
@@ -129,6 +137,7 @@ async function run(){
       throw error;
     });
     assert.equal(await page.locator('.track-changes .change-line').count(),2);
+    assert.deepEqual(await page.locator('.track-changes .change-line span').allTextContents(),['Замена из библиотеки','Замена обложки']);
     const route=page.url();
     await star.click();
     await page.mouse.move(1,1);
