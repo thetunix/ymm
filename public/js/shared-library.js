@@ -24,6 +24,9 @@
     return base+'covers/albums/'+id+ext+(Number.isSafeInteger(v)&&v>0?'?v='+v:'');
   }
   function applyMetadata(t,c){
+    // Album IDs and artist IDs occupy separate namespaces. Artist rows can
+    // have a trackCount too; it does not make an artist an album.
+    if(t.entityType==='artist'||(t.name&&!t.title&&t.durationMs==null))return;
     if(Array.isArray(t.artistList)&&t.artistList.some(a=>c.artistRenames.has(String(a?.id)))){
       t.artistList=t.artistList.map(a=>({...a,name:c.artistRenames.get(String(a?.id))||a?.name}));
       t.artists=t.artistList.map(a=>a.name);
@@ -249,12 +252,11 @@
           if(!card){
             const profile=obj(profiles[a.id]),featured=Object.hasOwn(profiles,a.id);
             const popular=Array.isArray(profile.__fckCensor?.popular)?profile.__fckCensor.popular:[];
-            card={id:a.id,name:a.name,cover:forkCover(profile.coverUri),trackCount:0,featured,
+            card={id:a.id,name:a.name,cover:'',trackCount:0,featured,
               order:new Map(popular.slice(0,3000).map((id,i)=>['u'+id,i]))};
             c.artistCards.set(a.id,card);
           }
           card.trackCount++;
-          if(!card.cover&&t.cover)card.cover=t.cover;
         }
       }
     }
@@ -274,11 +276,22 @@
           c.artistCards.set(a.id,card);
         }
         if(isTrack)card.trackCount++;
-        if(!card.cover&&row.cover)card.cover=row.cover;
       }
     }
     for(const t of c.uploads.values())if(!t.inheritedUpload)register(t,true);
     for(const al of c.albums.values())if(!al.inheritedAlbum)register(al,false);
+  }
+  // Credits establish identity only. A release jacket (also copied to tracks in
+  // parseAlbums) is never an artist portrait. Read explicitly artist-scoped
+  // metadata separately so adding/reordering albums cannot change the image.
+  function indexArtistPortraits(c,raw,inherited){
+    const sources=Array.isArray(inherited?.sources)?inherited.sources.slice(0,100):[];
+    for(const profiles of [raw?.artists,...sources.map(s=>s?.artists)]){
+      for(const [id,p] of Object.entries(obj(profiles)).slice(0,30000)){
+        const card=c.artistCards.get(id);if(!card||card.cover||!p)continue;
+        card.cover=forkCover(p.coverUri||p.cover?.uri);
+      }
+    }
   }
   const artistRow=({id,name,cover,trackCount})=>({id,name,cover,trackCount,entityType:'artist'});
   function parse(raw,inherited){
@@ -324,6 +337,7 @@
     parseAlbums(c,raw);
     addInherited(c,inherited);
     indexOwnerCredits(c);
+    indexArtistPortraits(c,raw,inherited);
     for(const row of [...c.albums.values(),...c.uploads.values()])applyMetadata(row,c);
     return c;
   }
@@ -479,7 +493,12 @@
       }
       if(artistSearch&&firstPage){
         const key=p==='/api/searchall'?'artists':'items',old=new Map((data[key]||[]).map(a=>[String(a.id),a]));
-        const hits=artistHits().map(a=>({...a,...old.get(a.id),cover:old.get(a.id)?.cover||a.cover}));
+        const hits=artistHits().map(a=>{
+          const upstream=old.get(a.id);
+          // If only the library supplied a photo, visible cards may still
+          // resolve the canonical profile by this exact artist ID.
+          return {...a,...upstream,cover:upstream?.cover||a.cover,...(!upstream?.cover&&a.cover?{libraryPortrait:true}:{})};
+        });
         if(hits.length)data[key]=prepend(data[key],hits);
       }
       if(p==='/api/mytracks'){

@@ -83,6 +83,7 @@ jobs:
           node tests/lyrics-priority.browser.cjs
           node tests/desktop-dark-surfaces.browser.cjs
           node tests/inherited-library.browser.cjs
+          node tests/artist-avatar-source.browser.cjs
           node tests/uploader-order.browser.cjs
           node tests/album-carousel-wheel.browser.cjs
           node tests/artist-library-picks.browser.cjs

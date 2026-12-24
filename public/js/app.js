@@ -1592,6 +1592,40 @@ function renderTracks(el,list,ctxWave,initialCount){
   lazyRows(el,list,function(t,i){return trackRow(t,i);},function(row,i){bindTrackRow(row,list,i,ctxWave);},undefined,initialCount);
 }
 function cardImg(src,ph,rnd){if(ph==='album'||ph==='library'||ph==='play')return coverImage(src,ph==='play'?trackCoverFallback:albumCoverFallback);var fallback='<div class="ph" aria-label="Обложка недоступна">'+svg(ph||'mic')+'</div>';return src?'<img loading="lazy" alt="" src="'+esc(src)+'" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="ph" hidden aria-label="Обложка недоступна">'+svg(ph||'mic')+'</div>':fallback;}
+// A search/collection response can have only the artist's credit, while the
+// profile has its real portrait. Paint the row immediately; resolve only visible
+// sparse cards, not the entire catalog, and never consult tracks or releases.
+function artistCardImg(a,libraryOnly=false){
+  const art=cardImg(a.cover,'mic'),id=String(a.id||'');
+  if((a.cover&&!a.libraryPortrait&&!libraryOnly)||!/^\d{1,20}$/.test(id))return art;
+  return art+'<ymm-card-portrait hidden data-id="'+id+'"></ymm-card-portrait>';
+}
+if(typeof customElements!=='undefined'&&!customElements.get('ymm-card-portrait')){
+  const queue=new Set();let busy=0;
+  function pump(){
+    while(busy<3&&queue.size){
+      const marker=queue.values().next().value;queue.delete(marker);if(!marker.isConnected)continue;
+      busy++;const id=marker.dataset.id;
+      cachedApiGet('/api/artist?id='+id).then(result=>{
+        const a=result?.info?.artist,ph=marker.previousElementSibling;
+        if(!marker.isConnected||String(a?.id)!==id||!a.cover||!ph?.classList.contains('ph'))return;
+        const old=ph.previousElementSibling;
+        if(old?.tagName==='IMG'&&old.getAttribute('src')===a.cover)return;
+        if(old?.tagName==='IMG')old.remove();
+        ph.insertAdjacentHTML('beforebegin',cardImg(a.cover,'mic'));ph.remove();
+      }).catch(()=>{}).finally(()=>{busy--;marker.remove();pump();});
+    }
+  }
+  customElements.define('ymm-card-portrait',class extends HTMLElement{
+    connectedCallback(){
+      const load=()=>{this.observer?.disconnect();queue.add(this);pump();};
+      if(!window.IntersectionObserver){load();return;}
+      this.observer=new IntersectionObserver(rows=>{if(rows.some(r=>r.isIntersecting))load();});
+      this.observer.observe(this.parentElement);
+    }
+    disconnectedCallback(){this.observer?.disconnect();queue.delete(this);}
+  });
+}
 function rememberPlaylist(p){if(!p||!p.id)return null;var parts=String(p.id).split(':'),item={id:String(p.id),uid:String(p.uid!=null?p.uid:parts[0]||''),kind:String(p.kind!=null?p.kind:parts[1]||''),title:p.title||'Плейлист',cover:p.cover||'',count:Number(p.trackCount!=null?p.trackCount:p.count)||0,visibility:p.visibility||'private'};_plmeta[item.id]=item;return item;}
 function pinKey(p){return String(p&&p.type||'')+':'+String(p&&p.id||'');}
 function savePinFallback(){try{localStorage.setItem(PIN_FALLBACK_KEY,JSON.stringify(pinnedItems));}catch(_){}}
@@ -2089,7 +2123,7 @@ async function showMyTracks(){
     if(up.artists?.length){
       h+='<section class="mytracks-section"><h2 class="sh">Исполнители библиотеки</h2><div class="row">'+
         up.artists.map(a=>'<button type="button" class="card rndc" data-library-artist="'+esc(a.id)+'">'+
-          cardImg(a.cover,'mic')+'<b>'+esc(a.name)+'</b><span>'+trackCountLabel(a.trackCount)+'</span></button>').join('')+'</div></section>';
+          artistCardImg(a,true)+'<b>'+esc(a.name)+'</b><span>'+trackCountLabel(a.trackCount)+'</span></button>').join('')+'</div></section>';
     }
     h+='<section class="mytracks-section uploaded-section"><div class="uploaded-head"><div><h2 class="sh">Загруженные треки</h2><p>Треки с устройства и из общей библиотеки · '+uploads.length+'</p></div>'+(canEditTrackLibrary()?'<button class="mtbtn" onclick="uploadOwn()"><span class="ic" data-i="plus"></span>Загрузить</button>':'')+'</div><div id="uploadedList"></div></section></div>';
     c.innerHTML=h;paintIcons(c);
@@ -2182,7 +2216,7 @@ async function renderMonthlyArtists(target,expanded=false){
       const button=document.createElement('button');
       button.className='card dc-artist';
       const time=artistListeningTime(a.listenTimeSeconds);
-      button.innerHTML=cardImg(a.cover,'mic')+
+      button.innerHTML=artistCardImg(a)+
         '<span class="dc-place">'+esc(String(a.position))+
         (a.position===1?collectionCrown:'<i aria-hidden="true">—</i>')+'</span>'+
         '<b class="dc-name">'+esc(a.name)+'</b>'+
@@ -2628,7 +2662,7 @@ $('q').addEventListener('focus',()=>{if(!$('q').value)setActive('search');});
 async function doSearch(v){const token=++searchLandingToken;setActive('search');setLikedShell(false);setSearchShell(true);const c=$('content');c.innerHTML='<div class="spin"></div>';
   try{const d=await jget('/api/searchall?q='+encodeURIComponent(v));if(token!==searchLandingToken)return;let h='';
     if(d.artists&&d.artists.length){h+='<h2 class="sh">Исполнители</h2><div class="row">';
-      for(const a of d.artists)h+='<div class="card rndc" onclick="openArtist(\''+a.id+'\')">'+cardImg(a.cover,'mic')+'<b>'+esc(a.name)+'</b><span>Исполнитель</span></div>';h+='</div>';}
+      for(const a of d.artists)h+='<div class="card rndc" onclick="openArtist(\''+a.id+'\')">'+artistCardImg(a)+'<b>'+esc(a.name)+'</b><span>Исполнитель</span></div>';h+='</div>';}
     if(d.albums&&d.albums.length){h+='<h2 class="sh">Альбомы</h2><div class="row">';
       for(const a of d.albums)h+=albumCard(a,(a.artist||'')+(a.year?' · '+a.year:''));h+='</div>';}
     h+='<h2 class="sh">Треки</h2><div id="lst"></div>';
