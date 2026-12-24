@@ -74,7 +74,9 @@
      and the mini-player should follow the current track's cover there.
      Leave the common acrylic base alone, including its full-material alpha. */
   html.ymm-acrylic-mode:not(.ymm-solid-mode) #main.search-mode {
-    background-image:linear-gradient(160deg,color-mix(in srgb,var(--ymm-playing-tone,#767989) 27%,transparent),transparent 82%)!important;
+    /* Fade vertically to zero before the bounded background ends, so the
+       lower left corner cannot retain colour and create a horizontal seam. */
+    background-image:linear-gradient(to bottom,color-mix(in srgb,var(--ymm-playing-tone,#767989) 27%,transparent),transparent 82%)!important;
     background-size:100% clamp(240px,30vh,390px)!important;
     background-repeat:no-repeat!important;
   }
