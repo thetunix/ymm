@@ -72,7 +72,7 @@
   }
   function stop(){if(active){active.dispose();active=null;}}
   function mount(c,uid){
-    stop();let live=true,wheelRequest=0,rows=[],rawStations=[],enriched=[],preview=null,choice=currentWaveChoice(),pending=0,artTicket=0,loading=false,error='',currentKey='',rowKey='',anim=0,lastPx=-1,lastCenter=-1,lastGain=-1,likedTrackInFlight=false;
+    stop();let live=true,wheelRequest=0,rows=[],logical=[],loopPad=0,rawStations=[],enriched=[],preview=null,choice=currentWaveChoice(),pending=0,artTicket=0,loading=false,error='',currentKey='',rowKey='',anim=0,lastPx=-1,lastCenter=-1,lastGain=-1,likedTrackInFlight=false;
     const visual=visualMode(uid),shutdown=new AbortController(),o={signal:shutdown.signal},portraits=new Map();
     function actualStation(){
       const t=cur_track();if(!waveMode||!t)return null;
@@ -159,60 +159,92 @@
       // information card instead of starting it or guessing an album.
       return openTrackCard(t);
     }
-    function center(i,instant=false){const row=rows[i];if(!row)return;const y=row.offsetTop+row.offsetHeight/2-wheel.clientHeight/2;wheel.scrollTo({top:y,behavior:instant||reduced.matches?'instant':'smooth'});}
+    const mod=(a,n)=>((a%n)+n)%n;
+    function center(i,instant=false){const row=rows[i];if(!row)return;const y=row.offsetTop+row.offsetHeight/2-wheel.clientHeight/2;wheel.scrollTo({top:y,behavior:instant||loopPad||reduced.matches?'instant':'smooth'});}
+    function loopTop(top){
+      if(!loopPad||!logical.length||!rows[loopPad])return top;
+      const anchor=rows[loopPad]._mid-wheel.clientHeight/2,step=list._step||rowStep(),period=logical.length*step;
+      // Preserve the fractional pixel between two cards when a full rotation
+      // wraps. Both ends contain identical presentation-only copies.
+      return period>0?anchor+mod(top-anchor+step/2,period)-step/2:top;
+    }
+    function normalizeScroll(){
+      if(!loopPad)return;const next=loopTop(wheel.scrollTop);
+      if(Math.abs(next-wheel.scrollTop)>1)wheel.scrollTo({top:next,behavior:'instant'});
+    }
     function paintArc(){
-      anim=0;if(!isActive()||!rows.length)return;const step=Math.max(1,list._step||rowStep()),h=wheel.clientHeight,sc=wheel.scrollTop,m=sc+h/2;
+      anim=0;if(!isActive()||!rows.length)return;normalizeScroll();
+      const step=Math.max(1,list._step||rowStep()),h=wheel.clientHeight,sc=wheel.scrollTop,m=sc+h/2;
       if(sc===lastPx&&h===lastCenter)return;lastPx=sc;lastCenter=h;
       const base=rows[0]._mid||0,low=Math.max(0,Math.floor((sc-base)/step)-1),high=Math.min(rows.length-1,Math.ceil((sc+h-base)/step)+1);
-      // The centre bends towards the left. Only visible transforms change; no DOM reads in this loop.
-      for(let i=low;i<=high;i++){const row=rows[i],dist=Math.min(1,Math.abs((row._mid-m)/Math.max(1,h/2))),curve=(1-Math.cos(dist*Math.PI/2))*Math.min(wheel.clientWidth*.19,142);
+      const width=wheel.clientWidth;
+      for(let i=low;i<=high;i++){const row=rows[i],dist=Math.min(1,Math.abs((row._mid-m)/Math.max(1,h/2))),curve=(1-Math.cos(dist*Math.PI/2))*Math.min(width*.19,142);
         row.style.setProperty('--arc',curve.toFixed(1)+'px');row.style.setProperty('--depth',(1-.54*dist*dist).toFixed(3));}
     }
     function rowStep(){return rows.length>1?rows[1].offsetTop-rows[0].offsetTop:rows[0]?.offsetHeight||1;}
     function measure(){if(!isActive()||!rows.length)return;list._step=rowStep();for(const row of rows)row._mid=row.offsetTop+row.offsetHeight/2;lastPx=-1;paintArc();}
     function frame(){if(!anim)anim=requestAnimationFrame(paintArc);}
     wheel.addEventListener('scroll',frame,{...o,passive:true});
+    wheel.addEventListener('wheel',e=>{
+      if(!loopPad||!e.deltaY||e.ctrlKey)return;
+      // Native wheel clamping at the edge would lose long / high-resolution
+      // deltas, so fold the intended scroll position before applying it.
+      e.preventDefault();const delta=e.deltaMode===1?e.deltaY*16:e.deltaMode===2?e.deltaY*wheel.clientHeight:e.deltaY;
+      wheel.scrollTo({top:loopTop(wheel.scrollTop+delta),behavior:'instant'});frame();
+    },{...o,passive:false});
     function pickCenter(){const m=wheel.scrollTop+wheel.clientHeight/2;let idx=0;for(let i=1;i<rows.length;i++)if(Math.abs(rows[i]._mid-m)<Math.abs(rows[idx]._mid-m))idx=i;return idx;}
-    wheel.addEventListener('keydown',e=>{if(!rows.length||!['ArrowDown','ArrowUp','Home','End','PageDown','PageUp'].includes(e.key))return;e.preventDefault();e.stopPropagation();const focused=rows.indexOf(d.activeElement),at=focused>=0?focused:pickCenter(),step=e.key==='PageUp'||e.key==='PageDown'?4:1;const i=e.key==='Home'?0:e.key==='End'?rows.length-1:Math.max(0,Math.min(rows.length-1,at+step*(['ArrowDown','PageDown'].includes(e.key)?1:-1)));rows[i].focus({preventScroll:true});center(i);},o);
+    wheel.addEventListener('keydown',e=>{if(!logical.length||!['ArrowDown','ArrowUp','Home','End','PageDown','PageUp'].includes(e.key))return;e.preventDefault();e.stopPropagation();
+      const focused=logical.findIndex(s=>String(s.id)===d.activeElement?.dataset.station),at=focused>=0?focused:mod(pickCenter()-loopPad,logical.length),step=e.key==='PageUp'||e.key==='PageDown'?4:1;
+      const i=e.key==='Home'?0:e.key==='End'?logical.length-1:mod(at+step*(['ArrowDown','PageDown'].includes(e.key)?1:-1),logical.length),row=rows[loopPad+i];row.focus({preventScroll:true});center(loopPad+i,true);
+    },o);
     function normalizedStations(){
-      const seen=new Map(),out=[];
-      function add(s){if(!s||!s.name||!s.id||s.type==='track'||s.id==='user:onyourwave'||s.id==='.shake')return;
-        const id=String(s.id),existing=seen.get(id);if(existing){if(s.type==='artist'&&!imageFor(existing)&&imageFor(s))existing.image=imageFor(s);return;}
-        const row={...s};seen.set(id,row);out.push(row);}
+      const seen=new Set(),out=[];
+      function add(s){if(!s||!s.name||!s.id||seen.has(String(s.id)))return;
+        if(!s.wheelSource&&(s.type==='track'||s.id==='user:onyourwave'||s.id==='.shake'))return;
+        seen.add(String(s.id));out.push({...s});}
       if(rawStations.some(s=>s.wheelSource))rawStations.forEach(add);
       else {rawStations.slice(0,2).forEach(add);enriched.slice(0,1).forEach(add);rawStations.slice(2,5).forEach(add);enriched.slice(1,2).forEach(add);rawStations.slice(5).forEach(add);enriched.slice(2).forEach(add);}
-      const real=out.slice(0,28),mid=Math.floor(real.length/2);
-      if(choice.id==='user:onyourwave')real.splice(mid,0,actionChoice());
-      else{real.splice(mid,0,{...defaultWaveChoice(),type:'return',name:'Назад к привычному'});real.push(actionChoice());}return real;
+      const real=out.slice(0,60),mid=Math.floor(real.length/2);
+      if(!real.some(s=>s.type==='return')&&choice.id!=='user:onyourwave')real.splice(mid,0,{...defaultWaveChoice(),type:'return',name:'Назад к привычному'});
+      if(!real.some(s=>s.id==='.shake'))real.splice(Math.floor(real.length/2),0,actionChoice());
+      return real;
     }
     function drawWheel(){
-      if(!isActive())return;const items=normalizedStations(),key=items.map(s=>s.id+'|'+s.name+'|'+cropCandidates(s).map(a=>a.kind+':'+a.url).join(',')).join('~~');
-      if(key===rowKey){rows.forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.id===choice.id)));return;}
-      const old=rows.length?rows[pickCenter()]?.dataset.id:null,focus=d.activeElement?.closest('.dws-station')?.dataset.id;
-      rowKey=key;list.replaceChildren();rows=items.map(s=>{
-        const id=String(s.id),el=b('dws-station',s.type==='artist'?'Волна по исполнителю '+s.name:s.name);el.dataset.id=id;el.dataset.kind=s.type||'';el.setAttribute('aria-pressed',String(id===choice.id));
+      if(!isActive())return;
+      const items=normalizedStations(),key=items.map(s=>JSON.stringify([s.id,s.name,s.type,s.artistCaption,s.unavailable,s.target,s.wheelArt])).join('~~');
+      if(key===rowKey){rows.forEach(x=>{x.classList.toggle('is-selected',x.dataset.station===choice.id);if(x.hasAttribute('data-id'))x.setAttribute('aria-pressed',String(x.dataset.station===choice.id));});return;}
+      const old=rows.length?rows[pickCenter()]?.dataset.station:null,focus=d.activeElement?.closest('.dws-station')?.dataset.station;
+      rowKey=key;list.replaceChildren();logical=items;
+      // One semantic list; surround it with presentation-only copies, as in
+      // the observed cyclic wheel. No new recommendations or network calls
+      // are synthesized during rotations. Copies never get a duplicate ID.
+      loopPad=items.length>1?Math.max(items.length,8):0;
+      wheel.classList.toggle('dws-looping',!!loopPad);
+      rows=Array.from({length:items.length+2*loopPad},(_,index)=>{
+        const local=mod(index-loopPad,items.length),s=items[local],id=String(s.id),ghost=index<loopPad||index>=loopPad+items.length;
+        const el=b('dws-station',s.type==='artist'?'Волна по исполнителю '+s.name:s.name);el.dataset.station=id;el.dataset.kind=s.type||'';
+        el.classList.toggle('is-selected',id===choice.id);if(ghost){el.setAttribute('aria-hidden','true');el.tabIndex=-1;el.addEventListener('mousedown',e=>e.preventDefault());}
+        else{el.dataset.id=id;el.setAttribute('aria-pressed',String(id===choice.id));}
+        if(s.unavailable){el.setAttribute('aria-disabled','true');el.title='Эта рекомендация пока не поддерживается текущим плеером';}
         const icon=d.createElement('span'),txt=d.createElement('span');icon.className='dws-station-art';txt.className='dws-station-copy';
-        if(s.type==='artist'){const t=d.createElement('small');t.textContent='Артист';txt.append(t);}
+        if(s.type==='artist'){const t=d.createElement('small');t.textContent=s.artistCaption||'Артист';txt.append(t);}
         const name=d.createElement('strong');name.textContent=s.name;txt.append(name);el.append(icon,txt);
-        {
-          const action=s.type==='action'||s.type==='return';
-          const candidates=action?waveStageActionImages(s.type==='return').map(url=>({kind:'control',url})):cropCandidates(s),img=d.createElement('img');
-          img.alt='';img.loading='lazy';img.decoding='async';icon.append(img);let n=0;
-          const showNext=()=>{
-            const art=candidates[n];if(!art){img.onload=img.onerror=null;icon.replaceChildren();icon.dataset.art='unavailable';
-              if(s.type==='artist')icon.textContent=Array.from(s.name)[0]||'';
-              // Action labels still work offline even if the official pictogram is unavailable.
-              // Keep the text row playable; missing editorial art is not a new icon.
-              return;}
-            n++;icon.dataset.art=art.kind;
-            setImage(img,art.url,showNext);
-          };
-          showNext();
-        }
-        el.onclick=()=>{center(rows.indexOf(el));if(id==='.shake'){scene.dataset.shaking=String(Date.now());scene.classList.remove('dws-pulse');void scene.offsetWidth;scene.classList.add('dws-pulse');if(homeShaderGL)homeShaderGL.react();select(choice,true);}else select(s.type==='return'?defaultWaveChoice():s,true);};
+        const action=s.type==='action'||s.type==='return',candidates=action&&!(s.wheelArt||[]).length?waveStageActionImages(s.type==='return').map(url=>({kind:'control',url})):cropCandidates(s),img=d.createElement('img');
+        img.alt='';img.loading='lazy';img.decoding='async';icon.append(img);let n=0;
+        const showNext=()=>{
+          const art=candidates[n];if(!art){img.onload=img.onerror=null;icon.replaceChildren();icon.dataset.art='unavailable';if(s.type==='artist')icon.textContent=Array.from(s.name)[0]||'';return;}
+          n++;icon.dataset.art=art.kind;setImage(img,art.url,showNext);
+        };showNext();
+        el.onclick=()=>{center(loopPad+local,true);if(s.unavailable)return;
+          if(s.type==='setting'){go('settings');return;}
+          if(s.type==='album'){openAlbum(s.albumId);return;}
+          if(s.type==='promo'){const [kind,target]=String(s.target||'').split(':');if(kind==='album')openAlbum(target);else if(kind==='artist')openArtist(target);return;}
+          if(id==='.shake'){scene.dataset.shaking=String(Date.now());scene.classList.remove('dws-pulse');void scene.offsetWidth;scene.classList.add('dws-pulse');if(homeShaderGL)homeShaderGL.react();select(choice,true);}
+          else select(s.type==='return'?defaultWaveChoice():s,true);
+        };
         list.append(el);return el;});
       measure();const id=old&&items.some(s=>String(s.id)===old)?old:choice.id==='user:onyourwave'?'.shake':String(choice.id);
-      const wanted=items.findIndex(s=>String(s.id)===id),index=wanted>=0?wanted:Math.max(0,items.findIndex(s=>s.type==='return'));center(index,true);paintArc();if(focus)rows.find(x=>x.dataset.id===focus)?.focus({preventScroll:true});
+      const wanted=items.findIndex(s=>String(s.id)===id),index=wanted>=0?wanted:Math.max(0,items.findIndex(s=>s.type==='return'));center(loopPad+index,true);paintArc();if(focus)rows.find(x=>x.dataset.id===focus)?.focus({preventScroll:true});
     }
     const size=new ResizeObserver(()=>{measure();});size.observe(wheel);wheel.addEventListener('focusin',e=>{const row=e.target.closest('.dws-station');if(row&&row.matches(':focus-visible'))center(rows.indexOf(row));},o);
     function saveChoice(st){try{localStorage.setItem(WAVE_PICK_KEY,JSON.stringify({id:String(st.id),name:String(st.name),type:String(st.type||''),color:String(st.color||''),image:imageFor(st)}));}catch(_){}window._homeWave=[];window._homeWaveStation='';}

@@ -1667,7 +1667,7 @@ function startMobileHomeScene(c){
   mobileHomeScene=window.ymmMobileHomeStage.mount(c,{
     current:cur_track,playing:()=>!audio.paused&&!audio.ended,liked:t=>_likes.has(String(t.id)),like:likeTrack,
     toggle:togglePlay,skip:forward=>forward?next(false,true):prev(),openPlayer:()=>openFull(false),
-    settings:()=>go('settings'),search:openSearch,openArtist,artistId:currentArtistId,avatar:directArtistAvatar,
+    settings:()=>go('settings'),search:openSearch,openArtist,openAlbum,artistId:currentArtistId,avatar:directArtistAvatar,
     artistPhoto:async id=>artistAvatarCache.get(id)||(await stageArtist(id))?.cover||'',
     artistCutout:async id=>(await stageArtist(id))?.cutoutCover||'',
     explicitWarning:()=>getSetting('explicitStyle')===1,

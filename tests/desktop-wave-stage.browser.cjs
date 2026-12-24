@@ -27,7 +27,7 @@ async function basic(b){
  await pg.locator('.dws-prev').click();await pg.locator('.dws-label:has-text("Берег")').waitFor();
  await pg.locator('.dws-station[data-id="mood:night"]').click();await pg.waitForFunction(()=>waveStation==='mood:night');await pg.locator('.dws-stage-context:has-text("Ночной пульс")').waitFor();
  const n=h.waves;await pg.locator('.dws-station[data-id=".shake"]').click();await pg.waitForFunction(()=>!document.querySelector('.dws-next').disabled);a.ok(h.waves>n,'shake requests real station batch');
- await pg.locator('.dws-station[data-kind=return]').click();await pg.waitForFunction(()=>waveStation==='user:onyourwave');
+ await pg.locator('.dws-station[data-kind=return][data-id]').click();await pg.waitForFunction(()=>waveStation==='user:onyourwave');
  for(const [w,ht] of [[1000,620],[1440,900],[2560,1351]]){await pg.setViewportSize({width:w,height:ht});const m=await measure();a.ok(m.play<m.edge&&m.overflow<2,JSON.stringify(m));}
  await pg.setViewportSize({width:800,height:720});await pg.locator('.home-quicks').waitFor();a.equal(await pg.locator('.desktop-wave-stage').count(),0);await pg.setViewportSize({width:1440,height:900});await pg.locator('.desktop-wave-stage').waitFor();await pg.reload();await pg.locator('.desktop-wave-stage').waitFor();
  await pg.emulateMedia({colorScheme:'light'});await pg.waitForFunction(()=>getComputedStyle(document.querySelector('.desktop-wave-stage')).backgroundColor==='rgb(245, 243, 240)');await shot(pg,'wave-light');await pg.emulateMedia({colorScheme:'dark'});

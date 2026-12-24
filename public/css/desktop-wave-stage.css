@@ -20,6 +20,7 @@
   .dws-left,.dws-right{min-width:0;min-height:0;position:relative}
   .dws-left{z-index:2}
   .dws-wheel{position:absolute;inset:0;overscroll-behavior:contain;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;scroll-snap-type:y proximity;touch-action:pan-y;outline-offset:-4px!important}
+  .dws-wheel.dws-looping{scroll-snap-type:none;overflow-anchor:none;scroll-behavior:auto}
   .dws-wheel::-webkit-scrollbar{display:none}
   .dws-tracklist{
     --art:clamp(38px,8.05cqh,93px);--step:clamp(60px,11.3cqh,128px);
@@ -27,7 +28,8 @@
   }
   .dws-station{width:calc(100% - min(4cqw,68px));min-width:0;height:var(--step);padding:0;flex:none;display:flex;align-items:center;gap:clamp(9px,1.05cqw,19px);text-align:left;
     border-radius:12px;scroll-snap-align:center;transform:translateX(var(--arc,0));opacity:var(--depth,.8);color:var(--ink)}
-  .dws-station:hover,.dws-station:focus-visible,.dws-station[aria-pressed=true]{opacity:1}
+  .dws-station:hover,.dws-station:focus-visible,.dws-station[aria-pressed=true],.dws-station.is-selected{opacity:1}
+  .dws-station[aria-disabled=true] .dws-station-copy{opacity:.64}
   .dws-station-art{width:var(--art);height:var(--art);flex:none;display:grid;place-items:center;color:var(--secondary);transition:transform .18s ease;overflow:visible}
   .dws-station-art img{width:100%;height:100%;display:block;object-fit:contain}
   .dws-station[data-kind=artist] .dws-station-art{border-radius:50%;overflow:hidden;background:var(--round)}

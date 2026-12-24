@@ -29,23 +29,58 @@ function wheelArtURLs(kind,url){
 function publicWheelRows(){
   return DEFAULT_WAVES.map(([id,name,path,color])=>({id,type:id.split(':')[0],tag:id.slice(id.indexOf(':')+1),name,color,wheelSource:'public-default',wheelArt:wheelArtURLs('agent',WHEEL_CDN+path+'/200x200')}));
 }
+// A service wheel card is not necessarily a station. Preserve its type, metadata,
+// exact order, and (where supported) the real navigation/action target. Do not
+// convert compound seeds, promotional links, albums or settings into another wave.
 function officialWheelRows(response){
   const found=new Map(),builtin=new Map(publicWheelRows().map(r=>[r.id,r]));
+  const colour=value=>/^#[0-9a-f]{6}$/i.test(value||'')?value:'';
+  const label=value=>typeof value==='string'&&value.trim().length<=250?value.trim():'';
+  function add(row){
+    if(!row?.name)return;
+    const prev=found.get(row.id);
+    if(prev){for(const a of row.wheelArt||[])if(!prev.wheelArt.some(x=>x.url===a.url))prev.wheelArt.push(a);}
+    else if(found.size<60)found.set(row.id,{...row,wheelSource:'official'});
+  }
   for(const item of Array.isArray(response?.items)?response.items.slice(0,200):[]){
-    if(item?.type!=='WAVE')continue;  // A setting, promo link or album is not a playable station.
-    const {agent,wave}=item.data||{},seeds=wave?.seeds;
-    // The existing player accepts one station seed. item.id is a wheel analytics ID, not a station.
-    if(!Array.isArray(seeds)||seeds.length!==1||!validSeed(seeds[0]))continue;
-    const id=seeds[0],name=typeof wave.name==='string'?wave.name.trim():'',rawType=id.split(':')[0],tag=id.slice(rawType.length+1);
-    if(!name||name.length>250||id==='user:onyourwave'||/^(setting|action|return)$/i.test(rawType))continue;
-    const artist=rawType==='artist'||rawType==='artistOnly'||String(agent?.entity?.type||'').toLowerCase()==='artist';
-    const url=wheelImage(agent?.cover?.uri),color=/^#[0-9a-f]{6}$/i.test(agent?.cover?.color||'')?agent.cover.color:'';
-    const previous=found.get(id);
-    const wheelArt=wheelArtURLs(artist?'portrait':'agent',url);
-    if(previous){for(const a of wheelArt)if(!previous.wheelArt.some(x=>x.url===a.url))previous.wheelArt.push(a);continue;}
-    for(const a of builtin.get(id)?.wheelArt||[])if(!wheelArt.some(x=>x.url===a.url))wheelArt.push(a);
-    found.set(id,{id,type:artist?'artist':rawType,tag,name,color,wheelSource:'official',wheelArt});
-    if(found.size>=60)break;
+    const data=item?.data||{};
+    if(item?.type==='SETTING'){
+      add({id:'.settings:'+String(item.id||data.title||'wave').slice(0,140),name:label(data.title),type:'setting',wheelArt:wheelArtURLs('agent',wheelImage(data.cover?.uri)),color:colour(data.cover?.color)});
+      continue;
+    }
+    if(item?.type==='ALBUM'){
+      const album=data.album||{},id=String(album.id||'');
+      if(/^\d{1,20}$/.test(id))add({id:'album:'+id,albumId:id,name:label(album.title),type:'album',color:colour(album.averageColor),wheelArt:wheelArtURLs('agent',wheelImage(album.coverUri||album.cover?.uri))});
+      continue;
+    }
+    if(item?.type==='PROMO_LINK'){
+      // An unknown promotional destination isn't safe to turn into a radio.
+      // Keep the card visible; enable only known existing local navigation.
+      let target='';try{const u=new URL(data.action?.weblink);if(u.protocol==='https:'&&u.hostname==='music.yandex.ru'&&!u.username&&!u.password&&!u.port){
+        const m=u.pathname.match(/^\/(album|artist)\/(\d{1,20})\/?$/);
+        if(m)target=m[1]+':'+m[2];
+      }}catch(_){}
+      add({id:'.promo:'+String(item.id||data.id||data.title||'link').slice(0,140),name:label(data.title),type:'promo',target,unavailable:!target,wheelArt:wheelArtURLs('agent',wheelImage(data.cover?.uri||data.cover)),color:colour(data.color)});
+      continue;
+    }
+    if(item?.type!=='WAVE')continue;
+    const {agent,wave}=data,seeds=wave?.seeds,name=label(wave?.name);
+    if(!name||!Array.isArray(seeds)||!seeds.length||seeds.length>32||!seeds.every(validSeed))continue;
+    const seed=seeds[0],rawType=seed.split(':')[0],tag=seed.slice(rawType.length+1),description=label(wave.description);
+    const artist=rawType==='artist'||rawType==='artistOnly'||String(agent?.entityType||agent?.entity?.type||'').toLowerCase().includes('artist');
+    const artistCaption=artist?(/по артисту|в стиле артиста/i.test(description)||/artist.?style/i.test(String(agent?.entityType||''))?'В стиле артиста':'Артист'):'';
+    const nameKey=name.replace(/\s+/g,' ').toLowerCase(),isShake=nameKey==='встряхнуть мою волну',isReturn=nameKey==='назад к привычному';
+    // The existing two local controls have the same explicit meaning as the
+    // dedicated official WAVE controls; keep their location and image.
+    const action=isShake||isReturn;
+    const id=isShake?'.shake':isReturn?'user:onyourwave':seeds.length===1?seed:'combo:'+seeds.join(',');
+    const type=isShake?'action':isReturn?'return':artist?'artist':rawType;
+    const url=wheelImage(agent?.cover?.uri),wheelArt=wheelArtURLs(artist&&!action?'portrait':'agent',url);
+    for(const a of seeds.length===1?builtin.get(seed)?.wheelArt||[]:[])if(!action&&!wheelArt.some(x=>x.url===a.url))wheelArt.push(a);
+    // Compound waves require a different playback session API. Show their
+    // actual artwork and description, but don't play a substitute single seed.
+    const unavailable=!action&&(seeds.length!==1||/^(setting|action|return)$/i.test(rawType));
+    add({id,type,tag,name,color:colour(agent?.cover?.color),wheelArt,seeds,artistCaption,unavailable});
   }
   return [...found.values()];
 }

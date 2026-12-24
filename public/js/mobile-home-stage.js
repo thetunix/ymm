@@ -113,15 +113,21 @@
       fit();frameNow(fit);status();
     }
     function uniqueCards(){
-      const local=[],seen=new Set();const add=s=>{if(!s||!s.name||!s.id||seen.has(String(s.id))||s.type==='track')return;seen.add(String(s.id));local.push(s);};
+      const local=[],seen=new Set();const add=s=>{if(!s||!s.name||!s.id||seen.has(String(s.id)))return;seen.add(String(s.id));local.push(s);};
+      const real=stations.filter(x=>x.wheelSource||x.type!=='track'&&x.id!=='user:onyourwave');
+      if(real.some(x=>x.wheelSource)){
+        real.forEach(add);
+        if(!local.some(s=>s.type==='return'))local.unshift({id:'.usual',type:'action',name:'Назад к привычному'});
+        if(!local.some(s=>s.id==='.shake'))local.splice(Math.min(1,local.length),0,{id:'.shake',type:'action',name:'Встряхнуть Мою волну'});
+        return local.slice(0,62);
+      }
       add({id:'.shake',type:'action',name:'Встряхнуть Мою волну',glyph:'shuffle'});
       add({id:'.usual',type:'action',name:'Назад к привычному',glyph:'back'});
-      const real=stations.filter(x=>x.type!=='track'&&x.id!=='user:onyourwave'),head=real.slice(0,4);
-      if(real.some(x=>x.wheelSource)){real.forEach(add);return local.slice(0,24);}
+      const head=real.slice(0,4);
       if(head.some(x=>x.type==='artist'))head.forEach(add);
       else {add(head[0]);add(waveArtists[0]);add(head[1]);add(waveArtists[1]);head.slice(2).forEach(add);}
       [...real.slice(4),...waveArtists].forEach(add);
-      return local.slice(0,24);
+      return local.slice(0,62);
     }
     // With scroll timelines the compositor keeps the arc attached to native
     // scrolling (including inertial flings): zero JS paint/style writes per tick.
@@ -178,12 +184,12 @@
       for(const entry of entries)entry.target.classList.toggle('ws-near',entry.isIntersecting);
     },{root:rail,rootMargin:'0px 55%'}):null;
     function selectButton(card,s){
-      card.classList.toggle('is-artist',s.type==='artist');card.classList.toggle('is-action',s.type==='action');
+      card.classList.toggle('is-artist',s.type==='artist');card.classList.toggle('is-action',s.type==='action'||s.type==='return');if(s.unavailable){card.setAttribute('aria-disabled','true');card.title='Эта рекомендация пока не поддерживается текущим плеером';}
       const face=el('span','ws-station-face'),art=el('span','ws-station-art'),caption=el('b','ws-station-name');caption.textContent=s.name;card.dataset.station=s.id;if(!card.hasAttribute('aria-hidden'))card.dataset.id=s.id;
       if(s.type==='artist'&&/^\S{10,}$/u.test(String(s.name).trim()))caption.classList.add('ws-station-mononym');
       const explicit=declaredColour(s.color);
-      if(s.type==='action'){
-        const src=api.actionArt(s.id==='.usual')[0],mark=el('img');mark.alt='';mark.onerror=()=>mark.remove();setSrc(mark,src);art.append(mark);
+      if(s.type==='action'||s.type==='return'){
+        const src=s.wheelArt?.[0]?.url||api.actionArt(s.id==='.usual'||s.type==='return')[0],mark=el('img');mark.alt='';mark.onerror=()=>mark.remove();setSrc(mark,src);art.append(mark);
       }else {
         const surface=el('span','ws-station-surface');const coat=el('span','ws-station-coat');coat.setAttribute('aria-hidden','true');surface.append(coat);face.append(surface);card._surface=surface;card.style.setProperty('--c',explicit||stableHue(s.id));card.dataset.palette=explicit?'station':'fallback';
         const official=Boolean(s.wheelSource),sources=(s.wheelArt||[]).filter(a=>a.kind===(s.type==='artist'?'portrait':'agent')).map(a=>a.url);
@@ -199,18 +205,18 @@
         }
       }
       face.append(art);
-      if(s.type==='artist'){const k=el('small');k.textContent='Артист';face.append(k);}
-      face.append(caption);card.append(face);card._face=face;if(s.type!=='action')card.setAttribute('aria-pressed',String(selected?.id===s.id));
+      if(s.type==='artist'){const k=el('small');k.textContent=s.artistCaption||'Артист';face.append(k);}
+      face.append(caption);card.append(face);card._face=face;if(s.type!=='action'&&s.type!=='return'&&!card.hasAttribute('aria-hidden'))card.setAttribute('aria-pressed',String(selected?.id===s.id));
     }
     function drawWheel(){
       if(!sessionOn())return;
-      const cards=uniqueCards(),key=cards.map(s=>s.id+'|'+s.name+'|'+(s.image||'')+'|'+(s.color||'')+'|'+(s.wheelArt||[]).map(a=>a.url).join(',')).join('~');
-      if(key===wheelKey){for(const card of rail.children)if(!card.classList.contains('is-action'))card.setAttribute('aria-pressed',String(card.dataset.station===selected?.id));return;}
+      const cards=uniqueCards(),key=cards.map(s=>s.id+'|'+s.name+'|'+(s.image||'')+'|'+(s.color||'')+'|'+JSON.stringify([s.type,s.artistCaption,s.unavailable,s.target,s.wheelArt])).join('~');
+      if(key===wheelKey){for(const card of rail.children)if(!card.classList.contains('is-action')&&!card.hasAttribute('aria-hidden'))card.setAttribute('aria-pressed',String(card.dataset.station===selected?.id));return;}
       const old=rail.children.length?Array.from(rail.children).reduce((a,c)=>Math.abs(c._mid-rail.scrollLeft-rail.clientWidth/2)<Math.abs(a._mid-rail.scrollLeft-rail.clientWidth/2)?c:a).dataset.station:null;
       const hasData=cards.some(c=>c.type!=='action');wheelKey=key;stationsInView?.disconnect();near?.disconnect();rail.replaceChildren();
-      const pad=cards.length>3?Math.min(3,cards.length-1):0;
+      const pad=cards.length>1?cards.length:0;
       function put(s,i,ghost){const card=button('ws-station',s.type==='artist'?'Волна по исполнителю '+s.name:s.name);
-        if(ghost){card.setAttribute('aria-hidden','true');card.tabIndex=-1;}
+        if(ghost){card.setAttribute('aria-hidden','true');card.tabIndex=-1;card.addEventListener('mousedown',e=>e.preventDefault());}
         card.style.zIndex=String(60-rail.childElementCount);card.dataset.n=String(i);selectButton(card,s);rail.append(card);if(near)near.observe(card);else if(timeline)card.classList.add('ws-near');}
       if(pad)cards.slice(-pad).forEach((s,j)=>put(s,cards.length-pad+j,true));
       cards.forEach((s,i)=>put(s,i,false));
@@ -257,7 +263,11 @@
     hook(like,'click',async()=>{if(!data||like.disabled)return;like.disabled=true;const t=data;await api.like(t,!api.liked(t));if(sessionOn()){like.disabled=false;refresh();}});
     hook(retry,'click',()=>fetchChoice(selected,false));
     hook(rail,'click',e=>{const b=e.target.closest('.ws-station');if(!b)return;const s=uniqueCards().find(x=>x.id===b.dataset.station);if(!s)return;rail.dataset.interacted='1';
-      const target=s.id==='.usual'?api.standard():(s.id==='.shake'?selected:s);if(s.id!=='.shake')api.saveChoice(target);
+      if(s.unavailable)return;
+      if(s.type==='setting'){api.settings();return;}
+      if(s.type==='album'){api.openAlbum(s.albumId);return;}
+      if(s.type==='promo'){const [kind,target]=String(s.target||'').split(':');if(kind==='album')api.openAlbum(target);else if(kind==='artist')api.openArtist(target);return;}
+      const target=s.id==='.usual'||s.type==='return'?api.standard():(s.id==='.shake'?selected:s);if(s.id!=='.shake')api.saveChoice(target);
       fetchChoice(target,true);});
     function settleWheel(){if(fingerDown||!rail._pad||!sessionOn())return;
       const anchor=rail.children[rail._pad]._mid-rail.clientWidth/2,step=rail._step||1,n=rail._count,relative=Math.round((rail.scrollLeft-anchor)/step);
@@ -272,7 +282,7 @@
     const up=()=>{fingerDown=false;};hook(w,'pointerup',up,{passive:true});hook(w,'pointercancel',up,{passive:true});
     hook(reduce,'change',()=>{for(const card of previousVisible){card._face.style.removeProperty('transform');card._surface?.style.removeProperty('transform');card._tilt='';}previousVisible.clear();arc();});
     hook(rail,'keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();
-      const a=Array.from(rail.querySelectorAll('.ws-station:not([aria-hidden])')),i=Math.max(0,a.indexOf(doc.activeElement));const k=e.key==='Home'?0:e.key==='End'?a.length-1:Math.max(0,Math.min(a.length-1,i+(e.key==='ArrowRight'?1:-1)));
+      const a=Array.from(rail.querySelectorAll('.ws-station:not([aria-hidden])')),i=Math.max(0,a.indexOf(doc.activeElement));const k=e.key==='Home'?0:e.key==='End'?a.length-1:(i+(e.key==='ArrowRight'?1:-1)+a.length)%a.length;
       a[k]?.focus({preventScroll:true});if(a[k])rail.scrollTo({left:a[k]._mid-rail.clientWidth/2,behavior:reduce.matches?'auto':'smooth'});});
     // Native scrolling on the station row; only a deliberate swipe on the
     // performer area changes tracks. Do not steal iOS' screen-edge Back.

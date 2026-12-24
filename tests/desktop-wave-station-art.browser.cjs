@@ -36,7 +36,7 @@ const fake='<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><re
    await pg.goto('https://ymm.test/');const stage=pg.locator(desktop?'.desktop-wave-stage':'.wave-stage');await stage.waitFor();
    const row=id=>pg.locator((desktop?'.dws-station':'.ws-station')+'[data-id="'+id+'"]'),art=id=>row(id).locator(desktop?'.dws-station-art':'.ws-station-art');
    await row('activity:wake-up').waitFor();
-   const idOrder=await stage.locator(desktop?'.dws-station':'.ws-station[data-id]').evaluateAll(es=>es.map(e=>e.dataset.id).filter(k=>k&&!k.startsWith('.')&&k!=='user:onyourwave'));
+   const idOrder=await stage.locator(desktop?'.dws-station[data-id]':'.ws-station[data-id]').evaluateAll(es=>es.map(e=>e.dataset.id).filter(k=>k&&!k.startsWith('.')&&k!=='user:onyourwave'));
    assert.deepEqual(idOrder,[...originals,portrait,missing,invalid].map(x=>x.id),'real recommendation order, no interleaved catalog/track artists');
    for(const s of originals){
     await row(s.id).scrollIntoViewIfNeeded();
@@ -51,6 +51,10 @@ const fake='<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><re
     if(desktop){
      await row('activity:workout').evaluate(e=>{const w=e.closest('.dws-wheel');w.scrollTo({top:e.offsetTop+e.offsetHeight/2-w.clientHeight/2,behavior:'instant'});});
      await pg.waitForTimeout(140);await pg.locator('.dws-left').screenshot({path:process.env.YMM_STATION_CAPTURE});
+     // Rotate across the seam with genuine CDN art; retain the result in a
+     // screenshot taken from this app rather than an invented illustration.
+     const p=await pg.locator('.dws-wheel').evaluate(e=>{const rs=[...e.querySelectorAll('[data-id]')],r=rs[0],step=rs[1].offsetTop-r.offsetTop;return {p:rs.length*step,d:step,x:Math.round(e.getBoundingClientRect().left+e.clientWidth/2),y:Math.round(e.getBoundingClientRect().top+e.clientHeight/2)};});
+     await pg.mouse.move(p.x,p.y);await pg.mouse.wheel(0,p.p*2-p.d*3);await pg.waitForTimeout(200);await pg.locator('.dws-left').screenshot({path:process.env.YMM_STATION_CAPTURE.replace('.png','-rotated.png')});
     }else if(kind==='android'){const e=row('activity:wake-up');await e.evaluate(e=>{const w=e.closest('.ws-rail')||e.parentElement;w.scrollTo({left:e._mid-w.clientWidth/2,behavior:'instant'});});await pg.waitForTimeout(220);await pg.locator('.ws-station-wheel,.ws-wheel,.ws-rail').first().screenshot({path:process.env.YMM_STATION_CAPTURE.replace('.png','-mobile.png')});}
    }
    assert.deepEqual(h.errors,[]);console.log('PASS '+kind+': genuine source URLs for 8 ordered WAVE seeds; artist and missing/broken art; no guessed genre or audio.');
