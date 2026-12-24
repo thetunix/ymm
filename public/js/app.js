@@ -135,6 +135,7 @@ Object.assign(P,{
 
 
 const carouselSelector='.row,.search-card-grid,.album-related-row';
+let albumWheelPreference;
 function paintIcons(root){(root||document).querySelectorAll('.ic[data-i]').forEach(e=>{if(!e.dataset.done){e.innerHTML=svg(e.dataset.i);e.dataset.done='1';}});if(typeof applyMarquees==='function')applyMarquees(root);if(typeof attachRowArrows==='function')attachRowArrows(root);}
 function setButtonIcon(button,name){
   if(!button)return;
@@ -4551,6 +4552,11 @@ function closeFull(){
 
 function showSoon(title,sub){setActive('');const c=$('content');c.innerHTML='<h1 class="pt">'+esc(title)+'</h1><div class="empty">'+esc(sub||'Раздел в разработке')+'</div>';}
 function applySettings(){
+  const wheel=getSetting('albumWheelScroll');
+  if(wheel!==albumWheelPreference){
+    albumWheelPreference=wheel;
+    document.querySelectorAll(carouselSelector).forEach(row=>syncRowWheel(row,wheel));
+  }
   applyMobileNavigation();
   syncPlayerAudioFx();
   syncIOSProcessedSource();
@@ -6066,6 +6072,10 @@ function rowNavHeading(row){
     if(sibling.matches(carouselSelector))break;
     if(sibling.matches('h2,.search-section-title'))return sibling;
   }
+  // The Collection has one extra tab-panel wrapper between the shelf and its heading.
+  const panel=row.parentElement,section=panel?.parentElement;
+  if(section?.matches('.desktop-collection section')&&rowNavIsAlbum(row)
+      &&panel.previousElementSibling?.matches('h2'))return panel.previousElementSibling;
   return null;
 }
 function rowNavScroll(row,dir){
@@ -6082,11 +6092,29 @@ function rowNavSync(row){
   nav.firstElementChild.disabled=row.scrollLeft<=2;
   nav.lastElementChild.disabled=row.scrollLeft>=max-2;
 }
-function rowNavWheel(row,event){
+function rowNavIsAlbum(row){
+  // The catalog uses a different card for a locked album. A shelf can contain
+  // only those cards, or can change type without replacing the rail element.
+  return row.matches('[data-album-rail],.album-related-row,.feed-releases')||
+    !!row.querySelector(':scope > :is(.album-card,.ymm-presave-card,[data-presave-card])');
+}
+function syncRowWheel(row,preference=getSetting('albumWheelScroll')){
+  const enabled=!row.closest('.search-section-music-selections')&&(!!preference||!rowNavIsAlbum(row));
+  if(enabled===!!row._rowWheelBound)return;
+  row._rowWheelBound=enabled;
+  if(enabled)row.addEventListener('wheel',rowNavWheel,{passive:false});
+  else{
+    row.removeEventListener('wheel',rowNavWheel);
+    cancelAnimationFrame(row._wheelFrame||0);row._wheelFrame=0;
+    row.classList.remove('wheel-carousel');
+  }
+}
+function rowNavWheel(event){
+  const row=event.currentTarget;
+  // Between an asynchronous card replacement and its paint, never capture a
+  // newly populated album shelf. No synthetic page scroll or preventDefault.
+  if(!getSetting('albumWheelScroll')&&rowNavIsAlbum(row)){syncRowWheel(row,0);return;}
   if(event.ctrlKey||event.shiftKey||!event.cancelable||!event.deltaY||Math.abs(event.deltaX)>=Math.abs(event.deltaY))return;
-  // Do not cancel the user's vertical wheel event when the album shelf is opted out.
-  // Read the live cards: collection tabs can replace the content of an existing row.
-  if(!getSetting('albumWheelScroll')&&(row.matches('[data-album-rail],.album-related-row,.feed-releases')||row.querySelector(':scope > .album-card')))return;
   const max=row.scrollWidth-row.clientWidth;
   if(max<=2)return;
   event.preventDefault();
@@ -6119,10 +6147,7 @@ function attachRowArrows(root){
   const scope=root||document,rows=Array.from(scope.querySelectorAll(carouselSelector));
   if(scope.matches&&scope.matches(carouselSelector))rows.unshift(scope);
   rows.forEach(function(row){
-    if(!row._wheelBound&&!row.closest('.search-section-music-selections')){
-      row._wheelBound=true;
-      row.addEventListener('wheel',event=>rowNavWheel(row,event),{passive:false});
-    }
+    syncRowWheel(row);
     const head=rowNavHeading(row);if(!head)return;
     if(!row._rowNav){
       const nav=document.createElement('span');
