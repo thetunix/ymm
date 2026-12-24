@@ -5,7 +5,7 @@
   function mount(host, api) {
     const doc = host.ownerDocument, w = doc.defaultView;
     const reduce = w.matchMedia('(prefers-reduced-motion: reduce)');
-    let live=true, request=0, generation=0, artKey='', data=null, preview=null, selected=api.choice(), stations=[], waveArtists=[], wheelKey='', frame=0, timer=0, resizeTimer=0, busy=false, loading=true, failed=false, playPending=false;
+    let live=true, wheelRequest=0, request=0, generation=0, artKey='', data=null, preview=null, selected=api.choice(), stations=[], waveArtists=[], wheelKey='', frame=0, timer=0, resizeTimer=0, busy=false, loading=true, failed=false, playPending=false;
     const avatars=new Map(), avatarRequests=new Map(), swatches=new Map(), cleanup=[];
     const timeline=!!w.CSS?.supports('animation-timeline: view(inline)');
     let centers=[], wheelWidth=0, wheelRise=0, previousVisible=new Set(), fingerDown=false;
@@ -117,6 +117,7 @@
       add({id:'.shake',type:'action',name:'Встряхнуть Мою волну',glyph:'shuffle'});
       add({id:'.usual',type:'action',name:'Назад к привычному',glyph:'back'});
       const real=stations.filter(x=>x.type!=='track'&&x.id!=='user:onyourwave'),head=real.slice(0,4);
+      if(real.some(x=>x.wheelSource)){real.forEach(add);return local.slice(0,24);}
       if(head.some(x=>x.type==='artist'))head.forEach(add);
       else {add(head[0]);add(waveArtists[0]);add(head[1]);add(waveArtists[1]);head.slice(2).forEach(add);}
       [...real.slice(4),...waveArtists].forEach(add);
@@ -182,16 +183,16 @@
       if(s.type==='artist'&&/^\S{10,}$/u.test(String(s.name).trim()))caption.classList.add('ws-station-mononym');
       const explicit=declaredColour(s.color);
       if(s.type==='action'){
-        if(s.id==='.shake'){const mark=el('img');mark.alt='';setSrc(mark,'/img/wave-stations/station-20.png');art.append(mark);}
-        else{const glyph=doc.createElementNS(svgNS,'svg');glyph.setAttribute('viewBox','0 0 48 40');glyph.setAttribute('aria-hidden','true');glyph.innerHTML='<path d="M7 32h22c7 0 11-4 11-10s-4-10-11-10H11m7-8-8 8 8 8" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>';art.append(glyph);}
+        const src=api.actionArt(s.id==='.usual')[0],mark=el('img');mark.alt='';mark.onerror=()=>mark.remove();setSrc(mark,src);art.append(mark);
       }else {
         const surface=el('span','ws-station-surface');const coat=el('span','ws-station-coat');coat.setAttribute('aria-hidden','true');surface.append(coat);face.append(surface);card._surface=surface;card.style.setProperty('--c',explicit||stableHue(s.id));card.dataset.palette=explicit?'station':'fallback';
-        const local=s.type==='artist'?'':api.stationIcon(s,Number(card.dataset.n));
-        const fallback=()=>{art.replaceChildren();if(s.type==='artist'){const m=el('span','ws-station-initial');m.textContent=String(s.name).trim().slice(0,1);art.append(m);}else icon(art,'wave');};
+        const official=Boolean(s.wheelSource),sources=(s.wheelArt||[]).filter(a=>a.kind===(s.type==='artist'?'portrait':'agent')).map(a=>a.url);
+        const legacyPortrait=!official&&s.type==='artist'?s.image:'';
+        const fallback=()=>{art.replaceChildren();if(s.type==='artist'){const m=el('span','ws-station-initial');m.textContent=String(s.name).trim().slice(0,1);art.append(m);}};
         const picture=src=>{if(!src)return fallback();const pic=el('img');pic.alt='';pic.decoding='async';pic.loading='lazy';
           pic.onload=()=>{if(!live||explicit)return;let col=swatches.get(src);if(col===undefined){col=sampleArt(pic);swatches.set(src,col);}if(col){card.style.setProperty('--c',col);card.dataset.palette='artwork';}};
-          pic.onerror=()=>{if(local&&src!==local)picture(local);else fallback();};setSrc(pic,src);art.replaceChildren(pic);};
-        if(s.image||local)picture(s.image||local);else{
+          pic.onerror=()=>{if(sources.length)picture(sources.shift());else fallback();};setSrc(pic,src);art.replaceChildren(pic);};
+        if(sources.length)picture(sources.shift());else if(legacyPortrait)picture(legacyPortrait);else if(official||s.type!=='artist')fallback();else{
           fallback();const id=String(s.tag||s.id.slice(s.id.indexOf(':')+1));
           card._loadPicture=()=>{if(!live||!card.isConnected)return;artistPicture(id).then(src=>{if(src&&sessionOn()&&card.isConnected)picture(src);});};
           if(stationsInView)stationsInView.observe(card);else frameNow(card._loadPicture);
@@ -203,7 +204,7 @@
     }
     function drawWheel(){
       if(!sessionOn())return;
-      const cards=uniqueCards(),key=cards.map(s=>s.id+'|'+s.name+'|'+(s.image||'')+'|'+(s.color||'')).join('~');
+      const cards=uniqueCards(),key=cards.map(s=>s.id+'|'+s.name+'|'+(s.image||'')+'|'+(s.color||'')+'|'+(s.wheelArt||[]).map(a=>a.url).join(',')).join('~');
       if(key===wheelKey){for(const card of rail.children)if(!card.classList.contains('is-action'))card.setAttribute('aria-pressed',String(card.dataset.station===selected?.id));return;}
       const old=rail.children.length?Array.from(rail.children).reduce((a,c)=>Math.abs(c._mid-rail.scrollLeft-rail.clientWidth/2)<Math.abs(a._mid-rail.scrollLeft-rail.clientWidth/2)?c:a).dataset.station:null;
       const hasData=cards.some(c=>c.type!=='action');wheelKey=key;stationsInView?.disconnect();near?.disconnect();rail.replaceChildren();
@@ -224,7 +225,7 @@
       return out;
     }
     async function fetchChoice(choice,playIt){
-      const epoch=++request;selected=choice;loading=true;failed=false;preview=null;busy=playIt;refresh();drawWheel();
+      const epoch=++request,changed=selected?.id!==choice.id;selected=choice;if(changed)loadStations();loading=true;failed=false;preview=null;busy=playIt;refresh();drawWheel();
       try{
         const batch=await api.fetch(choice);if(!sessionOn()||epoch!==request)return;
         preview={items:Array.isArray(batch?.items)?batch.items:[],station:batch?.station||choice.id,batchId:batch?.batchId||''};
@@ -284,7 +285,8 @@
     hook(hall,'click',e=>{if(Date.now()<suppress){e.preventDefault();e.stopImmediatePropagation();}},true);
     hook(w,'resize',()=>{w.clearTimeout(resizeTimer);resizeTimer=w.setTimeout(()=>{if(sessionOn()){fit();measureWheel();}},70);});
     if(doc.fonts?.load)Promise.all([doc.fonts.load('700 18px "YSMusic-HeadlineBold"'),doc.fonts.ready]).then(()=>{if(sessionOn())fit();}).catch(()=>{});
-    api.stations().then(s=>{if(sessionOn()){stations=Array.isArray(s)?s:[];drawWheel();}}).catch(()=>{});
+    function loadStations(){const seq=++wheelRequest;api.stations(selected.id).then(s=>{if(sessionOn()&&seq===wheelRequest){stations=Array.isArray(s)?s:[];drawWheel();}}).catch(()=>{});}
+    loadStations();
     refresh();drawWheel();fetchChoice(selected,false);
     return {refresh, destroy(){if(!live)return;live=false;request++;generation++;cleanup.forEach(fn=>fn());stationsInView?.disconnect();near?.disconnect();w.cancelAnimationFrame(frame);w.clearTimeout(timer);w.clearTimeout(resizeTimer);doc.documentElement.classList.remove('ymm-wave-stage');}};
   }
