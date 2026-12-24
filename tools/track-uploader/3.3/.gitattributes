@@ -1,0 +1,3 @@
+# Preserve the published companion bytes across platforms.
+* text eol=lf
+album_order.js whitespace=-blank-at-eof
