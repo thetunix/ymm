@@ -4004,8 +4004,12 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
 #froute{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600;color:var(--acc)}
 #froute[hidden]{display:none}
 #full .f-device.connected{color:var(--acc)!important}
-.eq-open{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;text-align:left;font-size:15px;padding:12px 0}
-.eq-open>span:last-child{margin-left:auto;color:var(--mut);font-size:13px}
+/* The full-width button owns its gutters; external inline margins clip its trailing action. */
+.eq-open{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;width:100%;min-height:48px;margin:2px 0 4px;padding:6px 18px;text-align:start;font-size:13px}
+.eq-open-label{display:flex;align-items:center;gap:12px;flex:1 1 min-content;min-width:0}
+.eq-open-label>.ic{flex:0 0 22px}
+.eq-open-action{margin-inline-start:auto;flex:none;white-space:nowrap;color:var(--mut);font-size:inherit}
+.eq-open:focus-visible{outline:2px solid var(--acc);outline-offset:-3px;border-radius:6px}
 #sheet.eq-sheet{z-index:131;width:min(480px,calc(100% - 16px));max-height:calc(100dvh - var(--mobile-safe-top,24px) - 16px);overflow-y:auto;padding:20px 20px calc(16px + env(safe-area-inset-bottom));background:var(--card,#202024);border-radius:24px 24px 0 0;color:var(--tx);font-family:var(--font-text,system-ui,sans-serif)}
 #veil.on:has(+ #sheet.eq-sheet),body:has(#sheet.eq-sheet.on) #veil{z-index:130}
 .eq-head{display:flex;align-items:flex-start;gap:16px;margin-bottom:20px}
@@ -4257,7 +4261,6 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
 .settings-audio-caption b{font-size:12px;color:var(--tx)}
 .settings-audio-caption span{font-size:10px;color:var(--mut)}
 .settings-audio-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:rgba(255,220,72,.1);color:var(--acc)!important;font-size:11px!important;font-weight:800}
-.eq-open{min-height:48px;margin:2px 16px 4px;padding:0 2px;font-size:13px}
 .settings-empty{min-height:210px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--mut);text-align:center}
 .settings-empty[hidden]{display:none}
 .settings-empty>.ic{width:26px;height:26px;opacity:.65}
@@ -4285,7 +4288,7 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
   .settings-look-preview{margin:10px 10px 2px;padding:10px;gap:10px}
   .settings-look-art{min-height:92px}
   .settings-audio-preview{margin:10px 12px 2px;padding:10px}
-  .eq-open{margin-left:12px;margin-right:12px}
+  .eq-open{padding-inline:max(14px,env(safe-area-inset-left,0px)) max(14px,env(safe-area-inset-right,0px))}
 }
 @media(max-width:390px){
   .settings-intro{flex-direction:column}

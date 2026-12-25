@@ -42,6 +42,7 @@ jobs:
         run: |
           node tests/equalizer.browser.cjs
           node tests/audio-session-integration.browser.cjs
+          node tests/equalizer-settings-layout.browser.cjs
 
   ios:
     needs: verify

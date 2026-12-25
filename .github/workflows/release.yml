@@ -107,6 +107,8 @@ jobs:
           node tests/desktop-wave-fit-navigation.browser.cjs
           node tests/desktop-wave-context.browser.cjs
           node tests/settings-ux.browser.cjs
+          node tests/equalizer-settings-layout.browser.cjs
+          YMM_TEST_ENGINE=webkit node tests/equalizer-settings-layout.browser.cjs
           node tests/branded-artwork.browser.cjs
           YMM_TEST_ENGINE=webkit node tests/branded-artwork.browser.cjs
           YMM_PRESAVE_BROWSER=webkit node tests/presaves.browser.cjs
