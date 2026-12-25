@@ -1391,7 +1391,7 @@ function showSettings(){
       '</section>'+
       '<section class="settings-section" data-settings-category="audio"><header><span class="ic" data-i="vol"></span><div><h2>Звук</h2><p>Переход между треками</p></div></header>'+
         '<div class="settings-audio-preview"><div class="settings-audio-chart"><canvas id="settingsEqCurve" aria-label="График частотного отклика эквалайзера"></canvas><div class="settings-chart-scale"><span>20 Гц</span><span>1 кГц</span><span>20 кГц</span></div></div><div class="settings-audio-caption"><div><b>Частотный отклик</b><span id="settingsEqState">Эквалайзер выключен</span></div><span class="settings-audio-mark">EQ</span></div></div>'+
-        '<button type="button" class="eq-open" data-search="эквалайзер частоты басы высокие низкие" onclick="openEqualizer(this)"><span class="ic" data-i="eq"></span>Эквалайзер для устройства<span>Настроить ›</span></button>'+
+        '<button type="button" class="eq-open" data-search="эквалайзер частоты басы высокие низкие" onclick="openEqualizer(this)"><span class="eq-open-label"><span class="ic" data-i="eq" aria-hidden="true"></span>Эквалайзер для устройства</span><span class="eq-open-action">Настроить ›</span></button>'+
         settingSwitch('audioFade','Плавный переход между треками','Затухание старого трека и плавное появление нового — без наложения. По умолчанию выключено')+
         settingRange('audioFadeMs','Длительность перехода','Общее время затухания и нарастания громкости. Загрузка трека может добавить паузу',100,5000,100,' мс')+
         ((rustDesktop||window.ymmDirect)?settingSwitch('uncensoredTracks','База треков без цензуры','Для совпавших ID используется альтернативная MP3-запись. Если файл не найден или недоступен, YMM вернётся к обычному потоку Яндекса. Ваши локальные замены имеют приоритет.'):'')+
@@ -3393,7 +3393,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.32 (Android Next)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.32');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.33 (Android Next)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.33');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
@@ -4191,7 +4191,6 @@ function attachAudio(a){
   playerAudioStarted();clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);audioSkipPendingId='';var current=cur_track();if(current)failedTrackIds.delete(String(current.id));lastAudioProgress=a.currentTime||0;lastAudioProgressAt=Date.now();startDesktopProgress();setupMS();});
   a.addEventListener('seeking',function(){if(a===audio){if(playbackEvent){playbackEvent.sample=null;playbackEvent.seek=true;}cancelPlayerFade();}});
   a.addEventListener('pause',function(){if(a!==audio||!a.paused)return;
-    if(IS_IOS&&window.ymmIOS?.audioSessionOwner==='webkit'&&document.hidden)flagIOSOutput();
     if(playbackEvent){samplePlayback(a);playbackEvent.sample=null;if(!a.ended){playbackEvent.pause=true;checkpointPlayback();}}setPP(false);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(false);if(!window.ymmAndroid&&'mediaSession'in navigator)navigator.mediaSession.playbackState='paused';
     // A hardware pause (headphones, lock screen, Control Center) is a real user
     // pause, not a failed stream. Retrying here made the timer advance silently.
@@ -4445,12 +4444,14 @@ function updateMediaSession(t){
   }catch(e){}
 }
 function updatePos(){if(window.ymmAndroid||!('mediaSession'in navigator)||!navigator.mediaSession.setPositionState)return;var d=audio.duration,ct=audio.currentTime||0;if(!isFinite(d)||d<=0)return;try{navigator.mediaSession.setPositionState({duration:d,position:Math.min(Math.max(ct,0),d),playbackRate:audio.playbackRate||1});}catch(e){}}
-// WebKit can lose its output while the media clock continues to advance.
-// Native notifications only flag a suspect output. WebKit retains audio focus.
+// WebKit can lose its output after a genuine system reset. A normal foreground
+// notification is not one: replacing the live element drops buffered audio and
+// its processing graph. WebKit retains audio focus.
 let iosOutputTicket=null,iosOutputTimer=0;
 function flagIOSOutput(){
   if(!IS_IOS||window.ymmAndroid||window.ymmIOS?.audioSessionOwner!=='webkit'||!playbackWanted||!audio.src||audio.ended)return;
-  clearTimeout(iosOutputTimer);
+  if(validIOSOutput(iosOutputTicket))return;
+  clearTimeout(iosOutputTimer);iosOutputTimer=0;
   iosOutputTicket={element:audio,epoch:audioPlayEpoch,assignment:sourceAssignment};
 }
 function validIOSOutput(ticket){
@@ -4459,9 +4460,9 @@ function validIOSOutput(ticket){
     !audio.ended&&!audio.error&&audio.src;
 }
 function reconnectIOSOutput(manual=false){
-  clearTimeout(iosOutputTimer);iosOutputTicket=null;
+  if(audioInterrupted||navigator.audioSession?.state==='interrupted')return;
+  clearTimeout(iosOutputTimer);iosOutputTimer=0;iosOutputTicket=null;
   if(!cur_track()||!audio.src||audio.ended)return;
-  audioInterrupted=false;
   clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);
   playerFxRecoveryUsed=false;
   recordAudioEvent(manual?'ios-output-manual':'ios-output-restore');
@@ -4476,32 +4477,33 @@ function reconnectIOSOutput(manual=false){
 }
 function restoreIOSOutput(){
   if(document.hidden||!IS_IOS||window.ymmAndroid||window.ymmIOS?.audioSessionOwner!=='webkit')return false;
-  if(!iosOutputTicket&&!audio.paused&&navigator.audioSession?.state==='inactive')flagIOSOutput();
   const ticket=iosOutputTicket;
-  if(!validIOSOutput(ticket))return false;
-  clearTimeout(iosOutputTimer);
-  const retry=remaining=>{
-    if(document.hidden||iosOutputTicket!==ticket||!validIOSOutput(ticket))return;
-    if(navigator.audioSession?.state==='interrupted'&&remaining>0){
-      iosOutputTimer=setTimeout(()=>retry(remaining-1),250);
-      return;
-    }
-    reconnectIOSOutput();
-  };
-  iosOutputTimer=setTimeout(()=>retry(4),180);
+  if(!validIOSOutput(ticket)){iosOutputTicket=null;return false;}
+  // Do not steal focus while a call or other system interruption is active.
+  if(audioInterrupted||navigator.audioSession?.state==='interrupted'||iosOutputTimer)return true;
+  if(audio.seeking||playerFadePending){iosOutputTicket=null;return false;}
+  const at=audio.currentTime;
+  // Try the existing output first; only rebuild a reset pipeline that remains
+  // stuck with playable media. Errors and network buffering have their own handlers.
+  iosOutputTimer=setTimeout(()=>{
+    iosOutputTimer=0;
+    if(iosOutputTicket!==ticket)return;
+    if(!validIOSOutput(ticket)){iosOutputTicket=null;return;}
+    if(document.hidden||audioInterrupted||navigator.audioSession?.state==='interrupted')return;
+    iosOutputTicket=null;
+    if(!audio.seeking&&!playerFadePending&&audio.readyState>=3&&audio.currentTime===at)reconnectIOSOutput();
+  },2000);
+  if(audio.paused)requestAudioPlay();
+  else if(playerFxContext&&playerFxContext.state!=='running')ensurePlayerAudioFx();
   return true;
 }
 window.addEventListener('ymm-audio-session',event=>{
   if(!IS_IOS||window.ymmAndroid||window.ymmIOS?.audioSessionOwner!=='webkit')return;
   const detail=event.detail||{};
-  if(detail.type==='session-observed'){
-    if(detail.began||detail.reset)flagIOSOutput();
-    if(detail.reset||(detail.began===false&&iosOutputTicket))restoreIOSOutput();
-  }else if(detail.type==='foreground'){
-    // An app switch can lose sound even with an active session and a moving clock.
-    if(detail.fromBackground)flagIOSOutput();
-    restoreIOSOutput();
-  }
+  // The host process observes its own AVAudioSession. Its interruption reports
+  // (and simply unlocking the phone) are not evidence that WKWebView lost audio.
+  if(detail.type==='session-observed'&&detail.reset){flagIOSOutput();restoreIOSOutput();}
+  else if(detail.type==='foreground'&&iosOutputTicket)restoreIOSOutput();
 });
 let iosAudioSessionBound=false;
 function ensureIOSAudioSession(){
@@ -4517,12 +4519,11 @@ function ensureIOSAudioSession(){
         var wasInterrupted=audioInterrupted;
         if(typeof recordAudioEvent==='function')recordAudioEvent('webkit-session',session.state);
         if(session.state==='interrupted'){
-          flagIOSOutput();
-          audioInterrupted=true;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);cancelPlayerFade();audio.pause();}
+          audioInterrupted=true;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);cancelPlayerFade();if(!audio.paused)audio.pause();}
         else if(session.state==='active'||(wasInterrupted&&session.state==='inactive'&&!document.hidden)){
           audioInterrupted=false;
           if(wasInterrupted&&restoreIOSOutput())return;
-          if(wasInterrupted&&playbackWanted&&!audio.ended)requestAudioPlay();
+          if(wasInterrupted&&playbackWanted&&audio.paused&&!audio.ended)requestAudioPlay();
         }
       });
     }
@@ -4546,8 +4547,18 @@ function keepStop(){}
 document.addEventListener('visibilitychange',function(){
   if(window.ymmAndroid)return;
   ensureIOSAudioSession();
-  if(!playbackWanted||document.visibilityState!=='visible'||restoreIOSOutput()||audioInterrupted)return;
+  if(!playbackWanted||document.visibilityState!=='visible'||audioInterrupted||restoreIOSOutput())return;
+  const webkitOwnsOutput=IS_IOS&&window.ymmIOS?.audioSessionOwner==='webkit';
+  if(webkitOwnsOutput&&navigator.audioSession?.state==='interrupted')return;
   if(audio.ended){next(true);return;}
+  if(webkitOwnsOutput&&!audio.error){
+    // Background JS timers and timeupdate can be frozen even while audio plays.
+    // Never infer a stream stall from a timestamp sampled before the phone woke.
+    // An unexplained paused element may reflect a lock-screen/headphone command.
+    lastAudioProgress=audio.currentTime||0;lastAudioProgressAt=Date.now();
+    if(!audio.paused&&!audio.seeking&&playerFxContext&&playerFxContext.state!=='running')ensurePlayerAudioFx();
+    return;
+  }
   ensurePlayerAudioFx();audioRecoverCount=0;
   const nowPos=audio.currentTime||0;
   if(audio.error)recoverAudioStream();
@@ -4556,7 +4567,7 @@ document.addEventListener('visibilitychange',function(){
   else{lastAudioProgress=nowPos;lastAudioProgressAt=Date.now();}
 });
 window.addEventListener('online',function(){if(playbackWanted&&!audioInterrupted){audioRecoverCount=0;if(audio.ended){next(true);return;}if(window.ymmLocalAudio&&cur_track()&&window.ymmLocalAudio.has(cur_track().id))requestAudioPlay();else recoverAudioStream('online');if(waveMode)feedWave(5);}});
-window.addEventListener('pageshow',function(){ensureIOSAudioSession();if(playbackWanted&&!audioInterrupted){if(audio.ended){next(true);return;}if(audio.paused){audioRecoverCount=0;requestAudioPlay();}}});
+window.addEventListener('pageshow',function(){ensureIOSAudioSession();if(playbackWanted&&!audioInterrupted){if(audio.ended){next(true);return;}if(audio.paused&&!(IS_IOS&&window.ymmIOS?.audioSessionOwner==='webkit')){audioRecoverCount=0;requestAudioPlay();}}});
 
 /* ============ FULLSCREEN + LYRICS ============ */
 function openFull(withLy,lifting=false){

@@ -1,7 +1,7 @@
 name: Android Next unsigned build
 on:
   push:
-    branches: [release/android-next]
+    branches: [release/android-next, preview/android-next-resume-eq-0933]
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,6 +27,7 @@ jobs:
           node --test tests/*.test.cjs
           node tests/android-player-bridge.cjs
           node tests/android-replacement-invalidation.cjs
+          node tests/ios-direct-regression.cjs
       - name: Download verified public legacy APK (application resources only)
         shell: bash
         run: |
@@ -40,6 +41,17 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/ymm-browser" --no-package-lock --ignore-scripts --no-audit --no-fund --fetch-retries=1 --fetch-timeout=30000 playwright@1.66.1
           node tests/android-next-migration.browser.cjs
+          YMM_EQ_LAYOUT_ANDROID_ONLY=1 node tests/equalizer-settings-layout.browser.cjs
+      - name: Verify same-origin Android Next update data and settings
+        if: github.ref_name == 'preview/android-next-resume-eq-0933'
+        env:
+          YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
+          YMM_PREVIOUS_NEXT_JS: ${{ runner.temp }}/ymm-next-0932-js
+        run: |
+          curl -fsSL --retry 3 https://github.com/thetunix/ymm/releases/download/android-next-v0.9.32/YMM-Music-v0.9.32-Android-Next.apk -o "$RUNNER_TEMP/ymm-next-0932.apk"
+          printf '%s  %s\n' ac15fee37738420e2638b4fca20239720fcfd2c7281973caa89166a8a366fed4 "$RUNNER_TEMP/ymm-next-0932.apk" | sha256sum -c -
+          node -e 'const fs=require("node:fs"),path=require("node:path"),files=require("./src/zip").unzip(fs.readFileSync(process.argv[1])),out=process.argv[2];fs.mkdirSync(out,{recursive:true});for(const name of ["device-backup.js","local-audio.js"])fs.writeFileSync(path.join(out,name),files.get("assets/www/js/"+name));' "$RUNNER_TEMP/ymm-next-0932.apk" "$YMM_PREVIOUS_NEXT_JS"
+          node tests/android-next-upgrade.browser.cjs
   android-unsigned:
     needs: verify
     runs-on: ubuntu-latest
@@ -94,6 +106,7 @@ jobs:
             adb shell pm path com.ymm.music | grep '^package:'
             adb shell run-as com.ymm.music mkdir -p files
             adb shell 'run-as com.ymm.music sh -c "printf legacy-original > files/ymm-ci-migration-marker"'
+            if [ "$GITHUB_REF_NAME" = 'preview/android-next-resume-eq-0933' ]; then bash ../scripts/smoke-android-next-upgrade.sh; fi
             gradle --no-daemon :app:connectedDebugAndroidTest
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell pm path com.ymm.music | grep '^package:'
