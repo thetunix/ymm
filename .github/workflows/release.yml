@@ -86,6 +86,7 @@ jobs:
           node tests/equalizer.browser.cjs
           node tests/equalizer-response.browser.cjs
           node tests/audio-session-integration.browser.cjs
+          YMM_TEST_ENGINE=webkit node tests/audio-session-integration.browser.cjs
           node tests/lyrics-artist.browser.cjs
           node tests/feed-style-navigation.browser.cjs
           node tests/lyrics-priority.browser.cjs

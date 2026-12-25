@@ -259,9 +259,9 @@ function playerFxStreamBlocked(){
 function equalizerNeedsProcessing(){
   var eq=window.ymmEqualizer;return !!(eq&&(eq.needsProcessing?eq.needsProcessing():eq.enabled()));
 }
-function rebuildPlayerAudio(useCors){
+function rebuildPlayerAudio(useCors,replacementSource){
   clearTimeout(playerFxRecoveryTimer);playerFxRecoveryTimer=0;
-  var old=audio,src=old.src,position=old.currentTime||0,volume=old.volume,rate=old.playbackRate,sink=old.sinkId;
+  var old=audio,src=replacementSource===undefined?old.src:replacementSource,position=old.currentTime||0,volume=old.volume,rate=old.playbackRate,sink=old.sinkId;
   audio=new Audio();if(useCors)audio.crossOrigin='anonymous';audio.volume=volume;audio.muted=old.muted;audio.playbackRate=rate;attachAudio(audio);
   if(sink&&typeof audio.setSinkId==='function')audio.setSinkId(sink).catch(function(){});
   old.pause();old.removeAttribute('src');old.load();old.remove();
@@ -272,9 +272,21 @@ function rebuildPlayerAudio(useCors){
 }
 function syncIOSProcessedSource(){
   if(!window.ymmIOS?.processedAudio||!cur_track()||window.ymmLocalAudio?.has(cur_track().id))return false;
-  const source=audio.getAttribute('src')||'',wanted=useIOSAudioRelay();
+  const source=audio.getAttribute('src')||'',wanted=useIOSAudioRelay(false);
   if(!source||(/^http:\/\/127\.0\.0\.1:18739\/audio\//.test(source)===wanted)||source===alternativeRelayUrl(cur_track().id))return false;
-  refreshLocalPlayback(cur_track().id).catch(()=>toast('Не удалось переключить обработку звука'));
+  refreshLocalPlayback(cur_track().id,false,wanted).catch(()=>toast('Не удалось переключить обработку звука'));
+  return true;
+}
+// The media element cannot be freed from its MediaElementAudioSourceNode
+// without replacement. Keep a playing local/alternative recording on its dry
+// graph until an explicit pause rather than breaking continuous iOS playback.
+function releaseIOSAudioFx(){
+  if(!window.ymmIOS?.processedAudio||!playerFxContext||getSetting('audioFade')||equalizerNeedsProcessing())return false;
+  // A background pause/route notification must not replace WebKit's
+  // activated media element. Release on a later foreground action.
+  if(document.visibilityState==='hidden')return true;
+  if(syncIOSProcessedSource())return true; // route change releases graph when new URL is ready
+  if(!playbackWanted&&(audio.paused||!audio.src))rebuildPlayerAudio(false);
   return true;
 }
 function playerFadeDuration(){return Math.max(100,Math.min(5000,Number(getSetting('audioFadeMs'))||800))/1000;}
@@ -334,6 +346,7 @@ function cancelPlayerFade(){
 function syncPlayerAudioFx(){
   if(getSetting('audioFade'))return;
   var pending=playerFadePending;cancelPlayerFade();if(pending)pending();
+  return releaseIOSAudioFx();
 }
 function transitionPlayerTrack(start){
   clearTimeout(playerFadeTimer);playerFadePending=null;playerEndFade=false;
@@ -1682,7 +1695,7 @@ async function loadLibraryEntities(){
 }
 
 /* ============ VIEWS ============ */
-let homeShaderRaf=0,homeShaderCanvas=null,homeShaderGL=null,homeShaderSourcePromise=null,homeViewToken=0,homeWavePromise=null,homeWavePromiseStation='';
+let homeShaderCanvas=null,homeShaderGL=null,homeShaderTicket=0,homeShaderSourcePromise=null,homeViewToken=0,homeWavePromise=null,homeWavePromiseStation='';
 let mobileHomeScene=null;
 function phoneHomeEligible(){return !desktopPlayer&&mobileBarMode()&&!!(window.ymmAndroid||window.ymmIOS||window.ymmDirect||navigator.maxTouchPoints||window.matchMedia('(pointer:coarse)').matches);}
 function mobileHomeMotionKey(){return 'ymm.mobile-home.motion.v1.'+String(me?.uid||'');}
@@ -1736,7 +1749,7 @@ function setHomeShell(on){
   if(on)setMobilePageTop('#0d0d0f');
   if(!on){homeViewToken++;stopHomeShader();stopMobileHomeScene();window.ymmDesktopWave?.stop();}
 }
-function stopHomeShader(){cancelAnimationFrame(homeShaderRaf);homeShaderRaf=0;homeShaderCanvas=null;if(homeShaderGL&&homeShaderGL.destroy)homeShaderGL.destroy();homeShaderGL=null;}
+function stopHomeShader(){homeShaderTicket++;homeShaderCanvas=null;if(homeShaderGL&&homeShaderGL.destroy)homeShaderGL.destroy();homeShaderGL=null;}
 function homeShaderProgram(gl,type,source){
   const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);
   if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(shader)||'shader');return shader;
@@ -1780,16 +1793,43 @@ function initHomeShader(canvas,source){
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);
     const pos=gl.getAttribLocation(program,'position');gl.useProgram(program);gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
     const loc={screen:gl.getUniformLocation(program,'vScreenSize'),time:gl.getUniformLocation(program,'vTime'),scale:gl.getUniformLocation(program,'vScale'),background:gl.getUniformLocation(program,'vColorBackground'),color:gl.getUniformLocation(program,'vColor[0]'),rotation:gl.getUniformLocation(program,'vRotation[0]'),audio:gl.getUniformLocation(program,'vAudio[0]'),react:gl.getUniformLocation(program,'vReact[0]'),point:gl.getUniformLocation(program,'vInteractionPoint'),interaction:gl.getUniformLocation(program,'vInteraction')};
-    const U=new HomeVibeUniforms();let playing=true,simT=0,last=performance.now(),dead=false,coverHsl=homeVibeColorHsl('#d9452b'),baseEnergy=.6,reactionStrength=.7,quality=1,motion=true,coverMode=true;
+    const U=new HomeVibeUniforms();let playing=true,simT=0,dead=false,coverHsl=homeVibeColorHsl('#d9452b'),baseEnergy=.6,reactionStrength=.7,quality=1,motion=true,coverMode=true;
     // The opt-in desktop stage owns the same pigment for CSS and this canvas.
     // Pausing changes motion/energy, not the artwork of the displayed track.
     const stagePalette=!!window.ymmDesktopWave?.ownsPalette(canvas);let firstStageColor=stagePalette;
+    // Keep the last composited image without polling. A visible, animated
+    // playing wave runs at its normal cadence; static/paused states only draw
+    // until their color, energy and interaction tweens have settled.
+    let raf=0,last=null,settle=0,dirty=true,intersecting=true;
+    const interactionTimers=new Set();
+    const visible=()=>!dead&&canvas.isConnected&&!document.hidden&&intersecting;
+    function suspend(){if(raf)cancelAnimationFrame(raf);raf=0;last=null;}
+    function schedule(){if(!raf&&visible()&&(dirty||settle>0||(playing&&motion)))raf=requestAnimationFrame(frame);}
+    function invalidate(ms=0){dirty=true;settle=Math.max(settle,ms);schedule();}
+    function frame(now){
+      raf=0;if(!visible()){last=null;return;}
+      if(last!==null&&now-last<1000/25-.1){schedule();return;}
+      const dt=last===null?40:Math.min(100,Math.max(0,now-last));
+      last=now;
+      if(!draw(dt)){last=null;return;}
+      dirty=false;settle=Math.max(0,settle-dt);
+      if(dirty||settle>0||(playing&&motion))schedule();else last=null;
+    }
+    function visibilityChanged(){if(!visible())suspend();else invalidate();}
+    const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+      for(const entry of entries)if(entry.target===canvas)intersecting=entry.isIntersecting;
+      visibilityChanged();
+    }):null;
+    const resizeObserver=typeof ResizeObserver==='function'?new ResizeObserver(()=>invalidate()):null;
+    document.addEventListener('visibilitychange',visibilityChanged);
+    window.addEventListener('resize',visibilityChanged);
+    observer?.observe(canvas);resizeObserver?.observe(canvas);
     function V(h,s,l){return {h:h,s:Math.min(1,Math.max(0,s/100)),l:Math.min(1,Math.max(0,l/100))};}
     function applyColors(){
       const c=coverHsl;
       const hasPigment=stagePalette||(coverMode&&playing),boost=stagePalette&&c.s===0?0:15;
       canvas.parentElement?.classList.toggle('bright-wave',hasPigment&&c.l>=68);
-      const cc=hasPigment?{top:V(c.h,c.s+boost,c.l+10),middle:V(c.h,c.s+boost,c.l+5),bottom:V(c.h,c.s,c.l)}:{top:V(50,100,50),middle:V(330,100,50),bottom:V(300,100,50)};U.color.updateCustom(cc);}
+      const cc=hasPigment?{top:V(c.h,c.s+boost,c.l+10),middle:V(c.h,c.s+boost,c.l+5),bottom:V(c.h,c.s,c.l)}:{top:V(50,100,50),middle:V(330,100,50),bottom:V(300,100,50)};U.color.updateCustom(cc);invalidate(3200);}
     function setPlaying(value){playing=!!value;U.energy.update(motion?(playing?baseEnergy:.2):0);U.audioRatio.update(playing&&motion?1:0);if(!U.audioFrequencies)U.audioFrequencies={low:0,middle:0,high:0};applyColors();}
     const rotation=new Float32Array(U.rotation);
     const audioLevels=new Float32Array(3),reaction=new Float32Array(3);
@@ -1801,7 +1841,7 @@ function initHomeShader(canvas,source){
       frequencies.middle=playing ? .12+.35*Math.abs(Math.sin(simT*1.7+1)):0;
       frequencies.high=playing ? .08+.25*Math.abs(Math.sin(simT*2.9+2)):0;
     }
-    function draw(now){if(dead)return;var dt=now-last;if(dt<1000/25-.1)return;last=now;const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return;const w=Math.max(2,Math.floor(rect.width*quality)),h=Math.max(2,Math.floor(rect.height*quality));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}U.width=w;U.height=h;simulateAudio(dt);U.update(dt);gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(program);gl.uniform2f(loc.screen,w,h);gl.uniform1f(loc.time,U.time);gl.uniform1f(loc.scale,U.baseScale*U.desktopScale);gl.uniform4fv(loc.background,U.background);gl.uniform3fv(loc.color,U.color.value());
+    function draw(dt){if(dead)return false;const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return false;const w=Math.max(2,Math.floor(rect.width*quality)),h=Math.max(2,Math.floor(rect.height*quality));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}U.width=w;U.height=h;simulateAudio(dt);U.update(dt);gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(program);gl.uniform2f(loc.screen,w,h);gl.uniform1f(loc.time,U.time);gl.uniform1f(loc.scale,U.baseScale*U.desktopScale);gl.uniform4fv(loc.background,U.background);gl.uniform3fv(loc.color,U.color.value());
       gl.uniform3fv(loc.rotation,rotation);
       audioLevels[0]=U.audioLow;
       audioLevels[1]=U.audioMiddle;
@@ -1811,8 +1851,14 @@ function initHomeShader(canvas,source){
       reaction[2]=U.reactBottom.c;
       gl.uniform1fv(loc.audio,audioLevels);
       gl.uniform1fv(loc.react,reaction);
-      gl.uniform2f(loc.point,0,0);gl.uniform1f(loc.interaction,0);gl.drawArrays(gl.TRIANGLES,0,6);}
-    function react(){var power=reactionStrength;U.reactTop.update(power);setTimeout(function(){if(!dead)U.reactMiddle.update(power);},100);setTimeout(function(){if(!dead)U.reactBottom.update(power);},150);setTimeout(function(){if(!dead)U.reactTop.update(0);},850);setTimeout(function(){if(!dead)U.reactMiddle.update(0);},950);setTimeout(function(){if(!dead)U.reactBottom.update(0);},1050);}
+      gl.uniform2f(loc.point,0,0);gl.uniform1f(loc.interaction,0);gl.drawArrays(gl.TRIANGLES,0,6);return true;}
+    function react(){
+      if(!visible())return;
+      for(const timer of interactionTimers)clearTimeout(timer);interactionTimers.clear();
+      const power=reactionStrength;U.reactTop.update(power);invalidate(800);
+      function later(tween,value,delay){const timer=setTimeout(()=>{interactionTimers.delete(timer);if(!dead){tween.update(value);invalidate(800);}},delay);interactionTimers.add(timer);}
+      later(U.reactMiddle,power,100);later(U.reactBottom,power,150);later(U.reactTop,0,850);later(U.reactMiddle,0,950);later(U.reactBottom,0,1050);
+    }
     function setColor(value){
       coverHsl=homeVibeColorHsl(value);applyColors();
       if(firstStageColor){
@@ -1825,8 +1871,8 @@ function initHomeShader(canvas,source){
       }
     }
     function configure(options){options=options||{};if(Number.isFinite(options.scale))U.desktopScale=options.scale;if(Number.isFinite(options.energy))baseEnergy=options.energy;if(Number.isFinite(options.reaction))reactionStrength=options.reaction;quality=options.lite?.62:1;motion=options.motion!==false;coverMode=options.cover!==false;setPlaying(playing);}
-    function destroy(){dead=true;try{gl.deleteBuffer(buffer);gl.deleteShader(vs);gl.deleteShader(fs);gl.deleteProgram(program);}catch(e){}}
-    setPlaying(true);return {draw,setPlaying,setColor,react,configure,destroy};
+    function destroy(){dead=true;suspend();observer?.disconnect();resizeObserver?.disconnect();document.removeEventListener('visibilitychange',visibilityChanged);window.removeEventListener('resize',visibilityChanged);for(const timer of interactionTimers)clearTimeout(timer);interactionTimers.clear();try{gl.deleteBuffer(buffer);gl.deleteShader(vs);gl.deleteShader(fs);gl.deleteProgram(program);}catch(e){}}
+    setPlaying(true);return {setPlaying,setColor,react,configure,destroy};
   }catch(e){console.warn('vibe shader:',e);return null;}
 }
 function loadHomeShaderSource(){if(!homeShaderSourcePromise)homeShaderSourcePromise=jget('/api/vibe-shader').then(d=>{if(typeof d.source!=='string'||!d.source.trim())throw new Error('Shader source missing');return d.source;}).catch(e=>{homeShaderSourcePromise=null;throw e;});return homeShaderSourcePromise;}
@@ -1835,11 +1881,10 @@ function applyHomeShaderSettings(){if(homeShaderGL&&homeShaderGL.configure)homeS
 function updateHomeShaderColor(track){if(!homeShaderGL||!track||!track.cover||window.ymmDesktopWave?.ownsPalette(homeShaderCanvas))return;const active=homeShaderGL;artColor(plCoverUrl(track.cover),function(col){if(homeShaderGL===active)active.setColor(col);});}
 async function startHomeShader(){
   if(desktopUiSleeping)return;
-  stopHomeShader();const canvas=$('homeShader');if(!canvas)return;homeShaderCanvas=canvas;
-  try{const source=await loadHomeShaderSource();if(homeShaderCanvas!==canvas||!canvas.isConnected)return;homeShaderGL=initHomeShader(canvas,source);if(!homeShaderGL)throw new Error('WebGL недоступен');applyHomeShaderSettings();homeShaderGL.setPlaying(qi<0||!audio.paused);
+  stopHomeShader();const canvas=$('homeShader');if(!canvas)return;const ticket=homeShaderTicket;homeShaderCanvas=canvas;
+  try{const source=await loadHomeShaderSource();if(ticket!==homeShaderTicket||homeShaderCanvas!==canvas||!canvas.isConnected)return;homeShaderGL=initHomeShader(canvas,source);if(!homeShaderGL)throw new Error('WebGL недоступен');applyHomeShaderSettings();homeShaderGL.setPlaying(qi<0||!audio.paused);
     const colorTrack=(window._homeWave&&window._homeWave[0])||(window._homeRecent&&window._homeRecent[0]);updateHomeShaderColor(colorTrack);
-    function frame(now){if(homeShaderCanvas!==canvas||!canvas.isConnected||!homeShaderGL)return;homeShaderGL.draw(now);homeShaderRaf=requestAnimationFrame(frame);}homeShaderRaf=requestAnimationFrame(frame);
-  }catch(e){canvas.classList.add('shader-fallback');console.warn(e);}
+  }catch(e){if(ticket===homeShaderTicket){canvas.classList.add('shader-fallback');console.warn(e);}}
 }
 function homeCoverStack(items,max){
   const covers=(items||[]).map(x=>x&&x.cover).filter(Boolean).slice(0,max||3);
@@ -3463,8 +3508,11 @@ function playQueue(list,i,isWave,pager){
 }
 const directStreamCache=new Map(),directStreamCacheTime=new Map(),directStreamPending=new Map();
 const unavailableAlternatives=new Set();
-function useIOSAudioRelay(){
-  return !!window.ymmIOS?.processedAudio&&!playerFxStreamBlocked()&&!!(getSetting('audioFade')||equalizerNeedsProcessing());
+function useIOSAudioRelay(includeAttached=true){
+  // If dry processing is retained for seamless background playback, the
+  // attached source still requires a same-origin URL. A preference-driven
+  // route change asks for the desired path independently of that attachment.
+  return !!window.ymmIOS?.processedAudio&&!playerFxStreamBlocked()&&!!(getSetting('audioFade')||equalizerNeedsProcessing()||(includeAttached&&playerFxContext&&playerFxContext.state!=='closed'));
 }
 const alternativeRelays=new Map();
 function alternativeRelayUrl(id){return alternativeRelays.get(String(id));}
@@ -4060,7 +4108,13 @@ function requestAudioPlay(nativeReady){
   ticket.promise=Promise.resolve(ticket.promise).finally(function(){if(audioPlayPending===ticket)audioPlayPending=null;});
   return ticket.promise;
 }
-function pausePlayback(){audioPlayEpoch++;if(IS_IOS&&window.ymmIOS?.audioSessionOwner==='webkit'){iosOutputTicket=null;clearTimeout(iosOutputTimer);}if(typeof recordAudioEvent==='function')recordAudioEvent('pause-request');cancelPlayerFade();playbackWanted=false;audio.autoplay=false;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);try{audio.pause();}catch(e){}keepStop();}
+function pausePlayback(){audioPlayEpoch++;if(IS_IOS&&window.ymmIOS?.audioSessionOwner==='webkit'){iosOutputTicket=null;clearTimeout(iosOutputTimer);}if(typeof recordAudioEvent==='function')recordAudioEvent('pause-request');cancelPlayerFade();playbackWanted=false;audio.autoplay=false;clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);// Let the existing pause event checkpoint history and update controls before
+  // releasing an otherwise-unused graph (rebuild makes the old event stale).
+  if(window.ymmIOS?.processedAudio&&playerFxContext&&!getSetting('audioFade')&&!equalizerNeedsProcessing()&&!audio.paused){
+    const pausedElement=audio;
+    pausedElement.addEventListener('pause',function(){if(audio===pausedElement&&!playbackWanted)releaseIOSAudioFx();},{once:true});
+  }else releaseIOSAudioFx();
+  try{audio.pause();}catch(e){}keepStop();}
 function rememberFailedTrack(id){
   id=String(id||'');if(!id)return;failedTrackIds.add(id);
   if(failedTrackIds.size>200)failedTrackIds.delete(failedTrackIds.values().next().value);
@@ -4214,8 +4268,10 @@ function attachAudio(a){
   });
   a.addEventListener('error',function(){if(a!==audio)return;if(window.ymmDirect&&a.crossOrigin==='anonymous'&&a.error&&a.error.code===4&&!playerFxStreamBlocked()){if(typeof recordAudioEvent==='function')recordAudioEvent('fx-native-fallback');playerFxUnavailable=String(cur_track()?.id||'');clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);audioRecoverCount=0;if(window.ymmEqualizer&&window.ymmEqualizer.disableForStream)window.ymmEqualizer.disableForStream();rebuildPlayerAudio(false);if(playbackWanted)requestAudioPlay();return;}scheduleAudioRecovery('error');});
   ['waiting','stalled'].forEach(function(type){a.addEventListener(type,function(){if(a!==audio||!playbackWanted)return;clearTimeout(audioWaitTimer);var at=a.currentTime||0;audioWaitTimer=setTimeout(function(){if(playbackWanted&&!audio.ended&&(audio.currentTime||0)<=at+.05)scheduleAudioRecovery(type);},7000);});});
-  a.addEventListener('loadedmetadata',function(){if(a!==audio)return;refreshPlaybackProgress();updatePos();});
-  a.addEventListener('durationchange',function(){if(a!==audio)return;refreshPlaybackProgress();updatePos();});
+  a.addEventListener('loadedmetadata',function(){if(a!==audio)return;if(!document.hidden)refreshPlaybackProgress();updatePos();});
+  a.addEventListener('durationchange',function(){if(a!==audio)return;if(!document.hidden)refreshPlaybackProgress();updatePos();});
+  // Publish transport changes immediately: the lock screen must not wait for timeupdate.
+  ['playing','pause','seeked','ratechange'].forEach(function(type){a.addEventListener(type,function(){if(a===audio)updatePos();});});
   a.addEventListener('timeupdate',function(){if(a!==audio)return;const ct=audio.currentTime||0;if(ct>lastAudioProgress+.2){lastAudioProgress=ct;lastAudioProgressAt=Date.now();if(ct-audioStablePosition>=3)audioRecoverCount=0;clearTimeout(audioWaitTimer);}
     if(!a.paused){
       samplePlayback(a);
@@ -4223,8 +4279,10 @@ function attachAudio(a){
     }
     refreshUpcomingDirectStream(a);
     playerAudioTick();
-    refreshPlaybackProgress();
-    syncLyrics(ct);updatePos();
+    // Hidden views have no pixels to repaint. Keep media, history and transitions
+    // running, then catch the visible player up in one pass on foreground.
+    if(!document.hidden){refreshPlaybackProgress();syncLyrics(ct);}
+    updatePos(true);
     if(getSetting('restorePlayback')&&(!_saveT||Date.now()-_saveT>4000)){_saveT=Date.now();try{
       const current=cur_track();
       if(current)localStorage.setItem('lastTime',JSON.stringify({trackId:String(current.id),seconds:Math.floor(ct)}));
@@ -4262,7 +4320,7 @@ function startDesktopProgress(){
 }
 function seekDuration(){const d=audio.duration;if(Number.isFinite(d)&&d>0)return d;const t=cur_track();return t&&t.durationMs?Number(t.durationMs)/1000:0;}
 function refreshPlaybackProgress(){
-  if(desktopUiSleeping)return;
+  if(desktopUiSleeping||document.hidden)return;
   window.ymmDesktopWave?.progress();
   var d=seekDuration(),ct=Number.isFinite(audio.currentTime)?audio.currentTime:0,pc=d?Math.max(0,Math.min(100,ct/d*100)):0;
   if(seekInteraction&&d){ct=seekInteraction.fraction*d;pc=seekInteraction.fraction*100;}
@@ -4451,7 +4509,19 @@ function updateMediaSession(t){
     if(cover)prepareMediaArtwork(cover).then(function(art){if(art)publish([art]);}).catch(function(){});
   }catch(e){}
 }
-function updatePos(){if(window.ymmAndroid||!('mediaSession'in navigator)||!navigator.mediaSession.setPositionState)return;var d=audio.duration,ct=audio.currentTime||0;if(!isFinite(d)||d<=0)return;try{navigator.mediaSession.setPositionState({duration:d,position:Math.min(Math.max(ct,0),d),playbackRate:audio.playbackRate||1});}catch(e){}}
+function updatePos(){
+  if(window.ymmAndroid||!('mediaSession'in navigator)||!navigator.mediaSession.setPositionState)return;
+  var d=audio.duration,ct=audio.currentTime||0,rate=audio.playbackRate||1;
+  if(!isFinite(d)||d<=0)return;
+  // MediaSession advances its own clock. Avoid four or more native calls/second
+  // on iOS, but force publication for metadata, seek, play/pause and rate changes.
+  var now=Date.now(),last=updatePos.lastPublished;
+  if(window.ymmIOS&&arguments[0]===true&&last&&last.element===audio&&last.duration===d&&last.rate===rate&&now-last.at<1000)return;
+  try{
+    navigator.mediaSession.setPositionState({duration:d,position:Math.min(Math.max(ct,0),d),playbackRate:rate});
+    updatePos.lastPublished={element:audio,duration:d,rate:rate,at:now};
+  }catch(e){}
+}
 // WebKit can lose its output after a genuine system reset. A normal foreground
 // notification is not one: replacing the live element drops buffered audio and
 // its processing graph. WebKit retains audio focus.
@@ -4551,6 +4621,10 @@ ensureIOSAudioSession();setupMS();
 /* На iOS только один Audio должен владеть системной медиасессией. Тихий второй
    плеер и отдельный preload-аудио приводили к остановке после блокировки. */
 function keepAlive(){ensureIOSAudioSession();setupMS();}
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden)return;
+  refreshPlaybackProgress();lyLastTarget=null;syncLyrics(audio.currentTime||0,true);updatePos();
+});
 function keepStop(){}
 document.addEventListener('visibilitychange',function(){
   if(window.ymmAndroid)return;
@@ -4634,8 +4708,7 @@ function applySettings(){
     document.querySelectorAll(carouselSelector).forEach(row=>syncRowWheel(row,wheel));
   }
   applyMobileNavigation();
-  syncPlayerAudioFx();
-  syncIOSProcessedSource();
+  if(!syncPlayerAudioFx())syncIOSProcessedSource();
   if(desktopPlayer){
     $('bar').classList.toggle('desktop-bar',getSetting('desktopBarStyle')===1);
     refreshPlaybackProgress();
@@ -4929,7 +5002,7 @@ if(window.ResizeObserver)new ResizeObserver(()=>{
   lyLastTarget=null;syncLyrics(audio.currentTime||0,true);
 }).observe($('lyscroll'));
 function syncLyrics(ct,force){
-  if(desktopUiSleeping)return;
+  if(desktopUiSleeping||document.hidden)return;
   if(!lyricsShown()||!lyTimedLines.length||!$('lyroot'))return;
   const time=ct+lyOffset/1000,r=resolveLyrics(time),manual=performance.now()<lyManualUntil,root=$('lyroot'),wrap=$('lywrap');
   const classes='lyrics-scroller'+(r.state?' '+r.state:'')+(manual?' withVisibleScrolledLyrics':'');
@@ -5546,7 +5619,7 @@ async function switchDesktopReplacement(id){
 }
 // A personal opt-out is a hard stop, not the normal seamless crossfade:
 // release the disabled recording before waiting for a replacement source.
-async function refreshLocalPlayback(id,dropSource=false){
+async function refreshLocalPlayback(id,dropSource=false,processingWanted){
   if(!cur_track()||String(cur_track().id)!==String(id))return;
   id=String(id);
   if(desktopPlayer&&!dropSource){await switchDesktopReplacement(id);return;}
@@ -5560,11 +5633,22 @@ async function refreshLocalPlayback(id,dropSource=false){
   try{
     if(local?.has(id))source=await local.resolve(id);
     else if(window.ymmAndroid)source='ymm://track/'+encodeURIComponent(id);
-    else if(window.ymmDirect)source=await ensureDirectStream(id);
+    else if(window.ymmDirect)source=await ensureDirectStream(id,processingWanted);
     else source=sourceWithRevision(streamUrl(id));
   }catch(error){if(!isCurrent())return;throw error;}
-  if(!isCurrent())return;
+  if(!isCurrent()||(processingWanted!==undefined&&processingWanted!==useIOSAudioRelay(false)))return;
   if(!source)throw new Error('Аудиозапись недоступна');
+  // Resolve first; preserve the current position and play/pause intent during
+  // the existing route switch. Don't assign an opaque CDN URL to a Web Audio
+  // owned element even for one frame.
+  if(processingWanted===false&&playerFxContext&&!getSetting('audioFade')&&!equalizerNeedsProcessing()){
+    if(playbackEvent){samplePlayback(audio);playbackEvent.sample=null;}
+    audioPlayEpoch++;sourceAssignment++;
+    clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);
+    rebuildPlayerAudio(false,source);
+    if(playbackWanted&&!audioInterrupted)requestAudioPlay();
+    updateNow();return;
+  }
   const resume=dropSource?wanted:playbackWanted,position=dropSource?oldPosition:Number(element.currentTime)||0;
   cancelPlayerFade();element.pause();element.autoplay=false;
   audioPlayEpoch++;sourceAssignment++;
@@ -7109,15 +7193,23 @@ async function fillFullMobile(force){var box=$('fmob');if(!box)return;
   if(aid)fmobFillArtist(aid);else{var ab=$('fmobArtBox');if(ab)ab.innerHTML='';}
   fmobFillSimilar(t.id);
   fmobFillPlaylists();}
-var _fmobDockBound=false;
+var _fmobDockBound=false,_fmobDockTimer=0;
+function fmobDockPolling(){
+  var active=!document.hidden&&document.body.classList.contains('full-open')&&fmobIsMobile();
+  if(!active){if(_fmobDockTimer)clearInterval(_fmobDockTimer);_fmobDockTimer=0;if(!document.hidden)document.body.classList.remove('fmob-dock');return;}
+  if(!_fmobDockTimer)_fmobDockTimer=setInterval(fmobDockSync,500);
+  fmobDockSync();
+}
 function fmobDockSync(){var f=$('full');
-  if(!f||!f.classList.contains('on')||!fmobIsMobile()||lyricsShown()){document.body.classList.remove('fmob-dock');return;}
+  if(document.hidden)return;
+  if(!f||!f.classList.contains('on')||!document.body.classList.contains('full-open')||!fmobIsMobile()||lyricsShown()){document.body.classList.remove('fmob-dock');return;}
   var s=f.querySelector('.f-secondary');if(!s){document.body.classList.remove('fmob-dock');return;}
   var r=s.getBoundingClientRect();
   var header=f.querySelector('.f-top'),edge=header?header.getBoundingClientRect().bottom:12;
   document.body.classList.toggle('fmob-dock',r.bottom<=edge);}
 var mobileAuraFrame=0,mobileAuraUntil=0,mobileAuraSettle=0;
 function syncMobileAura(){
+  if(document.hidden)return;
   var f=$('full'),cover=$('fcover');
   if(!f||!cover||window.innerWidth>=900||!f.classList.contains('on')||!f.classList.contains('fs-glow-mode')||!f.classList.contains('lyhide'))return;
   var fr=f.getBoundingClientRect(),cr=cover.getBoundingClientRect();
@@ -7127,6 +7219,7 @@ function syncMobileAura(){
   f.style.setProperty('--mobile-aura-height',cr.height+'px');
 }
 function scheduleMobileAura(animate){
+  var full=$('full');if(document.hidden||!full||!full.classList.contains('on'))return;
   if(animate){
     mobileAuraUntil=performance.now()+700;
     clearTimeout(mobileAuraSettle);
@@ -7143,16 +7236,23 @@ function fmobDockBind(){var f=$('full');if(!f||_fmobDockBound)return;_fmobDockBo
   if(window.visualViewport)window.visualViewport.addEventListener('resize',function(){scheduleMobileAura(true);});
   if(typeof ResizeObserver==='function')new ResizeObserver(function(){scheduleMobileAura(true);}).observe($('fcover'));
   $('fcover').addEventListener('transitionend',syncMobileAura);
-  window.addEventListener('resize',fmobDockSync);
-  setInterval(function(){if(document.body.classList.contains('full-open'))fmobDockSync();},500);}
+  window.addEventListener('resize',fmobDockPolling);
+  document.addEventListener('visibilitychange',function(){
+    fmobDockPolling();
+    if(document.hidden){
+      if(mobileAuraFrame)cancelAnimationFrame(mobileAuraFrame);
+      clearTimeout(mobileAuraSettle);mobileAuraFrame=mobileAuraSettle=mobileAuraUntil=0;
+    }else scheduleMobileAura(false);
+  });
+}
 function fmobScrollTop(){var f=$('full');if(!f)return;var b=f.querySelector('.f-body');if(b)b.scrollTop=0;f.scrollTop=0;}
 function fmobCtxMq(){try{var c=$('fcontext');if(!c)return;c.setAttribute('data-mq','');c.dataset.mqOn='';c.classList.remove('mq');requestAnimationFrame(function(){if(typeof marqueeWrap==='function')marqueeWrap(c);});}catch(e){}}
 (function(){
   var of=window.openFull,cf=window.closeFull;
   if(typeof of==='function')window.openFull=function(w,lifting){of(w,lifting);document.body.classList.add('full-open');document.body.classList.remove('fmob-dock');
     try{fillFullMobile();}catch(e){}
-    try{fmobDockBind();fmobScrollTop();scheduleMobileAura(true);setTimeout(fmobDockSync,90);fmobCtxMq();}catch(e){}};
-  if(typeof cf==='function')window.closeFull=function(){document.body.classList.remove('full-open');document.body.classList.remove('fmob-dock');cf();};
+    try{fmobDockBind();fmobScrollTop();fmobDockPolling();scheduleMobileAura(true);setTimeout(fmobDockSync,90);fmobCtxMq();}catch(e){}};
+  if(typeof cf==='function')window.closeFull=function(){document.body.classList.remove('full-open');document.body.classList.remove('fmob-dock');fmobDockPolling();cf();};
   var rt=0;window.addEventListener('resize',function(){clearTimeout(rt);rt=setTimeout(function(){_fmobId='';var f=$('full');if(f&&f.classList.contains('on'))fillFullMobile(true);},220);});
 })();
 

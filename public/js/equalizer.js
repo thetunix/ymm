@@ -89,6 +89,33 @@
     var p=profile(),ctx=graph.ctx,at=ctx.currentTime;
     var levels=p.enabled&&!blocked()?p.bands.slice():frequencies.map(function(){return 0;});
     var target=levels.concat(p.limiter!==false?design(levels,ctx.sampleRate).preamp:1);
+    var active=levels.some(function(v){return v!==0;});
+    if(active&&graph.bypassTimer){clearTimeout(graph.bypassTimer);graph.bypassTimer=0;}
+    // Fade-only starts with a direct route. Allocate the EQ only if a band
+    // actually needs it; keep the media element and fade envelope intact.
+    if(!graph.params){
+      if(!active)return;
+      installFilters(graph);
+    }
+    if(!active&&!graph.bypassTimer){
+      var retiring=graph;
+      var bypass=function(){
+        retiring.bypassTimer=0;
+        if(graph!==retiring||!retiring.params)return;
+        if(needsProcessing()&&!blocked())return;
+        // Don't shorten the 24 ms neutralisation ramp if the audio clock has
+        // not advanced yet (e.g. background scheduling).
+        if(ctx.state==='running'&&retiring.ramps&&ctx.currentTime<retiring.ramps[0].time+2*rampSeconds){
+          retiring.bypassTimer=setTimeout(bypass,40);return;
+        }
+        retiring.source.disconnect(retiring.preamp);
+        retiring.source.connect(retiring.destination);
+        retiring.preamp.disconnect();
+        retiring.filters.forEach(function(node){node.disconnect();});
+        retiring.preamp=null;retiring.filters=null;retiring.params=null;retiring.ramps=null;
+      };
+      graph.bypassTimer=setTimeout(bypass,40);
+    }
     if(graph.ramps&&target.every(function(v,i){return v===graph.ramps[i].to;}))return;
     graph.ramps=graph.params.map(function(param,i){
       var to=target[i],before=graph.ramps&&graph.ramps[i],from=before?rampValue(before,at):to,valley=Math.min(from,to);
@@ -102,10 +129,18 @@
       return {from:from,valley:valley,to:to,time:at};
     });
   }
+  function installFilters(g){
+    var ctx=g.ctx,preamp=ctx.createGain(),filters=frequencies.map(function(hz){var node=ctx.createBiquadFilter();node.type='peaking';node.frequency.value=Math.min(hz,ctx.sampleRate/2);node.Q.value=1;return node;});
+    g.preamp=preamp;g.filters=filters;g.params=filters.map(function(f){return f.gain;}).concat(preamp.gain);
+    var previous=preamp;filters.forEach(function(node){previous.connect(node);previous=node;});previous.connect(g.destination);
+    // Seed all bands at zero and the preamp at unity before connecting; the
+    // ordinary apply ramp transitions to the requested response afterwards.
+    g.ramps=g.params.map(function(param,i){var value=i===frequencies.length?1:0;param.value=value;return {from:value,valley:value,to:value,time:ctx.currentTime};});
+    g.source.disconnect(g.destination);g.source.connect(preamp);
+  }
   function attach(ctx,source,destination){
-    var preamp=ctx.createGain(),filters=frequencies.map(function(hz){var node=ctx.createBiquadFilter();node.type='peaking';node.frequency.value=Math.min(hz,ctx.sampleRate/2);node.Q.value=1;return node;});
-    graph={ctx:ctx,params:filters.map(function(f){return f.gain;}).concat(preamp.gain),ramps:null};apply();
-    source.connect(preamp);var previous=preamp;filters.forEach(function(node){previous.connect(node);previous=node;});previous.connect(destination);
+    graph={ctx:ctx,source:source,destination:destination,params:null,ramps:null,bypassTimer:0};
+    source.connect(destination);apply();
   }
   function labelRoute(){
     var label=document.getElementById('froute'),button=document.querySelector('.f-device');
@@ -118,9 +153,10 @@
     profile();apply();labelRoute();
     if(changed&&!window.ymmAndroid){
       var rebuild=!needsProcessing()&&!getSetting('audioFade')&&playerFxContext;
-      if(rebuild)rebuildPlayerAudio();
+      var released=rebuild&&typeof releaseIOSAudioFx==='function'&&releaseIOSAudioFx();
+      if(rebuild&&!released)rebuildPlayerAudio();
       if(needsProcessing()&&playbackWanted)ensurePlayerAudioFx();
-      var switching=typeof syncIOSProcessedSource==='function'&&window.ymmIOS?.processedAudio&&syncIOSProcessedSource();
+      var switching=released||(typeof syncIOSProcessedSource==='function'&&window.ymmIOS?.processedAudio&&syncIOSProcessedSource());
       if(!switching&&(rebuild||window.ymmIOS?.processedAudio)&&playbackWanted&&!audioInterrupted)requestAudioPlay();
     }
     window.dispatchEvent(new Event('ymm-equalizer-changed'));if(changed&&document.querySelector('#eqPanel'))render();
@@ -159,9 +195,11 @@
     save();
     // Bypass must restore the native media output, not leave a flat but still
     // interruptible Web Audio graph attached to the element.
-    if(!needsProcessing()&&!getSetting('audioFade')&&playerFxContext)rebuildPlayerAudio();
-    ensurePlayerAudioFx();apply();window.dispatchEvent(new Event('ymm-equalizer-changed'));
-    const changingSource=typeof syncIOSProcessedSource==='function'&&syncIOSProcessedSource();
+    var release=!needsProcessing()&&!getSetting('audioFade')&&playerFxContext;
+    var released=release&&typeof releaseIOSAudioFx==='function'&&releaseIOSAudioFx();
+    if(release&&!released)rebuildPlayerAudio();
+    if(!released)ensurePlayerAudioFx();apply();window.dispatchEvent(new Event('ymm-equalizer-changed'));
+    const changingSource=released||(typeof syncIOSProcessedSource==='function'&&syncIOSProcessedSource());
     if(!changingSource&&playbackWanted&&!audioInterrupted&&(!audio||audio.paused))requestAudioPlay();
   }
   function render(){
@@ -186,7 +224,7 @@
   var originalClose=window.closeSheet;
   window.closeSheet=function(){var sheet=document.getElementById('sheet'),was=sheet.classList.contains('eq-sheet');originalClose();sheet.classList.remove('eq-sheet');if(was){sheet.removeAttribute('role');sheet.removeAttribute('aria-modal');sheet.removeAttribute('aria-label');if(previousFocus&&previousFocus.isConnected)previousFocus.focus();}};
   document.addEventListener('keydown',function(event){var sheet=document.querySelector('#sheet.eq-sheet.on');if(!sheet)return;if(event.key==='Escape'){event.preventDefault();closeSheet();}else if(event.key==='Tab'){var buttons=Array.from(sheet.querySelectorAll('button,input,select')).filter(function(e){return !e.disabled;});var first=buttons[0],last=buttons[buttons.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}});
-  window.ymmEqualizer={enabled:function(){return profile().enabled;},needsProcessing:needsProcessing,response:response,statusText:statusText,disableForStream:function(){apply();window.dispatchEvent(new Event('ymm-equalizer-changed'));if(document.querySelector('#eqPanel'))render();},attach:attach,detach:function(){graph=null;},apply:apply,activate:activate,setRoute:setRoute,profile:profile};
+  window.ymmEqualizer={enabled:function(){return profile().enabled;},needsProcessing:needsProcessing,response:response,statusText:statusText,disableForStream:function(){apply();window.dispatchEvent(new Event('ymm-equalizer-changed'));if(document.querySelector('#eqPanel'))render();},attach:attach,detach:function(){if(graph&&graph.bypassTimer)clearTimeout(graph.bypassTimer);graph=null;},apply:apply,activate:activate,setRoute:setRoute,profile:profile};
   window.addEventListener('ymm-equalizer-changed',updatePanelStatus);
   window.addEventListener('ymm-android-equalizer-status',updatePanelStatus);
   function requestNativeRoute(){try{if(window.ymmIOS&&window.ymmIOS.audioRoute)window.ymmIOS.audioRoute();}catch(_){}}
