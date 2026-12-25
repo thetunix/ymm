@@ -49,11 +49,29 @@ test('Android Next is an explicit separate prerelease channel, never an old-pack
   assert.equal(selectRelease([current],'windows'),null);
   assert.equal(selectRelease([current],'ios'),null);
   const build=read('android/app/build.gradle'),native=read('android/app/src/main/java/com/ymm/music/ReleaseUpdate.java'),pin=read('android/signing/next-cert.sha256').trim();
-  assert.match(build,/applicationId 'com\.ymm\.music\.next'/);
+  assert.match(build,/applicationId 'com\.ymm\.music\.next2'/);
   assert.match(native,/android-next-v/);assert.match(native,/Android-Next\.apk/);
   assert.match(native,/installed.packageName.equals\(apk.packageName\)/);
   assert.match(native,/equals\(new HashSet<>\(Arrays.asList\(incoming\)\)\)/);
   assert.match(native,new RegExp(pin));assert.match(pin,/^[a-f0-9]{64}$/);
+});
+
+test('Android Next 2 accepts only its own signed-release channel', () => {
+  function next(version, channel, options={}) {
+    const tag=channel+'-v'+version,name='YMM-Music-v'+version+(channel==='android-next2'?'-Android-Next2.apk':'-Android-Next.apk');
+    return {tag_name:tag,draft:false,prerelease:true,assets:[{name,state:'uploaded',digest:'sha256:'+'1'.repeat(64),browser_download_url:'https://github.com/thetunix/ymm/releases/download/'+tag+'/'+name}],...options};
+  }
+  const old=release('99.9.9','Android.apk'), first=next('99.9.9','android-next'), current=next('0.9.33','android-next2'), future=next('0.9.34','android-next2');
+  const fake=next('0.9.35','android-next2',{draft:true}), wrong=next('0.9.36','android-next2',{prerelease:false});
+  assert.equal(selectRelease([first,old],'android-next2'),null);
+  assert.match(selectRelease([first,old,current,future,fake,wrong],'android-next2').url,/android-next2-v0\.9\.34\/YMM-Music-v0\.9\.34-Android-Next2\.apk$/);
+  for(const channel of ['android','android-next','windows','ios'])assert.equal(selectRelease([current,future],channel),null);
+  const native=read('android/app/src/main/java/com/ymm/music/ReleaseUpdate.java');
+  assert.match(native,/NEXT2_ID = "com\.ymm\.music\.next2"/);
+  assert.match(native,/android-next2-v/);assert.match(native,/Android-Next2\.apk/);
+  assert.match(native,/installed.packageName.equals\(apk.packageName\)/);
+  assert.match(native,/equals\(new HashSet<>\(Arrays.asList\(incoming\)\)\)/);
+  assert.match(read('android/web/android-platform.js'),/releaseChannel:'android-next2'/);
 });
 
 test('iPhone can find IPA-only releases without selecting a native installer', () => {

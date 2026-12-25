@@ -31,6 +31,7 @@ import javax.net.ssl.HttpsURLConnection;
 final class ReleaseUpdate {
     private static final String REPO = "thetunix/ymm";
     private static final String NEXT_ID = "com.ymm.music.next";
+    private static final String NEXT2_ID = "com.ymm.music.next2";
     private static final String NEXT_CERT = "52396e4246815913c92f2e10397aad875b6bed2b6fced27b6a8f2702ab8309c6";
     private static final long MAX_APK = 100L * 1024 * 1024;
     private static final int BUFFER_SIZE = 64 * 1024;
@@ -82,10 +83,12 @@ final class ReleaseUpdate {
         if (!newer(version, installed.versionName)) throw new IOException("Эта версия уже установлена");
 
         boolean next = NEXT_ID.equals(context.getPackageName());
-        String name = "YMM-Music-v" + version + (next ? "-Android-Next.apk" : "-Android.apk");
-        String tag = (next ? "android-next-v" : "v") + version;
+        boolean next2 = NEXT2_ID.equals(context.getPackageName());
+        if (!next && !next2 && !"com.ymm.music".equals(context.getPackageName())) throw new IOException("Неизвестный канал обновлений YMM");
+        String name = "YMM-Music-v" + version + (next2 ? "-Android-Next2.apk" : next ? "-Android-Next.apk" : "-Android.apk");
+        String tag = (next2 ? "android-next2-v" : next ? "android-next-v" : "v") + version;
         String link = "https://github.com/" + REPO + "/releases/download/" + tag + "/" + name;
-        JSONObject asset = releaseAsset(tag, next, name, link);
+        JSONObject asset = releaseAsset(tag, next || next2, name, link);
         String digest = asset.optString("digest");
         long size = asset.optLong("size");
         if (!digest.matches("sha256:[a-f0-9]{64}") || size <= 0 || size > MAX_APK) {
@@ -179,6 +182,7 @@ final class ReleaseUpdate {
                 || !new HashSet<>(Arrays.asList(have)).equals(new HashSet<>(Arrays.asList(incoming)))) {
             throw new IOException("Подпись APK отличается от установленного YMM");
         }
+        // Next 2 trusts the exact installed signer (checked above and by Android).
         // The separate owner-signed distribution is never an upgrade for the old
         // debug-signed package. Pin its original public certificate as well.
         if (NEXT_ID.equals(installed.packageName)) {

@@ -9,6 +9,6 @@ pin=$(tr -d '\r\n' < android/signing/next-cert.sha256)
 certs=$("$tools/apksigner" verify --verbose --print-certs "$apk")
 actual=$(printf '%s\n' "$certs" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
 [[ "$(printf '%s\n' "$certs" | grep -c '^Signer #[0-9]* certificate SHA-256 digest: ')" == 1 && "$actual" == "$pin" ]]
-"$tools/aapt" dump badging "$apk" | grep -F "package: name='com.ymm.music.next'" | grep -F "versionName='$version'"
+"$tools/aapt" dump badging "$apk" | grep -F "package: name='com.ymm.music.next2'" | grep -F "versionName='$version'"
 printf 'Certificate SHA-256: %s\n' "$actual"
 sha256sum "$apk"

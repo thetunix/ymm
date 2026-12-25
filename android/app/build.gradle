@@ -3,7 +3,7 @@ android {
     namespace 'com.ymm.music'
     compileSdk 35
     defaultConfig {
-        applicationId 'com.ymm.music.next'
+        applicationId 'com.ymm.music.next2'
         minSdk 26
         targetSdk 35
         versionCode 933

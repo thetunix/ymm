@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const old=process.env.YMM_LEGACY_JS;
-if(!old)throw Error('YMM_LEGACY_JS must contain scripts extracted from the verified public v0.9.27 APK');
+if(!old)throw Error('YMM_LEGACY_JS must contain scripts extracted from a verified public legacy or Next APK');
 const scripts=['device-backup.js','local-audio.js'],modern=path.resolve(__dirname,'../public/js');
 const {launchChromium}=require('./helpers/browser.cjs');
 async function profile(browser,source,origin){
@@ -48,7 +48,7 @@ async function profile(browser,source,origin){
    const kept=await prior.page.evaluate(async()=>{let a=window.ymmLocalAudio;return a.has('42')&&!a.has('43')&&a.has('u1001')&&(await(await fetch(await a.resolve('42'))).text())==='fixture replacement bytes';});
    assert(kept,'original remains intact');
    assert.deepEqual(prior.violations,[]);assert.deepEqual(next.violations,[]);
-   console.log('Verified public v0.9.27 export → independent Android Next import: bytes, metadata, owned upload, disabled replacement, cover, account separation, original retained. No media or external requests.');
+   console.log('Verified old-package export → independent Android Next 2 import: bytes, metadata, owned upload, disabled replacement, cover, account separation, original retained. No media or external requests.');
   }finally{await prior.context.close();await next.context.close();}
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -34,7 +34,7 @@
     });
   }
   window.ymmPlatform=Object.freeze({
-    releaseChannel:'android-next',
+    releaseChannel:'android-next2',
     setInsets,
     historyDiagnostics:()=>call('historyDiagnostics'),
     stageUpdate:(version,onProgress)=>call('stageUpdate',version,onProgress),
