@@ -8,7 +8,8 @@ async function series(b,rate){
   // Reject even the fixture's silence file. No stream or protected source may be used.
   await page.route('**/*',r=>/stream|silence\.(wav|mp3)/.test(new URL(r.request().url()).pathname)||r.request().resourceType()==='media'?(streams++,r.abort()):r.fallback());
   await page.addInitScript(rate=>{
-   const Orig=AudioContext;window.eqAudit={ctx:null,filters:[],pre:null,inputs:[]};
+   const Orig=AudioContext;window.eqAudit={ctx:null,filters:[],pre:null,inputs:[],disconnected:new WeakSet()};
+   const disconnect=AudioNode.prototype.disconnect;AudioNode.prototype.disconnect=function(...args){if(this instanceof BiquadFilterNode&&!args.length)eqAudit.disconnected.add(this);return disconnect.apply(this,args);};
    const connect=AudioNode.prototype.connect;AudioNode.prototype.connect=function(node,...args){
     if(node instanceof BiquadFilterNode&&this instanceof GainNode)eqAudit.pre=this;
     return connect.call(this,node,...args);
@@ -26,14 +27,14 @@ async function series(b,rate){
   await enabled.check();assert.equal(await page.evaluate(()=>playerFxContext),null,'flat truly bypasses even when enabled');
   assert.match(await page.locator('#settingsEqState').innerText(),/0 дБ/);
   const logs=[];
-  async function measure(label,compensated=true){await page.waitForTimeout(100);
+  async function measure(label,compensated=true,expectedCount=6){await page.waitForTimeout(100);
    const m=await page.evaluate(()=>{
-    let a=eqAudit,fr=Float32Array.from({length:4096},(_,i)=>20*Math.pow(1000,i/4095)),v=new Float32Array(fr.length),q=new Float32Array(fr.length),out=new Float64Array(fr.length).fill(a.pre.gain.value),expected=ymmEqualizer.response();
-    for(let n of a.filters){n.getFrequencyResponse(fr,v,q);for(let i=0;i<out.length;i++)out[i]*=v[i];}
+    let a=eqAudit,fr=Float32Array.from({length:4096},(_,i)=>20*Math.pow(1000,i/4095)),v=new Float32Array(fr.length),q=new Float32Array(fr.length),filters=a.filters.filter(n=>!a.disconnected.has(n)),pre=filters.length?a.pre.gain.value:1,out=new Float64Array(fr.length).fill(pre),expected=ymmEqualizer.response();
+    for(let n of filters){n.getFrequencyResponse(fr,v,q);for(let i=0;i<out.length;i++)out[i]*=v[i];}
     let err=0,max=-100;for(let i=0;i<out.length;i++){let db=20*Math.log10(out[i]);err=Math.max(err,Math.abs(db-expected.at(fr[i])));max=Math.max(max,db);}
-    return {filters:a.filters.length,sampleRate:a.ctx.sampleRate,peak:max,error:err,preDb:20*Math.log10(a.pre.gain.value)};
+    return {filters:filters.length,sampleRate:a.ctx.sampleRate,peak:max,error:err,preDb:20*Math.log10(pre)};
    });
-   assert.equal(m.sampleRate,rate);assert.equal(m.filters,6,'one cascade, never doubled');assert.ok(m.error<.001,label+' graph disagrees with active native biquads: '+m.error);if(compensated)assert.ok(m.peak<=.001,label+' unintentional boost in compensated mode: '+m.peak);logs.push([label,m.preDb.toFixed(3),m.peak.toFixed(3)]);return m;
+   assert.equal(m.sampleRate,rate);assert.equal(m.filters,expectedCount,'one cascade when active, zero when bypassed');assert.ok(m.error<.001,label+' graph disagrees with active native biquads: '+m.error);if(compensated)assert.ok(m.peak<=.001,label+' unintentional boost in compensated mode: '+m.peak);logs.push([label,m.preDb.toFixed(3),m.peak.toFixed(3)]);return m;
   }
   for(const s of ['bass','vocal','rock','electronic','soft','bass']){await preset.selectOption(s);await measure(s);}
   const bass1=logs[0],bass2=logs.at(-1);assert.deepEqual(bass1,bass2,'independent of previously selected preset');
@@ -63,9 +64,10 @@ async function series(b,rate){
   assert.equal(await limiter.isChecked(),true,'new output starts safe');await page.evaluate(()=>ymmEqualizer.setRoute({id:'browser:default',name:'Default'}));assert.equal(await limiter.isChecked(),false);
   await limiter.check();
   // When fade independently owns a graph, flat EQ is numerically transparent.
-  await page.evaluate(()=>localStorage.setItem('ymm.setting.audioFade','1'));await enabled.uncheck();await enabled.check();await measure('fade+flat');
+  await page.evaluate(()=>localStorage.setItem('ymm.setting.audioFade','1'));await enabled.uncheck();await enabled.check();await measure('fade+flat',true,0);
+  assert.equal(await page.evaluate(()=>eqAudit.filters.length),0,'never allocate neutral biquads for fade-only');
   assert.equal(Number(logs.at(-1)[1]),0);assert.equal(Number(logs.at(-1)[2]),0);
-  await preset.selectOption('bass');await measure('fade+bass');await enabled.uncheck();await measure('fade+off');
+  await preset.selectOption('bass');await measure('fade+bass');await enabled.uncheck();await measure('fade+off',true,0);
   assert.equal(Number(logs.at(-1)[1]),0);assert.equal(Number(logs.at(-1)[2]),0);
   // Device intent survives a single unprocessable stream. No media loading occurs.
   await enabled.check();const provenance=await page.evaluate(()=>{
@@ -73,7 +75,7 @@ async function series(b,rate){
    let before=streamUrl('100'),initial=JSON.stringify(ymmEqualizer.profile());
    playerFxUnavailable='100';ymmEqualizer.disableForStream();let one=ymmEqualizer.response();let untouched=JSON.stringify(ymmEqualizer.profile())===initial;
    qi=1;let other=ymmEqualizer.response(),again=streamUrl('100');
-   window.ymmIOS={processedAudio:true};let forwarded=useIOSAudioRelay();ymmEqualizer.profile().preset='flat';ymmEqualizer.profile().bands=[0,0,0,0,0,0];let neutralRelay=useIOSAudioRelay();
+   window.ymmIOS={processedAudio:true};let forwarded=useIOSAudioRelay();ymmEqualizer.profile().preset='flat';ymmEqualizer.profile().bands=[0,0,0,0,0,0];let neutralRelay=useIOSAudioRelay(false);
    return {one:one.blocked,at:one.at(60),other:other.blocked,restored:other.peakDb>5,untouched,sourceSame:before===again,forwarded,neutralRelay,inputs:eqAudit.inputs};
   });
   assert.deepEqual({...provenance,inputs:null},{one:true,at:0,other:false,restored:true,untouched:true,sourceSame:true,forwarded:true,neutralRelay:false,inputs:null});

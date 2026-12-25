@@ -12,7 +12,9 @@ final class BundledUI {
     private var connections: [UUID: NWConnection] = [:]
 
     private var audioURLs: [String: (URL, Date)] = [:]
-    private var audioTransfers: [ObjectIdentifier: Task<Void, Never>] = [:]
+    private var audioTransfers: [ObjectIdentifier: AudioTransfer] = [:]
+    private var audioTasks: [Int: AudioTransfer] = [:]
+    private let audioConfiguration: URLSessionConfiguration
 
     static func isAlternativeAudio(_ url: URL) -> Bool {
         guard url.scheme == "https", url.host == "raw.githubusercontent.com", url.user == nil,
@@ -34,7 +36,23 @@ final class BundledUI {
         }
     }
 
-    private final class AudioRedirects: NSObject, URLSessionTaskDelegate {
+    private final class AudioRedirects: NSObject, URLSessionDataDelegate {
+        weak var owner: BundledUI?
+        init(owner: BundledUI) { self.owner = owner }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+            completionHandler(owner?.audioTasks[dataTask.taskIdentifier]?.receive(response) == true ? .allow : .cancel)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            owner?.audioTasks[dataTask.taskIdentifier]?.receive(data)
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            owner?.audioTasks[task.taskIdentifier]?.complete(error)
+        }
+
         static func allowed(_ url: URL) -> Bool {
             guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil,
                   let host = url.host?.lowercased() else { return false }
@@ -47,9 +65,19 @@ final class BundledUI {
         }
     }
 
-    private lazy var audioSession = URLSession(configuration: .ephemeral, delegate: AudioRedirects(), delegateQueue: nil)
+    // Delegate callbacks and NWConnection callbacks share a serial queue, so transfer state,
+    // suspension and cancellation cannot race each other.
+    private lazy var audioSession: URLSession = {
+        let operations = OperationQueue()
+        operations.maxConcurrentOperationCount = 1
+        operations.underlyingQueue = queue
+        return URLSession(configuration: audioConfiguration, delegate: AudioRedirects(owner: self), delegateQueue: operations)
+    }()
 
-    init(root: URL) { self.root = root.resolvingSymlinksInPath().standardizedFileURL }
+    init(root: URL, audioConfiguration: URLSessionConfiguration = .ephemeral) {
+        self.root = root.resolvingSymlinksInPath().standardizedFileURL
+        self.audioConfiguration = audioConfiguration
+    }
 
     func start(completion: @escaping (Result<URL, Error>) -> Void) {
         queue.async {
@@ -85,7 +113,11 @@ final class BundledUI {
         connection.stateUpdateHandler = { [weak self, weak connection] state in
             if case .cancelled = state {
                 self?.connections.removeValue(forKey: id)
-                if let connection = connection { self?.audioTransfers.removeValue(forKey: ObjectIdentifier(connection))?.cancel() }
+                if let connection = connection,
+                   let transfer = self?.audioTransfers.removeValue(forKey: ObjectIdentifier(connection)) {
+                    self?.audioTasks.removeValue(forKey: transfer.task.taskIdentifier)
+                    transfer.cancel()
+                }
             }
             if case .failed = state { connection?.cancel() }
         }
@@ -156,61 +188,153 @@ final class BundledUI {
             else { send(connection, status: 400); return }
             request.setValue(range, forHTTPHeaderField: "Range")
         }
-        let session = audioSession
-        audioTransfers[ObjectIdentifier(connection)] = Task {
-            do {
-                let (bytes, response) = try await session.bytes(for: request)
-                guard let http = response as? HTTPURLResponse, [200, 206, 416].contains(http.statusCode)
-                else { send(connection, status: 502); return }
-                let limit = 100 * 1024 * 1024
-                let fullLength = http.value(forHTTPHeaderField: "Content-Length").flatMap(Int.init)
-                guard fullLength.map({ (0...limit).contains($0) }) != false else { send(connection, status: 502); return }
-                var count = fullLength, skip = 0, code = http.statusCode
-                var contentRange = http.value(forHTTPHeaderField: "Content-Range")
-                // Some CDNs return the whole object for WebKit's initial bytes=0-1 probe.
-                if code == 200, let range = range, let total = fullLength {
-                    let ends = range.dropFirst(6).split(separator: "-", omittingEmptySubsequences: false)
-                    let first = ends[0].isEmpty ? max(0, total - (Int(ends[1]) ?? 0)) : (Int(ends[0]) ?? total)
-                    let last = ends[0].isEmpty ? total - 1 : min(total - 1, Int(ends[1]) ?? (total - 1))
-                    if first > last {
-                        code = 416; count = 0; contentRange = "bytes */\(total)"
-                    } else {
-                        code = 206; skip = first; count = last - first + 1
-                        contentRange = "bytes \(first)-\(last)/\(total)"
-                    }
-                }
-                let status = code == 206 ? "206 Partial Content" : code == 416 ? "416 Range Not Satisfiable" : "200 OK"
-                let type = http.mimeType?.hasPrefix("audio/") == true ? http.mimeType! : "audio/mpeg"
-                var header = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\n"
-                if let count = count { header += "Content-Length: \(count)\r\n" }
-                if let contentRange = contentRange { header += "Content-Range: \(contentRange)\r\n" }
-                header += "Accept-Ranges: bytes\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
-                try await sendAudioChunk(Data(header.utf8), through: connection)
-                if method != "HEAD", count != 0 {
-                    var chunk = Data(), delivered = 0
-                    chunk.reserveCapacity(32768)
-                    for try await byte in bytes {
-                        try Task.checkCancellation()
-                        if skip > 0 { skip -= 1; continue }
-                        chunk.append(byte); delivered += 1
-                        if chunk.count >= 32768 || delivered == count {
-                            try await sendAudioChunk(chunk, through: connection)
-                            chunk.removeAll(keepingCapacity: true)
-                        }
-                        if delivered == count || delivered >= limit { break }
-                    }
-                    if !chunk.isEmpty { try await sendAudioChunk(chunk, through: connection) }
-                }
-            } catch {}
-            connection.cancel()
-        }
+        let task = audioSession.dataTask(with: request)
+        let transfer = AudioTransfer(task: task, connection: connection, method: method, range: range)
+        audioTransfers[ObjectIdentifier(connection)] = transfer
+        audioTasks[task.taskIdentifier] = transfer
+        task.resume()
     }
 
-    private func sendAudioChunk(_ data: Data, through connection: NWConnection) async throws {
-        try await withCheckedThrowingContinuation { (completion: CheckedContinuation<Void, Error>) in
-            connection.send(content: data, completion: .contentProcessed { error in
-                if let error = error { completion.resume(throwing: error) }
-                else { completion.resume() }
+    // URLSession.AsyncBytes exposes bytes individually. DataDelegate supplies whole buffers,
+    // including the portions to discard when a CDN ignores Range. Keep a single loopback
+    // send outstanding; suspend the upstream task at a high watermark and resume below it.
+    private final class AudioTransfer {
+        private static let limit = 100 * 1024 * 1024
+        private static let chunkSize = 32768
+        private static let highWatermark = 256 * 1024
+        private static let lowWatermark = 128 * 1024
+        private static let hardLimit = 4 * 1024 * 1024
+        let task: URLSessionDataTask
+        private let connection: NWConnection
+        private let method: String
+        private let range: String?
+        private var count: Int?
+        private var skip = 0, delivered = 0
+        private var pending: [Data] = []
+        private var pendingBytes = 0
+        private var inFlight = false, suspended = false, finished = false, closed = false
+        private var responseReceived = false
+
+        init(task: URLSessionDataTask, connection: NWConnection, method: String, range: String?) {
+            self.task = task
+            self.connection = connection
+            self.method = method
+            self.range = range
+        }
+
+        func receive(_ response: URLResponse) -> Bool {
+            guard !closed, !responseReceived else { return false }
+            guard let http = response as? HTTPURLResponse, [200, 206, 416].contains(http.statusCode) else {
+                reject(); return false
+            }
+            let fullLength = http.value(forHTTPHeaderField: "Content-Length").flatMap(Int.init)
+            guard fullLength.map({ (0...Self.limit).contains($0) }) != false else { reject(); return false }
+            responseReceived = true
+            count = fullLength
+            var code = http.statusCode
+            var contentRange = http.value(forHTTPHeaderField: "Content-Range")
+            // Some CDNs return the whole object for WebKit's initial bytes=0-1 probe.
+            if code == 200, let range = range, let total = fullLength {
+                let ends = range.dropFirst(6).split(separator: "-", omittingEmptySubsequences: false)
+                let first = ends[0].isEmpty ? max(0, total - (Int(ends[1]) ?? 0)) : (Int(ends[0]) ?? total)
+                let last = ends[0].isEmpty ? total - 1 : min(total - 1, Int(ends[1]) ?? (total - 1))
+                if first > last {
+                    code = 416; count = 0; contentRange = "bytes */\(total)"
+                } else {
+                    code = 206; skip = first; count = last - first + 1
+                    contentRange = "bytes \(first)-\(last)/\(total)"
+                }
+            }
+            let status = code == 206 ? "206 Partial Content" : code == 416 ? "416 Range Not Satisfiable" : "200 OK"
+            let type = http.mimeType?.hasPrefix("audio/") == true ? http.mimeType! : "audio/mpeg"
+            var header = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\n"
+            if let count = count { header += "Content-Length: \(count)\r\n" }
+            if let contentRange = contentRange { header += "Content-Range: \(contentRange)\r\n" }
+            header += "Accept-Ranges: bytes\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+            enqueue(Data(header.utf8))
+            let needsBody = method != "HEAD" && count != 0
+            if !needsBody { finished = true; drain() }
+            return needsBody
+        }
+
+        func receive(_ data: Data) {
+            guard responseReceived, !finished, !closed else { return }
+            let skipped = min(skip, data.count)
+            skip -= skipped
+            let length = min(data.count - skipped, min(count ?? Self.limit, Self.limit) - delivered)
+            guard length >= 0 else { cancel(); return }
+            if length > 0 {
+                // URLSession may have already queued some delegate callbacks when suspended.
+                // Never retain an unbounded amount of data from a fast or broken upstream.
+                guard length <= Self.hardLimit - pendingBytes else { cancel(); return }
+                var offset = skipped
+                let end = offset + length
+                while offset < end {
+                    let next = min(offset + Self.chunkSize, end)
+                    enqueue(data.subdata(in: (data.startIndex + offset)..<(data.startIndex + next)))
+                    offset = next
+                }
+                delivered += length
+            }
+            if delivered == count || delivered >= Self.limit {
+                finished = true
+                task.cancel()
+            } else if pendingBytes >= Self.highWatermark && !suspended {
+                suspended = true
+                task.suspend()
+            }
+            drain()
+        }
+
+        func complete(_: Error?) {
+            guard !closed, !finished else { return }
+            if !responseReceived { reject(); return }
+            // A short body retains its published Content-Length so WebKit observes a failed
+            // transfer instead of treating a truncated stream as successful.
+            finished = true
+            drain()
+        }
+
+        func cancel() {
+            guard !closed else { return }
+            closed = true
+            pending.removeAll(); pendingBytes = 0
+            task.cancel()
+            connection.cancel()
+        }
+
+        private func reject() {
+            guard !closed, !finished else { return }
+            finished = true
+            enqueue(Data("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".utf8))
+            drain()
+        }
+
+        private func enqueue(_ data: Data) {
+            pending.append(data)
+            pendingBytes += data.count
+            drain()
+        }
+
+        private func drain() {
+            guard !closed, !inFlight else { return }
+            if pending.isEmpty {
+                if finished { cancel() }
+                else if suspended { suspended = false; task.resume() }
+                return
+            }
+            let data = pending.removeFirst()
+            pendingBytes -= data.count
+            inFlight = true
+            connection.send(content: data, completion: .contentProcessed { [weak self] error in
+                guard let self = self, !self.closed else { return }
+                self.inFlight = false
+                if error != nil { self.cancel(); return }
+                if self.suspended && !self.finished && self.pendingBytes < Self.lowWatermark {
+                    self.suspended = false
+                    self.task.resume()
+                }
+                self.drain()
             })
         }
     }

@@ -3,6 +3,19 @@ const {launchChromium}=require('./helpers/browser.cjs');
 const useWebKit=process.env.YMM_TEST_ENGINE==='webkit';
 const root=path.resolve(__dirname,'../public'),errors=[],requests=[];
 const wav=Buffer.alloc(44+48000*2*20);wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(48000,24);wav.writeUInt32LE(96000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(wav.length-44,40); // All-zero PCM; no external media.
+async function setFixtureOffline(page,context,offline){
+  if(!useWebKit){await context.setOffline(offline);return;}
+  // WPE's protocol-level offline emulation also denies blob: reads. A phone
+  // without a network can still open its own blobs. Deny every HTTP request
+  // and expose the offline state without disabling the local blob transport.
+  if(offline){await page.route(/^https?:/,r=>r.abort('internetdisconnected'));}
+  else{await page.unroute(/^https?:/);}
+  await page.evaluate(down=>{
+    if(down)Object.defineProperty(navigator,'onLine',{configurable:true,value:false});
+    else delete navigator.onLine;
+    window.dispatchEvent(new Event(down?'offline':'online'));
+  },offline);
+}
 async function checkHealthyForeground(page,label){
   const pos=await page.evaluate(()=>{
     window.savedOutput=audio;window.savedGraph=playerFxContext;window.savedSource=audio.src;window.observedTransport=[];
@@ -65,9 +78,12 @@ async function checkHealthyForeground(page,label){
  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'interruption',began:false,shouldResume:true}})));await page.waitForFunction(pos=>!audio.paused&&audio.currentTime>pos+.2,before);
  await page.evaluate(()=>{pausePlayback();window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'interruption',began:true}}));window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'interruption',began:false,shouldResume:true}}));});await page.waitForTimeout(200);assert(await page.evaluate(()=>audio.paused&&!playbackWanted));
  // Device-local cached source must survive interruption with the network absent.
- await page.evaluate(async()=>{window.testBlob=URL.createObjectURL(await(await fetch('/api/stream/1')).blob());window.ymmLocalAudio=Object.assign({},window.ymmLocalAudio,{has:()=>true,cached:()=>testBlob,releaseExcept(){}});document.getElementById('testStart').onclick=()=>playQueue([{id:'local-test',title:'Local'}],0);});await context.setOffline(true);await page.locator('#testStart').click();await page.waitForFunction(()=>audio.currentTime>.2&&audio.src.startsWith('blob:'));
+ await page.evaluate(async()=>{window.testBlob=URL.createObjectURL(await(await fetch('/api/stream/1')).blob());window.ymmLocalAudio=Object.assign({},window.ymmLocalAudio,{has:()=>true,cached:()=>testBlob,releaseExcept(){}});document.getElementById('testStart').onclick=()=>playQueue([{id:'local-test',title:'Local'}],0);});await setFixtureOffline(page,context,true);await page.locator('#testStart').click();await page.waitForFunction(()=>audio.currentTime>.2&&audio.src.startsWith('blob:'));
  const localPosition=await page.evaluate(()=>audio.currentTime);await page.evaluate(()=>{window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'interruption',began:true}}));window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'interruption',began:false,shouldResume:true}}));});await page.waitForFunction(pos=>audio.currentTime>pos+.2,localPosition);
- await page.evaluate(async()=>{await playerFxContext.close();requestAudioPlay();});await page.waitForFunction(()=>playerFxContext&&playerFxContext.state==='running'&&!audio.paused);assert(await page.evaluate(()=>audio.src.startsWith('blob:')),'context rebuild preserves local source');
+ const beforeClosedGraph=await page.evaluate(async()=>{const t=audio.currentTime;await playerFxContext.close();requestAudioPlay();return t;});
+ // The deliberately closed graph causes a legitimate, asynchronous metadata seek.
+ // Finish that recovery before observing unrelated foreground transport events.
+ await page.waitForFunction(t=>playerFxContext?.state==='running'&&!audio.paused&&!audio.seeking&&audio.readyState>=3&&audio.currentTime>t+.3,beforeClosedGraph);assert(await page.evaluate(()=>audio.src.startsWith('blob:')),'context rebuild preserves local source');
  // The native host observes its own session; an ordinary app return or lock/unlock
  // does not imply the media output was lost. Keep the playing element and graph.
  await page.evaluate(()=>{
@@ -86,7 +102,24 @@ async function checkHealthyForeground(page,label){
  });
  await page.waitForTimeout(300);
  assert(await page.evaluate(()=>audio===oldAudio&&audio.paused&&!playbackWanted));
- await context.setOffline(false);
+ // The real processed-audio configuration must not abandon an active
+ // local blob or autoplay after disabling its final effect while paused.
+ await page.evaluate(()=>{ymmIOS.processedAudio=true;document.getElementById('testStart').onclick=()=>requestAudioPlay();playbackWanted=true;});
+ await page.locator('#testStart').click();
+ await page.waitForFunction(()=>!audio.paused&&playerFxContext?.state==='running');
+ const dryPosition=await page.evaluate(()=>{
+   window.dryElement=audio;window.dryContext=playerFxContext;
+   setSetting('audioFade',0);openEqualizer();return audio.currentTime;
+ });
+ await page.locator('#eqEnabled').uncheck();await page.evaluate(()=>closeSheet());
+ await page.waitForFunction(t=>audio===dryElement&&playerFxContext===dryContext&&!audio.paused&&audio.currentTime>t+.2,dryPosition);
+ const pausedAt=await page.evaluate(()=>{const t=audio.currentTime;pausePlayback();return t;});
+ await page.waitForFunction(t=>audio!==dryElement&&audio.readyState>=1&&audio.paused&&!playbackWanted&&playerFxContext===null&&Math.abs(audio.currentTime-t)<.3,pausedAt);
+ await page.evaluate(()=>{document.getElementById('testStart').onclick=()=>{playbackWanted=true;requestAudioPlay();};});
+ await page.locator('#testStart').click();
+ await page.waitForFunction(t=>audio.currentTime>t+.2&&!audio.paused&&playerFxContext===null,pausedAt);
+ await page.evaluate(()=>{pausePlayback();delete ymmIOS.processedAudio;});
+ await setFixtureOffline(page,context,false);
  await page.evaluate(()=>{document.getElementById('testStart').remove();go('home');});
  await page.locator('.home-search').tap({timeout:4000});
  assert(await page.evaluate(()=>location.hash==='#search'&&document.activeElement===document.querySelector('#q')));
