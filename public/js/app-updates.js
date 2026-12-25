@@ -5,6 +5,7 @@
   const releasesPage='https://github.com/'+repo+'/releases/latest';
   const assets={
     android:'Android.apk',
+    'android-next':'Android-Next.apk',
     windows:'Rust-Windows-x64-Setup.exe',
     ios:'iOS-arm64-unsigned.ipa',
   };
@@ -20,8 +21,9 @@
   function selectRelease(releases,platform){
     let selected=null;
     for(const release of releases){
-      if(!release||release.draft!==false||release.prerelease!==false||!assets[platform])continue;
-      const match=/^v(\d{1,5}\.\d{1,5}\.\d{1,5})(-ios)?$/.exec(release.tag_name);
+      const next=platform==='android-next';
+      if(!release||release.draft!==false||release.prerelease!==next||!assets[platform])continue;
+      const match=(next?/^android-next-v(\d{1,5}\.\d{1,5}\.\d{1,5})$/:/^v(\d{1,5}\.\d{1,5}\.\d{1,5})(-ios)?$/).exec(release.tag_name);
       if(!match||(match[2]&&platform!=='ios'))continue;
       const [,version]=match;
       const name='YMM-Music-v'+version+'-'+assets[platform];
@@ -42,6 +44,7 @@
   const apple=!android&&(window.ymmIOS||(typeof IS_IOS!=='undefined'&&IS_IOS));
   const platform=android?'android':desktop?'windows':apple?'ios':'web';
   const updateBridge=android?window.ymmPlatform:desktop;
+  const releaseChannel=android&&updateBridge?.releaseChannel==='android-next'?'android-next':platform;
   const native=typeof updateBridge?.installUpdate==='function'?updateBridge:null;
   const canStage=typeof native?.stageUpdate==='function';
   const current=typeof appVersionLabel==='function'?(appVersionLabel().match(/\b\d+\.\d+\.\d+\b/)||[])[0]:null;
@@ -177,9 +180,9 @@
           if(selection)latestNotes=releaseNotes(await getJson('https://api.github.com/repos/'+repo+'/releases/tags/v'+selection.version).catch(()=>null));
         }else{
           const releases=await getJson('https://api.github.com/repos/'+repo+'/releases?per_page=12');
-          const latest=selectRelease(Array.isArray(releases)?releases:[],platform);
+          const latest=selectRelease(Array.isArray(releases)?releases:[],releaseChannel);
           selection=latest&&(platform==='ios'||compareVersions(latest.version,current)>0)?latest:null;
-          latestNotes=releaseNotes(selection&&releases.find(release=>release.tag_name==='v'+selection.version||release.tag_name==='v'+selection.version+'-ios'));
+          latestNotes=releaseNotes(selection&&releases.find(release=>releaseChannel==='android-next'?release.tag_name==='android-next-v'+selection.version:release.tag_name==='v'+selection.version||release.tag_name==='v'+selection.version+'-ios'));
         }
         if(!selection){message='Установлена версия '+(current||'приложения');return;}
         message=compareVersions(selection.version,current)>0?'Доступна версия '+selection.version:'Установлена версия '+current;

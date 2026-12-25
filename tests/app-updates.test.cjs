@@ -36,6 +36,26 @@ test('updates use semantic version order and official published assets', () => {
   assert.equal(selectRelease(versions, 'android').version, '0.6.11');
 });
 
+test('Android Next is an explicit separate prerelease channel, never an old-package update', () => {
+  function next(version,options={}) {
+    const tag='android-next-v'+version,name='YMM-Music-v'+version+'-Android-Next.apk';
+    return {tag_name:tag,draft:false,prerelease:true,assets:[{name,state:'uploaded',digest:'sha256:'+'1'.repeat(64),browser_download_url:'https://github.com/thetunix/ymm/releases/download/'+tag+'/'+name}],...options};
+  }
+  const old=release('0.9.27','Android.apk'),current=next('0.9.32'),future=next('0.9.33');
+  const fake=next('0.9.34',{prerelease:false}),draft=next('0.9.35',{draft:true});
+  assert.equal(selectRelease([current,future,fake,draft,old],'android').version,'0.9.27');
+  assert.match(selectRelease([current,future,fake,draft,old],'android-next').url,/android-next-v0\.9\.33\/YMM-Music-v0\.9\.33-Android-Next\.apk$/);
+  assert.equal(selectRelease([old],'android-next'),null);
+  assert.equal(selectRelease([current],'windows'),null);
+  assert.equal(selectRelease([current],'ios'),null);
+  const build=read('android/app/build.gradle'),native=read('android/app/src/main/java/com/ymm/music/ReleaseUpdate.java'),pin=read('android/signing/next-cert.sha256').trim();
+  assert.match(build,/applicationId 'com\.ymm\.music\.next'/);
+  assert.match(native,/android-next-v/);assert.match(native,/Android-Next\.apk/);
+  assert.match(native,/installed.packageName.equals\(apk.packageName\)/);
+  assert.match(native,/equals\(new HashSet<>\(Arrays.asList\(incoming\)\)\)/);
+  assert.match(native,new RegExp(pin));assert.match(pin,/^[a-f0-9]{64}$/);
+});
+
 test('iPhone can find IPA-only releases without selecting a native installer', () => {
   const versions = [release('0.6.9', 'iOS-arm64-unsigned.ipa'), release('0.6.10', 'iOS-arm64-unsigned.ipa', {
     tagSuffix: '-ios', asset: { digest: null },

@@ -5,22 +5,24 @@ const pw=require(process.env.YMM_PLAYWRIGHT||'playwright');
 const {setup}=require('./mobile-home-stage.browser.cjs'),{launchChromium}=require('./helpers/browser.cjs');
 const engine=process.env.YMM_TEST_ENGINE||'chromium',capture=process.env.YMM_EQ_LAYOUT_CAPTURES;
 const sizes=[390,320,360,375,414,430];
-async function run(browser,{mobile=true,glass=false,theme='dark',large=false,safe=false}={}){
-  const {ctx,pg,errors}=await setup(browser,mobile?'iphone':'desktop',{colorScheme:theme,deviceScaleFactor:1});
+async function run(browser,{mobile=true,android=false,glass=false,theme='dark',large=false,safe=false}={}){
+  const {ctx,pg,errors}=await setup(browser,mobile?(android?'android':'iphone'):'desktop',{colorScheme:theme,deviceScaleFactor:1});
   try{
     await pg.route('**/*',r=>r.request().resourceType()==='media'||new URL(r.request().url()).pathname==='/api/stream'?r.abort():r.fallback());
-    await pg.addInitScript(({mobile,glass})=>{
+    await pg.addInitScript(({mobile,android,glass})=>{
       if(mobile){
-        window.ymmIOS={nativeGlass:glass,chrome(){}};
+        if(android){window.ymmAndroid={call:async()=>({ok:true})};window.ymmIOS={nativeGlass:false,audioRoutes:true,audioSessionOwner:'webkit',appVersion:'0.9.33 (Android Next)',audioRoute(){}};}
+        else window.ymmIOS={nativeGlass:glass,chrome(){}};
         localStorage.setItem('ymm.setting.liquidGlass',glass?'1':'0');
       }else{
         localStorage.setItem('ymm.setting.desktopMaterial',glass?'1':'0');
         localStorage.setItem('ymm.setting.desktopFullTranslucent',glass?'1':'0');
         window.ymmDesktop={setWindowMaterial:async()=>{}};
       }
-    },{mobile,glass});
+    },{mobile,android,glass});
     await pg.setViewportSize({width:mobile?390:1440,height:mobile?844:900});
     await pg.goto('https://ymm.test/');await pg.locator('.home-quicks').waitFor();
+    if(android){await pg.evaluate(()=>document.documentElement.classList.add('ymm-android'));await pg.addStyleTag({content:fs.readFileSync(path.join(__dirname,'../public/css/android-insets.css'),'utf8')});}
     if(mobile&&glass){
       await pg.waitForFunction(()=>document.documentElement.classList.contains('native-glass-chrome'));
       await pg.evaluate(()=>window.dispatchEvent(new CustomEvent('ymm-native-action',{detail:'settings'})));
@@ -67,7 +69,7 @@ async function run(browser,{mobile=true,glass=false,theme='dark',large=false,saf
           collision:ls.some(l=>l.top<ar.bottom&&ar.top<l.bottom&&l.left<ar.right+2&&ar.left<l.right+2),labelLines:ls.length,
           hits:[ar.left+1,(ar.left+ar.right)/2,ar.right-1].every(x=>b.contains(document.elementFromPoint(x,y)))};
       });
-      const description=engine+' '+(mobile?'mobile':'desktop')+' '+width+' '+theme+' '+(glass?'glass':'solid')+' '+(large?'200%':'100%')+(safe?' insets':'');
+      const description=engine+' '+(android?'android':mobile?'mobile':'desktop')+' '+width+' '+theme+' '+(glass?'glass':'solid')+' '+(large?'200%':'100%')+(safe?' insets':'');
       if(capture&&mobile&&theme==='dark'&&!glass&&!safe&&(width===390||large&&width===320)){
         fs.mkdirSync(capture,{recursive:true});
         await pg.screenshot({path:path.join(capture,engine+'-'+width+(large?'-large':'')+'.png')});
@@ -79,7 +81,8 @@ async function run(browser,{mobile=true,glass=false,theme='dark',large=false,saf
       assert.ok(g.labelLines<=3,description+' device label wraps too narrowly: '+JSON.stringify(g));
       assert.equal(g.actionLines,1,description+' action wraps');assert.ok(g.buttonHeight>=44&&g.hits,description+' action not fully hittable: '+JSON.stringify(g));
       if(mobile)await action.tap();else await action.click();
-      await dialog.waitFor();await pg.keyboard.press('Escape');
+      await dialog.waitFor();if(android){assert.ok(await dialog.getByText('Полосы применяются через системный эквалайзер Android.').isVisible());assert.equal(await pg.locator('#iosRestoreAudio').count(),0);}
+      await pg.keyboard.press('Escape');
       assert.ok(await button.evaluate(b=>b===document.activeElement),description+' focus not restored');
       console.log('PASS',description,'right inset',Math.round(g.cardRight-g.actionRight),'tap height',g.buttonHeight);
     }
@@ -91,6 +94,7 @@ async function run(browser,{mobile=true,glass=false,theme='dark',large=false,saf
 (async()=>{
   const browser=engine==='chromium'?await launchChromium():await pw.webkit.launch({headless:true});
   try{
-    for(const opts of [{},{large:true},{theme:'light',glass:true},{glass:true,safe:true},{mobile:false},{mobile:false,glass:true,theme:'light'}])await run(browser,opts);
+    const cases=process.env.YMM_EQ_LAYOUT_ANDROID_ONLY==='1'?[{android:true},{android:true,large:true},{android:true,theme:'light',safe:true}]:[{},{large:true},{theme:'light',glass:true},{glass:true,safe:true},{mobile:false},{mobile:false,glass:true,theme:'light'}];
+    for(const opts of cases)await run(browser,opts);
   }finally{await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

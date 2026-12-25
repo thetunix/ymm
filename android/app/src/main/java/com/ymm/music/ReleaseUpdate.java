@@ -30,6 +30,8 @@ import javax.net.ssl.HttpsURLConnection;
 @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 final class ReleaseUpdate {
     private static final String REPO = "thetunix/ymm";
+    private static final String NEXT_ID = "com.ymm.music.next";
+    private static final String NEXT_CERT = "52396e4246815913c92f2e10397aad875b6bed2b6fced27b6a8f2702ab8309c6";
     private static final long MAX_APK = 100L * 1024 * 1024;
     private static final int BUFFER_SIZE = 64 * 1024;
 
@@ -79,9 +81,11 @@ final class ReleaseUpdate {
         PackageInfo installed = manager.getPackageInfo(context.getPackageName(), flags);
         if (!newer(version, installed.versionName)) throw new IOException("Эта версия уже установлена");
 
-        String name = "YMM-Music-v" + version + "-Android.apk";
-        String link = "https://github.com/" + REPO + "/releases/download/v" + version + "/" + name;
-        JSONObject asset = releaseAsset(version, name, link);
+        boolean next = NEXT_ID.equals(context.getPackageName());
+        String name = "YMM-Music-v" + version + (next ? "-Android-Next.apk" : "-Android.apk");
+        String tag = (next ? "android-next-v" : "v") + version;
+        String link = "https://github.com/" + REPO + "/releases/download/" + tag + "/" + name;
+        JSONObject asset = releaseAsset(tag, next, name, link);
         String digest = asset.optString("digest");
         long size = asset.optLong("size");
         if (!digest.matches("sha256:[a-f0-9]{64}") || size <= 0 || size > MAX_APK) {
@@ -120,8 +124,8 @@ final class ReleaseUpdate {
         return file;
     }
 
-    private static JSONObject releaseAsset(String version, String name, String link) throws Exception {
-        HttpsURLConnection request = connection("https://api.github.com/repos/" + REPO + "/releases/tags/v" + version, true);
+    private static JSONObject releaseAsset(String tag, boolean next, String name, String link) throws Exception {
+        HttpsURLConnection request = connection("https://api.github.com/repos/" + REPO + "/releases/tags/" + tag, true);
         try (InputStream input = request.getInputStream(); ByteArrayOutputStream json = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192];
             for (int n; (n = input.read(buffer)) != -1; ) {
@@ -129,11 +133,11 @@ final class ReleaseUpdate {
                 json.write(buffer, 0, n);
             }
             JSONObject release = new JSONObject(new String(json.toByteArray(), StandardCharsets.UTF_8));
-            if (!release.optBoolean("draft") && !release.optBoolean("prerelease") && ("v" + version).equals(release.optString("tag_name"))) {
+            if (release.has("draft") && !release.optBoolean("draft") && release.has("prerelease") && release.optBoolean("prerelease") == next && tag.equals(release.optString("tag_name"))) {
                 JSONArray assets = release.getJSONArray("assets");
                 for (int i = 0; i < assets.length(); i++) {
                     JSONObject asset = assets.getJSONObject(i);
-                    if (name.equals(asset.optString("name")) && link.equals(asset.optString("browser_download_url"))) return asset;
+                    if (name.equals(asset.optString("name")) && link.equals(asset.optString("browser_download_url")) && "uploaded".equals(asset.optString("state"))) return asset;
                 }
             }
             throw new IOException("В релизе отсутствует APK");
@@ -175,6 +179,21 @@ final class ReleaseUpdate {
                 || !new HashSet<>(Arrays.asList(have)).equals(new HashSet<>(Arrays.asList(incoming)))) {
             throw new IOException("Подпись APK отличается от установленного YMM");
         }
+        // The separate owner-signed distribution is never an upgrade for the old
+        // debug-signed package. Pin its original public certificate as well.
+        if (NEXT_ID.equals(installed.packageName)) {
+            if (have.length != 1 || !NEXT_CERT.equals(certDigest(have[0])))
+                throw new IOException("Установленный YMM Next не имеет ожидаемой подписи владельца");
+        }
+    }
+
+    private static String certDigest(Signature cert) throws IOException {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(cert.toByteArray());
+            StringBuilder hex = new StringBuilder(64);
+            for (byte b : digest) hex.append(String.format(Locale.ROOT, "%02x", b & 0xff));
+            return hex.toString();
+        } catch (Exception e) { throw new IOException("Не удалось проверить сертификат APK", e); }
     }
 
     private static Signature[] signatures(PackageInfo pack) {
