@@ -94,19 +94,32 @@ jobs:
           curl -fsSL --retry 3 https://github.com/thetunix/ymm/releases/download/v0.9.27/YMM-Music-v0.9.27-Android.apk -o "$RUNNER_TEMP/ymm-legacy.apk"
           printf '%s  %s\n' f21861efd91cccc7d40cdd79b55704dc4bbba48089c5f4afbcdec5bd49c3157e "$RUNNER_TEMP/ymm-legacy.apk" | sha256sum -c -
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/ymm-legacy.apk" | grep -F 'Signer #1 certificate SHA-256 digest: f2d29e2df1d43185618dff120e1987238ebc497ae7ae5ac26c1aa59e5994033a'
+      - name: Next 932 to 933 upgrade preserves private data (isolated test signer)
+        if: github.ref_name == 'preview/android-next-resume-eq-0933'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          avd-name: ymm-next-upgrade-test
+          force-avd-creation: true
+          disable-animations: true
+          script: |
+            adb install "$RUNNER_TEMP/ymm-legacy.apk"
+            bash scripts/smoke-android-next-upgrade.sh
       - name: Install alongside legacy and verify original fixture survives
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
           disable-animations: true
+          avd-name: ymm-next-native-test
+          force-avd-creation: true
           working-directory: android
           script: |
             adb install "$RUNNER_TEMP/ymm-legacy.apk"
             adb shell pm path com.ymm.music | grep '^package:'
             adb shell run-as com.ymm.music mkdir -p files
             adb shell 'run-as com.ymm.music sh -c "printf legacy-original > files/ymm-ci-migration-marker"'
-            if [ "$GITHUB_REF_NAME" = 'preview/android-next-resume-eq-0933' ]; then bash ../scripts/smoke-android-next-upgrade.sh; fi
             gradle --no-daemon :app:connectedDebugAndroidTest
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell pm path com.ymm.music | grep '^package:'
