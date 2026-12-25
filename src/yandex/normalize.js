@@ -60,6 +60,9 @@ function normTrack(t) {
     coverHd: cover(t.coverUri, "1000x1000") || cover(album.coverUri, "1000x1000") || cover(t.ogImage) || cover(album.ogImage),
     durationMs: t.durationMs || 0,
     available: t.available !== false,
+    // Strict provider assertion for opt-in metadata references; never infer
+    // availability from a replacement or a missing provider flag.
+    catalogAvailable: t.available === true,
     explicit: t.contentWarning === "explicit" || t.explicit === true,
     sourceUrl: id ? "https://music.yandex.ru/track/" + encodeURIComponent(id) : "",
   };

@@ -4,7 +4,7 @@
 
 Неофициальный клиент Яндекс Музыки для Windows, Android, iOS и Web.
 
-[![Version](https://img.shields.io/badge/version-0.9.32-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
+[![Version](https://img.shields.io/badge/version-0.9.33-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
 
 **[Сайт YMM](https://thetunix.github.io/ymm/) · [Скачать приложение](https://github.com/thetunix/ymm/releases) · [Сообщить об ошибке](https://github.com/thetunix/ymm/issues) · [Состояние сборок](https://github.com/thetunix/ymm/actions)**
 
@@ -84,6 +84,12 @@ YMM — альтернативный клиент Яндекс Музыки с �
 | Web | Node.js | Запустить сервер из исходного кода |
 
 Android-приложение с локальными треками нельзя удалять ради обновления: данные могут пропасть. Начиная с 0.9.28 APK для обновления публикуется только при совпадении сертификата с 0.9.27 и после проверки установки поверх неё. Если APK нет в релизе или Android сообщает о несовместимости, оставьте установленную версию. IPA распространяется без подписи.
+
+## Что нового в 0.9.33
+
+- На iPhone возврат в приложение и разблокировка экрана больше не перезапускают нормально играющий трек. Восстановление после системного прерывания осталось.
+- В настройках звука подпись «Настроить» помещается в строке эквалайзера даже на узком экране.
+- YMM учитывает сохранённые в библиотеке привязки существующих треков к существующим альбомам: номер диска и позицию. Это отображение в YMM; оригинальный каталог Яндекс Музыки не меняется.
 
 ## Что нового в 0.9.32
 
@@ -367,14 +373,14 @@ npm start
 
 GitHub Actions проверяет код и собирает Windows, Android и iOS. Публикация выполняется из `main` по условиям release workflow.
 
-Файлы релиза 0.9.32:
+Файлы релиза 0.9.33:
 
-- `YMM-Music-v0.9.32-Rust-Windows-x64-Setup.exe`
-- `YMM-Music-v0.9.32-Android.apk` — только после проверки обновления поверх опубликованной 0.9.27; если APK нет среди файлов релиза, оставьте установленную версию.
-- `YMM-Music-v0.9.32-iOS-arm64-unsigned.ipa`
+- `YMM-Music-v0.9.33-Rust-Windows-x64-Setup.exe`
+- Android Next выпускается отдельно после проверки подписи, совместимой с [0.9.32 Next](https://github.com/thetunix/ymm/releases/tag/android-next-v0.9.32). Не удаляйте установленное приложение и не очищайте данные.
+- `YMM-Music-v0.9.33-iOS-arm64-unsigned.ipa`
 - `SHA256SUMS.txt`
 
-[Track Uploader 3.2](https://github.com/thetunix/ymm/releases/download/v0.9.24/YMM_Track_Uploader_V3_2.zip) распространяется отдельно.
+[Track Uploader 3.7: исходники и инструкция](https://github.com/thetunix/ymm/tree/ba8fb32ccf97e0a9b99f787e63adc0f025fdcfbb/tools/track-uploader/3.7) распространяется отдельно. Привязка трека изменяет только библиотеку YMM, а не каталог Яндекс Музыки.
 
 ## Ресурсы проекта
 

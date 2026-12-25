@@ -112,6 +112,9 @@ async function handle(ctx) {
       send(res, view.ok ? 200 : 404, view);
       return true;
     }
+    if (p === "/api/tracks" && u.searchParams.get("canonical")==="1" && (u.searchParams.get("ids")||"").includes("u")) {
+      send(res,400,{ok:false,error:"canonical track ids required"});return true;
+    }
     if (p === "/api/tracks" && (u.searchParams.get("ids") || "").includes("u")) {
       const ids = [...new Set(u.searchParams.get("ids").split(","))];
       if (ids.length > 50 || ids.some(k => !/^u?\d{1,20}$/.test(k))) {
@@ -141,7 +144,8 @@ async function handle(ctx) {
   if (p === "/api/tracks") {
     const ids=Array.from(new Set(String(u.searchParams.get("ids")||"").split(",").filter(Boolean)));
     if(!ids.length||ids.length>50||ids.some(id=>!/^\d+$/.test(id))){send(res,400,{ok:false,error:"bad track ids"});return true;}
-    send(res,200,{ok:true,items:applyOverrides(await ya.getTracks(s.token,ids))});return true;
+    const items=await ya.getTracks(s.token,ids);
+    send(res,200,{ok:true,items:u.searchParams.get("canonical")==="1"?items:applyOverrides(items)});return true;
   }
   if (p === "/api/track/info") {
     const id = String(u.searchParams.get("id") || "").trim();

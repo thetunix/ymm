@@ -40,6 +40,8 @@ concurrency:
 
 jobs:
   verify:
+    outputs:
+      legacy_android: ${{ steps.channels.outputs.legacy_android }}
     if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[repo-cleanup]')
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -52,6 +54,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Select Android publication channel
+        id: channels
+        # 0.9.33 ships Android through the separate owner-signed Next channel.
+        run: node -e "require('fs').appendFileSync(process.env.GITHUB_OUTPUT,'legacy_android=' + (require('./package.json').version !== '0.9.33') + '\n')"
       - name: Generate the shared direct API adapter
         run: node scripts/build-ios-direct.cjs
       - name: Check JavaScript and run regression tests
@@ -87,6 +93,8 @@ jobs:
           node tests/inherited-library.browser.cjs
           node tests/replacement-source.browser.cjs
           node tests/artist-avatar-source.browser.cjs
+          node tests/official-album-refs.native.cjs
+          node tests/official-album-refs.browser.cjs
           node tests/uploader-order.browser.cjs
           node tests/album-carousel-wheel.browser.cjs
           node tests/artist-library-picks.browser.cjs
@@ -227,6 +235,7 @@ jobs:
           retention-days: 7
 
   android:
+    if: needs.verify.outputs.legacy_android == 'true'
     outputs:
       compatible: ${{ steps.android_signing.outputs.eligible }}
     needs: verify
@@ -376,7 +385,11 @@ jobs:
 
   publish:
     needs: [verify, windows-rust, android, ios]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+          needs.verify.result == 'success' && needs.windows-rust.result == 'success' && needs.ios.result == 'success' &&
+          (needs.android.result == 'success' ||
+           (needs.verify.outputs.legacy_android == 'false' && needs.android.result == 'skipped')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -423,6 +436,8 @@ jobs:
           EOF
             if [[ "$ANDROID_COMPATIBLE" = "true" ]]; then
               printf '\n- **Android** — APK проверен для обновления поверх 0.9.27.\n'
+            elif [[ "$version" = "0.9.33" ]]; then
+              printf '\n- **Android Next:** отдельный канал [Releases](https://github.com/thetunix/ymm/releases). Обновление 0.9.33 появится после подписи прежним ключом Next. Текущую версию не удаляйте.\n'
             else
               printf '\n- **Android:** APK временно не опубликован: нет подтверждённой подписи для обновления поверх 0.9.27. Оставьте установленную версию; не удаляйте её и не очищайте данные.\n'
             fi
