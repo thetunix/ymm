@@ -36,6 +36,8 @@ window.fetch=function(input,options){
 """#
 config.userContentController.addUserScript(WKUserScript(source: setup, injectionTime: .atDocumentStart, forMainFrameOnly: true))
 let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
+// Exercise the same iOS frontend branch; the engine is still macOS WKWebView.
+web.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"
 let window = NSWindow(contentRect: web.frame, styleMask: [.titled], backing: .buffered, defer: false)
 window.contentView = web
 window.orderFrontRegardless()
@@ -47,7 +49,7 @@ let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
     ticks += 1
     if ticks > 90 { fail("timed out at stage \(stage)") }
     busy = true
-    web.evaluateJavaScript("({ready:typeof me!=='undefined'&&!!me&&!!window.ymmEqualizer,position:typeof audio==='undefined'?0:audio.currentTime,paused:typeof audio==='undefined'?true:audio.paused,wanted:typeof playbackWanted==='undefined'?false:playbackWanted,error:typeof audio==='undefined'||!audio.error?0:audio.error.code,errors:window.__pageErrors||[],href:location.href,title:document.title,activations:window.__nativeActivations||0,fx:typeof playerFxContext==='undefined'||!playerFxContext?'none':playerFxContext.state,energy:window.__audioEnergy?window.__audioEnergy():0,fxBlocked:typeof playerFxStreamBlocked==='function'&&playerFxStreamBlocked(),eqNeeds:!!window.ymmEqualizer&&ymmEqualizer.needsProcessing(),albumReady:!!document.querySelector('.album-page .album-title')})") { value, error in
+    web.evaluateJavaScript("({ready:typeof me!=='undefined'&&!!me&&!!window.ymmEqualizer,position:typeof audio==='undefined'?0:audio.currentTime,paused:typeof audio==='undefined'?true:audio.paused,wanted:typeof playbackWanted==='undefined'?false:playbackWanted,error:typeof audio==='undefined'||!audio.error?0:audio.error.code,errors:window.__pageErrors||[],href:location.href,title:document.title,activations:window.__nativeActivations||0,fx:typeof playerFxContext==='undefined'||!playerFxContext?'none':playerFxContext.state,energy:window.__audioEnergy?window.__audioEnergy():0,fxBlocked:typeof playerFxStreamBlocked==='function'&&playerFxStreamBlocked(),continuity:!!window.__beforeForeground&&(audio===window.__beforeForeground&&playerFxContext===window.__beforeGraph&&!window.__wakeEvents.length),eqNeeds:!!window.ymmEqualizer&&ymmEqualizer.needsProcessing(),albumReady:!!document.querySelector('.album-page .album-title')})") { value, error in
         busy = false
         guard error == nil, let state = value as? [String: Any] else { if ticks % 10 == 0 { print("WebKit probe evaluation: \(String(describing: error))") }; return }
         if ticks % 10 == 0 { print("WebKit stage \(stage): \(state)") }
@@ -70,9 +72,14 @@ let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
                 }
             }
             web.evaluateJavaScript("""
+            if(!IS_IOS)throw Error('wrong foreground branch');
+            window.__beforeForeground=audio;window.__beforeGraph=playerFxContext;window.__wakeEvents=[];
+            for(const type of ['pause','emptied','loadstart','seeking'])audio.addEventListener(type,()=>window.__wakeEvents.push(type),{once:true});
+            for(let i=0;i<3;i++){window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'foreground',fromBackground:true}}));document.dispatchEvent(new Event('visibilitychange'));}
             [true,false,true,false,false].forEach(began=>window.dispatchEvent(new CustomEvent('ymm-audio-session',{detail:{type:'interruption',began,shouldResume:false}})));
             """, completionHandler: nil)
         } else if stage == 1 && position >= 1.5 && state["paused"] as? Bool == false {
+            guard traceInjected, state["continuity"] as? Bool == true else { fail("foreground dropped an already playing WebKit output: \(state)") }
             stage = 2; pausedPosition = position
             web.evaluateJavaScript("pausePlayback()", completionHandler: nil)
         } else if stage == 2 {
