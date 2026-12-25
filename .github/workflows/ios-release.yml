@@ -1,6 +1,9 @@
 name: iOS release
 on:
   workflow_dispatch:
+  # Preview verification only: this workflow uploads an artifact, not a Release.
+  push:
+    branches: [preview/ios-resume-eq-0933]
 permissions:
   contents: read
 concurrency:
