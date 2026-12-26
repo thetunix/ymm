@@ -24,7 +24,29 @@ public final class MainActivity extends ComponentActivity {
  private TokenStore tokens;
  private YandexApi api;
  private ValueCallback<Uri[]> fileCallback;
+ private MusicDeepLink pendingDeepLink;
+ private boolean deepLinkReady=false;
+ private void acceptDeepLink(Intent intent){
+  if(intent==null||!Intent.ACTION_VIEW.equals(intent.getAction()))return;
+  MusicDeepLink link=MusicDeepLink.parse(intent.getDataString());
+  if(link!=null){pendingDeepLink=link;deliverDeepLink();}
+ }
+ private void deliverDeepLink(){
+  if(!deepLinkReady||pendingDeepLink==null||web==null)return;
+  Uri url=Uri.parse(web.getUrl()==null?"":web.getUrl());
+  if(!own(url)||url.getPort()!=-1||url.getUserInfo()!=null||!Arrays.asList("/app.html","/index.html","/").contains(url.getPath()))return;
+  try{
+   JSONObject payload=new JSONObject().put("trackId",pendingDeepLink.trackId).put("albumId",pendingDeepLink.albumId);
+   web.evaluateJavascript("window.dispatchEvent(new CustomEvent('ymm-deep-link',{detail:"+payload+"}))",null);
+  }catch(JSONException ignored){}
+ }
+ @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);acceptDeepLink(intent);}
+ @Override protected void onSaveInstanceState(Bundle state){
+  super.onSaveInstanceState(state);
+  if(pendingDeepLink!=null)state.putString("ymmPendingDeepLink","ymm://track/"+pendingDeepLink.trackId+(pendingDeepLink.albumId.isEmpty()?"":"?album="+pendingDeepLink.albumId));
+ }
  @Override public void onCreate(Bundle state){super.onCreate(state);current=new WeakReference<>(this);tokens=new TokenStore(this);api=new YandexApi(this);
+  if(state==null)acceptDeepLink(getIntent());else pendingDeepLink=MusicDeepLink.parse(state.getString("ymmPendingDeepLink"));
   web=new WebView(this);web.setBackgroundColor(Color.rgb(17,17,23));setContentView(web);
   WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setMediaPlaybackRequiresUserGesture(false);settings.setAllowFileAccess(false);settings.setAllowContentAccess(true);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setSupportMultipleWindows(false);
   WebViewAssetLoader loader=new WebViewAssetLoader.Builder().addPathHandler("/",path->{
@@ -35,6 +57,7 @@ public final class MainActivity extends ComponentActivity {
   web.setWebViewClient(new WebViewClient(){
    @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){return loader.shouldInterceptRequest(request.getUrl());}
    @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){Uri u=request.getUrl();if(own(u))return false;if(request.hasGesture()&&("https".equals(u.getScheme())||"http".equals(u.getScheme())))try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception ignored){}return true;}
+   @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){deepLinkReady=false;}
    @Override public void onPageFinished(WebView v,String url){if(own(Uri.parse(url))){routes();if(PlaybackService.instance!=null){PlaybackService.instance.broadcast();PlaybackService.instance.resendEqStatus();}}}
   });
   if(!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){new AlertDialog.Builder(this).setMessage("Обновите Android System WebView через Google Play и откройте YMM снова.").setPositiveButton("Закрыть",(d,w)->finish()).show();return;}
@@ -57,6 +80,8 @@ public final class MainActivity extends ComponentActivity {
    web.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
    resolve(id,new JSONObject());
   });return;}
+  if(command.equals("deepLinkListen")){runOnUiThread(()->{deepLinkReady=true;deliverDeepLink();try{resolve(id,new JSONObject().put("ok",true));}catch(JSONException e){reject(id,e);}});return;}
+  if(command.equals("deepLinkConsumed")){runOnUiThread(()->{if(pendingDeepLink!=null&&pendingDeepLink.trackId.equals(value.optString("trackId")))pendingDeepLink=null;try{resolve(id,new JSONObject().put("ok",true));}catch(JSONException e){reject(id,e);}});return;}
   if(command.equals("route")){runOnUiThread(()->{routes();resolve(id,new JSONObject());});return;}
   workers.execute(()->{try{JSONObject r=new JSONObject().put("ok",true);switch(command){
    case "getToken":r.put("token",tokens.get());break;

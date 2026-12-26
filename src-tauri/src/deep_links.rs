@@ -11,11 +11,12 @@ fn track(url: &Url) -> Option<Value> {
         || !url.username().is_empty() || url.password().is_some() {
         return None;
     }
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let digits = |s: &str| !s.is_empty() && s.len() <= 20 && !s.starts_with('0') && s.bytes().all(|b| b.is_ascii_digit());
+    if url.fragment().is_some() { return None; }
     let path = url.path().strip_prefix('/')?;
     let id = path.strip_suffix('/').unwrap_or(path);
-    if !digits(id) { return None; }
-    let album = url.query_pairs().find(|(k, _)| k == "album").map(|(_, v)| v.into_owned());
+    if !digits(id.strip_prefix('u').unwrap_or(id)) { return None; }
+    let album = match url.query() { None => None, Some(q) => Some(q.strip_prefix("album=")?.to_owned()) };
     if album.as_deref().is_some_and(|s| !digits(s)) { return None; }
     Some(json!({"trackId":id, "albumId":album.unwrap_or_default()}))
 }
@@ -71,7 +72,8 @@ mod tests {
         let parse = |s: &str| track(&Url::parse(s).unwrap());
         assert_eq!(parse("ymm://track/123?album=456"), Some(json!({"trackId":"123","albumId":"456"})));
         assert_eq!(parse("ymm://track/123"), Some(json!({"trackId":"123","albumId":""})));
-        for s in ["https://track/123", "ymm://other/123", "ymm://track/a",
+        assert_eq!(parse("ymm://track/u1789457498633213"), Some(json!({"trackId":"u1789457498633213","albumId":""})));
+        for s in ["ymm://track/0", "ymm://track/123?x=1", "ymm://track/123#x", "ymm://track/123?album=456&album=7", "https://track/123", "ymm://other/123", "ymm://track/a",
                   "ymm://track/1/2", "ymm://track/123?album=x", "ymm://user@track/123"] {
             assert_eq!(parse(s), None, "{s}");
         }
