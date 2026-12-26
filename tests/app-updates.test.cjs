@@ -67,6 +67,8 @@ test('Android Next 2 accepts only its own signed-release channel', () => {
   assert.match(selectRelease([first,old,current,future,fake,wrong],'android-next2').url,/android-next2-v0\.9\.34\/YMM-Music-v0\.9\.34-Android-Next2\.apk$/);
   for(const channel of ['android','android-next','windows','ios'])assert.equal(selectRelease([current,future],channel),null);
   const native=read('android/app/src/main/java/com/ymm/music/ReleaseUpdate.java');
+  assert.match(native,new RegExp('NEXT2_CERT = "'+read('android/signing/next2-cert.sha256').trim()+'"'));
+  assert.match(native,/NEXT2_CERT.equals\(certDigest\(have\[0\]\)\)/);
   assert.match(native,/NEXT2_ID = "com\.ymm\.music\.next2"/);
   assert.match(native,/android-next2-v/);assert.match(native,/Android-Next2\.apk/);
   assert.match(native,/installed.packageName.equals\(apk.packageName\)/);

@@ -33,6 +33,7 @@ final class ReleaseUpdate {
     private static final String NEXT_ID = "com.ymm.music.next";
     private static final String NEXT2_ID = "com.ymm.music.next2";
     private static final String NEXT_CERT = "52396e4246815913c92f2e10397aad875b6bed2b6fced27b6a8f2702ab8309c6";
+    private static final String NEXT2_CERT = "b60e188b00edbe3a21c8c70dca1f2ff2582c2f8a0d66f4f7aa77d496a0dd5b30";
     private static final long MAX_APK = 100L * 1024 * 1024;
     private static final int BUFFER_SIZE = 64 * 1024;
 
@@ -185,7 +186,10 @@ final class ReleaseUpdate {
         // Next 2 trusts the exact installed signer (checked above and by Android).
         // The separate owner-signed distribution is never an upgrade for the old
         // debug-signed package. Pin its original public certificate as well.
-        if (NEXT_ID.equals(installed.packageName)) {
+        if (NEXT2_ID.equals(installed.packageName)) {
+            if (have.length != 1 || !NEXT2_CERT.equals(certDigest(have[0])))
+                throw new IOException("YMM Next 2 certificate does not match the owner release certificate");
+        } else if (NEXT_ID.equals(installed.packageName)) {
             if (have.length != 1 || !NEXT_CERT.equals(certDigest(have[0])))
                 throw new IOException("Установленный YMM Next не имеет ожидаемой подписи владельца");
         }
