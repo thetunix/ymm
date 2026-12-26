@@ -36,6 +36,8 @@ test("a hung direct catalog call times out and releases the shared cache entry",
     if (calls === 1) return new Promise(() => {});
     return Promise.resolve({ ok: true, json: async () => ({ items: ["available"] }) });
   };
+  context.publicTrackShareMetadata = new Map();
+  vm.runInContext(cut("function rememberPublicShareMetadata(", "function yandexTrackShareUrl("), context);
   vm.runInContext(cut("function withRequestDeadline(", "async function jaction("), context);
   const a = context.jget("/api/album?id=5");
   const b = context.jget("/api/album?id=5");
