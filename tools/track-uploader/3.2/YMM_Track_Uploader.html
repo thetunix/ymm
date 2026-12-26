@@ -36,6 +36,14 @@
 <header><div class="brand"><div class="logo" aria-hidden="true">♪</div> YMM <span style="color:var(--muted);font-weight:500">/ Библиотека</span></div><a class="repo" href="https://github.com/thetunix/FkCensorDataYMM" target="_blank" rel="noopener noreferrer">thetunix/FkCensorDataYMM ↗</a></header>
 <h1 id="pageTitle">Добавить трек</h1><p class="sub" id="pageSub">Новый самостоятельный трек в общую библиотеку YMM. Без клонирования репозитория.</p>
 <div class="mode-tabs" role="group" aria-label="Режим загрузки"><button type="button" class="btn primary" id="openArtistAlbum">Создать альбом исполнителя</button><button type="button" class="btn active" id="modeNew" aria-pressed="true">＋ Новый трек</button><button type="button" class="btn" id="modeReplace" aria-pressed="false">⇄ Замена трека</button><button type="button" class="btn" id="modeRename" aria-pressed="false">✎ Переименование</button><button type="button" class="btn" id="modeManage" aria-pressed="false">Управление / удаление</button></div>
+<button class="btn" id="lyricToggle">＋ Добавить текст</button><div id="lyricBox" class="panel hidden" style="margin:15px 0">
+<h2>Текст трека</h2>
+<p class="hint">Вставь ссылку или ID Яндекс Музыки. Для поиска по названию в Яндексе нужен OAuth. Свои треки можно выбрать в управлении библиотекой.</p>
+<div class="row"><input class="grow" id="lyricId" placeholder="Название, ссылка, ID или u…"><button class="btn" id="lyricLocal">В библиотеке</button><button class="btn" id="lyricSearch">В Яндексе</button><button class="btn" id="lyricRead">Загрузить текст</button></div>
+<div id="lyricHits"></div><p id="lyricHint" class="hint"></p>
+<textarea id="lyricText" style="width:100%;height:230px;background:#15151a;color:#fff;padding:14px;border-radius:12px" placeholder="Вставь текст без таймкодов или содержимое LRC"></textarea>
+<div class="row"><input id="lyricFile" type="file" accept=".txt,.lrc"><button class="btn primary" id="lyricPost">Сохранить в общей библиотеке</button></div>
+<p class="hint" id="lyricMsg" role="status"></p></div>
 <div class="layout">
 <section class="stack hidden" id="manageSection"><div class="panel"><h2>Управление библиотекой</h2><p class="hint">Найди трек или альбом и нажми «Изменить». Все правки сохраняются в общей библиотеке GitHub. Удалённые файлы остаются в истории Git.</p><div class="row" style="margin-top:12px"><input class="grow" id="manageQuery" placeholder="Название, исполнитель, ID"><button class="btn" id="manageLoad" type="button">Обновить</button></div><div class="row" style="margin-top:9px;flex-wrap:wrap"><label for="manageFilter">Показать</label><select id="manageFilter" class="btn grow"><option value="all">Всё</option><option value="uploads">Загруженные треки</option><option value="albums">Пользовательские альбомы</option><option value="replacements">Замены оригинальных треков</option></select></div><div id="manageStatus" class="result" role="status">Введи токен GitHub и нажми «Обновить».</div><div id="manageList" class="manage-list"></div></div>
 <div class="panel"><h2>Трек из библиотеки или Яндекс Музыки в свой альбом</h2>
@@ -337,7 +345,11 @@ function renderManagement(){
   const root=$('manageList');root.replaceChildren();if(!manageSnapshot)return;
   const q=normalize($('manageQuery').value),f=$('manageFilter').value,rows=managementRows(manageSnapshot.catalog).filter(r=>(f==='all'||r.type===f)&&q.split(' ').every(w=>normalize(r.name+' '+r.sub).includes(w)));
   for(const r of rows){const row=document.createElement('div');row.className='manage-row';const info=document.createElement('div'),name=document.createElement('strong'),sub=document.createElement('small');name.textContent=r.name;sub.textContent=r.sub;info.append(name,sub);const actions=document.createElement('div');actions.className='manage-actions';
-    const edit=document.createElement('button');edit.type='button';edit.className='btn record-open';edit.textContent='Изменить';edit.onclick=()=>openRecord(r);actions.append(edit);if(r.type==='albums'){const order=document.createElement('button');order.type='button';order.className='btn';order.textContent='Порядок треков';order.onclick=()=>openOrder(r.id);actions.append(order);}
+    const edit=document.createElement('button');edit.type='button';edit.className='btn record-open';edit.textContent='Изменить';edit.onclick=()=>openRecord(r);actions.append(edit);
+    if(r.type==='uploads'||r.type==='replacements'){
+      const l=document.createElement('button');l.className='btn';l.textContent='Текст';l.onclick=()=>openLyrics(r);actions.append(l);
+    }
+    if(r.type==='albums'){const order=document.createElement('button');order.type='button';order.className='btn';order.textContent='Порядок треков';order.onclick=()=>openOrder(r.id);actions.append(order);}
     for(const [action,label] of r.actions){const b=document.createElement('button');b.type='button';b.className='btn danger';b.textContent=label;b.onclick=()=>deleteManaged(r,action,label);actions.append(b);}row.append(info,actions);root.append(row);}
   if(!rows.length){const e=document.createElement('p');e.className='hint';e.textContent='Ничего не найдено.';root.append(e);}
 }
@@ -810,6 +822,68 @@ $('orderTrack').onchange=syncOrderTarget;$('orderMove').onclick=()=>orderMove($(
 $('newSlot').onchange=()=>{$('trackPosition').value=$('newSlot').value;};$('refSlot').onchange=()=>{$('refPosition').value=$('refSlot').value;};
 $('refAlbum').addEventListener('change',()=>{$('refPosition').value='';syncOrderSlots();});
 for(const k of ['discPosition','refDisc'])$(k).addEventListener('input',()=>{ $(k==='refDisc'?'refPosition':'trackPosition').value='';syncOrderSlots();});
+function openLyrics(r){
+ if(busy)return;
+ if(r&&$('lyricId').value!==r.id){
+  if($('lyricText').value&&!confirm('Очистить текущий текст и сменить трек?'))return;
+  $('lyricId').value=r.id;$('lyricText').value='';$('lyricFile').value='';
+  $('lyricHits').replaceChildren();$('lyricHint').textContent=r.name+' · '+r.id;$('lyricMsg').textContent='';
+ }
+ $('lyricBox').classList.remove('hidden');$('lyricBox').scrollIntoView({block:'center'});
+}
+$('lyricToggle').onclick=()=>$('lyricBox').classList.contains('hidden')?openLyrics():$('lyricBox').classList.add('hidden');
+lookup('lyricId','lyricSearch','lyricHits','lyricHint',()=> 'track',(name,id)=>{$('lyricId').value=id;});
+$('lyricFile').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{if(f.size>512000)throw Error('Файл больше 512 КБ');
+ const value=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());
+ if(!$('lyricText').value||confirm('Заменить текст в редакторе?'))$('lyricText').value=value;
+ }catch(err){$('lyricMsg').textContent=err.message+' · Нужен UTF-8';}
+};
+$('lyricLocal').onclick=async()=>{
+ const root=$('lyricHits'),hint=$('lyricHint'),q=$('lyricId').value.trim();
+ root.replaceChildren();hint.textContent='Ищем…';
+ try{
+  const idx=await loadFullCatalog();
+  if(q!==$('lyricId').value.trim())return;
+  for(const t of YMMLibIndex.findTracks(idx,q)){
+   const b=document.createElement('button');b.className='search-item';
+   b.textContent=[t.title,YMMLibIndex.trackArtists(idx,t),t.id].filter(Boolean).join(' · ');
+   b.onclick=()=>{$('lyricId').value=t.id;hint.textContent=b.textContent;root.replaceChildren();};root.append(b);
+  }
+  hint.textContent=root.children.length?'Выбери трек':'Введи название или ID и повтори поиск';
+ }catch(e){hint.textContent=e.message;}
+};
+async function libraryText(write){
+ if(busy)return;
+ const msg=$('lyricMsg'),box=$('lyricText'),q=$('lyricId').value.trim(),id=/^u\d{1,20}$/.test(q)?q:trackId(q);
+ if(!id){msg.textContent='Выбери трек или укажи ID';return;}
+ const path='lyrics/'+(/^u600000001\d{6}$/.test(id)?id.slice(1):id)+'.lrc';
+ setBusy(true);box.readOnly=true;
+ try{
+  const token=getToken(),value=box.value.trim()+'\n';
+  if(write&&(!value.trim()||new Blob([value]).size>512000||value.includes('\u0000')))throw Error('Нужен непустой текст до 512 КБ');
+  msg.textContent='Проверяем '+path;
+  const s=await snapshot(token,true);
+  if(id.startsWith('u')&&!s.catalog.uploads?.[id]&&!s.catalog.tracks?.[id]&&!(await loadFullCatalog({s,token})).tracks.has(id))throw Error('Такого трека нет в каталоге');
+  let old;
+  try{old=await request('/contents/'+path+'?ref='+s.sha,'GET',undefined,token);}catch(e){if(e.status!==404)throw e;}
+  if(!write){
+   if(!old)throw Error('Текста в библиотеке пока нет');
+   if(!box.value||confirm('Заменить текст в редакторе версией из GitHub?'))box.value=decodeBase64(old.content);
+   msg.textContent=path;return;
+  }
+  if(old&&decodeBase64(old.content).trim()===value.trim()){msg.textContent='Текст уже сохранён';return;}
+  if(!confirm((old?'Заменить существующий текст':'Опубликовать текст')+' для '+id+' в '+REPO+' / '+path+'?')){msg.textContent='Отменено';return;}
+  const tree=await request('/git/trees','POST',{base_tree:s.tree,tree:[{path,mode:'100644',type:'blob',content:value}]},token);
+  const c=await request('/git/commits','POST',{message:'Lyrics: '+id,tree:tree.sha,parents:[s.sha]},token);
+  await request('/git/refs/heads/'+BRANCH,'PATCH',{sha:c.sha,force:false},token);
+  msg.textContent='Сохранено · '+path+' · '+c.sha.slice(0,8);
+ }catch(e){msg.textContent=e.message;}finally{box.readOnly=false;setBusy(false);}
+}
+$('lyricRead').onclick=()=>libraryText(false);
+$('lyricPost').onclick=()=>libraryText(true);
+
 restoreCache();
 
 
