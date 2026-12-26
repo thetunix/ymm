@@ -56,8 +56,8 @@ jobs:
           node-version: '22'
       - name: Select Android publication channel
         id: channels
-        # 0.9.33 ships Android through the separate owner-signed Next channel.
-        run: node -e "require('fs').appendFileSync(process.env.GITHUB_OUTPUT,'legacy_android=' + (require('./package.json').version !== '0.9.33') + '\n')"
+        # Next 2 is signed outside this public repository; never substitute a legacy APK.
+        run: node -e "require('fs').appendFileSync(process.env.GITHUB_OUTPUT,'legacy_android=' + false + '\n')"
       - name: Generate the shared direct API adapter
         run: node scripts/build-ios-direct.cjs
       - name: Check JavaScript and run regression tests
@@ -414,6 +414,18 @@ jobs:
           tag="v${version}"
           files=("out/release/YMM-Music-v${version}-Rust-Windows-x64-Setup.exe" "out/release/YMM-Music-v${version}-iOS-arm64-unsigned.ipa")
           if [[ "$ANDROID_COMPATIBLE" = "true" ]]; then files+=("out/release/YMM-Music-v${version}-Android.apk"); fi
+          # Embed exactly the APK already published on the verified Next 2 channel.
+          apk="YMM-Music-v${version}-Android-Next2.apk"
+          channel="android-next2-v${version}"
+          mkdir -p "$RUNNER_TEMP/next2"
+          gh release download "$channel" -D "$RUNNER_TEMP/next2" -p "$apk" -p SHA256SUMS.txt
+          expected=$(awk -v name="$apk" '($2 == name || $2 == "*" name) { print $1 }' "$RUNNER_TEMP/next2/SHA256SUMS.txt")
+          [[ "$expected" =~ ^[[:xdigit:]]{64}$ ]]
+          actual=$(sha256sum "$RUNNER_TEMP/next2/$apk" | cut -d' ' -f1)
+          [[ "$actual" == "$expected" ]]
+          cp "$RUNNER_TEMP/next2/$apk" "out/release/$apk"
+          printf '%s  %s\n' "$expected" "$apk" >out/release/SHA256SUMS-Android-Next2.txt
+          files+=("out/release/$apk")
           for file in "${files[@]}"; do test -s "$file"; done
           if [[ "$version" = "0.9.24" ]]; then
             python3 tools/track-uploader/3.2/package.py out/release
@@ -435,17 +447,11 @@ jobs:
 
           Контрольные суммы файлов — в `SHA256SUMS.txt`.
           EOF
-            if [[ "$ANDROID_COMPATIBLE" = "true" ]]; then
-              printf '\n- **Android** — APK проверен для обновления поверх 0.9.27.\n'
-            elif [[ "$version" = "0.9.33" ]]; then
-              printf '\n- **Android Next:** отдельный канал [Releases](https://github.com/thetunix/ymm/releases). Обновление 0.9.33 появится после подписи прежним ключом Next. Текущую версию не удаляйте.\n'
-            else
-              printf '\n- **Android:** APK временно не опубликован: нет подтверждённой подписи для обновления поверх 0.9.27. Оставьте установленную версию; не удаляйте её и не очищайте данные.\n'
-            fi
+            printf '\n- **Android Next 2:** подписанный APK, обновляет Next 2 поверх 0.9.33. [Отдельный канал и сведения о подписи](https://github.com/thetunix/ymm/releases/tag/%s).\n' "$channel"
           } > out/release-notes.md
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "$tag is already published."
           else
-            gh release create "$tag" "${files[@]}" out/release/SHA256SUMS.txt out/release/BUILD.txt --target "$GITHUB_SHA" --title "YMM Music ${version}" --notes-file out/release-notes.md
+            gh release create "$tag" "${files[@]}" out/release/SHA256SUMS.txt out/release/SHA256SUMS-Android-Next2.txt out/release/BUILD.txt --target "$GITHUB_SHA" --title "YMM Music ${version}" --notes-file out/release-notes.md
           fi
 
