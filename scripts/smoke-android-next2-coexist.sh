@@ -26,7 +26,9 @@ for package in com.ymm.music com.ymm.music.next; do
   [[ $(adb shell cat "/data/user/0/$package/files/ymm-ci-migration-marker" | tr -d '\r') == "$package" ]]
 done
 adb shell pm path com.ymm.music.next2 | grep '^package:'
-adb shell dumpsys package com.ymm.music.next2 | tr -d '\r' | grep -F 'versionCode=933'
+versionCode=$(sed -nE 's/^[[:space:]]*versionCode ([0-9]+)[[:space:]]*$/\1/p' android/app/build.gradle)
+[[ "$versionCode" =~ ^[0-9]+$ ]]
+adb shell dumpsys package com.ymm.music.next2 | tr -d '\r' | grep -E "versionCode=${versionCode}([[:space:]]|$)"
 [[ $(adb shell stat -c '%u' /data/user/0/com.ymm.music.next2 | tr -d '\r') != $(adb shell stat -c '%u' /data/user/0/com.ymm.music.next | tr -d '\r') ]]
 adb shell 'run-as com.ymm.music.next2 sh -c "test ! -e files/ymm-ci-migration-marker"'
 echo 'PASS: all three package identities coexist, legacy/Next private markers retained, Next 2 isolated.'
