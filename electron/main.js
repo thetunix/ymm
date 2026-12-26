@@ -234,20 +234,22 @@ function registerDeepLinkProtocol() {
   }
 }
 
-function parseMusicDeepLink(value) {
+function parseMusicDeepLink(value, nestedAllowed = true) {
   if (!value) return null;
   let url;
   try { url = new URL(String(value).trim()); } catch (_) { return null; }
 
-  if (url.protocol === `${DEEP_LINK_PROTOCOL}:`) {
-    if (url.hostname === "open") {
+  if (url.username || url.password || url.port) return null;
+  if (url.protocol === DEEP_LINK_PROTOCOL + ":") {
+    if (url.hash) return null;
+    if (url.hostname === "open" && nestedAllowed) {
       const nested = url.searchParams.get("url");
-      return nested ? parseMusicDeepLink(nested) : null;
+      return nested ? parseMusicDeepLink(nested, false) : null;
     }
     if (url.hostname === "track") {
-      const trackId = url.pathname.replace(/^\/+/, "").split("/")[0];
-      const albumId = url.searchParams.get("album") || "";
-      if (/^\d+$/.test(trackId)) return { trackId, albumId: /^\d+$/.test(albumId) ? albumId : "", sourceUrl: url.href };
+      const match = url.pathname.match(/^\/(u?[1-9][0-9]{0,19})\/?$/);
+      const album = url.search.match(/^\?album=([1-9][0-9]{0,19})$/);
+      if (match && (!url.search || album)) return { trackId: match[1], albumId: album ? album[1] : "" };
     }
     return null;
   }
