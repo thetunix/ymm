@@ -1,0 +1,31 @@
+name: Attach verified Android Next 2 APK to v0.9.33
+on:
+  push:
+    branches: ["ops/attach-next2-v0.9.33"]
+    paths: [".github/workflows/attach-next2-v0.9.33.yml"]
+permissions:
+  contents: write
+jobs:
+  attach:
+    if: github.repository == 'thetunix/ymm'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Transfer exact signed APK without rebuilding
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=thetunix/ymm
+          apk=YMM-Music-v0.9.33-Android-Next2.apk
+          sha=0eb774940b1d47ba9a0fe072450bec5723c38126a3aafbe9c9d5920c524c4165
+          gh release view v0.9.33 -R "$repo" --json isDraft,isPrerelease --jq '(.isDraft == false and .isPrerelease == false)' | grep -Fx true
+          mkdir out
+          gh release download android-next2-v0.9.33 -R "$repo" --pattern "$apk" --dir out
+          cd out
+          test "$(stat -c %s "$apk")" = 8417014
+          printf '%s  %s\n' "$sha" "$apk" | sha256sum -c -
+          printf '%s  %s\n' "$sha" "$apk" > SHA256SUMS-Android-Next2.txt
+          gh release upload v0.9.33 -R "$repo" "$apk" SHA256SUMS-Android-Next2.txt
+          gh release view v0.9.33 -R "$repo" --json assets --jq '.assets[] | [.name,.size,.digest] | @tsv'
