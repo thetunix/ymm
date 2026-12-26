@@ -153,7 +153,14 @@
   try{await saveBlob(await(await fetch(url)).blob());}
   catch(error){if(typeof toast==='function')toast(error.message||'Не удалось сохранить экспорт');}
  }
- window.ymmAndroid={call,resolve,event,createAudio,nativeLocal,invalidatePlaybackSources,handleBack,exportBlob,saveLocalFile:saveBlob};
+ function onDeepLink(callback){
+  const listener=event=>callback(event.detail);
+  window.addEventListener('ymm-deep-link',listener);
+  call('deepLinkListen',{}).catch(()=>{});
+  return ()=>window.removeEventListener('ymm-deep-link',listener);
+ }
+ function deepLinkConsumed(trackId){call('deepLinkConsumed',{trackId:String(trackId||'')}).catch(()=>{});}
+ window.ymmAndroid={call,resolve,event,createAudio,nativeLocal,invalidatePlaybackSources,handleBack,exportBlob,saveLocalFile:saveBlob,onDeepLink,deepLinkConsumed};
  window.ymmDirect=Object.freeze({
   getToken:async()=>{const r=await call('getToken');if(!r.ok)throw Error(r.error);return r;},setToken:token=>call('setToken',{token}),clearToken:()=>call('clearToken'),request:(url,options)=>call('request',{url,options:options||{}}),streamInfo:trackId=>call('streamInfo',{trackId:String(trackId)}),lyricsSignature:trackId=>call('lyricsSignature',{trackId:String(trackId)})
  });

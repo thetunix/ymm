@@ -12,10 +12,16 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         } catch { NSLog("Audio session: %@", error.localizedDescription) }
         let window = UIWindow(frame: UIScreen.main.bounds)
-        window.rootViewController = PlayerController()
+        let player = PlayerController()
+        window.rootViewController = player
+        if let url = options?[.url] as? URL { _ = player.acceptDeepLink(url) }
         window.makeKeyAndVisible()
         self.window = window
         return true
+    }
+    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        guard let player = window?.rootViewController as? PlayerController else { return false }
+        return player.acceptDeepLink(url)
     }
 }
 
@@ -29,6 +35,23 @@ final class WeakBridge: NSObject, WKScriptMessageHandler {
 
 final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private var web: WKWebView!
+    private var pendingDeepLink: MusicDeepLink?
+    private var deepLinkReady = false
+
+    @discardableResult
+    func acceptDeepLink(_ url: URL) -> Bool {
+        guard let link = MusicDeepLink.parse(url) else { return false }
+        pendingDeepLink = link
+        deliverDeepLink()
+        return true
+    }
+    private func deliverDeepLink() {
+        guard deepLinkReady, let link = pendingDeepLink, let web = web,
+              sameOrigin(web.url), web.url?.path == "/app.html",
+              let data = try? JSONSerialization.data(withJSONObject: ["trackId": link.trackId, "albumId": link.albumId]),
+              let json = String(data: data, encoding: .utf8) else { return }
+        web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('ymm-deep-link',{detail:" + json + "}))", completionHandler: nil)
+    }
     private var server: URL?
     private var bundledUI: BundledUI?
     private let feedback = UIImpactFeedbackGenerator(style: .light)
@@ -126,6 +149,13 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
           notify: function(value){window.webkit.messageHandlers.ymmNative.postMessage({type:'notice',payload:value});},
           chrome: function(value){window.webkit.messageHandlers.ymmNative.postMessage({type:'chrome',payload:value});},
           haptic: function(){window.webkit.messageHandlers.ymmNative.postMessage('haptic');},
+          onDeepLink: function(callback){
+            var listener=function(event){callback(event.detail);};
+            window.addEventListener('ymm-deep-link',listener);
+            window.webkit.messageHandlers.ymmNative.postMessage('deepLinkListen');
+            return function(){window.removeEventListener('ymm-deep-link',listener);};
+          },
+          deepLinkConsumed: function(trackId){window.webkit.messageHandlers.ymmNative.postMessage({type:'deepLinkConsumed',payload:{trackId:String(trackId||'')}});},
           processedAudio: true,
           bundledUI: true
         })});
@@ -236,6 +266,10 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
                 relay.registerAudio(url, completion: finish)
                 return
             }
+            if value["type"] as? String == "deepLinkConsumed" {
+                if let key = payload["trackId"] as? String, pendingDeepLink?.trackId == key { pendingDeepLink = nil }
+                return
+            }
             if value["type"] as? String == "notice" { nativeChrome.showNotice(payload) }
             else if value["type"] as? String == "chrome" {
                 nativeChrome.update(payload)
@@ -250,6 +284,11 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
             return
         }
         guard let command = message.body as? String else { return }
+        if command == "deepLinkListen" {
+            deepLinkReady = true
+            deliverDeepLink()
+            return
+        }
         if command == "haptic" {
             let now = ProcessInfo.processInfo.systemUptime
             guard now - lastHaptic > 0.06 else { return }
@@ -360,6 +399,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         // Login, reload and server changes must not leave stale controls above a new page.
+        deepLinkReady = false
         nativeChrome?.update(["visible": false])
     }
 

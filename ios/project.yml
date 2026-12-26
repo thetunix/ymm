@@ -26,6 +26,9 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: YMM Music
+        CFBundleURLTypes:
+          - CFBundleURLName: com.ymm.music.track
+            CFBundleURLSchemes: [ymm]
         CFBundleShortVersionString: '0.9.34'
         CFBundleVersion: '22'
         NSAppTransportSecurity:
