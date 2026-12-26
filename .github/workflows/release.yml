@@ -127,6 +127,7 @@ jobs:
           node tests/settings-acrylic-continuity.browser.cjs
           node tests/collection-navigation.browser.cjs
           node tests/desktop-titlebar.browser.cjs
+          node tests/share-links.browser.cjs
 
   windows-rust:
     # The installer artifact can be downloaded early; publishing still needs verify.
@@ -223,6 +224,8 @@ jobs:
                   if (!$app.WaitForExit(5000)) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
               }
           }
+          node tests/windows-share-native.cjs $exe[0].FullName (Join-Path $env:RUNNER_TEMP 'ymm-uri-test')
+          if ($LASTEXITCODE -ne 0) { throw 'Installed Windows URI test failed' }
           $version = node -p "require('./package.json').version"
           New-Item out/release -ItemType Directory -Force | Out-Null
           $setup = Get-ChildItem src-tauri/target/release/bundle/nsis -Filter '*.exe' | Select-Object -First 1
@@ -375,6 +378,9 @@ jobs:
         env:
           NO_PROXY: localhost,127.0.0.1
         run: |
+          swiftc ios/Sources/MusicDeepLink.swift tests/ios-share/main.swift -o build-test-ios-share
+          ./build-test-ios-share
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "build/ios/Build/Products/Release-iphoneos/YMM Music.app/Info.plist" | grep -Fx ymm
           swiftc ios/Sources/YandexStreamResolver.swift tests/ios-stream/main.swift -o build-test-ios-stream
           ./build-test-ios-stream
           swiftc ios/Sources/BundledUI.swift tests/bundled-ui/main.swift -o build-test-bundled-ui
