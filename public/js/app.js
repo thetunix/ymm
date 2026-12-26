@@ -149,6 +149,7 @@ document.getElementById('logic').innerHTML=svg('wave');
 
 /* ============ STATE ============ */
 let me=null, queue=[], qi=-1, audio=new Audio();
+const publicTrackShareMetadata=new Map();
 audio.preload='auto';
 let nextA=null, nextId=null, _saveT=0;
 const desktopPlayer=Boolean(window.ymmDesktop);
@@ -700,6 +701,7 @@ function getLyricReadCache(){return lyricReadCache ||= window.ymmLyricsChoice.cr
 function clearApiReadCache(){apiReadCache.clear();lyricReadCache?.clear();}
 function cloneApiData(value){try{return JSON.parse(JSON.stringify(value));}catch(_){return value;}}
 async function decorateApiData(value,path){
+  rememberPublicShareMetadata(value);
   let data=cloneApiData(value);const local=window.ymmLocalAudio,shared=window.ymmSharedLibrary;
   // Do not append local uploads, substitutions or tracks to an official unreleased album.
   if(data?.album?.upcoming && path.startsWith('/api/album?'))return {...data,items:[]};
@@ -5239,7 +5241,7 @@ function openSheetLegacy(t){if(!t)return;sheetTrack=t;
     sit('playNext','Играть следующим','act_playnext')+
     sit('playLast','Добавить в очередь','act_addqueue')+
     sit('trackLyrics','Открыть текст','act_lyrics')+
-    sit('share','Поделиться','act_share')+
+    trackShareActions(t)+
     (canReplaceTrackFile()?sit('swap','Заменить файл трека','act_replace'):'')+
     trackFileSwitches(t)+
     '<div data-uncensored-track hidden></div>'+
@@ -5265,7 +5267,7 @@ function openSheet(t,anchor){if(!t)return;sheetTrack=t;
     sit('playLast','Добавить в конец очереди','act_addqueue')+
     sit('dislike','Не нравится','act_dislike')+
     sitSub('playlistAdd','Добавить в плейлист','act_playlist')+
-    sit('share','Поделиться','act_share')+
+    trackShareActions(t)+
     (t.albumId?sit('album','Перейти к альбому','act_album'):'')+
     (currentArtistId(t)?sit('artist','Перейти к исполнителю','act_artist'):'')+
     sit('info','О треке','act_info')+
@@ -5506,9 +5508,59 @@ function act_playnext(){const t=sheetTrack;closeSheet();enqueueNext(t);}
 function act_addqueue(){const t=sheetTrack;closeSheet();enqueueEnd(t);}
 function act_lyrics(){cancelPlayerFade();closeSheet();const i=queue.findIndex(x=>x.id===sheetTrack.id);if(i>=0)qi=i;else{finishPlaybackEvent();queue=[sheetTrack];queuePlaylistId="";waveMode=false;qi=0;assignPlayerSource(sheetTrack.id);}updateNow();openFull(true);}
 function act_artist(){const id=currentArtistId(sheetTrack);closeSheet();if(id)openArtist(id);}
-function shareTrackUrl(t){const id=String(t&&t.id||'');if(!t||t.uploaded||!/^\d+$/.test(id))return location.origin+location.pathname+'#mytracks';const album=t.originalAlbumId??t.albumId;return album?'https://music.yandex.ru/album/'+encodeURIComponent(album)+'/track/'+encodeURIComponent(id):'https://music.yandex.ru/track/'+encodeURIComponent(id);}
-async function copyText(text){if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);return;}const area=document.createElement('textarea');area.value=text;area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();document.execCommand('copy');area.remove();}
-async function act_share(){const t=sheetTrack,url=shareTrackUrl(t);closeSheet();try{if(navigator.share&&matchMedia('(pointer:coarse)').matches){await navigator.share({title:(t.title||'Трек')+' — '+(t.artist||''),url});toast('Ссылка отправлена');}else{await copyText(url);toast('Ссылка скопирована');}}catch(e){if(e&&e.name!=='AbortError')toast('Не удалось поделиться');}}
+// Preview metadata is captured before device/shared decorators, only from
+// provider-normalized tracks. Local titles, covers, paths and tokens never enter URLs.
+function rememberPublicShareMetadata(data){
+  const seen=new WeakSet();function visit(t){
+    if(!t||typeof t!=='object'||seen.has(t))return;seen.add(t);
+    const id=String(t.id||'');
+    if(validShareAlbumId(id)&&t.catalogAvailable===true&&t.sourceUrl==='https://music.yandex.ru/track/'+id&&!t.uploaded&&!t.renamed&&!t.customCover&&!t.sharedUpload){
+      const clean=v=>typeof v==='string'&&!/[\u0000-\u001f\u007f]/.test(v)?Array.from(v.trim()).slice(0,180).join(''):'';
+      const title=clean(t.title),artist=clean(t.artist);
+      let cover='';
+      if(typeof t.cover==='string'&&/^https:\/\/avatars\.(?:mds\.)?yandex\.net\/get-music-content\/[\w.-]+\/[\w.-]+\/(?:%%|\d{2,4}x\d{2,4})$/.test(t.cover))cover=t.cover.replace(/(?:%%|\d{2,4}x\d{2,4})$/,'400x400');
+      if(title&&artist){publicTrackShareMetadata.delete(id);publicTrackShareMetadata.set(id,{title,artist,cover,album:validShareAlbumId(String(t.albumId||''))?String(t.albumId):''});if(publicTrackShareMetadata.size>512)publicTrackShareMetadata.delete(publicTrackShareMetadata.keys().next().value);}
+      return;
+    }
+    for(const child of Object.values(t))if(child&&typeof child==='object')visit(child);
+  }visit(data);
+}
+function validShareTrackId(id){return /^u?[1-9][0-9]{0,19}$/.test(id);}
+function validShareAlbumId(id){return /^[1-9][0-9]{0,19}$/.test(id);}
+function yandexTrackShareUrl(t){
+  const id=String(t?.id||'');if(!validShareAlbumId(id)||t.uploaded||t.sharedUpload||t.catalogMetadataMissing||t.localMetadataPlaceholder)return '';
+  const album=String(t.originalAlbumId??t.albumId??'');
+  return validShareAlbumId(album)?'https://music.yandex.ru/album/'+album+'/track/'+id:'https://music.yandex.ru/track/'+id;
+}
+function shareTrackUrl(t){
+  const id=String(t?.id||'');if(!validShareTrackId(id))return '';
+  if(id.startsWith('u')){
+    if(!t.sharedUpload||window.ymmLocalAudio?.hasUpload?.(id)||!window.ymmSharedLibrary?.cachedChanges?.(id)?.uploaded)return '';
+  }else if(!yandexTrackShareUrl(t))return '';
+  const album=String(t.originalAlbumId??t.albumId??'');
+  const query=new URLSearchParams(),meta=publicTrackShareMetadata.get(id);
+  if(!id.startsWith('u')&&validShareAlbumId(album))query.set('album',album);
+  if(!id.startsWith('u')&&meta){query.set('title',meta.title);query.set('artist',meta.artist);if(meta.cover)query.set('cover',meta.cover);}
+  const suffix=query.toString();return 'https://ymm-share.vercel.app/t/'+id+(suffix?'?'+suffix:'');
+}
+function trackShareActions(t){return sit('share','Поделиться','act_share')+(yandexTrackShareUrl(t)?sit('share','Поделиться через Яндекс Музыку','act_share_yandex'):'');}
+async function copyText(text){
+  if(navigator.clipboard&&window.isSecureContext){try{await navigator.clipboard.writeText(text);return;}catch(_){/* Try legacy clipboard in the native shell. */}}
+  const area=document.createElement('textarea');area.value=text;area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();
+  try{if(!document.execCommand('copy'))throw Error('clipboard unavailable');}finally{area.remove();}
+}
+async function shareTrack(t,yandex=false){
+  const url=yandex?yandexTrackShareUrl(t):shareTrackUrl(t);
+  if(!url){toast('У этого трека нет публичной ссылки. Локальные треки доступны только после импорта.');return;}
+  try{
+    if(navigator.share&&matchMedia('(pointer:coarse)').matches){await navigator.share({url});toast('Ссылка подготовлена');}
+    else{await copyText(url);toast('Ссылка скопирована');}
+  }catch(e){if(e&&e.name!=='AbortError'){
+    try{await copyText(url);toast('Ссылка скопирована');}catch(_){toast('Не удалось поделиться');}
+  }}
+}
+async function act_share(){const t=sheetTrack;closeSheet();await shareTrack(t);}
+async function act_share_yandex(){const t=sheetTrack;closeSheet();await shareTrack(t,true);}
 let actTarget=null;
 let replacementTarget=null;
 function act_replace(){
@@ -5919,39 +5971,69 @@ $('fileImp').addEventListener('change',async e=>{const f=e.target.files[0];if(!f
 function refreshView(){const act=document.querySelector('#side [data-v].act,#nav .nb.act');const v=act?act.dataset.v:'home';
   if(v==='mytracks')showMyTracks();else if(v==='library')go('library',false);else{/* re-render current list overrides */ if(cur_track())updateNow();}}
 
-var pendingDesktopDeepLink=null,deepLinkBusy=false;
+var pendingDesktopDeepLink=null,deepLinkBusy=false,deepLinkReady=false;
 function normalizeDesktopDeepLink(value){
   if(!value)return null;
   if(typeof value==='object'){
-    const trackId=String(value.trackId||''),albumId=String(value.albumId||'');
-    return /^\d+$/.test(trackId)||(!trackId&&/^\d+$/.test(albumId))?{trackId,albumId}:null;
+    const trackId=typeof value.trackId==='number'||typeof value.trackId==='string'?String(value.trackId):'',albumId=typeof value.albumId==='number'||typeof value.albumId==='string'?String(value.albumId):'';
+    if(albumId&&!validShareAlbumId(albumId))return null;
+    return validShareTrackId(trackId)||(!trackId&&validShareAlbumId(albumId))?{trackId,albumId}:null;
   }
   try{
     const url=new URL(String(value));
+    if(url.username||url.password||url.port||url.hash)return null;
     if(url.protocol==='ymm:'&&url.hostname==='track'){
-      return normalizeDesktopDeepLink({trackId:url.pathname.split('/')[1],albumId:url.searchParams.get('album')});
+      const match=url.pathname.match(/^\/(u?[1-9][0-9]{0,19})\/?$/);
+      if(!match||[...url.searchParams.keys()].some(k=>k!=='album')||url.searchParams.getAll('album').length>1)return null;
+      return normalizeDesktopDeepLink({trackId:match[1],albumId:url.searchParams.get('album')||''});
+    }
+    if(url.protocol==='https:'&&url.hostname==='ymm-share.vercel.app'){
+      const match=url.pathname.match(/^\/t\/(u?[1-9][0-9]{0,19})\/?$/);
+      if(!match||[...url.searchParams.keys()].some(k=>!['album','title','artist','cover'].includes(k))||url.searchParams.getAll('album').length>1)return null;
+      return normalizeDesktopDeepLink({trackId:match[1],albumId:url.searchParams.get('album')||''});
     }
     const album=yandexAlbumLink(url.href);
-    if(album)return album;
+    if(album)return normalizeDesktopDeepLink(album);
     if(!/^https?:$/.test(url.protocol)||!/^music\.yandex\.(ru|com|by|kz|uz)$/.test(url.hostname))return null;
-    const track=url.pathname.match(/^\/track\/(\d+)\/?$/);
+    const track=url.pathname.match(/^\/track\/([1-9][0-9]{0,19})\/?$/);
     return track?{albumId:'',trackId:track[1]}:null;
   }catch(e){return null;}
 }
-async function handleDesktopDeepLink(value){
-  const link=normalizeDesktopDeepLink(value);if(!link)return;
-  pendingDesktopDeepLink=link;if(!me||deepLinkBusy)return;
-  deepLinkBusy=true;
-  const target=pendingDesktopDeepLink;pendingDesktopDeepLink=null;
-  try{
-    if(target.trackId)await openAlbumTrack(target.albumId,target.trackId);
-    else await openAlbum(target.albumId);
-    if(window.ymmDesktop&&window.ymmDesktop.deepLinkConsumed)window.ymmDesktop.deepLinkConsumed(target.trackId||'album:'+target.albumId);
-  }catch(e){toast('Не удалось открыть ссылку');}
-  deepLinkBusy=false;
-  if(pendingDesktopDeepLink)handleDesktopDeepLink(pendingDesktopDeepLink);
+async function openSharedTrack(link){
+  const id=link.trackId,custom=id.startsWith('u');
+  if(custom){
+    const catalog=await window.ymmSharedLibrary?.load();
+    if(!catalog?.uploads.has(id)||window.ymmLocalAudio?.hasUpload?.(id)){
+      toast('Трек недоступен. Возможно, потребуется импорт или обновление библиотеки.');return;
+    }
+  }
+  const result=await jget('/api/track?id='+encodeURIComponent(id)),t=result?.track;
+  if(!t||String(t.id)!==id||(custom&&!t.sharedUpload)||(!custom&&(t.uploaded||t.catalogMetadataMissing||t.localMetadataPlaceholder))){
+    toast('Трек недоступен. Возможно, потребуется импорт или обновление библиотеки.');return;
+  }
+  // Open the exact track card, never change the playing queue or autoplay.
+  closeFull();_rowCtx=[];openTrackCard(t);
 }
-if(window.ymmDesktop&&window.ymmDesktop.onDeepLink)window.ymmDesktop.onDeepLink(handleDesktopDeepLink);
+async function handleDesktopDeepLink(value,bridge){
+  const link=normalizeDesktopDeepLink(value);if(!link)return;
+  pendingDesktopDeepLink={link,bridge};if(!me||!deepLinkReady||deepLinkBusy)return;
+  deepLinkBusy=true;
+  const target=pendingDesktopDeepLink;pendingDesktopDeepLink=null;let consume=true;
+  try{
+    if(target.link.trackId)await openSharedTrack(target.link);
+    else await openAlbum(target.link.albumId);
+  }catch(e){
+    if(String(e?.message)==='401')consume=false;
+    else toast('Не удалось открыть ссылку. Проверьте подключение и повторите.');
+  }finally{
+    try{if(consume)target.bridge?.deepLinkConsumed?.(target.link.trackId||'album:'+target.link.albumId);}catch(_){}
+    deepLinkBusy=false;
+    if(pendingDesktopDeepLink){const next=pendingDesktopDeepLink;handleDesktopDeepLink(next.link,next.bridge);}
+  }
+}
+for(const bridge of [window.ymmDesktop,window.ymmIOS,window.ymmAndroid]){
+  if(typeof bridge?.onDeepLink==='function')bridge.onDeepLink(value=>handleDesktopDeepLink(value,bridge));
+}
 /* ============ INIT ============ */
 function cur_track(){return queue[qi]||null;}
 (async function init(){
@@ -5968,7 +6050,8 @@ function cur_track(){return queue[qi]||null;}
   if(window.ymmLocalAudio)try{await window.ymmLocalAudio.init(me&&me.uid);}catch(e){toast('Локальное хранилище недоступно');}
   restoreLast();
   router();
-  if(pendingDesktopDeepLink)handleDesktopDeepLink(pendingDesktopDeepLink);
+  deepLinkReady=true;
+  if(pendingDesktopDeepLink)handleDesktopDeepLink(pendingDesktopDeepLink.link,pendingDesktopDeepLink.bridge);
   setTimeout(function(){loadLikes();},250);
   setTimeout(function(){loadLibraryEntities().catch(function(){});},1400);
 })();
@@ -7084,9 +7167,7 @@ function fmobIsMobile(){return window.innerWidth<900;}
 function fmobNum(n){n=Number(n)||0;var s=String(n),out='',c=0;for(var i=s.length-1;i>=0;i--){out=s.charAt(i)+out;c++;if(c%3===0&&i>0)out='.'+out;}return out;}
 function fmobPlural(n,a,b,c){var m=Math.abs(Number(n)||0)%100,d=m%10;if(m>10&&m<20)return c;if(d>1&&d<5)return b;if(d===1)return a;return c;}
 function fmobArtistNames(t){var l=(t&&t.artistList)||[],n=l.map(function(x){return x&&x.name;}).filter(Boolean);return n.length?n.join(', '):((t&&t.artist)||'');}
-function fmobShare(){var t=cur_track();if(!t)return;var url=(typeof shareTrackUrl==='function')?shareTrackUrl(t):location.href;
-  if(navigator.share){navigator.share({title:t.title||'',text:fmobArtistNames(t),url:url}).catch(function(){});return;}
-  try{navigator.clipboard.writeText(url);toast('Ссылка скопирована');}catch(e){toast(url);}}
+function fmobShare(){var t=cur_track();if(t)return shareTrack(t);}
 function fmobWaveHtml(t){return '<button class="fmob-wave" onclick="playTrackWave()"><span class="fmob-wave-cap">Моя волна по треку</span><span class="fmob-wave-title">'+svg('play')+'<b>'+esc(t.title||'')+'</b></span></button>';}
 async function playTrackWave(){var t=cur_track();if(!t)return;toast('Запускаем волну...');
   try{var r=await waveByStation('track:'+String(t.id),'',{type:'track',name:t.title});
