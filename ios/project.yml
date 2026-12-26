@@ -29,7 +29,7 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.ymm.music.track
             CFBundleURLSchemes: [ymm]
-        CFBundleShortVersionString: '0.9.33'
+        CFBundleShortVersionString: '0.9.34'
         CFBundleVersion: '22'
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
