@@ -1557,7 +1557,10 @@ function trackRow(t,i,ctx){
   const replacementBadge=replacement===null?'':'<span class="badge replacement'+(replacement?'':' off')+'">'+(replacement?'ЗАМЕНА':'ЗАМЕНА ВЫКЛ')+'</span>';
   const badges=(t.uploaded||t.sharedUpload||/^u\d+$/.test(t.id))?'<span class="badge">ЗАГРУЖЕН</span>':replacementBadge+(t.renamed?'<span class="badge b2">ИМЯ</span>':'')+(t.customCover?'<span class="badge b3">ОБЛ</span>':'');
   const explicit=explicitMarkup(t);
-  const arts=artistLinks(t),reference=t.ymmAlbumReference?'<span class="album-reference-badge" title="Ссылка на оригинальную запись, добавленная в YMM">В YMM</span>':'';
+  // A verified official track linked into another official album still is
+  // an ordinary catalog track; keep the provenance badge for custom albums.
+  const officialAlbumReference=t.ymmAlbumReference&&validShareAlbumId(String(t.id||''))&&validShareAlbumId(String(t.ymmReferenceAlbumId||''))&&!t.uploaded&&!t.sharedUpload;
+  const arts=artistLinks(t),reference=t.ymmAlbumReference&&!officialAlbumReference?'<span class="album-reference-badge" title="Ссылка на оригинальную запись, добавленная в YMM">В YMM</span>':'';
   return '<div class="tr" data-id="'+esc(t.id)+'"><div class="idx"><span class="num">'+(i+1)+'</span><span class="eq"><i></i><i></i><i></i></span></div>'+
     '<div class="tcbox">'+coverImage(t.cover,trackCoverFallback,'class="tc" alt="" loading="lazy"')+'<span class="track-play">'+svg('play')+'</span><span class="pdot" aria-hidden="true"><i></i></span></div>'+
     '<div class="mid"><div class="tt"><span class="track-title-copy">'+esc(t.title)+'</span>'+explicit+reference+badges+replacementMark(t)+'</div><div class="ar">'+arts+'</div></div>'+
