@@ -17,6 +17,22 @@ vm.runInContext(section('function rememberPublicShareMetadata','let actTarget=nu
   scope.sheetTrack={...official,title:'PRIVATE RENAME',cover:'blob:private'};await scope.act_share();
   const url=new URL(copied.pop());assert.equal(url.hostname,'ymm-share.vercel.app');assert.equal(url.pathname,'/t/'+official.id);assert.equal(url.searchParams.get('title'),'Fixture song');assert.equal(url.searchParams.get('artist'),'Fixture artist');assert.equal(url.searchParams.get('cover'),official.cover.replace('1000x1000','400x400'));assert(!url.href.includes('PRIVATE'));
   assert(!scope.shareTrackUrl({...official,id:'890'}).includes('SECRET'));
+  // New canonical snapshots survive both local and remote presentation overrides.
+  const normalize=require('../src/yandex/normalize.js').normTrack;
+  const raw={id:'789',title:'Original',version:'Radio edit',available:true,artists:[{id:1,name:'Original artist'}],albums:[{id:99,coverUri:'avatars.mds.yandex.net/get-music-content/1234/abc_def-42/%%'}],coverUri:'https://private.invalid/local',ogImage:'https://avatars.yandex.net/get-music-content/1/wrong/400x400'};
+  const normalized=normalize(raw);assert(Object.isFrozen(normalized.publicShare));
+  const edited={...normalized,title:'PRIVATE RENAME',artist:'PRIVATE ARTIST',cover:'blob:private',albumId:'a999',renamed:true,customCover:true};
+  const original=new URL(scope.shareTrackUrl(edited));assert.equal(original.searchParams.get('title'),'Original (Radio edit)');assert.equal(original.searchParams.get('artist'),'Original artist');assert.equal(original.searchParams.get('album'),'99');assert.equal(original.searchParams.get('cover'),'https://avatars.mds.yandex.net/get-music-content/1234/abc_def-42/400x400');assert(!original.href.includes('PRIVATE'));assert(!original.href.includes('wrong'));
+  assert.equal(scope.yandexTrackShareUrl(edited),'https://music.yandex.ru/album/99/track/789');
+  const unsafe=normalize({...raw,id:'790',coverUri:'https://avatars.yandex.net/get-music-content/1/../400x400',albums:[{id:99}],ogImage:'https://avatars.yandex.net/get-music-content/1/wrong/400x400'});
+  assert.equal(new URL(scope.shareTrackUrl(unsafe)).searchParams.has('cover'),false);
+  const source=normalize({...raw,id:'791',coverUri:'avatars.yandex.net/get-music-content/5678/track_hash/%%'});
+  assert.equal(new URL(scope.shareTrackUrl(source)).searchParams.get('cover'),'https://avatars.yandex.net/get-music-content/5678/track_hash/400x400');
+  // Public Yandex page 60441406 OG cover uses a dotted key and m-size.
+  const known=normalize({id:'60441406',title:'Fixture',artists:[{id:1,name:'Fixture'}],coverUri:'https://avatars.yandex.net/get-music-content/9867886/aaff7034.a.9337689-2/m1000x1000'});
+  assert.equal(new URL(scope.shareTrackUrl({...known,cover:'blob:private',customCover:true})).searchParams.get('cover'),'https://avatars.yandex.net/get-music-content/9867886/aaff7034.a.9337689-2/400x400');
+
+
   await scope.act_share_yandex();assert.equal(copied.pop(),scope.yandexTrackShareUrl(official));
   await scope.fmobShare();assert.equal(copied.pop(),'https://ymm-share.vercel.app/t/'+custom.id);
   localUpload=true;await scope.fmobShare();assert.equal(copied.length,0);assert.match(toasts.at(-1),/Локальные/);localUpload=false;

@@ -20,6 +20,23 @@ function waveCutout(value) {
   return url && /^https:\/\/avatars\.(?:mds\.)?yandex\.(?:net|ru)\//i.test(url) ? url : null;
 }
 
+// Keep the provider's original public preview fields independently of the
+// presentation decorators. Only the canonical music-cover CDN is allowed.
+function trackShareCover(value) {
+  const uri=cover(value,'400x400');
+  if(!uri)return '';
+  const match=uri.match(/^https:\/\/avatars\.(?:mds\.)?yandex\.net\/get-music-content\/([\w.-]+)\/([\w.-]+)\/(?:%%|orig|m?\d{2,4}x\d{2,4})$/);
+  if(!match||[match[1],match[2]].some(v=>v==='.'||v==='..'))return '';
+  return uri.replace(/(?:%%|orig|m?\d{2,4}x\d{2,4})$/,'400x400');
+}
+function originalTrackShare(t,id,album,artists) {
+  if(!/^[1-9][0-9]{0,19}$/.test(id))return undefined;
+  const clean=v=>typeof v==='string'&&!/[\u0000-\u001f\u007f]/.test(v)?Array.from(v.trim()).slice(0,180).join(''):'';
+  const title=clean(String(t.title||'')+(t.version?' ('+t.version+')':'')),artist=clean(artists.join(', ')),albumId=String(album.id??'');
+  if(!title||!artist)return undefined;
+  return Object.freeze({id,title,artist,cover:trackShareCover(t.coverUri)||trackShareCover(album.coverUri),albumId:/^[1-9][0-9]{0,19}$/.test(albumId)?albumId:''});
+}
+
 function normTrack(t) {
   if (!t) return null;
   const id = String(t.id || t.trackId || "");
@@ -67,6 +84,7 @@ function normTrack(t) {
     // availability from a replacement or a missing provider flag.
     catalogAvailable: t.available === true,
     explicit: t.contentWarning === "explicit" || t.explicit === true,
+    publicShare: originalTrackShare(t,id,album,artists),
     sourceUrl: id ? "https://music.yandex.ru/track/" + encodeURIComponent(id) : "",
   };
 }
