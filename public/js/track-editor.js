@@ -2,14 +2,43 @@
 function act_edit_track(){const track=sheetTrack,origin=sheetAnchor;closeSheet();if(track)window.ymmTrackEditor.open(track,origin);}
 (function(){
  'use strict';
+ let active=null;
+ const prefix='#track-editor/';
+ function routeEditor(){
+   const hash=location.hash;
+   if(active){
+     if(hash===active.hash)return true;
+     if(!active.canLeave()){history.forward();return true;}
+     const same=hash===active.previousHash;active.teardown(same);return same;
+   }
+   if(hash.startsWith(prefix)){
+     // Editor drafts are device-local and not deep-linked. A reload or a stale
+     // Forward entry returns to the originating page instead of applying drafts.
+     const previous=history.state?.ymmEditorPrevious;
+     history.replaceState(null,'',typeof previous==='string'&&previous.startsWith('#')&&!previous.startsWith(prefix)?previous:'#home');
+   }
+   return false;
+ }
+ function beforeNavigate(hash){
+   if(!active)return true;
+   if(active.isLeaving()||!active.canLeave())return false;
+   active.teardown(false);
+   // Replace the editor entry; Back leads to the preceding real page.
+   history.replaceState(null,'',hash);
+   return true;
+ }
  function open(track,origin){
-   if(document.getElementById('trackEditorDialog'))return;
+   if(active){toast('Сначала завершите редактирование текущего трека');return;}
+   const priorContent=$('content'),main=$('main'),previousHash=location.hash,previousScroll=priorContent.scrollTop,previousInert=priorContent.getAttribute('inert'),previousAriaHidden=priorContent.getAttribute('aria-hidden');
+   const wasFull=$('full')?.classList.contains('on'),wasLyrics=wasFull&&lyricsShown();
+   if(wasFull)closeFull();
+   const hash=prefix+encodeURIComponent(String(track.id||''));history.pushState({ymmEditorPrevious:previousHash},'',hash);
    const local=window.ymmLocalAudio,uid=String(me?.uid||''),id=String(track.id||''),lib=window.ymmAlbumOrder;
    const metadata=local?.decorate?.({id,durationMs:0})||{},canLocal=!!(uid&&local&&/^(?:u?\d{1,20}|local-[a-zA-Z0-9_-]{1,96})$/.test(id));
    let busy=false,lookup=0,albumDraft=null,coverUrl='',savedTitle=track.title||'',closed=false;
-   const d=document.createElement('dialog');d.id='trackEditorDialog';d.className='track-editor-dialog';
+   const d=document.createElement('section');d.id='trackEditorPage';d.className='track-editor-page';
    d.setAttribute('aria-labelledby','trackEditorTitle');
-   d.innerHTML='<header class="te-header"><button type="button" class="te-back" aria-label="Назад">'+svg('back')+'</button><div><small>МОЯ КОЛЛЕКЦИЯ</small><h2 id="trackEditorTitle">Редактор трека</h2></div><button type="button" class="te-close" aria-label="Закрыть">'+svg('close')+'</button></header>'+
+   d.innerHTML='<header class="te-header"><button type="button" class="te-back" aria-label="Назад">'+svg('back')+'</button><div><small>МОЯ КОЛЛЕКЦИЯ</small><h1 id="trackEditorTitle">Редактор трека</h1></div><div class="te-device-note">Изменения на устройстве</div></header>'+
    '<div class="te-body"><p class="te-notice">Изменения хранятся на этом устройстве. Они не меняют официальный каталог Яндекс Музыки и не публикуются в библиотеке других пользователей.</p>'+
    '<div class="te-grid"><section class="te-cover"><h3>Обложка</h3><div class="te-art">'+coverImage(track.cover,trackCoverFallback)+'</div><label class="te-file">Выбрать обложку<input type="file" id="teCover" accept="image/png,image/jpeg,image/webp,image/gif" '+(!canLocal?'disabled':'')+'></label><small>PNG, JPG, WebP, GIF · до 20 МБ</small><span class="te-file-name" data-te-cover-name></span>'+
    (metadata.customCover?'<button class="te-link" data-te-reset-cover>Вернуть исходную обложку</button>':'')+'</section>'+
@@ -28,10 +57,41 @@ function act_edit_track(){const track=sheetTrack,origin=sheetAnchor;closeSheet()
    function validAccount(){if(!uid||String(me?.uid||'')!==uid||closed||!d.isConnected)throw Error('Аккаунт или редактор изменился. Откройте трек заново.');}
    function message(text,kind=''){status.textContent=text;status.dataset.kind=kind;}
    function setBusy(on){busy=on;d.setAttribute('aria-busy',String(on));d.querySelectorAll('button,input').forEach(x=>{if(on){x.dataset.teDisabled=String(x.disabled);x.disabled=true;}else if(x.dataset.teDisabled!==undefined){x.disabled=x.dataset.teDisabled==='true';delete x.dataset.teDisabled;}});}
-   function close(){if(!busy)d.close();}
-   q('.te-back').onclick=q('.te-close').onclick=q('[data-te-cancel]').onclick=close;
-   d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
-   d.addEventListener('close',()=>{closed=true;lookup++;if(coverUrl)URL.revokeObjectURL(coverUrl);d.remove();if(origin?.isConnected)origin.focus({preventScroll:true});},{once:true});
+   let approved=false,leaving=false,resizeObserver=null;
+   function dirty(){
+     if(canLocal&&(title.value.trim()!==savedTitle||cover.files.length||audioFile.files.length))return true;
+     if(!albumDraft)return false;
+     const n=Number(place.value)-1;
+     return albumDraft.current>=0?n!==albumDraft.current:!albumDraft.automatic||n!==albumDraft.items.length;
+   }
+   function canLeave(){
+     if(approved)return true;
+     if(busy){toast('Дождитесь сохранения изменений');return false;}
+     return !dirty()||confirm('Выйти из редактора без сохранения изменений?');
+   }
+   function exit(ask=true){if(leaving||busy||ask&&!canLeave())return;approved=true;leaving=true;history.back();}
+   function teardown(restore){
+     closed=true;lookup++;if(coverUrl)URL.revokeObjectURL(coverUrl);
+     resizeObserver?.disconnect();window.removeEventListener('resize',measureDock);window.visualViewport?.removeEventListener('resize',measureDock);document.removeEventListener('focusin',measureDock);document.removeEventListener('focusout',measureDock);
+     main.classList.remove('track-editor-active');if(previousInert===null)priorContent.removeAttribute('inert');else priorContent.setAttribute('inert',previousInert);if(previousAriaHidden===null)priorContent.removeAttribute('aria-hidden');else priorContent.setAttribute('aria-hidden',previousAriaHidden);
+     d.remove();active=null;
+     if(restore){
+       priorContent.scrollTop=previousScroll;
+       requestAnimationFrame(()=>{if(!active){priorContent.scrollTop=previousScroll;if(wasFull&&cur_track())openFull(wasLyrics);if(origin?.isConnected)origin.focus({preventScroll:true});}});
+     }
+   }
+   function measureDock(){
+     if(closed)return;
+     const dock=$('mobile-dock'),r=main.getBoundingClientRect(),dockRect=dock?.getBoundingClientRect();
+     const vv=window.visualViewport,mobile=innerWidth<900;
+     const keyboard=mobile&&vv&&innerHeight-vv.height>100&&d.contains(document.activeElement);
+     const reserve=mobile&&!keyboard&&dockRect&&dockRect.height>0?Math.max(0,Math.min(r.height-220,r.bottom-dockRect.top+6)):0;
+     d.style.setProperty('--te-dock-reserve',reserve+'px');
+     if(keyboard)d.style.setProperty('--te-viewport-cap',Math.max(220,Math.min(r.height,vv.height+vv.offsetTop-r.top))+'px');else d.style.removeProperty('--te-viewport-cap');
+   }
+   q('.te-back').onclick=q('[data-te-cancel]').onclick=()=>exit(true);
+   d.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();exit(true);}});
+   active={hash,previousHash,canLeave,teardown,exit,isLeaving:()=>leaving};
    const validCover=f=>f&&f.size>0&&f.size<=20*1024*1024&&/\.(jpe?g|png|webp|gif)$/i.test(f.name);
    const validAudio=f=>f&&f.size>0&&f.size<=100*1024*1024&&/\.(mp3|m4a|aac|wav)$/i.test(f.name);
    cover.onchange=()=>{const f=cover.files[0];if(!f)return;if(!validCover(f)){cover.value='';message('Выберите PNG, JPG, WebP или GIF до 20 МБ','error');return;}
@@ -78,10 +138,10 @@ function act_edit_track(){const track=sheetTrack,origin=sheetAnchor;closeSheet()
        if(canLocal&&file){await local.put(id,file);validAccount();audioFile.value='';clearPreload();updateReplacementState(id,true);done.push('аудиофайл');
          try{await refreshLocalPlayback(id);}catch(_){warning=' Запись сохранена, но проигрыватель пока не обновился.';}finally{preloadNext();}}
        validAccount();if(saveAlbum())done.push('альбом');
-       if(done.length){clearApiReadCache();for(const row of document.querySelectorAll('.tr[data-id]')){if(String(row.dataset.id)!==id)continue;if(done.includes('название')){const label=row.querySelector('.track-title-copy');if(label)label.textContent=savedTitle;}if(done.includes('обложка')){const img=row.querySelector('.tcbox img'),uri=local.decorate({id,durationMs:0}).cover;if(img&&uri){img.hidden=false;img.src=uri;}}}const page=$('content')?.querySelector('.album-page');if(page?.dataset.albumId)renderAlbum(page.dataset.albumId);else refreshView();}
+       if(done.length){clearApiReadCache();for(const row of document.querySelectorAll('.tr[data-id]')){if(String(row.dataset.id)!==id)continue;if(done.includes('название')){const label=row.querySelector('.track-title-copy');if(label)label.textContent=savedTitle;}if(done.includes('обложка')){const img=row.querySelector('.tcbox img'),uri=local.decorate({id,durationMs:0}).cover;if(img&&uri){img.hidden=false;img.src=uri;}}}const page=$('content')?.querySelector('.album-page');if(page?.dataset.albumId&&done.includes('альбом'))await renderAlbum(page.dataset.albumId);}
        if(!done.length){setBusy(false);message('Нет изменений');return;}
-       toast('Сохранено на этом устройстве: '+done.join(', ')+'.'+warning,warning?'error':undefined);setBusy(false);d.close();
-     }catch(e){if(done.length){clearApiReadCache();refreshView();}message((done.length?'Уже сохранено: '+done.join(', ')+'. ':'')+(e.message||'Не удалось сохранить изменения'),'error');}
+       toast('Сохранено на этом устройстве: '+done.join(', ')+'.'+warning,warning?'error':undefined);setBusy(false);exit(false);
+     }catch(e){if(done.length){clearApiReadCache();}message((done.length?'Уже сохранено: '+done.join(', ')+'. ':'')+(e.message||'Не удалось сохранить изменения'),'error');}
      finally{if(!closed)setBusy(false);}
    };
    function matchingTracks(){
@@ -108,7 +168,7 @@ function act_edit_track(){const track=sheetTrack,origin=sheetAnchor;closeSheet()
    }
    // Restoring and deleting are explicit, independently confirmed actions.
    async function destructive(text,fn){if(busy||!confirm(text))return;setBusy(true);
-     try{validAccount();const note=await fn();validAccount();clearApiReadCache();refreshView();toast(note||'Локальные данные обновлены');setBusy(false);d.close();}
+     try{validAccount();const note=await fn();validAccount();clearApiReadCache();toast(note||'Локальные данные обновлены');setBusy(false);exit(false);}
      catch(e){message(e.message||'Не удалось сохранить','error');}finally{if(!closed)setBusy(false);}
    }
    q('[data-te-reset-title]')?.addEventListener('click',()=>destructive('Вернуть исходное название?',async()=>{await local.removeRename(id);return restoreMetadata('title');}));
@@ -123,13 +183,19 @@ function act_edit_track(){const track=sheetTrack,origin=sheetAnchor;closeSheet()
      destructive('Удалить эту собственную запись с устройства?',async()=>{
        if(String(cur_track()?.id)===id)throw Error('Трек уже играет. Сначала переключитесь.');
        if(!local.hasUpload?.(id))throw Error('Это не ваша локальная загрузка');
-       const active=cur_track();await local.deleteTrack(id);validAccount();
-       if(String(cur_track()?.id)!==id){queue=queue.filter(t=>String(t.id)!==id);queueNatural=queueNatural.filter(t=>String(t.id)!==id);if(active)qi=Math.max(0,queue.indexOf(active));else qi=-1;}
-       clearPreload();preloadNext();saveLast();go('mytracks');
+       await local.deleteTrack(id);validAccount();
+       const current=cur_track();
+       if(String(current?.id)!==id){queue=queue.filter(t=>String(t.id)!==id);queueNatural=queueNatural.filter(t=>String(t.id)!==id);if(current)qi=Math.max(0,queue.indexOf(current));else qi=-1;}
+       clearPreload();preloadNext();saveLast();
+       for(const row of priorContent.querySelectorAll('.tr[data-id]'))if(String(row.dataset.id)===id)row.remove();
      });
    });
-   document.body.append(d);d.showModal();q('.te-back').focus({preventScroll:true});
+   main.classList.add('track-editor-active');priorContent.setAttribute('inert','');priorContent.setAttribute('aria-hidden','true');
+   main.append(d);measureDock();
+   window.addEventListener('resize',measureDock,{passive:true});window.visualViewport?.addEventListener('resize',measureDock,{passive:true});document.addEventListener('focusin',measureDock);document.addEventListener('focusout',measureDock);
+   if(window.ResizeObserver){resizeObserver=new ResizeObserver(measureDock);resizeObserver.observe(main);const dock=$('mobile-dock');if(dock)resizeObserver.observe(dock);}
+   q('.te-back').focus({preventScroll:true});
    if(lib&&uid&&track.albumId&&lib.key(uid,String(track.albumId)))loadAlbum(String(track.albumId),true);
  }
- window.ymmTrackEditor={open};
+ window.ymmTrackEditor={open,route:routeEditor,beforeNavigate,active:()=>!!active,back:()=>active?.exit(true)};
 })();
