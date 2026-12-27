@@ -129,6 +129,7 @@ jobs:
           node tests/desktop-titlebar.browser.cjs
           node tests/share-links.browser.cjs
           node tests/track-menu-editor.browser.cjs
+          YMM_BROWSER=webkit node tests/track-menu-editor.browser.cjs
 
   windows-rust:
     # The installer artifact can be downloaded early; publishing still needs verify.
