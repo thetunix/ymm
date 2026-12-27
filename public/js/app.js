@@ -145,7 +145,7 @@ function setButtonIcon(button,name){
   holder.innerHTML=svg(name);
   holder.dataset.done='1';
 }
-document.getElementById('logic').innerHTML=svg('wave');
+document.querySelector('#brandLogo .lc').innerHTML=svg('wave');
 
 /* ============ STATE ============ */
 let me=null, queue=[], qi=-1, audio=new Audio();
@@ -217,6 +217,7 @@ const SET_DEFAULTS={
   flygap:80,fplayerscale:100,lyvertical:-4,lyfont:48,lyfontscale:100,lyactivescale:115,lywrap:100,lylinegap:18,lylinespacing:100,lyinactive:10,lysmooth:450,desktopLyrics:1,desktopBarStyle:1,desktopMaterial:1,desktopFullTranslucent:1,
   dockBlur:28,dockOpacity:64,mobileCover:92,mobileBgBlur:48,mobileBgOpacity:68,mobileBgBrightness:62,mobileBgDim:18,mobileFsMode:0,liquidGlass:0,showBadges:0,showTrackMarks:1,externalLyrics:0,lyAbove:18,lyBelow:18,showExplicit:1,explicitStyle:1,restorePlayback:1,tabNavigation:1,
   albumWheelScroll:1,trackMenuStyle:2,shareLinkService:0,
+  brandLogoStyle:0,
   waveScale:90,waveEnergy:60,waveReaction:70,waveCoverColor:1,waveMotion:1,waveLite:0,
   mobileNavLabels:1,mobileNavHome:1,mobileNavSearch:1,mobileNavMytracks:1,mobileNavLibrary:1,mobileNavForyou:1,mobileLibraryLiked:0,playerHaptics:1,audioFade:0,audioFadeMs:800,uncensoredTracks:0
 };
@@ -1363,6 +1364,9 @@ function showSettings(){
         settingSwitch('waveLite','Экономичный режим','Уменьшает нагрузку на слабые телефоны')+
       '</section>'+
       (window.ymmTrackMenu?.settings()||'')+
+      '<section class="settings-section" data-settings-category="appearance" id="settingsBrand"><header><div><h2>Логотип</h2></div><span class="brand-preview" id="settingsBrandPreview" aria-hidden="true"></span></header>'+
+        settingSelect('brandLogoStyle','Логотип приложения','Меняет оформление меню, но не иконку приложения.',[{value:0,label:'YMM'},{value:1,label:'Яндекс Музыка'}])+
+      '</section>'+
       '<section class="settings-section" data-settings-category="appearance"><header><span class="ic" data-i="image"></span><div><h2>Полноэкранный плеер</h2><p>Фон и основная обложка текущего трека</p></div></header>'+
         '<div class="settings-look-preview" id="settingsLookPreview"><div class="settings-look-art"><div class="settings-look-cover"></div></div><div class="settings-look-meta"><span>ПРЕДПРОСМОТР</span><b>Текущий трек</b><small>Как будут выглядеть обложка и фон</small><i><em></em></i></div></div>'+
         settingRange('fblur','Размытие фона','Мягкость фоновой обложки',0,200,1,' px')+
@@ -1447,6 +1451,8 @@ function showSettings(){
         '<div class="settings-service-body"><details class="settings-service-action settings-reset-confirm" data-search="сброс сбросить заводские умолчания"><summary>Сбросить настройки</summary><p>Вернуть параметры YMM к исходным значениям? Музыка и аккаунт останутся.</p><div><button type="button" class="settings-reset" data-reset-cancel>Отмена</button><button type="button" class="settings-reset" data-reset-confirm>Сбросить настройки</button></div></details></div>'+
       '</section>'+
       '<div class="settings-empty" id="settingsEmpty" hidden><span class="ic" data-i="search"></span><b>Ничего не найдено</b><small>Попробуй другое слово или вернись к разделу.</small><button type="button" class="settings-reset" id="settingsShowAll">Очистить поиск</button></div></div></div></div></div>';
+  const brandSample=c.querySelector('#settingsBrandPreview'),brand=document.querySelector('#brandLogo .brand-lockup');
+  if(brandSample&&brand)brandSample.append(brand.cloneNode(true));
   window.ymmDesktopWave?.bindSetting(c,me?.uid);
   const phone=!desktopPlayer&&(window.ymmAndroid||window.ymmIOS||window.ymmDirect||fmobIsMobile());
   if(phone){
@@ -4712,6 +4718,7 @@ function closeFull(){
 
 function showSoon(title,sub){setActive('');const c=$('content');c.innerHTML='<h1 class="pt">'+esc(title)+'</h1><div class="empty">'+esc(sub||'Раздел в разработке')+'</div>';}
 function applySettings(){
+  document.documentElement.toggleAttribute('data-yandex-wordmark',getSetting('brandLogoStyle')===1);
   const wheel=getSetting('albumWheelScroll');
   if(wheel!==albumWheelPreference){
     albumWheelPreference=wheel;
