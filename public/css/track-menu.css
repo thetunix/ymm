@@ -60,65 +60,31 @@
 /* Compact desktop Quick actions (chosen Mini preview). Other layouts and
    touch devices retain their existing sizes and interaction targets. */
 @media (min-width:900px) and (hover:hover) and (pointer:fine){
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover.on{width:min(302px,calc(100vw - 24px))}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .sh-h{padding:5px 10px;gap:8px}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .sh-h img,#sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .sh-h .ph{width:29px;height:29px;flex-basis:29px;border-radius:6px}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .sheet-track-title{font-size:13px;line-height:1.15}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .sheet-track-artist{font-size:11.5px;margin-top:3px}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .tm-dismiss{min-width:25px;min-height:25px;border-radius:7px}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .tm-dismiss .ic{width:14px;height:14px}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .tm-scroll{padding:1px 6px;scroll-padding-block:3px}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .sit{min-height:27px;font-size:12.5px;line-height:1.17;padding:3px 9px;gap:8px;border-radius:7px}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .sit .ic{width:16px;height:16px;flex-basis:16px}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .tm-group{padding:1px 0}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .tm-group+.tm-group{margin-top:1px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover.on{width:min(302px,calc(100vw - 24px))}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sh-h{padding:5px 10px;gap:8px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sh-h img,#sheet.track-menu-v[data-track-menu-style="2"].track-popover .sh-h .ph{width:29px;height:29px;flex-basis:29px;border-radius:6px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sheet-track-title{font-size:13px;line-height:1.15}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sheet-track-artist{font-size:11.5px;margin-top:3px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-dismiss{min-width:25px;min-height:25px;border-radius:7px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-dismiss .ic{width:14px;height:14px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-scroll{padding:1px 6px;scroll-padding-block:3px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sit{min-height:27px;font-size:12.5px;line-height:1.17;padding:3px 9px;gap:8px;border-radius:7px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sit .ic{width:16px;height:16px;flex-basis:16px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-group{padding:1px 0}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-group+.tm-group{margin-top:1px}
  /* Keep section headings available to assistive technology, while their
     dividers separate the compact visual groups. */
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .tm-group h3{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .tm-extra{padding:1px 0}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .tm-footer{padding:3px 6px}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .tm-tiles{grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:4px;padding:4px 0 5px}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .tm-tile.sit{min-height:38px;padding:3px 1px;gap:3px;font-size:10px;white-space:nowrap;line-height:1}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .tm-tile.sit .ic{width:16px;height:16px;flex-basis:16px}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .tm-tile.sit>span:not(.ic){min-width:0;max-width:100%;text-overflow:ellipsis;overflow:hidden}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .sheet-switch{width:32px;height:18px;flex-basis:32px;padding:2px}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .sheet-switch i{width:14px;height:14px}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .sheet-switch.on i{transform:translateX(14px)}
- #sheet.track-menu-v[data-track-menu-style="2"][data-track-menu-size="1"].track-popover .sit-arrow{font-size:19px}
-}
-/* Size is independent of layout. The compact preset is the existing menu;
-   comfortable and large change actual row dimensions, never CSS zoom. */
-#sheet.track-menu-v[data-track-menu-size="2"]{--tm-size-width:400px;--tm-row-height:44px;--tm-font-size:14.5px;--tm-icon-size:21px;--tm-tile-height:64px;--tm-gap:12px}
-#sheet.track-menu-v[data-track-menu-size="3"]{--tm-size-width:460px;--tm-row-height:52px;--tm-font-size:16px;--tm-icon-size:23px;--tm-tile-height:74px;--tm-gap:13px}
-#sheet.track-menu-v[data-track-menu-size="2"][data-track-menu-style="1"]{--tm-size-width:396px}
-#sheet.track-menu-v[data-track-menu-size="2"][data-track-menu-style="2"]{--tm-size-width:380px}
-#sheet.track-menu-v[data-track-menu-size="2"][data-track-menu-style="4"]{--tm-size-width:384px}
-#sheet.track-menu-v[data-track-menu-size="2"][data-track-menu-style="5"]{--tm-size-width:592px}
-#sheet.track-menu-v[data-track-menu-size="3"][data-track-menu-style="4"]{--tm-size-width:436px}
-#sheet.track-menu-v[data-track-menu-size="3"][data-track-menu-style="5"]{--tm-size-width:656px}
-#sheet.track-menu-v:is([data-track-menu-size="2"],[data-track-menu-size="3"]).track-popover.on{width:min(var(--tm-size-width),calc(100vw - 24px))}
-#sheet.track-menu-v:is([data-track-menu-size="2"],[data-track-menu-size="3"]) .sit{min-height:var(--tm-row-height);font-size:var(--tm-font-size);gap:var(--tm-gap);padding-block:10px}
-#sheet.track-menu-v:is([data-track-menu-size="2"],[data-track-menu-size="3"]) .sit .ic{width:var(--tm-icon-size);height:var(--tm-icon-size);flex-basis:var(--tm-icon-size)}
-#sheet.track-menu-v:is([data-track-menu-size="2"],[data-track-menu-size="3"]) .tm-tile.sit{min-height:var(--tm-tile-height);font-size:12px;gap:6px;padding:8px 3px}
-#sheet.track-menu-v[data-track-menu-size="3"] .tm-tile.sit{font-size:13px}
-#sheet.track-menu-v:is([data-track-menu-size="2"],[data-track-menu-size="3"]) .tm-choice,#sheet.track-menu-v:is([data-track-menu-size="2"],[data-track-menu-size="3"]) .tm-back button{min-height:var(--tm-row-height);font-size:var(--tm-font-size)}
-#sheet.track-menu-v:is([data-track-menu-size="2"],[data-track-menu-size="3"]) .tm-results .sit{font-size:var(--tm-font-size);gap:6px}
-#sheet.track-menu-v:is([data-track-menu-size="2"],[data-track-menu-size="3"]) .tm-card-copy b{font-size:var(--tm-font-size)}
-#sheet.track-menu-v:is([data-track-menu-size="2"],[data-track-menu-size="3"]) .tm-card-copy small{font-size:12px}
-#sheet.track-menu-v[data-track-menu-size="3"] .sh-h img,#sheet.track-menu-v[data-track-menu-size="3"] .sh-h .ph{width:49px;height:49px;flex-basis:49px}
-#sheet.track-menu-v[data-track-menu-size="3"] .sheet-track-title{font-size:16px}
-#sheet.track-menu-v[data-track-menu-size="3"] .sheet-track-artist{font-size:13px}
-#sheet.track-menu-v:is([data-track-menu-size="2"],[data-track-menu-size="3"]) .tm-dismiss{min-width:44px;min-height:44px}
-#sheet.track-menu-v[data-track-menu-size="3"] .tm-group h3{font-size:12px}
-#sheet.track-menu-v[data-track-menu-size="3"] .tm-scroll{scroll-padding-block:6px;padding-inline:11px}
-#sheet.track-menu-v[data-track-menu-size="3"] .sheet-switch{width:40px;height:24px;flex-basis:40px;padding:3px}
-#sheet.track-menu-v[data-track-menu-size="3"] .sheet-switch i{width:18px;height:18px}
-#sheet.track-menu-v[data-track-menu-size="3"] .sheet-switch.on i{transform:translateX(16px)}
-@media (max-width:899px), (pointer:coarse){
- #sheet.track-menu-v[data-track-menu-size="2"]{--tm-row-height:48px}
- #sheet.track-menu-v[data-track-menu-size="3"]{--tm-row-height:54px}
- #sheet.track-menu-v:is([data-track-menu-size="2"],[data-track-menu-size="3"]) .tm-categories .tm-choice{font-size:12px}
- #sheet.track-menu-v:is([data-track-menu-size="2"],[data-track-menu-size="3"]) .tm-results .sit{padding-inline:7px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-group h3{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-extra{padding:1px 0}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-footer{padding:3px 6px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-tiles{grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:4px;padding:4px 0 5px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-tile.sit{min-height:38px;padding:3px 1px;gap:3px;font-size:10px;white-space:nowrap;line-height:1}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-tile.sit .ic{width:16px;height:16px;flex-basis:16px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-tile.sit>span:not(.ic){min-width:0;max-width:100%;text-overflow:ellipsis;overflow:hidden}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sheet-switch{width:32px;height:18px;flex-basis:32px;padding:2px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sheet-switch i{width:14px;height:14px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sheet-switch.on i{transform:translateX(14px)}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sit-arrow{font-size:19px}
 }
 .tm-setting-preview{display:flex;align-items:center;gap:15px;margin:10px 14px;padding:12px;border:1px solid #ffffff16;border-radius:12px;background:#ffffff05}
 .tm-setting-preview>div:last-child{min-width:0;display:grid;gap:4px}
@@ -130,8 +96,9 @@
 .tm-setting-preview[data-style="4"] .tm-mini{height:65px}.tm-setting-preview[data-style="4"] .tm-mini em{height:7px;background:#ffffff20}
 .tm-setting-preview[data-style="5"] .tm-mini{width:88px;flex-basis:88px;height:62px;background:linear-gradient(90deg,#ffffff0e 0 39%,transparent 40%),#1c1b22}
 .tm-setting-preview[data-style="5"] .tm-mini em{margin-left:40%}
-.tm-setting-preview[data-size="2"] .tm-mini{height:88px}
-.tm-setting-preview[data-size="3"] .tm-mini{height:96px;gap:6px}
+.tm-scale-readout{font-weight:600;white-space:nowrap;display:block;text-align:right;font-size:13px;font-variant-numeric:tabular-nums;margin-bottom:4px}
+.tm-scale-control{min-width:100px;max-width:180px}
+.tm-scale-control input{width:100%}
 .tm-preview-button{border:1px solid #ffffff22;border-radius:9px;text-align:center;background:#ffffff09;padding:10px;margin:0 14px 14px;font-size:13px}
 /* The editor is a workspace page, not an enlarged dialog. */
 #main.track-editor-active{background:#121216!important}
