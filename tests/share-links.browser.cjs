@@ -16,7 +16,7 @@ const owned={tracks:{[customId]:{enabled:true}},uploads:{[customId]:{title:'Fixt
   if(u.hostname==='raw.githubusercontent.com'&&u.pathname.endsWith('/custom_tracks.json'))return r.fulfill({json:owned,headers:{'access-control-allow-origin':'*'}});
   if(u.hostname==='raw.githubusercontent.com'&&u.pathname.endsWith('/list_v2.json'))return r.fulfill({json:{sources:[]},headers:{'access-control-allow-origin':'*'}});
   if(u.hostname==='thetunix.github.io'&&u.pathname==='/ymm/t/known.json')return r.fulfill({json:{ids:[official.id,customId]},headers:{'access-control-allow-origin':'*'}});
-  if(u.hostname==='ymm-share.vercel.app'&&u.pathname==='/open.js')return r.fulfill({body:'// fixture',headers:{'access-control-allow-origin':'*'}});
+  if(u.hostname==='ymm-share.vercel.app'&&u.pathname==='/api/lookup'&&!u.searchParams.has('id'))return r.fulfill({status:400,json:{error:'Missing id'},headers:{'access-control-allow-origin':'*'}});
   if(u.hostname==='ymm-share.vercel.app'&&u.pathname==='/api/lookup')return r.fulfill({json:{id:u.searchParams.get('id'),complete:false},headers:{'access-control-allow-origin':'*'}});
   if(u.hostname!=='ymm.test')return r.abort();
   if(u.pathname.startsWith('/api/')){

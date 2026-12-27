@@ -5587,7 +5587,7 @@ async function shareJson(url,ms){
 function shareHostRemember(reachable){shareHostStatus={reachable,until:Date.now()+(reachable?60000:15000)};return reachable;}
 async function probeShareHost(){
   if(shareHostStatus&&shareHostStatus.until>Date.now())return shareHostStatus.reachable;
-  const previous=shareHostStatus,result=await shareJson('https://ymm-share.vercel.app/open.js',650);
+  const previous=shareHostStatus,result=await shareJson('https://ymm-share.vercel.app/api/lookup',650);
   if(shareHostStatus!==previous)return shareHostStatus.reachable;
   return shareHostRemember(result.state==='response');
 }
