@@ -48,3 +48,34 @@ const sampled=illustratedCover(reference,reference,[246,219,8],true);
 assert.deepEqual([...context.getPlayerSurface(sampled)],reference);
 assert.equal(context.getMobilePlayerColor(sampled),'rgb(50,85,191)');
 assert.deepEqual([...context.getPlayerSurface([255,255,255])],[222,222,222]);
+
+// An achromatic background must compete with one hue, not all unrelated
+// hues added together. Approximate a dark framed illustrated cover with
+// a cyan panel, magenta/green flowers and small yellow highlights.
+function framedCover(background,foreground,frameWidth=12){
+  pixels=new Uint8ClampedArray(64*64*4);
+  for(let y=0;y<64;y++)for(let x=0;x<64;x++){
+    let c=background;
+    if(x>=frameWidth&&x<64-frameWidth&&y>=frameWidth&&y<64-frameWidth){
+      c=foreground[Math.floor((x-frameWidth)*foreground.length/(64-frameWidth*2))];
+    }
+    pixels.set([...c,255],(64*y+x)*4);
+  }
+  return natural=>context.extractImageDominantColor({},null,natural);
+}
+const accents=[[240,172,0],[32,170,182],[153,32,220],[20,205,62]];
+for(const natural of [true,false]){
+  for(const background of [[50,50,50],[8,8,8],[244,244,244]]){
+    assert.deepEqual([...framedCover(background,accents,8)(natural)],background,'frame dominates heterogeneous accents');
+  }
+  // Narrow borders should not desaturate a genuinely coloured artwork.
+  for(const dominant of [[214,177,7],[30,76,188],[188,42,38]]){
+    const color=framedCover([50,50,50],[dominant],4)(natural);
+    assert(Math.max(...color)-Math.min(...color)>95,'dominant hue must survive a small neutral border');
+    assert.equal(color.indexOf(Math.min(...color)),dominant.indexOf(Math.min(...dominant)));
+  }
+  // Almost neutral variants of the same grey should vote together.
+  const noisyFrame=framedCover([48,50,52],accents,8)(natural);
+  assert(Math.max(...noisyFrame)-Math.min(...noisyFrame)<=6);
+}
+console.log('Cover background: charcoal/black/white frames, multicoloured accents, narrow borders and saturated covers PASS');
