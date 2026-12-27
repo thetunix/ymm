@@ -51,6 +51,13 @@ jobs:
           printf '%s  %s\n' ac15fee37738420e2638b4fca20239720fcfd2c7281973caa89166a8a366fed4 "$RUNNER_TEMP/ymm-next-0932.apk" | sha256sum -c -
           node -e 'const fs=require("node:fs"),path=require("node:path"),files=require("./src/zip").unzip(fs.readFileSync(process.argv[1])),out=process.argv[2];fs.mkdirSync(out,{recursive:true});for(const name of ["device-backup.js","local-audio.js"])fs.writeFileSync(path.join(out,name),files.get("assets/www/js/"+name));' "$RUNNER_TEMP/ymm-next-0932.apk" "$YMM_LEGACY_JS"
           node tests/android-next-migration.browser.cjs
+      - name: Verify share menus and local editor in browser
+        env:
+          YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
+        run: |
+          node tests/share-links.browser.cjs
+          node tests/track-menu-editor.browser.cjs
+          YMM_BROWSER=webkit node tests/track-menu-editor.browser.cjs
       - name: Verify published Next 2 update against candidate assets
         env:
           YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
