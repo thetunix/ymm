@@ -52,17 +52,20 @@
   // Zoom only the inner layout: outer fixed positioning remains in viewport CSS pixels.
   function fitMenu(s){
     const layout=s.querySelector('.tm-layout'),scroll=s.querySelector('.tm-scroll');if(!layout||!scroll)return;
-    s.style.removeProperty('width');s.style.maxHeight='none';layout.style.width='100%';layout.style.maxHeight='none';layout.style.zoom='1';
-    const baseWidth=layout.offsetWidth,baseHeight=layout.offsetHeight,outerWidth=s.offsetWidth,outerHeight=s.offsetHeight;
+    s.classList.remove('tm-fit-tight');s.style.removeProperty('width');s.style.maxHeight='none';layout.style.width='100%';layout.style.maxHeight='none';layout.style.zoom='1';
+    const baseWidth=layout.offsetWidth,outerWidth=s.offsetWidth;let baseHeight=layout.offsetHeight,outerHeight=s.offsetHeight;
     if(!baseWidth||!baseHeight)return;
-    const chromeW=Math.max(0,outerWidth-baseWidth),chromeH=Math.max(0,outerHeight-baseHeight),popup=s.classList.contains('track-popover');
+    const chromeW=Math.max(0,outerWidth-baseWidth),popup=s.classList.contains('track-popover');let chromeH=Math.max(0,outerHeight-baseHeight);
     const viewportW=Math.min(innerWidth,window.visualViewport?.width||innerWidth),viewportH=Math.min(innerHeight,window.visualViewport?.height||innerHeight);
     const maxW=Math.max(1,viewportW-(popup?24:0)),maxH=Math.max(1,viewportH-(popup?24:12));
-    const wanted=menuScale()/100,fit=Math.min(wanted,(maxW-chromeW)/baseWidth,(maxH-chromeH-2)/baseHeight);
+    const wanted=menuScale()/100;let fit=Math.min(wanted,(maxW-chromeW)/baseWidth,(maxH-chromeH-8)/baseHeight);
     // Normal windows fit all actions. In an exceptionally small viewport, keep
     // targets at least 24 CSS px and retain the existing accessible scrolling fallback.
     const rows=[...scroll.querySelectorAll('button.sit:not(.tm-tile)')],smallest=Math.min(...rows.map(b=>b.offsetHeight).filter(Boolean));
     const minScale=Number.isFinite(smallest)?Math.min(wanted,24/Math.max(24,smallest)):0.6;
+    // At the smallest windows recover space from decorative padding first,
+    // not from the click/touch targets or the actions themselves.
+    if(fit<minScale){s.classList.add('tm-fit-tight');baseHeight=layout.offsetHeight;outerHeight=s.offsetHeight;chromeH=Math.max(0,outerHeight-baseHeight);fit=Math.min(wanted,(maxW-chromeW)/baseWidth,(maxH-chromeH-8)/baseHeight);}
     const scale=Math.max(minScale,Math.floor(fit*1000)/1000);
     s.style.width=Math.min(maxW,baseWidth*scale+chromeW)+'px';s.style.maxHeight=maxH+'px';
     layout.style.width=baseWidth+'px';layout.style.zoom=String(scale);layout.style.maxHeight=Math.max(24,(maxH-chromeH)/scale)+'px';
