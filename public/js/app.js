@@ -3011,8 +3011,12 @@ function extractImageDominantColor(im,fallbackCol,naturalTone){
     // hues straddle a bin boundary (including reds around 0°/360°).
     const hueBins=Array.from({length:72},()=>({weight:0,sin:0,cos:0,sat:0,value:0}));
     const sampleBins=naturalTone?new Uint8Array(sampleSize*sampleSize).fill(255):null;
-    var neutralBins=[],saturatedCount=0,totalCount=0,totalLuma=0;
-    for(var ni=0;ni<8;ni++)neutralBins.push({score:0,r:0,g:0,b:0,weight:0});
+    var neutralBins=[],neutralClusters=[],saturatedCount=0,totalCount=0,totalLuma=0;
+    var totalArea=0,frameArea=0;
+    for(var ni=0;ni<8;ni++){
+      neutralBins.push({score:0,r:0,g:0,b:0,weight:0});
+      neutralClusters.push({area:0,frame:0,r:0,g:0,b:0});
+    }
     for(var i=0;i<pixels.length;i+=4){
       var alpha=pixels[i+3]/255;
       if(alpha<=0)continue;
@@ -3031,6 +3035,20 @@ function extractImageDominantColor(im,fallbackCol,naturalTone){
       var luma=.2126*r+.7152*g+.0722*b;
       totalLuma+=luma*alpha;
       var neutralBin=Math.min(7,Math.floor(luma*8));
+      // Compare real achromatic clusters against each individual hue, using
+      // the same area vote. All unrelated colourful accents combined should
+      // not be able to disqualify an otherwise dominant graphite/white frame.
+      var area=alpha*(1+.5*edge*edge),inFrame=edge>=.75;
+      totalArea+=area;
+      if(inFrame)frameArea+=area;
+      if(saturation<=.22||diff<.035){
+        var cluster=neutralClusters[neutralBin];
+        cluster.area+=area;
+        if(inFrame)cluster.frame+=area;
+        cluster.r+=pixels[i]*area;
+        cluster.g+=pixels[i+1]*area;
+        cluster.b+=pixels[i+2]*area;
+      }
       var neutralWeight=alpha*edgeWeight*Math.max(.08,1-saturation*1.5);
       var neutral=neutralBins[neutralBin];
       neutral.score+=neutralWeight;
@@ -3044,7 +3062,7 @@ function extractImageDominantColor(im,fallbackCol,naturalTone){
         const hueIndex=Math.floor(hue/5)%hueBins.length;
         if(sampleBins)sampleBins[index]=hueIndex;
         const bin=hueBins[hueIndex];
-        const weight=alpha*(1+.5*edge*edge)*(.8+.2*saturation);
+        const weight=area*(.8+.2*saturation);
         const angle=hue*Math.PI/180;
         bin.weight+=weight;
         bin.sin+=Math.sin(angle)*weight;
@@ -3062,6 +3080,23 @@ function extractImageDominantColor(im,fallbackCol,naturalTone){
         let weight=0;
         for(let j=0;j<windowSize;j++)weight+=hueBins[(start+j)%hueBins.length].weight;
         if(weight>colorWeight){winner=start;colorWeight=weight;}
+      }
+      // Neighbouring neutral shades form one background (e.g. a slightly
+      // textured grey frame). Pick its most representative luminance bin.
+      var neutralStart=0,neutralArea=0,neutralFrame=0;
+      for(var n=0;n<neutralClusters.length-1;n++){
+        var lo=neutralClusters[n],hi=neutralClusters[n+1];
+        if(lo.area+hi.area>neutralArea){
+          neutralStart=n;neutralArea=lo.area+hi.area;neutralFrame=lo.frame+hi.frame;
+        }
+      }
+      var solidNeutral=neutralArea>=totalArea*.28&&neutralArea>colorWeight*1.15;
+      var neutralFrameWins=frameArea>0&&neutralArea>=totalArea*.22&&
+        neutralFrame>=frameArea*.60&&colorWeight<totalArea*.42;
+      if(solidNeutral||neutralFrameWins){
+        var first=neutralClusters[neutralStart],next=neutralClusters[neutralStart+1];
+        var dominantNeutral=first.area>=next.area?first:next;
+        return [dominantNeutral.r,dominantNeutral.g,dominantNeutral.b].map(channel=>Math.round(channel/dominantNeutral.area));
       }
       let sin=0,cos=0,sat=0,value=0;
       for(let j=0;j<windowSize;j++){
