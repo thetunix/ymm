@@ -143,12 +143,17 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
     ids.delete(id);if(!own(backup.tracks,id)?.fileKey)present.delete(id);
     invalidateAudio(id);
   }
-  async function download(id) {
+  async function exportFile(id) {
+    if(!db||!account||!present.has(String(id)))throw new Error('Локальный файл не найден');
     var saved=own(backup.tracks,String(id)),record,c=context(),recordKey=key(id);
     if(saved&&!saved.preferLegacy&&ownedBackupKey(c,saved.fileKey))record=await transaction('readonly',function(store){return store.get(saved.fileKey);},'backupFiles',c.database);
     else record=await transaction('readonly', function (store) { return store.get(recordKey); },'tracks',c.database);
     if(!record&&saved&&ownedBackupKey(c,saved.fileKey))record=await transaction('readonly',function(store){return store.get(saved.fileKey);},'backupFiles',c.database);
     ensureCurrent(c);const blob=recordBlob(record);if (!blob) throw new Error('Локальная замена не найдена');
+    return {blob,name:record.name||''};
+  }
+  async function download(id) {
+    const {blob,name}=await exportFile(id),record={name};
     // A blob: download callback does not reliably contain the original File name.
     if (window.ymmAndroid?.saveLocalFile) return window.ymmAndroid.saveLocalFile(blob, record.name);
     var url = URL.createObjectURL(blob), a = document.createElement('a');
@@ -330,7 +335,7 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
       throw error;
     }finally{importBackup.busy=false;}
   }
-  async function exportBackup(){
+  async function exportBackup(options){
     if(!db||!account)throw new Error('Войдите в аккаунт');
     var c=context(),entries=[],man={type:'ymm-backup',version:1,app:'YMMDevice',createdAt:new Date().toISOString(),tracks:[],covers:[],renames:backup.renames,uploads:backup.uploads},all=new Set(Object.keys(backup.tracks));
     ids.forEach(function(id){all.add(id);});
@@ -350,11 +355,11 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
       var arc='covers/'+encodeURIComponent(id)+'.'+record.name.split('.').pop();entries.push({name:arc,blob,crc:record.crc});man.covers.push({trackId:id,archivePath:arc});
     }
     entries.unshift({name:'manifest.json',blob:new Blob([JSON.stringify(man,null,2)])});
-    var blob=await window.ymmDeviceBackup.write(entries);ensureCurrent(c);var url=URL.createObjectURL(blob),link=document.createElement('a');
+    var blob=await window.ymmDeviceBackup.write(entries);ensureCurrent(c);if(options?.blobOnly)return blob;var url=URL.createObjectURL(blob),link=document.createElement('a');
     link.href=url;link.download='ymm-device-backup-'+new Date().toISOString().slice(0,10)+'.zip';document.body.appendChild(link);link.click();link.remove();setTimeout(function(){URL.revokeObjectURL(url);},60000);
     return blob;
   }
-  if (typeof window !== 'undefined') window.ymmLocalAudio = { init: init, put: put, resolve: resolve, remove: remove, download: download, importBackup:importBackup, exportBackup:exportBackup, decorate:decorate, appendUploads:appendUploads, list:list,hydrate:hydrate,setEnabled:setEnabled,putUpload:putUpload,deleteTrack:deleteTrack,setRename:setRename,removeRename:removeRename,setCover:setCover,removeCover:removeCover,contains:function(id){return present.has(String(id));}, hasUpload:function(id){return !!own(backup.uploads,String(id));}, revision:revision,
+  if (typeof window !== 'undefined') window.ymmLocalAudio = { init: init, put: put, resolve: resolve, remove: remove, download: download, exportFile:exportFile, importBackup:importBackup, exportBackup:exportBackup, decorate:decorate, appendUploads:appendUploads, list:list,hydrate:hydrate,setEnabled:setEnabled,putUpload:putUpload,deleteTrack:deleteTrack,setRename:setRename,removeRename:removeRename,setCover:setCover,removeCover:removeCover,contains:function(id){return present.has(String(id));}, hasUpload:function(id){return !!own(backup.uploads,String(id));}, revision:revision,
     counts:function(){return {replacements:present.size,covers:Object.keys(backup.covers).length,renames:Object.keys(backup.renames).length};},
     has: function (id) { return ids.has(String(id)); }, cached: function (id) { return urls.get(String(id)); }, releaseExcept: releaseExcept };
 })();

@@ -36,7 +36,7 @@ function importBackup(buf, addedBy) {
     const d = entryData(c.archivePath); if (!d) continue;
     const ext = path.extname(c.archivePath) || ".jpg";
     const file = encodeURIComponent(String(c.trackId)) + ext;
-    try { fs.writeFileSync(path.join(cfg.COVERS_DIR, file), d); db.covers[String(c.trackId)] = { file, ext }; cc++; } catch (e) { log("import cover fail", e.message); }
+    try { fs.writeFileSync(path.join(cfg.COVERS_DIR, file), d); db.covers[String(c.trackId)] = { file, ext, addedBy }; cc++; } catch (e) { log("import cover fail", e.message); }
   }
   for (const [id, title] of Object.entries(man.renames || {})) { db.renames[String(id)] = title; rc++; }
   for (const [id, entry] of Object.entries(man.uploads || {})) { db.uploads[String(id)] = entry; uc++; }
