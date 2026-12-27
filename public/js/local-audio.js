@@ -67,8 +67,12 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
     if (!db || !account) throw new Error('Войдите в аккаунт перед импортом');
     if (!file || !file.size || file.size > 100 * 1024 * 1024) throw new Error('Выберите аудиофайл размером до 100 МБ');
     if (!/\.(mp3|m4a|aac|wav)$/i.test(file.name)) throw new Error('Поддерживаются MP3, M4A, AAC и WAV');
-    await transaction('readwrite', function (store) { return store.put({ blob: file, name: file.name }, key(id)); });
-    if(own(backup.tracks,String(id))){backup.tracks[String(id)].preferLegacy=true;backup.tracks[String(id)].enabled=true;await transaction('readwrite',function(store){return store.put(backup,account);},'backupMeta');}
+    const uid=account,version=generation,recordKey=key(id);
+    await transaction('readwrite', function (store) { return store.put({ blob: file, name: file.name }, recordKey); });
+    if(uid!==account||version!==generation)throw Error('Аккаунт изменился');
+    const record=own(backup.tracks,String(id));
+    if(record){const next={...backup,tracks:{...backup.tracks,[String(id)]:{...record,preferLegacy:true,enabled:true}}};await transaction('readwrite',store=>store.put(next,uid),'backupMeta');
+      if(uid!==account||version!==generation)throw Error('Аккаунт изменился');backup=next;}
     invalidateAudio(id); ids.add(String(id)); present.add(String(id));
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   }
@@ -95,12 +99,14 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
     urls.forEach(function (url, id) { if (id !== String(current)) { URL.revokeObjectURL(url); urls.delete(id); } });
   }
   async function remove(id) {
-    id=String(id);
-    await transaction('readwrite', function (store) { return store.delete(key(id)); });
-    if (own(backup.tracks,id)) {
-      if (backup.tracks[id].fileKey) backup.tracks[id].enabled=false;
-      else delete backup.tracks[id];
-      await transaction('readwrite',function(store){return store.put(backup,account);},'backupMeta');
+    if(!db||!account)throw Error('Войдите в аккаунт');
+    id=String(id);const uid=account,version=generation,recordKey=key(id);
+    await transaction('readwrite',function(store){return store.delete(recordKey);});
+    if(uid!==account||version!==generation)throw Error('Аккаунт изменился');
+    const record=own(backup.tracks,id);
+    if(record){const next={...backup,tracks:{...backup.tracks}};if(record.fileKey)next.tracks[id]={...record,enabled:false};else delete next.tracks[id];
+      await transaction('readwrite',store=>store.put(next,uid),'backupMeta');
+      if(uid!==account||version!==generation)throw Error('Аккаунт изменился');backup=next;
     }
     ids.delete(id);if(!own(backup.tracks,id)?.fileKey)present.delete(id);
     invalidateAudio(id);
@@ -204,36 +210,48 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
   }
   async function deleteTrack(id){
     if(!db||!account)throw new Error('Войдите в аккаунт');
+    const uid=account,version=generation,recordKey=key(id);
     id=String(id);const next={...backup,tracks:{...backup.tracks},uploads:{...backup.uploads},catalog:{...backup.catalog},renames:{...backup.renames},covers:{...backup.covers}};
-    const files=[backup.tracks[id]&&backup.tracks[id].fileKey,backup.covers[id]].filter(Boolean);
+    const files=[backup.tracks[id]&&backup.tracks[id].fileKey,backup.covers[id]].filter(f=>typeof f==='string'&&f.startsWith(uid+':'));
     for(const kind of ['tracks','uploads','catalog','renames','covers'])delete next[kind][id];
-    await transaction('readwrite',s=>s.put(next,account),'backupMeta');backup=next;
-    await transaction('readwrite',s=>s.delete(key(id)));
+    await transaction('readwrite',s=>s.put(next,uid),'backupMeta');if(uid!==account||version!==generation)throw Error('Аккаунт изменился');backup=next;
+    await transaction('readwrite',s=>s.delete(recordKey));
     for(const file of files)await transaction('readwrite',s=>s.delete(file),'backupFiles');
+    if(uid!==account||version!==generation)throw Error('Аккаунт изменился');
     ids.delete(id);present.delete(id);if(urls.has(id))URL.revokeObjectURL(urls.get(id));urls.delete(id);if(coverUrls.has(id))URL.revokeObjectURL(coverUrls.get(id));coverUrls.delete(id);
   }
   async function setRename(id,title){
     if(!db||!account)throw new Error('Войдите в аккаунт');
+    const uid=account,version=generation;
     id=String(id);var next=Object.assign({},backup,{renames:Object.assign({},backup.renames)});
     if(String(title||'').trim())next.renames[id]=String(title).trim();else delete next.renames[id];
-    backup=next;await transaction('readwrite',function(store){return store.put(backup,account);},'backupMeta');
+    await transaction('readwrite',function(store){return store.put(next,uid);},'backupMeta');
+    if(uid!==account||version!==generation)throw Error('Аккаунт изменился');backup=next;
   }
   async function removeRename(id){return setRename(id,'');}
   async function setCover(id,file){
     if(!db||!account)throw new Error('Войдите в аккаунт');
     if(!file||!file.size||file.size>20*1024*1024)throw new Error('Обложка слишком большая');
+    const uid=account,version=generation;
     id=String(id);var old=backup.covers[id],fileKey=key('cover:'+id+':'+Date.now());
     await transaction('readwrite',function(store){return store.put({blob:file,name:file.name||'cover'},fileKey);},'backupFiles');
-    var next=Object.assign({},backup,{covers:Object.assign({},backup.covers)});next.covers[id]=fileKey;backup=next;
-    if(old)try{await transaction('readwrite',function(store){return store.delete(old);},'backupFiles');}catch(_){}
-    if(coverUrls.has(id))URL.revokeObjectURL(coverUrls.get(id));coverUrls.set(id,URL.createObjectURL(file));
-    await transaction('readwrite',function(store){return store.put(backup,account);},'backupMeta');
+    try{
+      if(uid!==account||version!==generation)throw Error('Аккаунт изменился');
+      var next=Object.assign({},backup,{covers:Object.assign({},backup.covers)});next.covers[id]=fileKey;
+      await transaction('readwrite',function(store){return store.put(next,uid);},'backupMeta');
+    }catch(error){try{await transaction('readwrite',store=>store.delete(fileKey),'backupFiles');}catch(_){}throw error;}
+    if(uid!==account||version!==generation)throw Error('Аккаунт изменился');
+    backup=next;if(coverUrls.has(id))URL.revokeObjectURL(coverUrls.get(id));coverUrls.set(id,URL.createObjectURL(file));
+    if(typeof old==='string'&&old!==fileKey&&old.startsWith(uid+':'))try{await transaction('readwrite',function(store){return store.delete(old);},'backupFiles');}catch(_){}
   }
   async function removeCover(id){
-    id=String(id);var old=backup.covers[id],next=Object.assign({},backup,{covers:Object.assign({},backup.covers)});delete next.covers[id];backup=next;
-    if(old)try{await transaction('readwrite',function(store){return store.delete(old);},'backupFiles');}catch(_){}
+    if(!db||!account)throw new Error('Войдите в аккаунт');
+    const uid=account,version=generation;
+    id=String(id);var old=backup.covers[id],next=Object.assign({},backup,{covers:Object.assign({},backup.covers)});delete next.covers[id];
+    await transaction('readwrite',function(store){return store.put(next,uid);},'backupMeta');
+    if(uid!==account||version!==generation)throw Error('Аккаунт изменился');backup=next;
     if(coverUrls.has(id))URL.revokeObjectURL(coverUrls.get(id));coverUrls.delete(id);
-    await transaction('readwrite',function(store){return store.put(backup,account);},'backupMeta');
+    if(typeof old==='string'&&old.startsWith(uid+':'))try{await transaction('readwrite',function(store){return store.delete(old);},'backupFiles');}catch(_){}
   }
   async function importBackup(file,onProgress) {
     if(!db||!account)throw new Error('Войдите в аккаунт перед импортом');

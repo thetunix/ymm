@@ -216,7 +216,7 @@ const SET_DEFAULTS={
   fblur:18,fbright:82,fopacity:86,fdim:36,fsat:150,fmove:18,fzoom:118,fradius:10,fanim:1,
   flygap:80,fplayerscale:100,lyvertical:-4,lyfont:48,lyfontscale:100,lyactivescale:115,lywrap:100,lylinegap:18,lylinespacing:100,lyinactive:10,lysmooth:450,desktopLyrics:1,desktopBarStyle:1,desktopMaterial:1,desktopFullTranslucent:1,
   dockBlur:28,dockOpacity:64,mobileCover:92,mobileBgBlur:48,mobileBgOpacity:68,mobileBgBrightness:62,mobileBgDim:18,mobileFsMode:0,liquidGlass:0,showBadges:0,showTrackMarks:1,externalLyrics:0,lyAbove:18,lyBelow:18,showExplicit:1,explicitStyle:1,restorePlayback:1,tabNavigation:1,
-  albumWheelScroll:1,
+  albumWheelScroll:1,trackMenuStyle:2,shareLinkService:0,
   waveScale:90,waveEnergy:60,waveReaction:70,waveCoverColor:1,waveMotion:1,waveLite:0,
   mobileNavLabels:1,mobileNavHome:1,mobileNavSearch:1,mobileNavMytracks:1,mobileNavLibrary:1,mobileNavForyou:1,mobileLibraryLiked:0,playerHaptics:1,audioFade:0,audioFadeMs:800,uncensoredTracks:0
 };
@@ -246,6 +246,7 @@ function getSetting(key){
   var raw=localStorage.getItem(SET_PREFIX+key);
   if(raw==null)raw=localStorage.getItem(key); // совместимость со старыми настройками
   var value=raw==null?SET_DEFAULTS[key]:+raw;
+  if(key==='trackMenuStyle'&&(!Number.isInteger(value)||value<1||value>5))return 2;
   return Number.isFinite(value)?value:SET_DEFAULTS[key];
 }
 function setSetting(key,value){localStorage.setItem(SET_PREFIX+key,String(value));applySettings();window.dispatchEvent(new Event('ymm-settings-changed'));refreshSettingsVisuals();}
@@ -988,7 +989,7 @@ function openAlbumSheet(id,anchor){
   const a=current||albumInfo(id)||{id:id,title:'Альбом'};sheetAlbum=a;
   const s=$('sheet'),veil=$('veil'),qb=$('bqueue');if(qb)qb.classList.remove('on');
   const popover=!!(anchor&&window.matchMedia('(min-width:900px)').matches);
-  s.classList.remove('queue-mode','shortcuts-mode','track-popover');s.removeAttribute('style');veil.classList.remove('popover');
+  s.classList.remove('track-menu-v','queue-mode','shortcuts-mode','track-popover');s.removeAttribute('style');veil.classList.remove('popover');
   const liked=albumLikes.has(String(id)),pinned=albumPins.has(String(id));
   s.innerHTML='<div class="sh-h">'+coverImage(a.cover,albumCoverFallback)+'<div style="min-width:0"><div class="bt sheet-track-title" data-mq>'+esc(a.title||'Альбом')+albumVersion(a)+explicitMarkup(a)+'</div><div class="ba sheet-track-artist">'+esc(a.artist||'')+'</div></div></div>'+
     sit('play','Слушать альбом','act_album_play')+
@@ -1193,7 +1194,7 @@ function settingSelect(key,label,help,options){
 }
 function refreshSettingsVisuals(){
   var root=document.querySelector('.settings-page');
-  if(root)drawSettingsVisualizers(root);
+  if(root){drawSettingsVisualizers(root);window.ymmTrackMenu?.settingsChanged();}
 }
 function drawSettingsVisualizers(root){
   if(!root)return;
@@ -1352,6 +1353,7 @@ function showSettings(){
       '<button type="button" class="settings-filter" data-settings-filter="app" aria-pressed="false">Приложение</button>'+
     '</div></aside><div class="settings-results"><div class="settings-search-status" id="settingsSearchStatus" role="status" aria-live="polite" aria-atomic="true"></div>'+
     '<div class="settings-grid" id="settingsGrid">'+
+      (window.ymmTrackMenu?.settings()||'')+
       '<section class="settings-section" data-settings-category="appearance"><header><span class="ic" data-i="wave"></span><div><h2>Моя волна</h2><p>Изображение, цвета и движение фона</p></div></header>'+
         (window.ymmDesktopWave?.setting(me?.uid)||'')+
         settingRange('waveScale','Размер волны','Размер цветных пятен на фоне',20,250,1,' %')+
@@ -1432,6 +1434,7 @@ function showSettings(){
         (rustDesktop?'':settingSwitch('liquidGlass','Liquid Glass',window.ymmIOS&&window.ymmIOS.nativeGlass?'Системное стекло Apple для нативной нижней панели и уведомлений. Размытие обложки не меняется':'WebGL-преломление нижней панели. Для системного стекла Apple нужна новая IPA на iOS 26 или новее'))+
         zoomSettingsMarkup()+
         dataDirectorySettingsMarkup()+
+        settingSelect('shareLinkService','Сервис ссылок на треки','Выберите, через какой сайт создаются ссылки YMM. GitHub — основной; Vercel — динамическое превью.',[{value:0,label:'GitHub Pages'},{value:1,label:'Vercel'}])+
         settingSwitch('showTrackMarks','Звёздочка у треков','Наведите курсор или нажмите, чтобы узнать о загрузке, замене аудио, названия или обложки')+
         settingSwitch('showBadges','Плашки ЗАМЕНА, ИМЯ и ОБЛ','Показывать подписи изменений в списке треков')+
         settingSwitch('showExplicit','Значок Explicit','Показывать предупреждение о ненормативной лексике')+
@@ -3817,8 +3820,8 @@ function renderQueuePanel(){
     (touchQueue()?'':'<div class="qhint"><kbd>Q</kbd> открыть очередь · треки можно перетаскивать</div>');
   paintIcons(s);requestAnimationFrame(()=>{const list=$('queueList');if(list)list.scrollTop=oldTop;});
 }
-function openQueue(){const s=$('sheet'),v=$('veil');s.removeAttribute('style');s.classList.remove('shortcuts-mode','track-popover');v.classList.remove('popover');s.classList.add('queue-mode','on');v.classList.add('on');const b=$('bqueue');if(b)b.classList.add('on');renderQueuePanel();}
-function openShortcuts(){const s=$('sheet'),b=$('bqueue'),v=$('veil');if(b)b.classList.remove('on');s.removeAttribute('style');s.classList.remove('queue-mode','track-popover');v.classList.remove('popover');s.classList.add('shortcuts-mode','on');v.classList.add('on');s.innerHTML='<div class="qsheet-head"><div><span>УПРАВЛЕНИЕ</span><h2>Горячие клавиши</h2><p>Работают на любой странице</p></div><button onclick="closeSheet()" title="Закрыть"><span class="ic" data-i="close"></span></button></div><div class="shortcut-list"><div><span class="shortcut-keys"><kbd>Пробел</kbd></span><span>Пауза или воспроизведение</span></div><div><span class="shortcut-keys"><kbd>←</kbd><kbd>→</kbd></span><span>Перемотка на 5 секунд</span></div><div><span class="shortcut-keys"><kbd>Ctrl</kbd><kbd>←</kbd><kbd>→</kbd></span><span>Предыдущий или следующий трек</span></div><div><span class="shortcut-keys"><kbd>M</kbd></span><span>Выключить звук</span></div><div><span class="shortcut-keys"><kbd>L</kbd></span><span>Добавить или убрать лайк</span></div><div><span class="shortcut-keys"><kbd>F</kbd></span><span>Полноэкранный плеер</span></div><div><span class="shortcut-keys"><kbd>Q</kbd></span><span>Открыть очередь</span></div><div><span class="shortcut-keys"><kbd>?</kbd></span><span>Эта подсказка</span></div></div>';paintIcons(s);}
+function openQueue(){const s=$('sheet'),v=$('veil');s.removeAttribute('style');s.classList.remove('track-menu-v','shortcuts-mode','track-popover');v.classList.remove('popover');s.classList.add('queue-mode','on');v.classList.add('on');const b=$('bqueue');if(b)b.classList.add('on');renderQueuePanel();}
+function openShortcuts(){const s=$('sheet'),b=$('bqueue'),v=$('veil');if(b)b.classList.remove('on');s.removeAttribute('style');s.classList.remove('track-menu-v','queue-mode','track-popover');v.classList.remove('popover');s.classList.add('shortcuts-mode','on');v.classList.add('on');s.innerHTML='<div class="qsheet-head"><div><span>УПРАВЛЕНИЕ</span><h2>Горячие клавиши</h2><p>Работают на любой странице</p></div><button onclick="closeSheet()" title="Закрыть"><span class="ic" data-i="close"></span></button></div><div class="shortcut-list"><div><span class="shortcut-keys"><kbd>Пробел</kbd></span><span>Пауза или воспроизведение</span></div><div><span class="shortcut-keys"><kbd>←</kbd><kbd>→</kbd></span><span>Перемотка на 5 секунд</span></div><div><span class="shortcut-keys"><kbd>Ctrl</kbd><kbd>←</kbd><kbd>→</kbd></span><span>Предыдущий или следующий трек</span></div><div><span class="shortcut-keys"><kbd>M</kbd></span><span>Выключить звук</span></div><div><span class="shortcut-keys"><kbd>L</kbd></span><span>Добавить или убрать лайк</span></div><div><span class="shortcut-keys"><kbd>F</kbd></span><span>Полноэкранный плеер</span></div><div><span class="shortcut-keys"><kbd>Q</kbd></span><span>Открыть очередь</span></div><div><span class="shortcut-keys"><kbd>?</kbd></span><span>Эта подсказка</span></div></div>';paintIcons(s);}
 function queueChanged(message){
   // After a manual edit this is a custom queue. Still page forward, but don't
   // let a (possibly pending) full-catalog shuffle overwrite the user's edits.
@@ -5234,59 +5237,15 @@ function trackFileSwitches(t){
 }
 function canReplaceTrackFile(){return !!(window.ymmLocalAudio||me?.admin);}
 function canEditTrackLibrary(){return !!((me&&me.admin)||(window.ymmDirect&&window.ymmLocalAudio));}
-function openSheetLegacy(t){if(!t)return;sheetTrack=t;
-  const s=$('sheet'),qb=$('bqueue');if(qb)qb.classList.remove('on');
-  s.classList.remove('queue-mode','shortcuts-mode');
-  s.innerHTML='<div class="sh-h">'+coverImage(t.cover,trackCoverFallback)+'<div style="min-width:0"><div class="bt sheet-track-title" data-mq>'+esc(t.title)+explicitMarkup(t)+replacementMark(t)+'</div><div class="ba sheet-track-artist">'+esc(t.artist||'')+'</div></div></div>'+
-    sit('playNext','Играть следующим','act_playnext')+
-    sit('playLast','Добавить в очередь','act_addqueue')+
-    sit('trackLyrics','Открыть текст','act_lyrics')+
-    trackShareActions(t)+
-    (canReplaceTrackFile()?sit('swap','Заменить файл трека','act_replace'):'')+
-    trackFileSwitches(t)+
-    '<div data-uncensored-track hidden></div>'+
-    (canEditTrackLibrary()?sit('edit','Переименовать','act_rename'):'')+
-    (canEditTrackLibrary()?sit('image','Своя обложка','act_cover'):'')+
-    (_likes.has(String(t.id))?sit('heart','Убрать из «Мне нравится»','act_unlike'):sit('heart','В «Мне нравится»','act_like'))+
-    (currentArtistId(t)?sit('artist','Перейти к артисту','act_artist'):'')+
-    (canEditTrackLibrary()&&!t.inheritedUpload?(t.uploaded?sit('trash','Удалить трек','act_delup',true):((t.replaced||t.renamed||t.customCover)?sit('reset','Сбросить замены','act_reset',true):'')):'');
-  paintIcons(s);s.classList.add('on');$('veil').classList.add('on');showUncensoredTrackToggle(t,s);}
+function openSheetLegacy(t){if(t)openSheet(t);}
 function sit(ic,label,fn,dng){return '<div class="sit'+(dng?' dng':'')+'" onclick="'+fn+'()"><span class="ic" data-i="'+ic+'"></span>'+label+'</div>';}
 function sitSub(ic,label,fn){return '<div class="sit has-sub" onclick="'+fn+'()"><span class="ic" data-i="'+ic+'"></span><span>'+label+'</span><span class="sit-arrow">›</span></div>';}
 function sitToggle(ic,label,fn,on){return '<div class="sit sit-toggle" onclick="'+fn+'()"><span class="ic" data-i="'+ic+'"></span><span class="sit-label">'+label+'</span><span class="sheet-switch'+(on?' on':'')+'" aria-hidden="true"><i></i></span></div>';}
-function openSheet(t,anchor){if(!t)return;sheetTrack=t;
-  sheetAnchor=anchor||null;
-  const s=$('sheet'),veil=$('veil'),qb=$('bqueue');if(qb)qb.classList.remove('on');
-  const popover=!!(anchor&&window.matchMedia('(min-width:900px)').matches);
-  s.classList.remove('queue-mode','shortcuts-mode','track-popover');s.removeAttribute('style');veil.classList.remove('popover');
-  s.innerHTML='<div class="sh-h">'+coverImage(t.cover,trackCoverFallback)+'<div style="min-width:0"><div class="bt sheet-track-title" data-mq>'+esc(t.title)+explicitMarkup(t)+replacementMark(t)+'</div><div class="ba sheet-track-artist">'+esc(t.artist||'')+'</div></div></div>'+
-    (_likes.has(String(t.id))?sit('heartf','Убрать отметку «Нравится»','act_unlike'):sit('heart','Нравится','act_like'))+
-    sit('wave','Моя волна по треку','act_wave_track')+
-    (t.ymmAlbumReference?'':sit('download','Скачать','act_download'))+
-    sit('playNext','Играть следующим','act_playnext')+
-    sit('playLast','Добавить в конец очереди','act_addqueue')+
-    sit('dislike','Не нравится','act_dislike')+
-    sitSub('playlistAdd','Добавить в плейлист','act_playlist')+
-    trackShareActions(t)+
-    (t.albumId?sit('album','Перейти к альбому','act_album'):'')+
-    (currentArtistId(t)?sit('artist','Перейти к исполнителю','act_artist'):'')+
-    sit('info','О треке','act_info')+
-    (canReplaceTrackFile()?sit('swap','Заменить файл трека','act_replace'):'')+
-    (localTrackAudio(t.id)?sit('download','Сохранить копию локальной замены','act_local_export')+sit('reset','Убрать локальную замену','act_local_remove'):'')+
-    trackFileSwitches(t)+
-    '<div data-uncensored-track hidden></div>'+
-    sit('trackLyrics','Текст песни','act_lyrics')+
-    (canEditTrackLibrary()?sit('edit','Переименовать трек','act_rename'):'')+
-    (canEditTrackLibrary()?sit('image','Своя обложка','act_cover'):'')+
-    (canEditTrackLibrary()&&!t.inheritedUpload?(t.uploaded?sit('trash','Удалить трек','act_delup',true):((t.replaced||t.renamed||t.customCover)?sit('reset','Сбросить замены','act_reset',true):'')):'');
-  if(popover)s.classList.add('track-popover');
-  paintIcons(s);s.classList.add('on');veil.classList.add('on');showUncensoredTrackToggle(t,s);
-  if(popover){veil.classList.add('popover');positionTrackPopover(s,anchor);}
-}
+function openSheet(t,anchor){if(t)window.ymmTrackMenu.open(t,anchor);}
 function positionTrackPopover(sheet,anchor){
   const a=anchor.getBoundingClientRect(),r=sheet.getBoundingClientRect(),pad=12;
   const left=Math.min(window.innerWidth-r.width-pad,Math.max(pad,a.right-r.width));
-  const top=a.bottom+8+r.height<=window.innerHeight-pad?a.bottom+8:Math.max(pad,a.top-r.height-8);
+  const top=Math.max(pad,Math.min(window.innerHeight-r.height-pad,a.bottom+8+r.height<=window.innerHeight-pad?a.bottom+8:a.top-r.height-8));
   Object.assign(sheet.style,{left:left+'px',top:top+'px',right:'auto',bottom:'auto',transform:'none'});
 }
 bindMobileSwipe($('sheet'),function(dx,dy){
@@ -5297,7 +5256,7 @@ $('sheet').addEventListener('touchstart',function(event){
   const sheet=this,trackList=event.target.closest('.qlist,.playlist-picker-list');
   sheet._dismissFromTop=!trackList&&sheet.scrollTop<=1;
 },{passive:true});
-function closeSheet(){const s=$('sheet');s.classList.remove('on','queue-mode','shortcuts-mode','track-popover','playlist-popover','device-popover','track-card','track-info');s.removeAttribute('style');$('veil').classList.remove('on','popover','track-card-veil');const b=$('bqueue');if(b)b.classList.remove('on');const picker=$('playlistPicker');if(picker)picker.remove();sheetAnchor=null;}
+function closeSheet(){const s=$('sheet'),restore=s.classList.contains('track-menu-v')&&s.contains(document.activeElement)?sheetAnchor:null;window.ymmTrackMenu?.cleanup();s.classList.remove('track-menu-v','on','queue-mode','shortcuts-mode','track-popover','playlist-popover','device-popover','track-card','track-info');s.removeAttribute('style');$('veil').classList.remove('on','popover','track-card-veil');const b=$('bqueue');if(b)b.classList.remove('on');const picker=$('playlistPicker');if(picker)picker.remove();sheetAnchor=null;if(restore?.isConnected)restore.focus({preventScroll:true});}
 
 function trackCardPlay(){var t=sheetTrack;if(!t)return;var list=_rowCtx||[],index=list.findIndex(function(item){return item&&String(item.id)===String(t.id);});closeSheet();playQueue(index>=0?list:[t],index>=0?index:0);}
 async function trackCardLike(button){var t=sheetTrack;if(!t)return;var on=!_likes.has(String(t.id));if(await likeTrack(t,on)){button.classList.toggle('on',on);button.innerHTML=svg(on?'heartf':'heart');button.title=on?'Убрать из «Мне нравится»':'Нравится';}}
@@ -5401,7 +5360,7 @@ async function openAudioDevices(anchor){
   if(window.ymmIOS&&window.ymmIOS.audioRoutes){openEqualizer(anchor);return;}
   if(typeof audio.setSinkId!=='function'||!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices){toast('Выбор устройства не поддерживается на этом устройстве');return;}
   var s=$('sheet'),veil=$('veil'),popover=!!(anchor&&matchMedia('(min-width:900px)').matches);sheetAnchor=anchor||null;
-  s.classList.remove('queue-mode','shortcuts-mode','track-popover','playlist-popover','device-popover');s.removeAttribute('style');veil.classList.remove('popover');
+  s.classList.remove('track-menu-v','queue-mode','shortcuts-mode','track-popover','playlist-popover','device-popover');s.removeAttribute('style');veil.classList.remove('popover');
   s.innerHTML='<div class="sh-h"><span class="device-head-icon">'+svg('cast')+'</span><div><div class="bt">Устройство воспроизведения</div><div class="ba">Куда выводить звук</div></div></div><div class="device-loading"><div class="spin"></div></div>';
   if(popover)s.classList.add('track-popover','device-popover');paintIcons(s);s.classList.add('on');veil.classList.add('on');
   if(popover){veil.classList.add('popover');var a=anchor.getBoundingClientRect(),r=s.getBoundingClientRect(),pad=12,left=Math.min(innerWidth-r.width-pad,Math.max(pad,a.right-r.width)),top=a.bottom+8;if(top+r.height>innerHeight-pad)top=Math.max(pad,a.top-r.height-8);s.style.left=left+'px';s.style.top=top+'px';s.style.right='auto';s.style.bottom='auto';s.style.transform='none';}
@@ -5452,7 +5411,7 @@ function playlistOwn(meta){return !!(me&&me.uid&&meta&&String(meta.uid)===String
 function openPlaylistActions(id,anchor){
   var meta=pinMeta('playlist',id);sheetPlaylist=meta;sheetAnchor=anchor||null;
   var s=$('sheet'),veil=$('veil'),popover=!!(anchor&&matchMedia('(min-width:900px)').matches),own=playlistOwn(meta)&&String(meta.kind)!=='3';
-  s.classList.remove('queue-mode','shortcuts-mode','track-popover','device-popover');s.removeAttribute('style');veil.classList.remove('popover');
+  s.classList.remove('track-menu-v','queue-mode','shortcuts-mode','track-popover','device-popover');s.removeAttribute('style');veil.classList.remove('popover');
   s.innerHTML='<div class="sh-h">'+coverImage(plCoverUrl(meta.cover),albumCoverFallback)+'<div><div class="bt">'+esc(meta.title||'Плейлист')+'</div><div class="ba">Плейлист</div></div></div>'+sit('play','Слушать','act_pl_play')+sit('wave','Моя волна по плейлисту','act_pl_wave')+sit('pin',pinned('playlist',id)?'Открепить':'Закрепить в боковом меню','act_pl_pin')+sit('download','Скачать плейлист','act_pl_download')+sit('share','Поделиться','act_pl_share')+(own?sit('edit','Переименовать','act_pl_rename')+sit('trash','Удалить плейлист','act_pl_delete',true):'');
   if(popover)s.classList.add('track-popover','playlist-popover');paintIcons(s);s.classList.add('on');veil.classList.add('on');
   if(popover){veil.classList.add('popover');var a=anchor.getBoundingClientRect(),r=s.getBoundingClientRect(),pad=12,left=Math.min(innerWidth-r.width-pad,Math.max(pad,a.right-r.width)),top=a.bottom+8;if(top+r.height>innerHeight-pad)top=Math.max(pad,a.top-r.height-8);s.style.left=left+'px';s.style.top=top+'px';s.style.right='auto';s.style.bottom='auto';s.style.transform='none';}
@@ -5466,7 +5425,7 @@ function openPlaylistTrackSheet(track,playlistId,index,anchor){
   if(!playlistOwn({uid:owner})||!kind||kind==='3'||!track.id||!Number.isSafeInteger(track.playlistIndex)||track.playlistRevision==null)return;
   playlistRemovalContext={id:String(playlistId),owner,kind,index:track.playlistIndex,track:String(track.id),revision:String(track.playlistRevision)};
   var sheet=$('sheet');
-  if(sheet)sheet.insertAdjacentHTML('beforeend',sit('trash','Убрать из плейлиста','act_remove_playlist_track',true));
+  if(sheet)window.ymmTrackMenu.addExtra(sit('trash','Убрать из плейлиста','act_remove_playlist_track',true));
   paintIcons(sheet);
 }
 async function act_remove_playlist_track(){
@@ -5863,8 +5822,8 @@ async function act_toggle_replace(source='device'){
   finally{preloadNext();saveLast();}
 }
 function act_cover(){actTarget=sheetTrack.id;closeSheet();$('fileCov').click();}
-function applyCustomCover(id){
-  id=String(id);var cover='/api/cover/'+encodeURIComponent(id)+'?v='+Date.now();if(window.ymmDirect&&window.ymmLocalAudio){cover=window.ymmLocalAudio.decorate({id:id,durationMs:0}).cover||'';}
+function applyCustomCover(id,localOnly=false){
+  id=String(id);var cover='/api/cover/'+encodeURIComponent(id)+'?v='+Date.now();if((window.ymmDirect||localOnly)&&window.ymmLocalAudio){cover=window.ymmLocalAudio.decorate({id:id,durationMs:0}).cover||'';}
   [queue,_rowCtx,window._liked,window._plq,window._homeWave,window._homeRecent,window._chart,window._searchChart,window._alb].forEach(function(list){
     if(!Array.isArray(list))return;list.forEach(function(t){if(t&&String(t.id)===id){t.cover=cover;t.coverHd=cover;t.customCover=true;}});
   });
@@ -6167,7 +6126,7 @@ function cur_track(){return queue[qi]||null;}
   setTimeout(function(){loadLibraryEntities().catch(function(){});},1400);
 })();
 document.addEventListener('keydown',e=>{
-  if(document.querySelector('dialog.text-input-dialog[open]'))return;
+  if(document.querySelector('dialog.text-input-dialog[open],#trackEditorDialog[open]'))return;
   if(e.key==='Escape'){if($('uploadTrackDialog').classList.contains('on')){closeOwnUpload();return;}if($('logoutConfirm').classList.contains('on')){closeLogoutConfirm();return;}if($('profileMenu').classList.contains('open')){setProfileMenu(false);return;}closeSheet();closeFull();return;}
   const target=e.target;if(target&&(target.isContentEditable||target.closest('input,textarea,select,button,a,[role="slider"]')))return;
   if(e.ctrlKey&&e.code==='ArrowRight'){e.preventDefault();next();return;}
@@ -6321,7 +6280,7 @@ function openArtistSheet(id,anchor){
   var a=artistInfo(id)||{id:String(id),name:'Исполнитель',cover:''};sheetArtist=a;
   var s=$('sheet'),veil=$('veil'),qb=$('bqueue');if(qb)qb.classList.remove('on');
   var popover=!!(anchor&&window.matchMedia('(min-width:900px)').matches);
-  s.classList.remove('queue-mode','shortcuts-mode','track-popover');s.removeAttribute('style');veil.classList.remove('popover');
+  s.classList.remove('track-menu-v','queue-mode','shortcuts-mode','track-popover');s.removeAttribute('style');veil.classList.remove('popover');
   var liked=artistLikes.has(String(id)),pinned=artistPins.has(String(id));
   s.innerHTML='<div class="sh-h">'+(a.cover?'<img class="sh-h-round" src="'+esc(a.cover)+'">':'')+'<div style="min-width:0"><div class="bt sheet-track-title" data-mq>'+esc(a.name||'Исполнитель')+'</div><div class="ba sheet-track-artist">Исполнитель</div></div></div>'+sit('pin',pinned?'Открепить':'Закрепить','act_artist_pin')+(liked?sit('heartf','Убрать отметку «Нравится»','act_artist_like'):sit('heart','Нравится','act_artist_like'))+sit('wave','Моя волна по артисту','act_artist_wave')+sit('share','Поделиться','act_artist_share')+sit('info','Об исполнителе','act_artist_info')+sit('dislike','Не нравится','act_artist_dislike');
   if(popover)s.classList.add('track-popover');
