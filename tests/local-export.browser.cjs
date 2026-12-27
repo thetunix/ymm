@@ -17,7 +17,7 @@ const {launchChromium}=require('./helpers/browser.cjs'),{unzip}=require('../src/
       cancelExport:async()=>{j.canceled++;},revealExport:async()=>{j.opened++;}};
   });
   await page.route('**/*',async r=>{
-    const u=new URL(r.request().url());if(r.request().resourceType()==='media'||/^\/api\/(?:download|stream)(?:\/|$)/.test(u.pathname)){blocked.push(u.pathname);return r.abort();}
+    const u=new URL(r.request().url());if(r.request().resourceType()==='media'||/^\/api\/(?:download|stream)(?:\/|$)/.test(u.pathname)||u.hostname!=='ymm.test'&&/\/tracks\/[^/]+$/i.test(u.pathname)){blocked.push(u.pathname);return r.abort();}
     if(u.hostname!=='ymm.test')return r.abort();
     if(u.pathname==='/api/me')return r.fulfill({json:{ok:true,me:{uid:'123',login:'test',name:'test',admin:true}}});
     if(u.pathname==='/api/local-export/997')return r.fulfill({status:404});
@@ -29,23 +29,48 @@ const {launchChromium}=require('./helpers/browser.cjs'),{unzip}=require('../src/
   async function menu(t){await page.evaluate(t=>{document.getElementById('content').innerHTML='<div id="qaRows" style="padding-top:90px"></div>';renderTracks(document.getElementById('qaRows'),[t]);},t);
     await page.locator('.tr[data-id="'+t.id+'"] .mbtn').evaluate(e=>e.click());await page.locator('#sheet [onclick="act_download()"]').first().click();await page.locator('.local-export-dialog[open]').waitFor();}
   const find=name=>page.getByRole('button',{name,exact:true});
-  await menu(official);assert.match(await page.getByRole('link',{name:/Открыть оригинал/}).getAttribute('href'),/music\.yandex\.ru\/album\/45\/track\/123$/);
-  await find('Сохранить мою замену').click();await find('Открыть папку').waitFor();
+  await menu(official);assert.match(await page.getByRole('link',{name:'Открыть в Яндекс Музыке'}).getAttribute('href'),/music\.yandex\.ru\/album\/45\/track\/123$/);
+  await find('Сохранить локальную замену').click();await find('Открыть папку').waitFor();
   assert.equal(await page.locator('.le-path').textContent(),'C:\\Fixture\\Saved.wav');
   const result=await page.evaluate(()=>({stem:jobs.begun[0].stem,sizes:jobs.sizes,ok:jobs.saved.length===745000&&jobs.saved.every((v,i)=>v===i%197),opened:jobs.opened}));
   assert.equal(result.stem,'Автор - Тест');assert.equal(result.ok,true);assert.ok(result.sizes.length>=3);assert.equal(result.opened,0);await find('Открыть папку').click();assert.equal(await page.evaluate(()=>jobs.opened),1);await find('Готово').click();
   for(const mode of ['dismiss','fail','badAck','slow']){
-    await page.evaluate(m=>{jobs.mode=m;jobs.saved=null;},mode);await menu(official);await find('Сохранить мою замену').click();
+    await page.evaluate(m=>{jobs.mode=m;jobs.saved=null;},mode);await menu(official);await find('Сохранить локальную замену').click();
     if(mode==='dismiss'){await page.locator('.local-export-dialog').waitFor({state:'detached'});}
     else if(mode==='slow'){await page.waitForFunction(()=>jobs.sizes.length>0);await find('Отмена').click();}
     else {await page.locator('[role="alert"].le-status').waitFor();await find('Закрыть').click();}
     assert.equal(await page.evaluate(()=>jobs.saved),null);
   }
-  await page.evaluate(()=>jobs.mode='ok');await menu(other);await page.waitForFunction(()=>document.querySelector('.le-status')?.textContent.includes('нет своего файла'));assert.equal(await find('Сохранить мою замену').isDisabled(),true);await find('Закрыть').click();
+  await page.evaluate(()=>jobs.mode='ok');await menu(other);await page.waitForFunction(()=>document.querySelector('button[aria-label="Сохранить локальную замену"] small')?.textContent==='Нет файла');assert.equal(await find('Сохранить локальную замену').isDisabled(),true);await page.keyboard.press('Escape');
   await page.evaluate(t=>{window._alb=[t,{...t,id:'998'}];window._albumPageMeta={id:'45',title:'Fixture album'};downloadCurrentAlbum();},other);
   await page.locator('.local-export-dialog[open]').waitFor();assert.equal(await find('Бэкап моих файлов…').count(),1);assert.equal(await page.getByRole('link',{name:/Открыть альбом/}).getAttribute('href'),'https://music.yandex.ru/album/45');await find('Закрыть').click();
   await page.evaluate(t=>{const original=cur_track;try{cur_track=()=>t;fmobDownload();}finally{cur_track=original;}},official);
-  await page.locator('.local-export-dialog[open]').waitFor();assert.equal(await find('Сохранить мою замену').isDisabled(),false);await find('Закрыть').click();
+  await page.locator('.local-export-dialog[open]').waitFor();assert.equal(await find('Сохранить локальную замену').isDisabled(),false);await page.keyboard.press('Escape');
+  // Exactly three sources. A public entry does not grant remote audio access.
+  const shared={...official,id:'997',sharedReplacement:true,sharedReplacementEnabled:true};
+  const ownLibrary=Buffer.alloc(744000,0);ownLibrary.write('RIFF',0);ownLibrary.writeUInt32LE(ownLibrary.length-8,4);ownLibrary.write('WAVE',8);
+  async function three(){assert.deepEqual(await page.locator('.le-source-choices .le-detail > button,.le-source-choices .le-detail > a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Сохранить из библиотеки','Сохранить локальную замену','Открыть в Яндекс Музыке']);assert.equal(await page.locator('.le-source-choices input').count(),0);}
+  await menu(shared);await three();const before=await page.evaluate(()=>jobs.begun.length);
+  await find('Сохранить из библиотеки').click();await page.getByRole('button',{name:'Выбрать файл…',exact:true}).waitFor();await find('Отмена').click();assert.equal(await page.evaluate(()=>jobs.begun.length),before);
+  await menu(shared);await three();await find('Сохранить из библиотеки').click();
+  await page.locator('input[aria-label="Мой аудиофайл для этого трека"]').setInputFiles({name:'invalid.exe',mimeType:'application/octet-stream',buffer:Buffer.from('MZ invalid fixture')});
+  await page.locator('[role="alert"].le-status').waitFor();
+  assert.equal(await page.evaluate(()=>jobs.begun.length),before);
+  await page.locator('input[aria-label="Мой аудиофайл для этого трека"]').setInputFiles({name:'owned-source.wav',mimeType:'audio/wav',buffer:ownLibrary});
+  await find('Открыть папку').waitFor();assert.deepEqual(Buffer.from(await page.evaluate(()=>jobs.saved)),ownLibrary);await find('Готово').click();
+  await menu(shared);await three();await find('Сохранить из библиотеки').click();await find('Открыть папку').waitFor();assert.deepEqual(Buffer.from(await page.evaluate(()=>jobs.saved)),ownLibrary);await find('Готово').click();
+  await menu(shared);await find('Сменить файл').click();await find('Выбрать файл…').waitFor();await find('Отмена').click();
+  await menu(official);await find('Сведения (.json)').click();await find('Открыть папку').waitFor();assert.equal(JSON.parse(Buffer.from(await page.evaluate(()=>jobs.saved)).toString()).id,'123');await find('Готово').click();
+  // Select a real directory with extensionless files and export the matched ID.
+  const os=require('node:os');const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ymm-owned-directory-'));
+  try{
+    await fs.mkdir(path.join(dir,'tracks'));await fs.writeFile(path.join(dir,'tracks','998'),ownLibrary);await fs.writeFile(path.join(dir,'tracks','123'),ownLibrary);
+    await menu({...shared,id:'998'});await three();await find('Сохранить из библиотеки').click();await page.locator('input[aria-label="Папка моей библиотеки"]').setInputFiles(dir);
+    await find('Открыть папку').waitFor();assert.deepEqual(Buffer.from(await page.evaluate(()=>jobs.saved)),ownLibrary);await find('Готово').click();
+    await menu(official);await three();
+    if(process.env.YMM_EXPORT_PREVIEW_SCREENSHOT)await page.locator('.local-export-dialog[open]').screenshot({path:process.env.YMM_EXPORT_PREVIEW_SCREENSHOT});
+    assert.equal(await find('Сохранить локальную замену').isDisabled(),false);await find('Сохранить из библиотеки').click();await find('Открыть папку').waitFor();assert.deepEqual(Buffer.from(await page.evaluate(()=>jobs.saved)),ownLibrary);await find('Готово').click();
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
   await page.evaluate(()=>{showMyTracks();});await page.locator('[onclick="exportMyBackup()"]').first().click();await find('Файлы и правки на устройстве').click();await find('Открыть папку').waitFor();
   const saved=Buffer.from(await page.evaluate(()=>jobs.saved));const entries=unzip(saved);assert.equal(entries.get('audio/123.wav').length,745000);const m=JSON.parse(entries.get('manifest.json'));assert.equal(m.type,'ymm-backup');
   await find('Готово').click();assert.deepEqual(blocked,[]);console.log('Real track-menu/backup actions: local bytes, chosen name/location, bounded progress, cancel/picker/error, explicit folder action, official link, absence, ZIP and zero external audio PASS.');
