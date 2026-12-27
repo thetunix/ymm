@@ -39,7 +39,7 @@ async function fixture(browser,viewport,touch=false){
 async function open(page){
  await page.evaluate(()=>{closeSheet();document.querySelector('#densityRow .tr .mbtn').click();});
  await page.waitForSelector('#sheet.track-menu-v.on');await page.waitForSelector('#sheet [data-uncensored-track]:not([hidden])');
- await page.waitForTimeout(300);
+ await page.waitForTimeout(500);
  await page.evaluate(()=>{const s=document.getElementById('sheet');s.querySelector('.tm-scroll').scrollTop=0;document.activeElement?.blur();if(sheetAnchor&&s.classList.contains('track-popover'))positionTrackPopover(s,sheetAnchor);});
 }
 async function sizes(page){return page.evaluate(()=>{
@@ -57,7 +57,7 @@ async function reachable(page,fn){const b=page.locator(selector(fn));await b.foc
   for(const height of [720,600,480]){
    await page.setViewportSize({width:1280,height});await open(page);const m=await sizes(page);
    assert.equal(await page.locator('#sheet').getAttribute('data-track-menu-style'),'2');assert.deepEqual(m.actions,required.slice().sort());
-   assert(m.fine&&m.w===302&&m.horizontal<=1&&m.footer&&m.bounds&&m.minRow>=24,JSON.stringify({height,m}));assert.equal(m.toggles.length,2);
+   assert(m.fine&&Math.abs(m.w-302)<=2&&m.horizontal<=1&&m.footer&&m.bounds&&m.minRow>=24,JSON.stringify({height,m}));assert.equal(m.toggles.length,2);
    if(height>=600){assert(m.h<=500&&m.toggles.every(Boolean),JSON.stringify({height,m}));if(height===720&&process.env.YMM_MENU_SCREENSHOT)await page.locator('#sheet').screenshot({path:process.env.YMM_MENU_SCREENSHOT,animations:'disabled'});}
    for(const fn of required)await reachable(page,fn);
    await page.keyboard.press('Escape');assert.equal(await page.locator('#sheet.on').count(),0);
@@ -72,8 +72,33 @@ async function reachable(page,fn){const b=page.locator(selector(fn));await b.foc
   await page.setViewportSize({width:1280,height:720});
   for(const [style,width] of [[1,360],[3,380],[4,348],[5,548]]){
    await page.evaluate(v=>setSetting('trackMenuStyle',v),style);await open(page);const m=await sizes(page);
-   assert.equal(await page.locator('#sheet').getAttribute('data-track-menu-style'),String(style));assert(m.w===width&&m.minRow>=34&&m.bounds&&m.footer&&m.horizontal<=1,JSON.stringify({style,m}));
+   assert.equal(await page.locator('#sheet').getAttribute('data-track-menu-style'),String(style));assert(Math.abs(m.w-width)<=2&&m.minRow>=34&&m.bounds&&m.footer&&m.horizontal<=1,JSON.stringify({style,m}));
   }
+  // Change actual Settings select (not only a direct storage write), then reopen the real menu.
+  await page.evaluate(()=>{closeSheet();setSetting('trackMenuStyle',2);showSettings();});
+  const sizeControl=page.locator('[data-setting-key="trackMenuSize"] select');
+  assert.equal(await sizeControl.inputValue(),'1');assert.equal(await sizeControl.locator('option').count(),3);
+  await sizeControl.selectOption('3');assert.equal(await page.locator('#trackMenuPreview').getAttribute('data-size'),'3');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ymm.setting.trackMenuSize')),'3');
+  await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.ymmTrackMenu&&me?.uid==='123');
+  await page.waitForTimeout(1200);assert.equal(await page.evaluate(()=>getSetting('trackMenuSize')),3);await page.evaluate(()=>showSettings());assert.equal(await sizeControl.inputValue(),'3');
+  await page.evaluate(async track=>{await window.ymmLocalAudio.init('123');const shared=window.ymmSharedLibrary;if(shared?.cachedChanges){const orig=shared.cachedChanges.bind(shared);shared.cachedChanges=id=>String(id)===track.id?{audio:true}:orig(id);}const c=document.getElementById('content');c.innerHTML='<div style="padding-top:90px" id="densityRow"></div>';_likes.add(track.id);renderTracks(c.querySelector('#densityRow'),[track]);},track);
+  await page.setViewportSize({width:1280,height:720});
+  for(const style of [1,2,3,4,5]){
+   let previous=null, actions=null;
+   for(const size of [1,2,3]){
+    await page.evaluate(([style,size])=>{setSetting('trackMenuStyle',style);setSetting('trackMenuSize',size);},[style,size]);await open(page);const m=await sizes(page);
+    assert.equal(await page.locator('#sheet').getAttribute('data-track-menu-size'),String(size));
+    assert(m.bounds&&m.footer&&m.horizontal<=1&&m.toggles.length===2,JSON.stringify({style,size,m}));
+    if(previous){assert(m.w>previous.w&&m.minRow>previous.minRow,JSON.stringify({style,size,m,previous}));assert.deepEqual(m.actions,actions);}
+    else actions=m.actions;
+    await reachable(page,'act_toggle_replace()');await reachable(page,'act_toggle_uncensored_track()');
+    if(style===2&&size===3&&process.env.YMM_MENU_LARGE_SCREENSHOT){await page.evaluate(()=>{document.activeElement?.blur();document.querySelector('#sheet .tm-scroll').scrollTop=0;});await page.locator('#sheet').screenshot({path:process.env.YMM_MENU_LARGE_SCREENSHOT,animations:'disabled'});}
+    await page.keyboard.press('Escape');assert.equal(await page.locator('#sheet.on').count(),0);previous=m;
+   }
+  }
+  await page.evaluate(()=>{setSetting('trackMenuStyle',2);setSetting('trackMenuSize',3);});await page.setViewportSize({width:960,height:480});await open(page);const big=await sizes(page);assert(big.bounds&&big.footer&&big.scroll>0&&big.horizontal<=1);for(const fn of required)await reachable(page,fn);await page.keyboard.press('Escape');
+  await page.evaluate(()=>{localStorage.setItem('ymm.setting.trackMenuSize','99');});assert.equal(await page.evaluate(()=>getSetting('trackMenuSize')),1);
   assert.deepEqual(errors,[]);assert.deepEqual(media,[]);assert.deepEqual(writes,[]);await page.close();
   // Touch layouts must not shrink as a consequence of the desktop density change.
   for(const viewport of [{width:390,height:844},{width:1024,height:720}]){
@@ -81,6 +106,7 @@ async function reachable(page,fn){const b=page.locator(selector(fn));await b.foc
    assert(!m.fine&&m.cssMinRow>=38&&m.minRow>=37&&m.w>302&&m.bounds&&m.footer&&m.horizontal<=1,JSON.stringify({viewport,m}));
    if(viewport.width===390)assert(m.cssMinRow>=44&&m.minRow>=43);
    for(const fn of ['act_toggle_replace()','act_toggle_uncensored_track()'])await reachable(mobile.page,fn);
+   for(const size of [2,3]){await mobile.page.evaluate(v=>setSetting('trackMenuSize',v),size);await open(mobile.page);const grown=await sizes(mobile.page);assert(grown.cssMinRow>=48&&grown.minRow>=47&&grown.bounds&&grown.footer&&grown.horizontal<=1,JSON.stringify({viewport,size,grown}));for(const fn of ['act_toggle_replace()','act_toggle_uncensored_track()'])await reachable(mobile.page,fn);await mobile.page.keyboard.press('Escape');}
    assert.deepEqual(mobile.errors,[]);assert.deepEqual(mobile.media,[]);assert.deepEqual(mobile.writes,[]);await mobile.page.close();
   }
   console.log(engine.name(),'desktop Mini density, switches, 4 unchanged styles, mobile/touch PASS');

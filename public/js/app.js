@@ -216,7 +216,7 @@ const SET_DEFAULTS={
   fblur:18,fbright:82,fopacity:86,fdim:36,fsat:150,fmove:18,fzoom:118,fradius:10,fanim:1,
   flygap:80,fplayerscale:100,lyvertical:-4,lyfont:48,lyfontscale:100,lyactivescale:115,lywrap:100,lylinegap:18,lylinespacing:100,lyinactive:10,lysmooth:450,desktopLyrics:1,desktopBarStyle:1,desktopMaterial:1,desktopFullTranslucent:1,
   dockBlur:28,dockOpacity:64,mobileCover:92,mobileBgBlur:48,mobileBgOpacity:68,mobileBgBrightness:62,mobileBgDim:18,mobileFsMode:0,liquidGlass:0,showBadges:0,showTrackMarks:1,externalLyrics:0,lyAbove:18,lyBelow:18,showExplicit:1,explicitStyle:1,restorePlayback:1,tabNavigation:1,
-  albumWheelScroll:1,trackMenuStyle:2,shareLinkService:0,
+  albumWheelScroll:1,trackMenuStyle:2,trackMenuSize:1,shareLinkService:0,
   brandLogoStyle:0,
   waveScale:90,waveEnergy:60,waveReaction:70,waveCoverColor:1,waveMotion:1,waveLite:0,
   mobileNavLabels:1,mobileNavHome:1,mobileNavSearch:1,mobileNavMytracks:1,mobileNavLibrary:1,mobileNavForyou:1,mobileLibraryLiked:0,playerHaptics:1,audioFade:0,audioFadeMs:800,uncensoredTracks:0
@@ -248,6 +248,7 @@ function getSetting(key){
   if(raw==null)raw=localStorage.getItem(key); // совместимость со старыми настройками
   var value=raw==null?SET_DEFAULTS[key]:+raw;
   if(key==='trackMenuStyle'&&(!Number.isInteger(value)||value<1||value>5))return 2;
+  if(key==='trackMenuSize'&&(!Number.isInteger(value)||value<1||value>3))return 1;
   return Number.isFinite(value)?value:SET_DEFAULTS[key];
 }
 function setSetting(key,value){localStorage.setItem(SET_PREFIX+key,String(value));applySettings();window.dispatchEvent(new Event('ymm-settings-changed'));refreshSettingsVisuals();}
