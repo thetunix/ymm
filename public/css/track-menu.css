@@ -87,12 +87,12 @@
  #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sit-arrow{font-size:19px}
 }
 /* Emergency fit only: trim decorative spacing before shrinking touch targets. */
-#sheet.track-menu-v.tm-fit-tight .sh-h{padding-block:7px}
+#sheet.track-menu-v.tm-fit-tight .sh-h{padding-block:5px}
 #sheet.track-menu-v.tm-fit-tight .tm-scroll{padding-block:0}
 #sheet.track-menu-v.tm-fit-tight .tm-group{padding-block:1px}
-#sheet.track-menu-v.tm-fit-tight .tm-group h3{margin-block:3px 2px}
+#sheet.track-menu-v.tm-fit-tight .tm-group h3{margin-block:2px 1px}
 #sheet.track-menu-v.tm-fit-tight .tm-tiles{padding-block:3px 4px}
-#sheet.track-menu-v.tm-fit-tight .tm-footer{padding-block:3px}
+#sheet.track-menu-v.tm-fit-tight .tm-footer{padding-block:2px}
 .tm-setting-preview{display:flex;align-items:center;gap:15px;margin:10px 14px;padding:12px;border:1px solid #ffffff16;border-radius:12px;background:#ffffff05}
 .tm-setting-preview>div:last-child{min-width:0;display:grid;gap:4px}
 .tm-setting-preview b{font-size:14px}.tm-setting-preview small{font-size:12px;color:var(--mut)}

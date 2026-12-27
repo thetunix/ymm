@@ -51,7 +51,7 @@
   // Measure the actual unscaled content, including asynchronously loaded switches.
   // Zoom only the inner layout: outer fixed positioning remains in viewport CSS pixels.
   function fitMenu(s){
-    const layout=s.querySelector('.tm-layout'),scroll=s.querySelector('.tm-scroll');if(!layout||!scroll)return;
+    const layout=s.querySelector('.tm-layout'),scroll=s.querySelector('.tm-scroll');if(!layout||!scroll)return;const previousScroll=scroll.scrollTop;
     s.classList.remove('tm-fit-tight');s.style.removeProperty('width');s.style.maxHeight='none';layout.style.width='100%';layout.style.maxHeight='none';layout.style.zoom='1';
     const baseWidth=layout.offsetWidth,outerWidth=s.offsetWidth;let baseHeight=layout.offsetHeight,outerHeight=s.offsetHeight;
     if(!baseWidth||!baseHeight)return;
@@ -66,11 +66,27 @@
     // At the smallest windows recover space from decorative padding first,
     // not from the click/touch targets or the actions themselves.
     if(fit<minScale){s.classList.add('tm-fit-tight');baseHeight=layout.offsetHeight;outerHeight=s.offsetHeight;chromeH=Math.max(0,outerHeight-baseHeight);fit=Math.min(wanted,(maxW-chromeW)/baseWidth,(maxH-chromeH-8)/baseHeight);}
-    const scale=Math.max(minScale,Math.floor(fit*1000)/1000);
-    s.style.width=Math.min(maxW,baseWidth*scale+chromeW)+'px';s.style.maxHeight=maxH+'px';
-    layout.style.width=baseWidth+'px';layout.style.zoom=String(scale);layout.style.maxHeight=Math.max(24,(maxH-chromeH)/scale)+'px';
+    let scale=Math.max(minScale,Math.floor(fit*1000)/1000);
+    function applyZoom(value){
+      s.style.width=Math.min(maxW,baseWidth*value+chromeW)+'px';s.style.maxHeight=maxH+'px';
+      layout.style.width=baseWidth+'px';layout.style.zoom=String(value);layout.style.maxHeight=Math.max(24,(maxH-chromeH)/value)+'px';
+    }
+    function realOverflow(){
+      // Integer scrollHeight can round away a fractional scroll range under CSS zoom.
+      // Inspect the actual maximum before paint, and restore the old position at the end.
+      scroll.scrollTop=1e6;const remaining=Math.max(0,scroll.scrollTop,scroll.scrollHeight-scroll.clientHeight);scroll.scrollTop=0;return remaining;
+    }
+    applyZoom(scale);
+    // Chromium and WebKit may round zoomed font/pixel metrics differently. Refit
+    // against the real laid-out range, not a guessed platform-specific allowance.
+    let remaining=realOverflow();
+    if(remaining>0&&!s.classList.contains('tm-fit-tight')){s.classList.add('tm-fit-tight');remaining=realOverflow();}
+    for(let retry=0;remaining>0&&retry<4;retry++){
+      const next=Math.max(minScale,Math.floor((scale*Math.max(0,baseHeight-remaining-6)/baseHeight)*1000)/1000);
+      if(next>=scale)break;scale=next;applyZoom(scale);remaining=realOverflow();
+    }
     s.dataset.trackMenuScale=String(menuScale());s.dataset.trackMenuEffectiveScale=String(Math.round(scale*100));
-    if(scroll.scrollHeight<=scroll.clientHeight+1)scroll.scrollTop=0;
+    scroll.scrollTop=remaining>0?Math.min(previousScroll,remaining):0;
   }
   function reposition(){cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{const s=$('sheet');if(!state||!s.classList.contains('track-menu-v'))return;fitMenu(s);if(s.classList.contains('track-popover')&&sheetAnchor?.isConnected)positionTrackPopover(s,sheetAnchor);});}
   function open(t,anchor){
