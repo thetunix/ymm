@@ -6,6 +6,8 @@
   const groups=[['Слушать','queue',['wave','next','last']],['Коллекция','library',['like','dislike','playlist','dl']],['Ссылки','share',['share','ym']],['О треке','album',['album','artist','lyrics','info']]];
   let state=null,frame=0;
   function variant(){const v=Number(getSetting('trackMenuStyle'));return Number.isInteger(v)&&v>=1&&v<=5?v:2;}
+  const sizeNames=['Компактное','Обычное','Увеличенное'];
+  function menuSize(){const n=Number(getSetting('trackMenuSize'));return Number.isInteger(n)&&n>=1&&n<=3?n:1;}
   function icon(n){return '<span class="ic" aria-hidden="true" data-i="'+n+'"></span>';}
   function box(markup,short){const tmp=document.createElement('template');tmp.innerHTML=markup;return [...tmp.content.children].map(el=>{
     const b=document.createElement('button');for(const attr of el.attributes)b.setAttribute(attr.name,attr.value);b.type='button';
@@ -51,7 +53,7 @@
   function open(t,anchor){
     const s=$('sheet'),veil=$('veil');closeSheet();sheetTrack=t;sheetAnchor=anchor||null;state={t,v:variant(),map:actionMap(t),tab:0,route:null,query:'',category:0};
     const popover=!!(anchor&&matchMedia('(min-width:900px)').matches);
-    s.classList.add('track-menu-v');s.dataset.trackMenuStyle=String(state.v);s.classList.toggle('track-popover',popover);veil.classList.toggle('popover',popover);
+    s.classList.add('track-menu-v');s.dataset.trackMenuStyle=String(state.v);s.dataset.trackMenuSize=String(menuSize());s.classList.toggle('track-popover',popover);veil.classList.toggle('popover',popover);
     const f=trackFileSources(t),extra=(!t.uploaded?trackFileSwitches(t):'')+(f.device?sit('download','Сохранить копию локальной замены','act_local_export'):'');
     s.innerHTML='<div class="tm-layout" role="dialog" aria-modal="true" aria-label="Действия с треком">'+
       '<div class="sh-h">'+coverImage(t.cover,trackCoverFallback)+'<div class="tm-head-copy"><div class="bt sheet-track-title">'+esc(t.title||'Без названия')+explicitMarkup(t)+replacementMark(t)+'</div><div class="ba sheet-track-artist">'+esc(t.artist||'')+'</div></div><button type="button" class="tm-dismiss" aria-label="Закрыть меню">'+icon('close')+'</button></div>'+
@@ -65,12 +67,13 @@
   }
   function cleanup(){cancelAnimationFrame(frame);state=null;}
   function settings(){
-    const n=variant();return '<section class="settings-section" data-settings-category="appearance"><header>'+icon('more')+'<div><h2>Меню трека</h2><p>Пять компоновок действий, настройка для этого устройства</p></div></header>'+
+    const n=variant(),size=menuSize();return '<section class="settings-section" data-settings-category="appearance"><header>'+icon('more')+'<div><h2>Меню трека</h2><p>Пять компоновок действий, настройка для этого устройства</p></div></header>'+
       settingSelect('trackMenuStyle','Вариант меню','По умолчанию: Быстрые действия',names.map((label,i)=>({label:(i+1)+'. '+label,value:i+1})))+
-      '<div class="tm-setting-preview" id="trackMenuPreview" data-style="'+n+'"><div class="tm-mini" aria-hidden="true"><i></i><b></b><em></em><em></em><em></em></div><div><b>'+names[n-1]+'</b><small>'+help[n-1]+'</small></div></div>'+
+      settingSelect('trackMenuSize','Размер меню','Компактное сохраняет текущий размер. Увеличенное — больше текст и кнопки.',sizeNames.map((label,i)=>({label,value:i+1})))+
+      '<div class="tm-setting-preview" id="trackMenuPreview" data-style="'+n+'" data-size="'+size+'"><div class="tm-mini" aria-hidden="true"><i></i><b></b><em></em><em></em><em></em></div><div><b>'+names[n-1]+'</b><small>'+help[n-1]+' · '+sizeNames[size-1]+'</small></div></div>'+
       '<button class="tm-preview-button" type="button" onclick="window.ymmTrackMenu.preview()">Открыть меню текущего трека</button></section>';
   }
-  function settingsChanged(){const p=$('trackMenuPreview');if(!p)return;const n=variant();p.dataset.style=n;p.querySelector('div:last-child b').textContent=names[n-1];p.querySelector('small').textContent=help[n-1];}
+  function settingsChanged(){const n=variant(),size=menuSize(),p=$('trackMenuPreview');if(p){p.dataset.style=n;p.dataset.size=size;p.querySelector('div:last-child b').textContent=names[n-1];p.querySelector('small').textContent=help[n-1]+' · '+sizeNames[size-1];}if(state){const sheet=$('sheet');if(sheet.dataset.trackMenuSize!==String(size)){sheet.dataset.trackMenuSize=String(size);reposition();}}}
   function preview(){const t=cur_track()||_rowCtx?.[0];if(!t){toast('Сначала выберите трек для предпросмотра');return;}open(t,document.querySelector('.tm-preview-button'));}
   const s=$('sheet');
   s.addEventListener('click',e=>{if(!state||!s.classList.contains('track-menu-v'))return;const b=e.target.closest('button');if(!b)return;const d=b.dataset;
@@ -95,5 +98,5 @@
   window.addEventListener('resize',reposition,{passive:true});
   window.addEventListener('ymm-settings-changed',settingsChanged);
   function addExtra(markup){const x=s.querySelector('.tm-extra');if(!x)return;x.insertAdjacentHTML('afterbegin',box(markup));paintIcons(x);reposition();}
-  window.ymmTrackMenu={open,cleanup,settings,preview,settingsChanged,variant,names,addExtra};
+  window.ymmTrackMenu={open,cleanup,settings,preview,settingsChanged,variant,menuSize,names,addExtra};
 })();
