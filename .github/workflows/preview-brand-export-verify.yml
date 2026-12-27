@@ -1,0 +1,29 @@
+name: Preview brand and local-export verification only
+on:
+  push:
+    branches: [verify/scale-share-preview-0935]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate the shared direct API adapter
+        run: node scripts/build-ios-direct.cjs
+      - name: Use pinned Chromium and WebKit from the official image
+        run: npm install --prefix "$RUNNER_TEMP/ymm-browser" --no-package-lock --ignore-scripts --no-audit --no-fund --fetch-retries=1 --fetch-timeout=30000 playwright@1.66.1
+      - name: Verify the exact app pre-execution logo preference and own-file export
+        env:
+          YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
+        run: |
+          node tests/brand-logo.browser.cjs
+          YMM_BROWSER=webkit node tests/brand-logo.browser.cjs
+          node tests/local-export.browser.cjs
