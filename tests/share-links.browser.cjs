@@ -15,6 +15,7 @@ const owned={tracks:{[customId]:{enabled:true}},uploads:{[customId]:{title:'Fixt
   if(r.request().resourceType()==='media'||/\/api\/(?:stream|download)/.test(u.pathname)){media.push(u.pathname);return r.abort();}
   if(u.hostname==='raw.githubusercontent.com'&&u.pathname.endsWith('/custom_tracks.json'))return r.fulfill({json:owned,headers:{'access-control-allow-origin':'*'}});
   if(u.hostname==='raw.githubusercontent.com'&&u.pathname.endsWith('/list_v2.json'))return r.fulfill({json:{sources:[]},headers:{'access-control-allow-origin':'*'}});
+  if(u.hostname==='ymm-share.vercel.app'&&u.pathname==='/api/lookup')return r.fulfill({json:{id:u.searchParams.get('id'),complete:false},headers:{'access-control-allow-origin':'*'}});
   if(u.hostname!=='ymm.test')return r.abort();
   if(u.pathname.startsWith('/api/')){
    if(u.pathname==='/api/me')return r.fulfill({json:{ok:true,me:{uid:'fixture',name:'Fixture'}}});
@@ -31,7 +32,7 @@ const owned={tracks:{[customId]:{enabled:true}},uploads:{[customId]:{title:'Fixt
  await page.evaluate(async({official,customId,privateId})=>{const c=await window.ymmSharedLibrary.load();renderTracks(document.getElementById('content'),[official,c.uploads.get(customId),{id:privateId,title:'Private fixture',durationMs:1000,uploaded:true}]);},{official,customId,privateId});
  await page.locator(`.tr[data-id="${official.id}"] .mbtn`).click({force:true});
  await page.locator('#sheet .sit').filter({hasText:/^Поделиться$/}).click();
- let url=new URL(await page.evaluate(()=>window.shareCopies.at(-1)));assert.equal(url.pathname,'/t/'+official.id);assert.equal(url.searchParams.get('title'),official.title);assert.equal(url.searchParams.get('artist'),official.artist);assert.equal(url.searchParams.get('cover'),official.cover);
+ await page.waitForFunction(()=>window.shareCopies.length===1);let url=new URL(await page.evaluate(()=>window.shareCopies.at(-1)));assert.equal(url.pathname,'/t/'+official.id);assert.equal(url.searchParams.get('n'),official.title);assert.equal(url.searchParams.get('a'),official.artist);assert.equal(url.searchParams.get('c'),'1/fixture/400x400');
  await page.locator(`.tr[data-id="${official.id}"] .mbtn`).click({force:true});await page.locator('#sheet .sit').filter({hasText:'Поделиться через Яндекс Музыку'}).click();assert.equal(await page.evaluate(()=>window.shareCopies.at(-1)),'https://music.yandex.ru/album/88/track/'+official.id);
  await page.locator(`.tr[data-id="${customId}"] .mbtn`).click({force:true});assert.equal(await page.locator('#sheet .sit').filter({hasText:'Поделиться через Яндекс Музыку'}).count(),0);await page.locator('#sheet .sit').filter({hasText:/^Поделиться$/}).click();assert.equal(await page.evaluate(()=>window.shareCopies.at(-1)),'https://ymm-share.vercel.app/t/'+customId);
  await page.locator(`.tr[data-id="${privateId}"] .mbtn`).click({force:true});assert.equal(await page.locator('#sheet .sit').filter({hasText:'Поделиться через Яндекс Музыку'}).count(),0);await page.locator('#sheet .sit').filter({hasText:/^Поделиться$/}).click();assert.equal(await page.evaluate(()=>window.shareCopies.length),3);

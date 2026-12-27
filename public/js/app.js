@@ -5546,16 +5546,44 @@ function yandexTrackShareUrl(t){
   const meta=trackPublicShareMetadata(t,id),album=String(meta?.album||(t.originalAlbumId??t.albumId??''));
   return validShareAlbumId(album)?'https://music.yandex.ru/album/'+album+'/track/'+id:'https://music.yandex.ru/track/'+id;
 }
-function shareTrackUrl(t){
+function shareTrackUrl(t,withFallback=false){
   const id=String(t?.id||'');if(!validShareTrackId(id))return '';
   if(id.startsWith('u')){
     if(!t.sharedUpload||window.ymmLocalAudio?.hasUpload?.(id)||!window.ymmSharedLibrary?.cachedChanges?.(id)?.uploaded)return '';
   }else if(!yandexTrackShareUrl(t))return '';
-  const meta=trackPublicShareMetadata(t,id),album=String(meta?.album||(t.originalAlbumId??t.albumId??''));
-  const query=new URLSearchParams();
-  if(!id.startsWith('u')&&validShareAlbumId(album))query.set('album',album);
-  if(!id.startsWith('u')&&meta){query.set('title',meta.title);query.set('artist',meta.artist);if(meta.cover)query.set('cover',meta.cover);}
-  const suffix=query.toString();return 'https://ymm-share.vercel.app/t/'+id+(suffix?'?'+suffix:'');
+  const base='https://ymm-share.vercel.app/t/'+id;
+  // Bare ID is canonical; only add provider-original metadata if the share
+  // service cannot look it up independently. Never attach local overrides.
+  if(!withFallback||id.startsWith('u'))return base;
+  const meta=trackPublicShareMetadata(t,id);if(!meta)return base;
+  const query=new URLSearchParams({n:meta.title,a:meta.artist});
+  if(meta.cover){const prefix=meta.cover.startsWith('https://avatars.mds.')?'mds:':'';const compact=prefix+meta.cover.replace(/^https:\/\/avatars\.(?:mds\.)?yandex\.net\/get-music-content\//,'');if(compact.length<=240)query.set('c',compact);}
+  // Stay below typical messenger/proxy URL limits even with percent-encoded
+  // Cyrillic and emoji; slice codepoints, never UTF-16 surrogate halves.
+  const names={n:Array.from(meta.title),a:Array.from(meta.artist)};
+  while(base.length+1+query.toString().length>1800){
+    const key=names.n.length>=names.a.length?'n':'a';
+    if(names[key].length<=1){query.delete('c');break;}
+    names[key].pop();query.set(key,names[key].join(''));
+  }
+  return base+'?'+query.toString();
+}
+const shareLookupCache=new Map();
+async function probePublicTrack(id){
+  if(!validShareAlbumId(id))return false;
+  const cached=shareLookupCache.get(id);if(cached&&cached.until>Date.now())return cached.complete;
+  const controller=typeof AbortController==='function'?new AbortController():null;let timeout;
+  try{
+    const check=Promise.resolve().then(async()=>{
+      const response=await fetch('https://ymm-share.vercel.app/api/lookup?id='+id,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller?.signal});
+      if(!response.ok)return false;
+      const result=await response.json();return result?.id===id&&result.complete===true;
+    }).catch(()=>false);
+    const complete=await Promise.race([check,new Promise(resolve=>{timeout=setTimeout(()=>{controller?.abort();resolve(false);},950);})]);
+    shareLookupCache.delete(id);shareLookupCache.set(id,{complete,until:Date.now()+(complete?300000:15000)});
+    if(shareLookupCache.size>128)shareLookupCache.delete(shareLookupCache.keys().next().value);
+    return complete;
+  }finally{clearTimeout(timeout);}
 }
 function trackShareActions(t){return sit('share','Поделиться','act_share')+(yandexTrackShareUrl(t)?sit('share','Поделиться через Яндекс Музыку','act_share_yandex'):'');}
 async function copyText(text){
@@ -5563,14 +5591,34 @@ async function copyText(text){
   const area=document.createElement('textarea');area.value=text;area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();
   try{if(!document.execCommand('copy'))throw Error('clipboard unavailable');}finally{area.remove();}
 }
+function showShareLink(url){
+  // Some native WebViews lose transient activation after an async provider
+  // lookup. A visible, selectable URL and a fresh tap recover the share.
+  const dialog=document.createElement('dialog');dialog.className='confirm-dialog text-input-dialog';
+  dialog.setAttribute('aria-label','Поделиться ссылкой');
+  dialog.innerHTML='<h2>Поделиться ссылкой</h2><input readonly aria-label="Ссылка"><div class="confirm-actions"><button type="button" class="confirm-cancel">Закрыть</button><button type="button" class="text-input-save">Скопировать</button></div>';
+  const input=dialog.querySelector('input'),buttons=dialog.querySelectorAll('button');input.value=url;
+  buttons[0].onclick=()=>dialog.close();buttons[1].onclick=async()=>{
+    try{await copyText(url);dialog.close();toast('Ссылка скопирована');}
+    catch(_){input.focus();input.select();toast('Выделите ссылку для копирования');}
+  };
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.appendChild(dialog);dialog.showModal();input.focus();input.select();
+}
 async function shareTrack(t,yandex=false){
-  const url=yandex?yandexTrackShareUrl(t):shareTrackUrl(t);
+  let url=yandex?yandexTrackShareUrl(t):shareTrackUrl(t);
   if(!url){toast('У этого трека нет публичной ссылки. Локальные треки доступны только после импорта.');return;}
+  const id=String(t?.id||'');
+  // Only an explicit Share click can trigger the probe. No background
+  // telemetry, credentials, history or metadata is sent to the lookup API.
+  if(!yandex&&validShareAlbumId(id)){
+    const fallback=shareTrackUrl(t,true);
+    if(fallback!==url&&!(await probePublicTrack(id)))url=fallback;
+  }
   try{
     if(navigator.share&&matchMedia('(pointer:coarse)').matches){await navigator.share({url});toast('Ссылка подготовлена');}
     else{await copyText(url);toast('Ссылка скопирована');}
   }catch(e){if(e&&e.name!=='AbortError'){
-    try{await copyText(url);toast('Ссылка скопирована');}catch(_){toast('Не удалось поделиться');}
+    try{await copyText(url);toast('Ссылка скопирована');}catch(_){showShareLink(url);}
   }}
 }
 async function act_share(){const t=sheetTrack;closeSheet();await shareTrack(t);}
@@ -6003,7 +6051,7 @@ function normalizeDesktopDeepLink(value){
     }
     if(url.protocol==='https:'&&url.hostname==='ymm-share.vercel.app'){
       const match=url.pathname.match(/^\/t\/(u?[1-9][0-9]{0,19})\/?$/);
-      if(!match||[...url.searchParams.keys()].some(k=>!['album','title','artist','cover'].includes(k))||url.searchParams.getAll('album').length>1)return null;
+      if(!match||[...url.searchParams.keys()].some(k=>!['album','title','artist','cover','n','a','c'].includes(k))||url.searchParams.getAll('album').length>1)return null;
       return normalizeDesktopDeepLink({trackId:match[1],albumId:url.searchParams.get('album')||''});
     }
     const album=yandexAlbumLink(url.href);
