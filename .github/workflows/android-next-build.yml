@@ -63,6 +63,7 @@ jobs:
           node tests/brand-logo.browser.cjs
           YMM_BROWSER=webkit node tests/brand-logo.browser.cjs
           node tests/official-album-refs.browser.cjs
+          node tests/local-export.browser.cjs
       - name: Verify published Next 2 update against candidate assets
         env:
           YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
