@@ -1,4 +1,6 @@
-/* No stream URL is accepted anywhere here. Copies an explicit, owned local file. */
+/* Copies an explicit, owned local file. The Yandex row fetches the track audio
+   itself (server /api/download or ymmDirect.streamInfo, as in the old player)
+   and writes it through the same chosen-location writer as the library row. */
 (function(){
   'use strict';
   const unit=256*1024, formats=new Set(['mp3','m4a','aac','wav','flac','ogg','opus','webm']);
@@ -135,9 +137,48 @@
         }});
       }catch(e){if(!v.signal.aborted)v.stop(e.message||String(e),true);}finally{busy=false;}
     },own?'':native&&localPath?'Проверяем…':'Нет файла');choose.disabled=!own;
-    let original;if(url){original=el('a','Открыть в Яндекс Музыке');original.className='le-source-row';original.href=url;original.rel='noopener noreferrer';original.target='_blank';original.setAttribute('aria-label','Открыть в Яндекс Музыке');original.append(el('small','↗'));}
-    else{original=row('Открыть в Яндекс Музыке',()=>{},'Недоступно');original.disabled=true;}
-    v.detail.replaceChildren(lib,choose,original);
+    function codecExt(codec){const ext={'aac':'aac','he-aac':'aac','aac-mp4':'m4a','he-aac-mp4':'m4a',mp3:'mp3',flac:'flac'}[String(codec||'').toLowerCase()]||String(codec||'').toLowerCase();return formats.has(ext)?ext:'mp3';}
+    function responseExt(r){
+      const d=r.headers.get('content-disposition')||'';let name='';
+      try{name=decodeURIComponent((d.match(/filename\*=UTF-8''([^;]+)/i)||[])[1]||'');}catch(_){}
+      if(!name)name=(d.match(/filename="?([^";]+)"?/i)||[])[1]||'';
+      const ext=String(name).split('.').pop().toLowerCase();if(formats.has(ext))return ext;
+      const type=String(r.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
+      return {'audio/mpeg':'mp3','audio/mp3':'mp3','audio/mp4':'m4a','audio/aac':'aac','audio/flac':'flac','audio/ogg':'ogg','audio/opus':'opus','audio/wav':'wav','audio/x-wav':'wav','audio/webm':'webm'}[type]||'mp3';
+    }
+    async function saveYandex(){
+      if(busy)return;busy=true;leave();yandex.disabled=true;
+      try{
+        verify();let ext='mp3',r;
+        if(window.ymmDirect?.streamInfo){
+          const info=await window.ymmDirect.streamInfo(id);checked(v.signal);verify();
+          if(!info||info.ok===false||!info.url)throw Error(info?.error||'Поток недоступен');
+          ext=codecExt(info.codec);
+          if(!native&&typeof window.ymmDirect.downloadFile==='function'){
+            const saved=await window.ymmDirect.downloadFile(info.url,t.title||'Track',info.codec);checked(v.signal);verify();
+            if(!saved?.ok)throw Error(saved?.error||'Не удалось скачать');
+            v.stop('Файл сохранён на устройстве');return;
+          }
+          r=await fetch(info.url,{signal:v.signal,credentials:'omit'});checked(v.signal);verify();
+          if(!r.ok||!r.body)throw Error('Не удалось получить файл с Яндекс Музыки');
+        }else{
+          r=await getLocal('/api/download/'+encodeURIComponent(id),'GET',v.signal);checked(v.signal);verify();
+          if(!r.ok||!r.body)throw Error('Не удалось получить файл с Яндекс Музыки');
+          ext=responseExt(r);
+        }
+        if(native){
+          await save(v,{kind:'audio',stem:normalizeName(t),ext,verify,load:async()=>Object.assign(fromResponse(r),{note:'Скачано с Яндекс Музыки.'})});
+          return;
+        }
+        const p=await prepared(await r.blob(),ext,v.signal);checked(v.signal);verify();
+        const filename=(normalizeName(t).replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').trim().slice(0,100)||'YMM')+'.'+ext;
+        if(window.ymmAndroid?.saveLocalFile)await window.ymmAndroid.saveLocalFile(p.blob,filename);
+        else{const a=el('a'),object=URL.createObjectURL(p.blob);a.href=object;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(object),60000);}
+        v.stop('Файл передан системе для сохранения.');
+      }catch(e){if(!v.signal.aborted)v.stop(e.message||String(e),true);}finally{busy=false;}
+    }
+    const yandex=row('Скачать с Яндекс Музыки',()=>{saveYandex();},url?'':'Недоступно');yandex.disabled=!url;
+    v.detail.replaceChildren(lib,choose,yandex);
     if(native){v.actions.append(btn('Сведения (.json)',()=>{leave();return save(v,{kind:'metadata',stem:normalizeName(t)+' — сведения',ext:'json',verify,load:async()=>fromBlob(new Blob([JSON.stringify(fields(t),null,2)],{type:'application/json'}))});}));}
     if(canLibrary&&library.get(uid,id))v.actions.append(btn('Сменить файл',()=>selectLibrary(true)));
     v.actions.append(btn('Закрыть',v.cancel));

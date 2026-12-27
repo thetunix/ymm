@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
 const {launchChromium}=require('./helpers/browser.cjs'),{unzip}=require('../src/zip');
 (async()=>{
  const browser=await launchChromium(),page=await browser.newPage({viewport:{width:1250,height:850}}),blocked=[];
- const pub=path.resolve(__dirname,'../public'),official={id:'123',title:'Тест',artist:'Автор',album:'Альбом',albumId:'45',durationMs:1000,artistId:'59'},other={...official,id:'997'};
+ const pub=path.resolve(__dirname,'../public'),official={id:'123',title:'Тест',artist:'Автор',album:'Альбом',albumId:'45',durationMs:1000,artistId:'59'},other={...official,id:'997'},yandexFixture=Buffer.alloc(300000,7);
  try{
   await page.addInitScript(()=>{
     window.jobs={id:0,opened:0,canceled:0,begun:[],sizes:[],chunks:[],mode:'ok',saved:null};
@@ -17,10 +17,11 @@ const {launchChromium}=require('./helpers/browser.cjs'),{unzip}=require('../src/
       cancelExport:async()=>{j.canceled++;},revealExport:async()=>{j.opened++;}};
   });
   await page.route('**/*',async r=>{
-    const u=new URL(r.request().url());if(r.request().resourceType()==='media'||/^\/api\/(?:download|stream)(?:\/|$)/.test(u.pathname)||u.hostname!=='ymm.test'&&/\/tracks\/[^/]+$/i.test(u.pathname)){blocked.push(u.pathname);return r.abort();}
+    const u=new URL(r.request().url());if(r.request().resourceType()==='media'||/^\/api\/stream(?:\/|$)/.test(u.pathname)||u.hostname!=='ymm.test'&&/\/tracks\/[^/]+$/i.test(u.pathname)){blocked.push(u.pathname);return r.abort();}
     if(u.hostname!=='ymm.test')return r.abort();
     if(u.pathname==='/api/me')return r.fulfill({json:{ok:true,me:{uid:'123',login:'test',name:'test',admin:true}}});
     if(u.pathname==='/api/local-export/997')return r.fulfill({status:404});
+    if(u.pathname==='/api/download/123')return r.fulfill({body:yandexFixture,headers:{'Content-Type':'audio/mpeg','Content-Disposition':'attachment; filename="fixture.mp3"'}});
     if(u.pathname.startsWith('/api/'))return r.fulfill({json:{ok:true,items:[],ids:[],blocks:[]}});
     const f=path.join(pub,u.pathname==='/'?'app.html':u.pathname);try{await fs.access(f);return r.fulfill({path:f});}catch{return r.fulfill({status:404});}
   });
@@ -29,7 +30,12 @@ const {launchChromium}=require('./helpers/browser.cjs'),{unzip}=require('../src/
   async function menu(t){await page.evaluate(t=>{document.getElementById('content').innerHTML='<div id="qaRows" style="padding-top:90px"></div>';renderTracks(document.getElementById('qaRows'),[t]);},t);
     await page.locator('.tr[data-id="'+t.id+'"] .mbtn').evaluate(e=>e.click());await page.locator('#sheet [onclick="act_download()"]').first().click();await page.locator('.local-export-dialog[open]').waitFor();}
   const find=name=>page.getByRole('button',{name,exact:true});
-  await menu(official);assert.match(await page.getByRole('link',{name:'Открыть в Яндекс Музыке'}).getAttribute('href'),/music\.yandex\.ru\/album\/45\/track\/123$/);
+  await menu(official);assert.equal(await find('Скачать с Яндекс Музыки').count(),1);assert.equal(await find('Скачать с Яндекс Музыки').isDisabled(),false);
+  await find('Скачать с Яндекс Музыки').click();await find('Открыть папку').waitFor();
+  assert.equal(await page.locator('.le-path').textContent(),'C:\\Fixture\\Saved.mp3');
+  const yandexResult=await page.evaluate(()=>({begun:jobs.begun.at(-1),size:jobs.saved.length,ok:jobs.saved.every(v=>v===7)}));
+  assert.deepEqual({kind:yandexResult.begun.kind,stem:yandexResult.begun.stem,ext:yandexResult.begun.ext},{kind:'audio',stem:'Автор - Тест',ext:'mp3'});assert.equal(yandexResult.size,300000);assert.equal(yandexResult.ok,true);await find('Готово').click();
+  await menu(official);
   await find('Сохранить локальную замену').click();await find('Открыть папку').waitFor();
   assert.equal(await page.locator('.le-path').textContent(),'C:\\Fixture\\Saved.wav');
   const result=await page.evaluate(()=>({stem:jobs.begun[0].stem,sizes:jobs.sizes,ok:jobs.saved.length===745000&&jobs.saved.every((v,i)=>v===i%197),opened:jobs.opened}));
@@ -46,10 +52,10 @@ const {launchChromium}=require('./helpers/browser.cjs'),{unzip}=require('../src/
   await page.locator('.local-export-dialog[open]').waitFor();assert.equal(await find('Бэкап моих файлов…').count(),1);assert.equal(await page.getByRole('link',{name:/Открыть альбом/}).getAttribute('href'),'https://music.yandex.ru/album/45');await find('Закрыть').click();
   await page.evaluate(t=>{const original=cur_track;try{cur_track=()=>t;fmobDownload();}finally{cur_track=original;}},official);
   await page.locator('.local-export-dialog[open]').waitFor();assert.equal(await find('Сохранить локальную замену').isDisabled(),false);await page.keyboard.press('Escape');
-  // Exactly three sources. A public entry does not grant remote audio access.
+  // Exactly three sources. The Yandex row downloads via /api/download into the same chosen-location writer.
   const shared={...official,id:'997',sharedReplacement:true,sharedReplacementEnabled:true};
   const ownLibrary=Buffer.alloc(744000,0);ownLibrary.write('RIFF',0);ownLibrary.writeUInt32LE(ownLibrary.length-8,4);ownLibrary.write('WAVE',8);
-  async function three(){assert.deepEqual(await page.locator('.le-source-choices .le-detail > button,.le-source-choices .le-detail > a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Сохранить из библиотеки','Сохранить локальную замену','Открыть в Яндекс Музыке']);assert.equal(await page.locator('.le-source-choices input').count(),0);}
+  async function three(){assert.deepEqual(await page.locator('.le-source-choices .le-detail > button,.le-source-choices .le-detail > a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Сохранить из библиотеки','Сохранить локальную замену','Скачать с Яндекс Музыки']);assert.equal(await page.locator('.le-source-choices input').count(),0);}
   await menu(shared);await three();const before=await page.evaluate(()=>jobs.begun.length);
   await find('Сохранить из библиотеки').click();await page.getByRole('button',{name:'Выбрать файл…',exact:true}).waitFor();await find('Отмена').click();assert.equal(await page.evaluate(()=>jobs.begun.length),before);
   await menu(shared);await three();await find('Сохранить из библиотеки').click();
@@ -73,6 +79,6 @@ const {launchChromium}=require('./helpers/browser.cjs'),{unzip}=require('../src/
   }finally{await fs.rm(dir,{recursive:true,force:true});}
   await page.evaluate(()=>{showMyTracks();});await page.locator('[onclick="exportMyBackup()"]').first().click();await find('Файлы и правки на устройстве').click();await find('Открыть папку').waitFor();
   const saved=Buffer.from(await page.evaluate(()=>jobs.saved));const entries=unzip(saved);assert.equal(entries.get('audio/123.wav').length,745000);const m=JSON.parse(entries.get('manifest.json'));assert.equal(m.type,'ymm-backup');
-  await find('Готово').click();assert.deepEqual(blocked,[]);console.log('Real track-menu/backup actions: local bytes, chosen name/location, bounded progress, cancel/picker/error, explicit folder action, official link, absence, ZIP and zero external audio PASS.');
+  await find('Готово').click();assert.deepEqual(blocked,[]);console.log('Real track-menu/backup actions: local bytes, chosen name/location, bounded progress, cancel/picker/error, explicit folder action, Yandex download row, absence, ZIP and zero blocked requests PASS.');
  }finally{await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
