@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Музыка">
 <title>Музыка</title>
+<script src="/js/brand-logo.js?v=0.9.34"></script>
 <link rel="stylesheet" href="/css/fonts.css">
 <link rel="stylesheet" href="/css/app.css?v=0.9.34">
 <link rel="stylesheet" href="/css/track-menu.css?v=0.9.34">
@@ -24,7 +25,9 @@
 <div id="app">
   <nav id="side">
     <div class="side-scroll">
-      <button type="button" class="logo" id="brandLogo" onclick="go('home')" aria-label="Перейти в Мою волну"><span class="lc ic" id="logic"></span><span class="logo-copy"><small>Яндекс</small><b>Музыка</b></span></button>
+      <button type="button" class="logo" id="brandLogo" onclick="go('home')" aria-label="Перейти в Мою волну">
+        <span class="brand-lockup" aria-hidden="true"><span class="brand-ymm-mark"></span><b class="brand-ymm-name">YMM</b><span class="lc ic"></span><span class="logo-copy"><small>Яндекс</small><b>Музыка</b></span></span>
+      </button>
       <div class="navi" data-v="search"><span class="ic" data-i="search"></span> Поиск</div>
       <div class="navi act" data-v="home"><span class="ic" data-i="wave"></span> Моя волна</div>
       <div class="navi" data-v="foryou"><span class="ic" data-i="trends"></span><span class="side-nav-label">Для вас и Тренды</span></div>
