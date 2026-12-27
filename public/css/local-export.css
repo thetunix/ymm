@@ -3,8 +3,18 @@
 .local-export-dialog h2{margin:0 0 6px;font-size:1.35rem}
 .local-export-dialog .le-sub,.local-export-dialog .le-status{font-size:.9rem;line-height:1.45;margin:6px 0 14px;overflow-wrap:anywhere}
 .local-export-dialog .le-detail{display:grid;gap:8px;margin:12px 0}.local-export-dialog button,.local-export-dialog a{appearance:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;box-sizing:border-box;border-radius:12px;color:inherit;background:#8882;border:1px solid #8885;text-decoration:none;font:inherit;cursor:pointer;text-align:center;}
-.local-export-dialog .le-primary{background:#ffdf61;color:#17150c;border-color:transparent;font-weight:650}.local-export-dialog button:disabled{opacity:.42;cursor:default}
+.local-export-dialog .le-primary{background:#ffdf61;color:#17150c;border-color:transparent;font-weight:650}.local-export-dialog button:disabled{opacity:.45;cursor:default;background:#8882;border-color:#8885;color:inherit}
 .local-export-dialog :focus-visible{outline:2px solid currentColor;outline-offset:3px}
 .local-export-dialog .le-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:12px}
 .local-export-dialog select{width:100%;padding:10px;border-radius:10px;font:inherit;color:inherit;background:var(--panel,#24242a)}
+.local-export-dialog{overflow-y:auto}.local-export-dialog .le-source-head{margin:8px 0 0;font-size:1rem}
+.local-export-dialog .le-library{display:grid;gap:8px;border:1px solid #8884;border-radius:12px;padding:12px}
+.local-export-dialog .le-library .le-source-head{margin:0}.local-export-dialog .le-source-note{font-size:.83rem;line-height:1.35;color:inherit;opacity:.76;overflow-wrap:anywhere;margin:0}
+.local-export-dialog .le-library [hidden]{display:none}
 .local-export-dialog progress{width:100%;height:8px;accent-color:#e3b52c}.local-export-dialog .le-path{user-select:all;white-space:pre-wrap}
+.local-export-dialog.le-source-choices{width:min(380px,calc(100vw - 32px));padding:20px}
+.local-export-dialog.le-source-choices .le-actions:empty,.local-export-dialog.le-source-choices .le-status:empty{display:none}
+.local-export-dialog.le-source-choices .le-detail{margin:14px 0 0;gap:6px}
+.local-export-dialog.le-source-choices .le-source-row{justify-content:space-between;text-align:left;padding:9px 12px;gap:6px;background:#8881;border:1px solid #8883;border-radius:10px;font-size:.95rem;min-height:44px}
+.local-export-dialog.le-source-choices .le-source-row small{flex:0 1 auto;text-align:right;font-size:.78rem;opacity:.85;font-weight:400}
+.local-export-dialog.le-source-choices .le-source-row:not(:disabled):hover{background:#8883}
