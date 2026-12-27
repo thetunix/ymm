@@ -6,8 +6,7 @@
   const groups=[['Слушать','queue',['wave','next','last']],['Коллекция','library',['like','dislike','playlist','dl']],['Ссылки','share',['share','ym']],['О треке','album',['album','artist','lyrics','info']]];
   let state=null,frame=0;
   function variant(){const v=Number(getSetting('trackMenuStyle'));return Number.isInteger(v)&&v>=1&&v<=5?v:2;}
-  const sizeNames=['Компактное','Обычное','Увеличенное'];
-  function menuSize(){const n=Number(getSetting('trackMenuSize'));return Number.isInteger(n)&&n>=1&&n<=3?n:1;}
+  function menuScale(){return getSetting('trackMenuScale');}
   function icon(n){return '<span class="ic" aria-hidden="true" data-i="'+n+'"></span>';}
   function box(markup,short){const tmp=document.createElement('template');tmp.innerHTML=markup;return [...tmp.content.children].map(el=>{
     const b=document.createElement('button');for(const attr of el.attributes)b.setAttribute(attr.name,attr.value);b.type='button';
@@ -49,17 +48,38 @@
   }
   function refresh(focusSelector){const s=$('sheet'),body=s.querySelector('.tm-body');if(!body||!state)return;body.innerHTML=content();paintIcons(body);
     if(focusSelector)body.querySelector(focusSelector)?.focus({preventScroll:true});reposition();}
-  function reposition(){cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{const s=$('sheet');if(state&&s.classList.contains('track-menu-v')&&s.classList.contains('track-popover')&&sheetAnchor?.isConnected)positionTrackPopover(s,sheetAnchor);});}
+  // Measure the actual unscaled content, including asynchronously loaded switches.
+  // Zoom only the inner layout: outer fixed positioning remains in viewport CSS pixels.
+  function fitMenu(s){
+    const layout=s.querySelector('.tm-layout'),scroll=s.querySelector('.tm-scroll');if(!layout||!scroll)return;
+    s.style.removeProperty('width');s.style.maxHeight='none';layout.style.width='100%';layout.style.maxHeight='none';layout.style.zoom='1';
+    const baseWidth=layout.offsetWidth,baseHeight=layout.offsetHeight,outerWidth=s.offsetWidth,outerHeight=s.offsetHeight;
+    if(!baseWidth||!baseHeight)return;
+    const chromeW=Math.max(0,outerWidth-baseWidth),chromeH=Math.max(0,outerHeight-baseHeight),popup=s.classList.contains('track-popover');
+    const viewportW=Math.min(innerWidth,window.visualViewport?.width||innerWidth),viewportH=Math.min(innerHeight,window.visualViewport?.height||innerHeight);
+    const maxW=Math.max(1,viewportW-(popup?24:0)),maxH=Math.max(1,viewportH-(popup?24:12));
+    const wanted=menuScale()/100,fit=Math.min(wanted,(maxW-chromeW)/baseWidth,(maxH-chromeH-2)/baseHeight);
+    // Normal windows fit all actions. In an exceptionally small viewport, keep
+    // targets at least 24 CSS px and retain the existing accessible scrolling fallback.
+    const rows=[...scroll.querySelectorAll('button.sit:not(.tm-tile)')],smallest=Math.min(...rows.map(b=>b.offsetHeight).filter(Boolean));
+    const minScale=Number.isFinite(smallest)?Math.min(wanted,24/Math.max(24,smallest)):0.6;
+    const scale=Math.max(minScale,Math.floor(fit*1000)/1000);
+    s.style.width=Math.min(maxW,baseWidth*scale+chromeW)+'px';s.style.maxHeight=maxH+'px';
+    layout.style.width=baseWidth+'px';layout.style.zoom=String(scale);layout.style.maxHeight=Math.max(24,(maxH-chromeH)/scale)+'px';
+    s.dataset.trackMenuScale=String(menuScale());s.dataset.trackMenuEffectiveScale=String(Math.round(scale*100));
+    if(scroll.scrollHeight<=scroll.clientHeight+1)scroll.scrollTop=0;
+  }
+  function reposition(){cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{const s=$('sheet');if(!state||!s.classList.contains('track-menu-v'))return;fitMenu(s);if(s.classList.contains('track-popover')&&sheetAnchor?.isConnected)positionTrackPopover(s,sheetAnchor);});}
   function open(t,anchor){
     const s=$('sheet'),veil=$('veil');closeSheet();sheetTrack=t;sheetAnchor=anchor||null;state={t,v:variant(),map:actionMap(t),tab:0,route:null,query:'',category:0};
     const popover=!!(anchor&&matchMedia('(min-width:900px)').matches);
-    s.classList.add('track-menu-v');s.dataset.trackMenuStyle=String(state.v);s.dataset.trackMenuSize=String(menuSize());s.classList.toggle('track-popover',popover);veil.classList.toggle('popover',popover);
+    s.classList.add('track-menu-v');s.dataset.trackMenuStyle=String(state.v);s.dataset.trackMenuScale=String(menuScale());s.classList.toggle('track-popover',popover);veil.classList.toggle('popover',popover);
     const f=trackFileSources(t),extra=(!t.uploaded?trackFileSwitches(t):'')+(f.device?sit('download','Сохранить копию локальной замены','act_local_export'):'');
     s.innerHTML='<div class="tm-layout" role="dialog" aria-modal="true" aria-label="Действия с треком">'+
       '<div class="sh-h">'+coverImage(t.cover,trackCoverFallback)+'<div class="tm-head-copy"><div class="bt sheet-track-title">'+esc(t.title||'Без названия')+explicitMarkup(t)+replacementMark(t)+'</div><div class="ba sheet-track-artist">'+esc(t.artist||'')+'</div></div><button type="button" class="tm-dismiss" aria-label="Закрыть меню">'+icon('close')+'</button></div>'+
       '<div class="tm-scroll"><div class="tm-body">'+content()+'</div><section class="tm-extra">'+box(extra)+'<div data-uncensored-track hidden></div></section></div>'+
       ((canReplaceTrackFile()||canEditTrackLibrary())?'<footer class="tm-footer">'+box(sitSub('edit','Редактировать трек','act_edit_track'))+'</footer>':'')+'</div>';
-    paintIcons(s);s.classList.add('on');veil.classList.add('on');reposition();
+    paintIcons(s);s.classList.add('on');veil.classList.add('on');fitMenu(s);reposition();document.fonts?.ready.then(()=>{if(state?.t===t)reposition();});
     // Only the active menu owns this slot, even if an asynchronous lookup returns late.
     const slot=s.querySelector('[data-uncensored-track]');Promise.resolve(showUncensoredTrackToggle(t,s)).then(()=>{if(slot?.isConnected&&!slot.hidden){slot.innerHTML=box(slot.innerHTML);paintIcons(slot);reposition();}});
     // A native button is always focusable; no global player shortcuts on navigation.
@@ -67,13 +87,13 @@
   }
   function cleanup(){cancelAnimationFrame(frame);state=null;}
   function settings(){
-    const n=variant(),size=menuSize();return '<section class="settings-section" data-settings-category="appearance"><header>'+icon('more')+'<div><h2>Меню трека</h2><p>Пять компоновок действий, настройка для этого устройства</p></div></header>'+
+    const n=variant(),scale=menuScale();return '<section class="settings-section" data-settings-category="appearance"><header>'+icon('more')+'<div><h2>Меню трека</h2><p>Пять компоновок действий, настройка для этого устройства</p></div></header>'+
       settingSelect('trackMenuStyle','Вариант меню','По умолчанию: Быстрые действия',names.map((label,i)=>({label:(i+1)+'. '+label,value:i+1})))+
-      settingSelect('trackMenuSize','Размер меню','Компактное сохраняет текущий размер. Увеличенное — больше текст и кнопки.',sizeNames.map((label,i)=>({label,value:i+1})))+
-      '<div class="tm-setting-preview" id="trackMenuPreview" data-style="'+n+'" data-size="'+size+'"><div class="tm-mini" aria-hidden="true"><i></i><b></b><em></em><em></em><em></em></div><div><b>'+names[n-1]+'</b><small>'+help[n-1]+' · '+sizeNames[size-1]+'</small></div></div>'+
+      '<label class="setting-row" data-setting-key="trackMenuScale"><span class="setting-copy"><b>Масштаб меню</b><small>100% — исходный размер. Подстраивается под окно, чтобы все действия помещались.</small></span><span class="setting-control tm-scale-control"><output class="tm-scale-readout" for="trackMenuScaleRange" id="trackMenuScaleValue">'+scale+'%</output><input type="range" id="trackMenuScaleRange" aria-label="Масштаб меню" min="80" max="150" step="5" value="'+scale+'" oninput="setSetting(\'trackMenuScale\',+this.value)"></span></label>'+
+      '<div class="tm-setting-preview" id="trackMenuPreview" data-style="'+n+'"><div class="tm-mini" aria-hidden="true"><i></i><b></b><em></em><em></em><em></em></div><div><b>'+names[n-1]+'</b><small>'+help[n-1]+' · '+scale+'%</small></div></div>'+
       '<button class="tm-preview-button" type="button" onclick="window.ymmTrackMenu.preview()">Открыть меню текущего трека</button></section>';
   }
-  function settingsChanged(){const n=variant(),size=menuSize(),p=$('trackMenuPreview');if(p){p.dataset.style=n;p.dataset.size=size;p.querySelector('div:last-child b').textContent=names[n-1];p.querySelector('small').textContent=help[n-1]+' · '+sizeNames[size-1];}if(state){const sheet=$('sheet');if(sheet.dataset.trackMenuSize!==String(size)){sheet.dataset.trackMenuSize=String(size);reposition();}}}
+  function settingsChanged(){const p=$('trackMenuPreview'),n=variant(),scale=menuScale(),out=$('trackMenuScaleValue');if(p){p.dataset.style=n;p.querySelector('div:last-child b').textContent=names[n-1];p.querySelector('small').textContent=help[n-1]+' · '+scale+'%';}if(out)out.value=scale+'%';if(state&&$('sheet').dataset.trackMenuScale!==String(scale))reposition();}
   function preview(){const t=cur_track()||_rowCtx?.[0];if(!t){toast('Сначала выберите трек для предпросмотра');return;}open(t,document.querySelector('.tm-preview-button'));}
   const s=$('sheet');
   s.addEventListener('click',e=>{if(!state||!s.classList.contains('track-menu-v'))return;const b=e.target.closest('button');if(!b)return;const d=b.dataset;
@@ -95,8 +115,8 @@
     if(!all.length)return;const at=all.indexOf(e.target),next=all[(at+(['ArrowRight','ArrowDown'].includes(e.key)?1:-1)+all.length)%all.length];e.preventDefault();e.stopPropagation();next.focus();if(g)next.click();
   });
   s.addEventListener('touchstart',()=>{if(!state)return;s._dismissFromTop=(s.querySelector('.tm-scroll')?.scrollTop||0)<=1;},{passive:true});
-  window.addEventListener('resize',reposition,{passive:true});
+  window.addEventListener('resize',reposition,{passive:true});window.visualViewport?.addEventListener('resize',reposition,{passive:true});
   window.addEventListener('ymm-settings-changed',settingsChanged);
   function addExtra(markup){const x=s.querySelector('.tm-extra');if(!x)return;x.insertAdjacentHTML('afterbegin',box(markup));paintIcons(x);reposition();}
-  window.ymmTrackMenu={open,cleanup,settings,preview,settingsChanged,variant,menuSize,names,addExtra};
+  window.ymmTrackMenu={open,cleanup,settings,preview,settingsChanged,variant,menuScale,names,addExtra};
 })();
