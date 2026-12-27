@@ -5546,11 +5546,12 @@ function yandexTrackShareUrl(t){
   const meta=trackPublicShareMetadata(t,id),album=String(meta?.album||(t.originalAlbumId??t.albumId??''));
   return validShareAlbumId(album)?'https://music.yandex.ru/album/'+album+'/track/'+id:'https://music.yandex.ru/track/'+id;
 }
-function shareTrackUrl(t,withFallback=false){
+function shareTrackUrl(t,withFallback=false,service=getSetting('shareLinkService')){
   const id=String(t?.id||'');if(!validShareTrackId(id))return '';
   if(id.startsWith('u')){
     if(!t.sharedUpload||window.ymmLocalAudio?.hasUpload?.(id)||!window.ymmSharedLibrary?.cachedChanges?.(id)?.uploaded)return '';
   }else if(!yandexTrackShareUrl(t))return '';
+  if(service!==1)return githubTrackRoute(id,false).url;
   const base='https://ymm-share.vercel.app/t/'+id;
   // Bare ID is canonical; only add provider-original metadata if the share
   // service cannot look it up independently. Never attach local overrides.
@@ -5569,21 +5570,69 @@ function shareTrackUrl(t,withFallback=false){
   return base+'?'+query.toString();
 }
 const shareLookupCache=new Map();
-async function probePublicTrack(id){
-  if(!validShareAlbumId(id))return false;
-  const cached=shareLookupCache.get(id);if(cached&&cached.until>Date.now())return cached.complete;
+// Bundled public Pages index is a fallback if the runtime index cannot load.
+let shareHostStatus=null,shareKnownIds={ids:new Set(["103844886","103844890","103844892","104427920","104735373","106018754","106278184","107367768","109990535","25319594","60441406","60441408","60441412","60441416","60441417","60441422","60441423","61212406","69420846","69420850","76711317","76711318","76711323","76711329","81624799","83836715","86965378","90841995","97495955","u178945547523016","u1789455513835868","u1789455552870924","u1789457498633213","u1789457556989386","u1789457672845883","u1789457697182874","u1789457791027271","u1794145089092471","u1797462360744528096","u1797715812077454016","u1797716893008818867","u1798119076301328012","u1798328558131941100","u234428085768458"]),until:0};
+async function shareJson(url,ms){
   const controller=typeof AbortController==='function'?new AbortController():null;let timeout;
   try{
     const check=Promise.resolve().then(async()=>{
-      const response=await fetch('https://ymm-share.vercel.app/api/lookup?id='+id,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller?.signal});
-      if(!response.ok)return false;
-      const result=await response.json();return result?.id===id&&result.complete===true;
-    }).catch(()=>false);
-    const complete=await Promise.race([check,new Promise(resolve=>{timeout=setTimeout(()=>{controller?.abort();resolve(false);},950);})]);
-    shareLookupCache.delete(id);shareLookupCache.set(id,{complete,until:Date.now()+(complete?300000:15000)});
-    if(shareLookupCache.size>128)shareLookupCache.delete(shareLookupCache.keys().next().value);
-    return complete;
+      const response=await fetch(url,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller?.signal});
+      if(!response.ok)return {state:'response',data:null};
+      // A malformed JSON response still confirms the HTTPS route works.
+      try{return {state:'response',data:await response.json()};}catch(_){return {state:'response',data:null};}
+    }).catch(()=>({state:'network'}));
+    return await Promise.race([check,new Promise(resolve=>{timeout=setTimeout(()=>{resolve({state:'timeout'});controller?.abort();},ms);})]);
   }finally{clearTimeout(timeout);}
+}
+function shareHostRemember(reachable){shareHostStatus={reachable,until:Date.now()+(reachable?60000:15000)};return reachable;}
+async function probeShareHost(){
+  if(shareHostStatus&&shareHostStatus.until>Date.now())return shareHostStatus.reachable;
+  const previous=shareHostStatus,result=await shareJson('https://ymm-share.vercel.app/open.js',650);
+  if(shareHostStatus!==previous)return shareHostStatus.reachable;
+  return shareHostRemember(result.state==='response');
+}
+async function probePublicTrack(id){
+  if(!validShareAlbumId(id))return 'incomplete';
+  const cached=shareLookupCache.get(id);if(cached&&cached.until>Date.now())return cached.state;
+  const result=await shareJson('https://ymm-share.vercel.app/api/lookup?id='+id,950);
+  if(result.state!=='response')return result.state;
+  shareHostRemember(true);
+  const state=result.data?.id===id&&result.data.complete===true?'complete':'incomplete';
+  shareLookupCache.delete(id);shareLookupCache.set(id,{state,until:Date.now()+(state==='complete'?300000:15000)});
+  if(shareLookupCache.size>128)shareLookupCache.delete(shareLookupCache.keys().next().value);
+  return state;
+}
+const githubTrackBase='https://thetunix.github.io/ymm/t/';
+function githubTrackRoute(id,reserve){
+  const known=shareKnownIds?.ids.has(id)===true;
+  return {url:known?githubTrackBase+id+'/':githubTrackBase+'?id='+id,reserve,github:true,known};
+}
+async function githubShareUrl(id,reserve=false){
+  if(!shareKnownIds||shareKnownIds.until<Date.now()){
+    const result=await shareJson(githubTrackBase+'known.json',reserve?300:650);
+    if(result.state==='response'&&Array.isArray(result.data?.ids))shareKnownIds={ids:new Set(result.data.ids.slice(0,20000).filter(v=>typeof v==='string'&&validShareTrackId(v))),until:Date.now()+600000};
+    else shareKnownIds.until=Date.now()+15000;
+  }
+  return githubTrackRoute(id,reserve);
+}
+async function resolveTrackShare(t,url,service=getSetting('shareLinkService')){
+  const id=String(t?.id||'');
+  // GitHub Pages is the user's default. No Vercel traffic on this path.
+  if(service!==1)return githubShareUrl(id);
+  const fallback=shareTrackUrl(t,true,1);
+  if(shareHostStatus&&shareHostStatus.until>Date.now()&&!shareHostStatus.reachable)return githubShareUrl(id,true);
+  // Check a separate cheap health resource in parallel only when no recent
+  // response confirms the host is reachable. Slow metadata alone is not a
+  // reason to abandon Vercel. All probes happen on explicit Share actions.
+  const health=probeShareHost();
+  if(fallback===url){if(!(await health))return githubShareUrl(id,true);return {url};}
+  const state=await probePublicTrack(id);
+  if(state==='network'){
+    shareHostRemember(false);
+    return githubShareUrl(id,true);
+  }
+  if(state==='timeout'&&!(await health))return githubShareUrl(id,true);
+  return {url:state==='complete'?url:fallback};
 }
 function trackShareActions(t){return sit('share','Поделиться','act_share')+(yandexTrackShareUrl(t)?sit('share','Поделиться через Яндекс Музыку','act_share_yandex'):'');}
 async function copyText(text){
@@ -5605,20 +5654,15 @@ function showShareLink(url){
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.appendChild(dialog);dialog.showModal();input.focus();input.select();
 }
 async function shareTrack(t,yandex=false){
-  let url=yandex?yandexTrackShareUrl(t):shareTrackUrl(t);
+  const service=getSetting('shareLinkService');let url=yandex?yandexTrackShareUrl(t):shareTrackUrl(t,false,service);
   if(!url){toast('У этого трека нет публичной ссылки. Локальные треки доступны только после импорта.');return;}
-  const id=String(t?.id||'');
-  // Only an explicit Share click can trigger the probe. No background
-  // telemetry, credentials, history or metadata is sent to the lookup API.
-  if(!yandex&&validShareAlbumId(id)){
-    const fallback=shareTrackUrl(t,true);
-    if(fallback!==url&&!(await probePublicTrack(id)))url=fallback;
-  }
+  const route=yandex?{url}:await resolveTrackShare(t,url,service);url=route.url;
+  const message=(copied)=>(route.reserve?'Резервная ссылка':'Ссылка')+' '+(copied?'скопирована':'подготовлена')+(route.github&&!route.known?' (без превью трека)':'');
   try{
-    if(navigator.share&&matchMedia('(pointer:coarse)').matches){await navigator.share({url});toast('Ссылка подготовлена');}
-    else{await copyText(url);toast('Ссылка скопирована');}
+    if(navigator.share&&matchMedia('(pointer:coarse)').matches){await navigator.share({url});toast(message(false));}
+    else{await copyText(url);toast(message(true));}
   }catch(e){if(e&&e.name!=='AbortError'){
-    try{await copyText(url);toast('Ссылка скопирована');}catch(_){showShareLink(url);}
+    try{await copyText(url);toast(message(true));}catch(_){showShareLink(url);}
   }}
 }
 async function act_share(){const t=sheetTrack;closeSheet();await shareTrack(t);}
@@ -6053,6 +6097,11 @@ function normalizeDesktopDeepLink(value){
       const match=url.pathname.match(/^\/t\/(u?[1-9][0-9]{0,19})\/?$/);
       if(!match||[...url.searchParams.keys()].some(k=>!['album','title','artist','cover','n','a','c'].includes(k))||url.searchParams.getAll('album').length>1)return null;
       return normalizeDesktopDeepLink({trackId:match[1],albumId:url.searchParams.get('album')||''});
+    }
+    if(url.protocol==='https:'&&url.hostname==='thetunix.github.io'){
+      const exact=url.pathname.match(/^\/ymm\/t\/(u?[1-9][0-9]{0,19})\/?$/);
+      if(exact&&!url.search)return normalizeDesktopDeepLink({trackId:exact[1]});
+      if(url.pathname==='/ymm/t/'&&[...url.searchParams.keys()].length===1&&url.searchParams.getAll('id').length===1)return normalizeDesktopDeepLink({trackId:url.searchParams.get('id')});
     }
     const album=yandexAlbumLink(url.href);
     if(album)return normalizeDesktopDeepLink(album);
