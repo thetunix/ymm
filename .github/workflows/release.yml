@@ -310,7 +310,7 @@ jobs:
           retention-days: 7
 
   ios:
-    needs: verify
+    # Build concurrently; publish still requires every test job to succeed.
     runs-on: macos-26-intel
     timeout-minutes: 40
     steps:
