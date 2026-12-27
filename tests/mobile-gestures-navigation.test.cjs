@@ -29,6 +29,7 @@ test('For You and Trends share one bottom navigation item and have independent t
   const location = { hash: '#trends' };
   const views = [];
   const ctx = vm.createContext({
+    window:{},
     location,
     history: {
       pushState(_, __, hash) { location.hash = hash; },
