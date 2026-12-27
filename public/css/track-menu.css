@@ -56,6 +56,36 @@
 #sheet.track-menu-v .tm-results .sit{padding:8px 5px;gap:6px;font-size:13px}
 #sheet.track-menu-v .tm-results .sit .ic{width:18px;height:18px;flex-basis:18px}
 #sheet.track-menu-v .tm-empty{padding:10px;color:var(--mut);font-size:12px}
+
+/* Compact desktop Quick actions (chosen Mini preview). Other layouts and
+   touch devices retain their existing sizes and interaction targets. */
+@media (min-width:900px) and (hover:hover) and (pointer:fine){
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover.on{width:min(302px,calc(100vw - 24px))}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sh-h{padding:5px 10px;gap:8px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sh-h img,#sheet.track-menu-v[data-track-menu-style="2"].track-popover .sh-h .ph{width:29px;height:29px;flex-basis:29px;border-radius:6px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sheet-track-title{font-size:13px;line-height:1.15}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sheet-track-artist{font-size:11.5px;margin-top:3px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-dismiss{min-width:25px;min-height:25px;border-radius:7px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-dismiss .ic{width:14px;height:14px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-scroll{padding:1px 6px;scroll-padding-block:3px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sit{min-height:27px;font-size:12.5px;line-height:1.17;padding:3px 9px;gap:8px;border-radius:7px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sit .ic{width:16px;height:16px;flex-basis:16px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-group{padding:1px 0}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-group+.tm-group{margin-top:1px}
+ /* Keep section headings available to assistive technology, while their
+    dividers separate the compact visual groups. */
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-group h3{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-extra{padding:1px 0}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-footer{padding:3px 6px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-tiles{grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:4px;padding:4px 0 5px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-tile.sit{min-height:38px;padding:3px 1px;gap:3px;font-size:10px;white-space:nowrap;line-height:1}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-tile.sit .ic{width:16px;height:16px;flex-basis:16px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-tile.sit>span:not(.ic){min-width:0;max-width:100%;text-overflow:ellipsis;overflow:hidden}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sheet-switch{width:32px;height:18px;flex-basis:32px;padding:2px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sheet-switch i{width:14px;height:14px}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sheet-switch.on i{transform:translateX(14px)}
+ #sheet.track-menu-v[data-track-menu-style="2"].track-popover .sit-arrow{font-size:19px}
+}
 .tm-setting-preview{display:flex;align-items:center;gap:15px;margin:10px 14px;padding:12px;border:1px solid #ffffff16;border-radius:12px;background:#ffffff05}
 .tm-setting-preview>div:last-child{min-width:0;display:grid;gap:4px}
 .tm-setting-preview b{font-size:14px}.tm-setting-preview small{font-size:12px;color:var(--mut)}
