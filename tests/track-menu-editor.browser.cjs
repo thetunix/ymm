@@ -78,11 +78,24 @@ const actions=['like','wave_track','playnext','addqueue','dislike','playlist','d
    assert.equal(await page.evaluate(()=>location.hash),oldHash);
    assert.equal(await page.evaluate(()=>document.getElementById('content').firstElementChild===window._preservedContentNode),true);
    assert.equal(await page.evaluate(()=>document.getElementById('content').scrollTop),oldScroll);
-   await row.evaluate(e=>e.click());await page.locator('#sheet [onclick="act_edit_track()"]').click();await page.locator('#teTitle').fill('New local fixture title');
+   await row.evaluate(e=>e.click());await page.locator('#sheet [onclick="act_edit_track()"]').click();
+   await page.waitForSelector('.te-album-place:not([hidden])');assert.equal(await page.locator('#teAlbumQuery').inputValue(),'Fixture album');
+   assert(await page.locator('[data-te-save]').isDisabled());assert.equal(await page.locator('.te-dirty-state').textContent(),'Нет изменений');
+   const pic={name:'fixture.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0BoAAAAASUVORK5CYII=','base64')};
+   const wav={name:'fixture.wav',mimeType:'audio/wav',buffer:Buffer.from('UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=','base64')};
+   await page.locator('#teCover').setInputFiles(pic);assert(await page.locator('[data-te-save]').isEnabled());assert.equal(await page.locator('.te-dirty-state').textContent(),'Не сохранено');
+   await page.locator('[data-te-clear-cover]').click();assert.equal(await page.locator('#teCover').evaluate(e=>e.files.length),0);assert(await page.locator('.te-art-placeholder').isVisible());assert(await page.locator('[data-te-save]').isDisabled());
+   await page.locator('#teAudio').setInputFiles(wav);assert(await page.locator('[data-te-save]').isEnabled());await page.locator('[data-te-clear-audio]').click();assert.equal(await page.locator('#teAudio').evaluate(e=>e.files.length),0);assert(await page.locator('[data-te-save]').isDisabled());
+   assert.equal(await page.evaluate(id=>window.ymmLocalAudio.contains(id),official.id),false);
+   await page.locator('#teAlbumQuery').fill('Fixture');await page.locator('#teAlbumQuery').press('Enter');
+   await page.locator('[data-album-choice="88"]').click();await page.waitForFunction(()=>document.querySelector('#teAlbumQuery').value==='Fixture album');
+   await page.locator('[data-te-step="1"]').click();assert.equal(await page.locator('#tePlace').inputValue(),'2');assert(await page.locator('[data-te-save]').isEnabled());
+   await page.locator('[data-te-clear-album]').click();await page.waitForSelector('.te-album-place:not([hidden])');assert.equal(await page.locator('#tePlace').inputValue(),'1');assert(await page.locator('[data-te-save]').isDisabled());
+   await page.locator('#teTitle').fill('New local fixture title');
    await page.locator('#teCover').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0BoAAAAASUVORK5CYII=','base64')});
    await page.locator('#teAudio').setInputFiles({name:'fixture.wav',mimeType:'audio/wav',buffer:Buffer.from('UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=','base64')});
    await page.waitForSelector('.te-album-place:not([hidden])');await page.locator('#tePlace').fill('2');
-   await page.locator('[data-te-save]').click();await editorClosed();
+   await page.locator('#tePlace').press('Control+Enter');await editorClosed();
    const persisted=await page.evaluate(id=>({title:window.ymmLocalAudio.decorate({id,durationMs:0}).title,cover:!!window.ymmLocalAudio.decorate({id,durationMs:0}).customCover,audio:window.ymmLocalAudio.contains(id),albumOrder:window.ymmAlbumOrder.read(localStorage,'123','88').ids}),official.id);
    assert.equal(persisted.title,'New local fixture title');assert(persisted.cover);assert(persisted.audio);assert.equal(persisted.albumOrder[1],official.id);
    // Reset metadata in current queue without starting or downloading audio.
