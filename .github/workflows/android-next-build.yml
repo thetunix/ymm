@@ -58,6 +58,8 @@ jobs:
           node tests/share-links.browser.cjs
           node tests/track-menu-editor.browser.cjs
           YMM_BROWSER=webkit node tests/track-menu-editor.browser.cjs
+          node tests/local-audio-storage.browser.cjs
+          YMM_BROWSER=webkit node tests/local-audio-storage.browser.cjs
       - name: Verify published Next 2 update against candidate assets
         env:
           YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
