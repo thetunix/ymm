@@ -13,8 +13,10 @@ async function test(browser,profile,width,mode) {
   if(!mobile)await pg.addInitScript(acrylic=>{window.ymmDesktop={setWindowMaterial:async()=>{},getDataDirectory:async()=>({path:'test',sessions:1})};localStorage.setItem('ymm.setting.desktopMaterial',acrylic?'1':'0');localStorage.setItem('ymm.setting.desktopFullTranslucent',acrylic?'1':'0');},mode==='glass');
   // Exercise the current bundled glyph rather than just the JavaScript fallback.
   await pg.route('**/js/original-icons.js*',r=>r.fulfill({contentType:'text/javascript',body:'window.YM_ORIGINAL_ICONS='+JSON.stringify(originalMap)+';'}));
-  const boots=[];
-  await pg.route('**/js/app.js*',async r=>{boots.push(await pg.evaluate(()=>document.documentElement.hasAttribute('data-yandex-wordmark')));await r.fallback();});
+  // A speculative fetch can precede the head script; sample at app execution instead.
+  const appSource=fs.readFileSync(path.join(__dirname,'../public/js/app.js'),'utf8');
+  await pg.route('**/js/app.js*',r=>r.fulfill({contentType:'text/javascript',body:"window.__brandAtAppStart=document.documentElement.hasAttribute('data-yandex-wordmark');\n"+appSource}));
+  const brandAtAppStart=()=>pg.evaluate(()=>window.__brandAtAppStart);
   const settings=pg.locator((mobile?'#nav':'#side')+' [data-v=settings]'),brand=pg.locator('#brandLogo'),sample=pg.locator('#settingsBrandPreview .brand-lockup'),select=pg.locator('[data-setting-key=brandLogoStyle] select');
   async function pick(){await pg.locator('[data-settings-filter=appearance]').click();await select.scrollIntoViewIfNeeded();}
   async function verify(classic){
@@ -30,7 +32,7 @@ async function test(browser,profile,width,mode) {
    assert.equal(info.word,'YMM');assert.match(info.image,/\/img\/startup-logo\.svg/);assert.match(info.font,/YSMusic-HeadlineBold/);assert.ok(info.loaded);assert.ok(info.width>=64&&info.width<165&&info.height===34);assert.ok(info.left>=0&&info.right<=info.viewport+1&&!info.overflow);
   }
   await pg.goto('https://ymm.test/');await pg.locator('.home-quicks').waitFor();
-  await pg.evaluate(()=>document.fonts.ready);assert.equal(boots[0],false);
+  await pg.evaluate(()=>document.fonts.ready);assert.equal(await brandAtAppStart(),false);
   if(!mobile){assert.equal(await brand.getAttribute('aria-label'),'Перейти в Мою волну');assert.equal(await brand.locator('.brand-ymm-name').isVisible(),true);
    if(shots&&width===1440&&mode==='dark')await pg.screenshot({path:path.join(shots,'YMM-logo-desktop-1440.png')});}
   await settings.click();await pick();await pg.evaluate(()=>document.fonts.ready);await verify(false);
@@ -46,9 +48,9 @@ async function test(browser,profile,width,mode) {
    await brand.evaluate(button=>{button.replaceChildren(window.__savedLockup);delete window.__savedLockup;});
    assert.ok(screenshot.equals(baseline),'opt-in logo visually identical to the previous logo');
   }
-  await pg.reload();await pg.locator('#settingsPage').waitFor();await pick();await verify(true);assert.equal(boots.at(-1),true,'old preference active before app JS starts');
+  await pg.reload();await pg.locator('#settingsPage').waitFor();await pick();await verify(true);assert.equal(await brandAtAppStart(),true,'old preference active before app JS starts');
   await select.selectOption('0');await verify(false);
-  await pg.reload();await pg.locator('#settingsPage').waitFor();await pick();await verify(false);assert.equal(boots.at(-1),false);
+  await pg.reload();await pg.locator('#settingsPage').waitFor();await pick();await verify(false);assert.equal(await brandAtAppStart(),false);
   if(!mobile){await brand.focus();await pg.keyboard.press('Enter');await pg.locator('.home-quicks').waitFor();}
   assert.deepEqual(errors,[]);console.log('PASS',profile,width,mode,'default, picker, pre-paint, reload, legacy and dimensions');
   if(shots&&!mobile&&width===1440&&mode==='dark'){
