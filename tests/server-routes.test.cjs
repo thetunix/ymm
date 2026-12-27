@@ -151,6 +151,7 @@ test('playlist sheet offers removal only for an owned, ordinary, versioned playl
   const sheet = { insertAdjacentHTML() { added++; } };
   let added = 0, request;
   const ctx = { me:{uid:'1'}, openSheet(){}, $:()=>sheet, sit(){}, paintIcons(){}, closeSheet(){},
+    window:{ymmTrackMenu:{addExtra(){added++;}}},
     toast(){}, URLSearchParams, location:{hash:'#elsewhere'}, encodeURIComponent,
     jaction:async url=>{ request=new URL(url, 'https://fixture'); return {ok:true}; } };
   vm.runInNewContext('let playlistRemovalContext = null;' +
