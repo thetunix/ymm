@@ -5511,25 +5511,39 @@ function act_artist(){const id=currentArtistId(sheetTrack);closeSheet();if(id)op
 // Preview metadata is captured before device/shared decorators, only from
 // provider-normalized tracks. Local titles, covers, paths and tokens never enter URLs.
 function rememberPublicShareMetadata(data){
-  const seen=new WeakSet();function visit(t){
-    if(!t||typeof t!=='object'||seen.has(t))return;seen.add(t);
-    const id=String(t.id||'');
-    if(validShareAlbumId(id)&&t.catalogAvailable===true&&t.sourceUrl==='https://music.yandex.ru/track/'+id&&!t.uploaded&&!t.renamed&&!t.customCover&&!t.sharedUpload){
-      const clean=v=>typeof v==='string'&&!/[\u0000-\u001f\u007f]/.test(v)?Array.from(v.trim()).slice(0,180).join(''):'';
-      const title=clean(t.title),artist=clean(t.artist);
-      let cover='';
-      if(typeof t.cover==='string'&&/^https:\/\/avatars\.(?:mds\.)?yandex\.net\/get-music-content\/[\w.-]+\/[\w.-]+\/(?:%%|\d{2,4}x\d{2,4})$/.test(t.cover))cover=t.cover.replace(/(?:%%|\d{2,4}x\d{2,4})$/,'400x400');
-      if(title&&artist){publicTrackShareMetadata.delete(id);publicTrackShareMetadata.set(id,{title,artist,cover,album:validShareAlbumId(String(t.albumId||''))?String(t.albumId):''});if(publicTrackShareMetadata.size>512)publicTrackShareMetadata.delete(publicTrackShareMetadata.keys().next().value);}
-      return;
-    }
-    for(const child of Object.values(t))if(child&&typeof child==='object')visit(child);
-  }visit(data);
+  // Compatibility with metadata-only responses from older servers. New
+  // responses have a canonical snapshot and need no per-response graph walk.
+  const save=t=>{
+    const id=String(t?.id||'');
+    if(!t||t.publicShare||!validShareAlbumId(id)||t.catalogAvailable!==true||t.sourceUrl!=='https://music.yandex.ru/track/'+id||t.uploaded||t.renamed||t.customCover||t.sharedUpload)return;
+    const meta=publicTrackShareFields({id,title:t.title,artist:t.artist,cover:t.cover,albumId:t.albumId});
+    if(!meta)return;
+    publicTrackShareMetadata.delete(id);publicTrackShareMetadata.set(id,meta);
+    if(publicTrackShareMetadata.size>512)publicTrackShareMetadata.delete(publicTrackShareMetadata.keys().next().value);
+  };
+  save(data);save(data?.track);
+  for(const rows of [data?.items,data?.tracks,data?.info?.popularTracks,data?.info?.tracks])if(Array.isArray(rows))for(const t of rows.slice(0,512))save(t);
+}
+function publicTrackShareFields(s){
+  if(!s||!validShareAlbumId(String(s.id||'')))return null;
+  const clean=v=>typeof v==='string'&&!/[\u0000-\u001f\u007f]/.test(v)?Array.from(v.trim()).slice(0,180).join(''):'';
+  const title=clean(s.title),artist=clean(s.artist);if(!title||!artist)return null;
+  const match=typeof s.cover==='string'&&s.cover.match(/^https:\/\/avatars\.(?:mds\.)?yandex\.net\/get-music-content\/([\w.-]+)\/([\w.-]+)\/(?:%%|orig|m?\d{2,4}x\d{2,4})$/);
+  const cover=match&&![match[1],match[2]].some(v=>v==='.'||v==='..')?s.cover.replace(/(?:%%|orig|m?\d{2,4}x\d{2,4})$/,'400x400'):'';
+  return {title,artist,cover,album:validShareAlbumId(String(s.albumId||''))?String(s.albumId):''};
+}
+function trackPublicShareMetadata(t,id){
+  if(t?.uploaded||t?.sharedUpload||t?.localMetadataPlaceholder)return null;
+  if(t?.sourceUrl==='https://music.yandex.ru/track/'+id&&t.publicShare?.id===id){
+    const meta=publicTrackShareFields(t.publicShare);if(meta)return meta;
+  }
+  return publicTrackShareMetadata.get(id)||null;
 }
 function validShareTrackId(id){return /^u?[1-9][0-9]{0,19}$/.test(id);}
 function validShareAlbumId(id){return /^[1-9][0-9]{0,19}$/.test(id);}
 function yandexTrackShareUrl(t){
   const id=String(t?.id||'');if(!validShareAlbumId(id)||t.uploaded||t.sharedUpload||t.catalogMetadataMissing||t.localMetadataPlaceholder)return '';
-  const album=String(t.originalAlbumId??t.albumId??'');
+  const meta=trackPublicShareMetadata(t,id),album=String(meta?.album||(t.originalAlbumId??t.albumId??''));
   return validShareAlbumId(album)?'https://music.yandex.ru/album/'+album+'/track/'+id:'https://music.yandex.ru/track/'+id;
 }
 function shareTrackUrl(t){
@@ -5537,8 +5551,8 @@ function shareTrackUrl(t){
   if(id.startsWith('u')){
     if(!t.sharedUpload||window.ymmLocalAudio?.hasUpload?.(id)||!window.ymmSharedLibrary?.cachedChanges?.(id)?.uploaded)return '';
   }else if(!yandexTrackShareUrl(t))return '';
-  const album=String(t.originalAlbumId??t.albumId??'');
-  const query=new URLSearchParams(),meta=publicTrackShareMetadata.get(id);
+  const meta=trackPublicShareMetadata(t,id),album=String(meta?.album||(t.originalAlbumId??t.albumId??''));
+  const query=new URLSearchParams();
   if(!id.startsWith('u')&&validShareAlbumId(album))query.set('album',album);
   if(!id.startsWith('u')&&meta){query.set('title',meta.title);query.set('artist',meta.artist);if(meta.cover)query.set('cover',meta.cover);}
   const suffix=query.toString();return 'https://ymm-share.vercel.app/t/'+id+(suffix?'?'+suffix:'');
