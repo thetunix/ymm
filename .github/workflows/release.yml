@@ -132,6 +132,8 @@ jobs:
           YMM_BROWSER=webkit node tests/track-menu-editor.browser.cjs
           node tests/local-audio-storage.browser.cjs
           YMM_BROWSER=webkit node tests/local-audio-storage.browser.cjs
+          node tests/brand-logo.browser.cjs
+          YMM_BROWSER=webkit node tests/brand-logo.browser.cjs
 
   windows-rust:
     # The installer artifact can be downloaded early; publishing still needs verify.
