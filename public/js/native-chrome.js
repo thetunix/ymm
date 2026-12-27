@@ -25,7 +25,8 @@
     var blocked=document.body.classList.contains('artist-preview-open')||!!document.querySelector('.startup-splash,#sheet.on,dialog[open],.confirm-layer.on,#profileMenu.open');
     // This opt-in home already has its own real transport and keeps the original web tabs.
     // Do not float a second native mini-player on top of the station wheel.
-    var stageHome=document.documentElement.classList.contains('ymm-wave-stage')&&!full;
+    var editing=!!document.getElementById('trackEditorPage');
+    var stageHome=document.documentElement.classList.contains('ymm-wave-stage')&&!full&&!editing;
     var visible=wanted&&!stageHome&&window.innerWidth<900&&(!full||compact)&&!keyboard&&!blocked;
     var selected=document.querySelector('#nav .nb.act');
     var img=document.getElementById('bcov'),title=document.getElementById('bt'),artist=document.getElementById('ba');
@@ -35,7 +36,7 @@
     state.hasTrack=!!track;
     state.tabs=Array.from(document.querySelectorAll?.('#nav .nb:not([hidden])')||[]).map(button=>button.dataset.v);
     state.tabLabels=typeof getSetting==='function'&&!!getSetting('mobileNavLabels');
-    var album=document.querySelector('.album-page[data-album-id]'),albumTitle=album&&album.querySelector('.album-title'),artistPage=document.querySelector('.artist-mobile-page'),artistHead=artistPage&&artistPage.querySelector('.artist-mobile-head');
+    var album=editing?null:document.querySelector('.album-page[data-album-id]'),albumTitle=album&&album.querySelector('.album-title'),artistPage=editing?null:document.querySelector('.artist-mobile-page'),artistHead=artistPage&&artistPage.querySelector('.artist-mobile-head');
     var artistCapable=!!(bridge.albumHeader&&window.innerWidth<900&&artistHead),albumCapable=!!(bridge.albumHeader&&window.innerWidth<900&&album);
     document.documentElement.classList.toggle('native-artist-header',artistCapable);document.documentElement.classList.toggle('native-album-header',albumCapable);
     var collapsed=!!(albumTitle&&albumTitle.getBoundingClientRect().bottom<110),artistCollapsed=!!(artistPage&&artistPage.classList.contains('head-solid'));
@@ -84,6 +85,7 @@
     var observer=new MutationObserver(schedule);
     ['mobile-dock','sheet','logoutConfirm','uploadTrackDialog','profileMenu'].forEach(function(id){var node=document.getElementById(id);if(node)observer.observe(node,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','src']});});
     observer.observe(document.body,{attributes:true,attributeFilter:['class']});
+    var main=document.getElementById('main');if(main)observer.observe(main,{attributes:true,attributeFilter:['class'],childList:true});
     observer.observe(document.documentElement,{attributes:true,attributeFilter:['class']});
     window.addEventListener('resize',schedule);window.addEventListener('hashchange',schedule);
     var cover=document.getElementById('bcov');if(cover)cover.addEventListener('load',schedule);
