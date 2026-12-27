@@ -30,6 +30,8 @@ async function resolveArtists(token, raw, albumArtists = []) {
 async function handle(ctx) {
   const { req, res, u, p, s } = ctx;
 
+  if (p.startsWith("/api/local-export/") && await require("./localExport").handle(ctx)) return true;
+
   if (p === "/api/uploaded") {
     send(res, 200, { ok: true, items: Object.keys(db.uploads).map(uploadedTrack) });
     return true;
@@ -212,7 +214,7 @@ async function handle(ctx) {
     const buf = await readBody(req, cfg.MAX_UPLOAD);
     const file = encodeURIComponent(id) + ext;
     fs.writeFileSync(path.join(cfg.COVERS_DIR, file), buf);
-    db.covers[id] = { file, ext }; save.covers();
+    db.covers[id] = { file, ext, addedBy: s.login }; save.covers();
     log("cover SET", id, buf.length);
     send(res, 200, { ok: true });
     return true;

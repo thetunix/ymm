@@ -1,0 +1,148 @@
+/* No stream URL is accepted anywhere here. Copies an explicit, owned local file. */
+(function(){
+  'use strict';
+  const unit=256*1024, formats=new Set(['mp3','m4a','aac','wav','flac','ogg','opus','webm']);
+  const win=()=>window.ymmDesktop?.isTauri&&typeof window.ymmDesktop.beginExport==='function'?window.ymmDesktop:null;
+  const abortError=()=>new DOMException('Сохранение отменено','AbortError');
+  const bytes=n=>n<1048576?(n/1024).toLocaleString('ru',{maximumFractionDigits:0})+' КБ':(n/1048576).toLocaleString('ru',{maximumFractionDigits:1})+' МБ';
+  const checked=(s)=>{if(s.aborted)throw abortError();};
+  function el(tag,txt){const n=document.createElement(tag);if(txt!=null)n.textContent=txt;return n;}
+  function btn(label,fn,primary){const n=el('button',label);n.type='button';if(primary)n.className='le-primary';n.onclick=fn;return n;}
+  function dialog(title,description){
+    const previous=document.querySelector('dialog.local-export-dialog[open]');
+    if(previous){previous.focus();return null;}
+    const focus=document.activeElement,d=el('dialog'),head=el('h2',title),sub=el('p',description),status=el('p'),bar=el('progress'),actions=el('div'),detail=el('div');
+    d.className='local-export-dialog';d.setAttribute('aria-label',title);status.setAttribute('role','status');status.className='le-status';sub.className='le-sub';detail.className='le-detail';actions.className='le-actions';bar.setAttribute('aria-label','Ход сохранения');bar.hidden=true;
+    d.append(head,sub,detail,status,bar,actions);document.body.appendChild(d);d.showModal();const ctl=new AbortController();
+    function cancel(){if(!ctl.signal.aborted)ctl.abort();d.close();}
+    d.addEventListener('keydown',e=>e.stopPropagation());
+    d.addEventListener('cancel',e=>{e.preventDefault();if(!view.committing)cancel();});
+    d.addEventListener('close',()=>{ctl.abort();d.remove();if(focus?.isConnected)focus.focus({preventScroll:true});},{once:true});
+    const view={d,head,sub,status,bar,detail,actions,signal:ctl.signal,cancel,committing:false,
+      working(text){detail.replaceChildren();sub.hidden=true;status.textContent=text;bar.hidden=false;bar.removeAttribute('value');
+        actions.replaceChildren(btn('Отмена',cancel));},
+      stop(text,error){bar.hidden=true;status.textContent=text;if(error)status.setAttribute('role','alert');actions.replaceChildren(btn('Закрыть',cancel,true));}
+    };
+    return view;
+  }
+  function progress(v,written,total){
+    if(total!==null&&Number.isSafeInteger(total)&&total>0){
+      v.bar.max=total;v.bar.value=written;
+      v.status.textContent='Записано '+bytes(written)+' из '+bytes(total)+' · '+Math.floor(written/total*100)+'%';
+    }else{v.bar.removeAttribute('value');v.status.textContent='Записано '+bytes(written);}
+  }
+  async function save(v,{kind,stem,ext,load,verify=()=>{}}){
+    const bridge=win();if(!bridge)return;let id=0,reader=null,done=false;
+    const onCancel=()=>{if(reader)reader.cancel().catch(()=>{});if(id&&!done)bridge.cancelExport(id).catch(()=>{});};
+    v.signal.addEventListener('abort',onCancel,{once:true});window.addEventListener('pagehide',onCancel,{once:true});
+    try{
+      checked(v.signal);verify();v.working('Выберите папку и имя файла…');
+      const job=await bridge.beginExport(kind,stem,ext);if(!job){if(v.d.open)v.cancel();return;}id=job.id;
+      checked(v.signal);verify();v.working(kind==='backup'?'Подготавливаем архив…':'Подготавливаем локальный файл…');
+      const source=await load(v.signal);checked(v.signal);verify();
+      const total=source.size;if(total!==null&&(!Number.isSafeInteger(total)||total<=0))throw Error('Источник пуст или размер неверен');
+      reader=source.stream.getReader();let written=0;progress(v,written,total);
+      while(true){
+        const {value,done:end}=await reader.read();checked(v.signal);verify();if(end)break;
+        for(let i=0;i<value.length;i+=unit){
+          checked(v.signal);const chunk=value.subarray(i,i+unit);
+          if(total!==null&&written+chunk.byteLength>total)throw Error('Размер файла изменился');
+          const next=await bridge.writeExport(id,written,chunk);
+          if(next!==written+chunk.byteLength)throw Error('Не удалось подтвердить запись');
+          written=next;progress(v,written,total);
+        }
+      }
+      checked(v.signal);verify();if(!written||(total!==null&&written!==total))throw Error('Файл получен не полностью');
+      v.committing=true;v.actions.replaceChildren();v.status.textContent='Завершаем запись…';v.bar.removeAttribute('value');
+      const result=await bridge.finishExport(id,written);done=true;v.committing=false;
+      v.bar.hidden=true;v.head.textContent=kind==='backup'?'Бэкап сохранён':'Файл сохранён';
+      v.status.textContent=result.path;v.status.classList.add('le-path');v.detail.textContent=source.note||'';
+      v.actions.replaceChildren(btn('Открыть папку',async()=>{try{await bridge.revealExport(id);}catch{v.detail.textContent='Не удалось открыть папку. Путь указан ниже.';}},true),btn('Готово',v.cancel));
+    }catch(error){if(!v.signal.aborted&&v.d.open){v.committing=false;v.stop(error?.message||String(error),true);}}
+    finally{if(!done&&reader)try{await reader.cancel();}catch{}if(reader)reader.releaseLock();if(!done&&id)await bridge.cancelExport(id).catch(()=>{});
+      v.signal.removeEventListener('abort',onCancel);window.removeEventListener('pagehide',onCancel);}
+  }
+  function normalizeName(t,n){return [typeof t.artist==='string'?t.artist:'',typeof t.title==='string'?t.title:''].filter(Boolean).join(' - ')||(n||'YMM').replace(/\.[a-z0-9]+$/i,'');}
+  function extension(n){const ext=String(n||'').split('.').pop().toLowerCase();if(!formats.has(ext))throw Error('Формат локального аудиофайла не поддерживается');return ext;}
+  function fromBlob(blob,note){return {size:blob.size,stream:blob.stream(),note};}
+  function getLocal(path,method,signal){return fetch(path,{method,signal,credentials:'same-origin',redirect:'error',cache:'no-store'});}
+  function fromResponse(r){
+    const h=r.headers.get('content-length'),size=h===null?null:Number(h);
+    if(!r.ok||!r.body)throw Error('Не удалось прочитать локальный файл');return {size,stream:r.body};
+  }
+  function fields(t){
+    const out={};for(const k of ['id','title','artist','album','albumId','trackNumber','discNumber','year','releaseDate','genre','durationMs','explicit','isrc','label']){
+      const x=t[k];if(typeof x==='string')out[k]=x.slice(0,512);else if(typeof x==='number'&&Number.isFinite(x)||typeof x==='boolean')out[k]=x;
+    }
+    if(Array.isArray(t.artistList))out.artists=t.artistList.slice(0,32).map(a=>a?.name).filter(a=>typeof a==='string').map(a=>a.slice(0,256));
+    return out;
+  }
+  function official(url){try{const u=new URL(url);return u.protocol==='https:'&&u.host==='music.yandex.ru'&&!u.username&&!u.password&&!u.search&&!u.hash&&/^\/(?:album\/[1-9]\d*\/)?track\/[1-9]\d*$/.test(u.pathname)?u.href:'';}catch{return '';}}
+  async function track(t,officialUrl,getUid){
+    if(!t)return;
+    const v=dialog('Сохранить трек',normalizeName(t));
+    if(!v)return;const uid=getUid(),verify=()=>{if(uid!==getUid())throw Error('Аккаунт изменился');},local=window.ymmLocalAudio,native=win(),url=official(officialUrl);
+    const localPath=/^[a-z0-9_-]{1,80}$/i.test(String(t.id))?'/api/local-export/'+encodeURIComponent(t.id):'';
+    const own=!!local?.contains?.(t.id);let serverExt='';
+    const choose=btn('Сохранить мою замену',async()=>{
+      choose.disabled=true;
+      try{
+        verify();
+        if(!native){await local.download(t.id);v.stop('Файл передан системе для сохранения.');return;}
+        v.working('Читаем сведения о файле…');
+        const record=own?await local.exportFile(t.id):null;checked(v.signal);verify();
+        const ext=record?extension(record.name):serverExt;if(!ext)throw Error('На этом устройстве нет своего файла для этого трека');
+        await save(v,{kind:'audio',stem:normalizeName(t,record?.name),ext,verify,load:async(signal)=>{
+          let blob=record?.blob,r;
+          if(!blob){r=await getLocal(localPath,'GET',signal);if(!r.ok||r.headers.get('x-ymm-local-format')!==ext)throw Error('Локальный файл изменился или удалён');}
+          if(ext==='mp3'&&window.ymmLocalExportTags){
+            if(!blob)blob=await r.blob();checked(signal);const tagged=await window.ymmLocalExportTags.apply(blob,ext,t);
+            return fromBlob(tagged.blob,tagged.tagged?'Название и теги взяты из карточки YMM.':'Исходные встроенные теги сохранены без изменений.');
+          }
+          return blob?fromBlob(blob,'Исходные встроенные теги сохранены.'):Object.assign(fromResponse(r),{note:'Исходные встроенные теги сохранены.'});
+        }});
+      }catch(e){if(!v.signal.aborted)v.stop(e.message||String(e),true);}
+    },true);
+    choose.disabled=!own;choose.textContent=local?.hasUpload?.(t.id)||t.uploaded?'Сохранить мой файл':'Сохранить мою замену';
+    v.detail.append(choose);
+    if(url){const a=el('a','Открыть оригинал в Яндекс Музыке ↗');a.href=url;a.rel='noopener noreferrer';a.target='_blank';v.detail.append(a);}
+    if(native){const metadata=btn('Сохранить сведения (.json)',()=>save(v,{kind:'metadata',stem:normalizeName(t)+' — сведения',ext:'json',verify,
+      load:async()=>fromBlob(new Blob([JSON.stringify(fields(t),null,2)],{type:'application/json'}))}));v.detail.append(metadata);}
+    v.status.textContent=own?'Аудио будет взято из вашего файла, не из потока.':native&&localPath?'Проверяем, есть ли ваш файл на этом ПК…':'На этом устройстве нет своего файла для этого трека.';
+    v.actions.append(btn('Закрыть',v.cancel));
+    if(native&&!own&&localPath)try{const r=await getLocal(localPath,'HEAD',v.signal);
+      if(v.signal.aborted||!v.detail.contains(choose))return;verify();if(r.ok)serverExt=extension(r.headers.get('x-ymm-local-format'));
+      choose.disabled=!serverExt;v.status.textContent=serverExt?'Аудио будет взято из вашего файла, не из потока.':'На этом устройстве нет своего файла для этого трека.';
+    }catch{if(!v.signal.aborted&&v.detail.contains(choose)){choose.disabled=true;v.status.textContent='Свой файл на этом ПК не найден.';}}
+  }
+  function list(items,label,open,backup,albumId){
+    items=(items||[]).filter(t=>t&&!t.ymmAlbumReference);
+    if(items.length===1){open(items[0]);return;}
+    const v=dialog('Сохранить трек из списка',label||'Ваши файлы');if(!v)return;
+    const available=items.filter(t=>window.ymmLocalAudio?.contains?.(t.id)||(win()&&(t.serverReplacement||t.uploaded&&!t.sharedUpload)));
+    function alternatives(){
+      if(win()||window.ymmDirect&&window.ymmLocalAudio)v.actions.append(btn('Бэкап моих файлов…',()=>{v.cancel();backup();}));
+      if(/^[1-9]\d{0,19}$/.test(String(albumId||''))){const a=el('a','Открыть альбом в Яндекс Музыке ↗');a.target='_blank';a.rel='noopener noreferrer';a.href='https://music.yandex.ru/album/'+albumId;v.detail.append(a);}
+    }
+    if(!available.length){v.stop('В этом списке нет ваших локальных файлов.');alternatives();return;}
+    const select=el('select');select.setAttribute('aria-label','Выберите свой файл');
+    available.forEach((t,i)=>{const option=el('option',normalizeName(t));option.value=String(i);select.append(option);});v.detail.append(select);
+    v.status.textContent='Выберите свой файл. При сохранении можно выбрать папку.';
+    v.actions.append(btn('Отмена',v.cancel),btn('Выбрать',()=>{const t=available[Number(select.value)];v.cancel();if(t)open(t);},true));alternatives();
+  }
+  function backup(local,getUid){
+    if(!win())return false;
+    const counts=local?.counts?.()||{},device=!!(counts.replacements||counts.covers||counts.renames||window.ymmDirect),uid=getUid();
+    const v=dialog('Сохранить бэкап','ZIP с вашими загрузками и изменениями');if(!v)return true;
+    function start(device){save(v,{kind:'backup',stem:'ymm-'+(device?'device-':'')+'backup-'+new Date().toISOString().slice(0,10),ext:'zip',verify:()=>{if(uid!==getUid())throw Error('Аккаунт изменился');},
+      load:async signal=>{if(device){const b=await local.exportBackup({blobOnly:true});return fromBlob(b);}
+        const r=await getLocal('/api/export?scope=mine','GET',signal);if(!r.ok||!/^application\/zip\b/i.test(r.headers.get('content-type')||''))throw Error('Не удалось подготовить ZIP этой локальной библиотеки');const missing=Number(r.headers.get('x-ymm-backup-missing'))||0;
+        return Object.assign(fromResponse(r),{note:missing?'Не удалось включить локальные файлы: '+missing+'. Подробности в manifest.json.':'Архив содержит только ваши файлы и подтверждённые изменения.'});}
+    });}
+    if(device&&!window.ymmDirect){
+      v.status.textContent='У вас есть файлы в хранилище устройства. Выберите, что положить в этот ZIP.';
+      v.detail.append(btn('Файлы и правки на устройстве',()=>start(true),true),btn('Мои загрузки в библиотеке ПК',()=>start(false)));v.actions.append(btn('Закрыть',v.cancel));
+    }else start(device);return true;
+  }
+  window.ymmLocalExport={track,list,backup};
+})();

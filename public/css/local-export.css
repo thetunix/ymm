@@ -1,0 +1,10 @@
+.local-export-dialog{box-sizing:border-box;width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 60px);padding:24px;color:var(--text,#fafafa);background:var(--panel,#24242a);border:1px solid #8886;border-radius:20px;box-shadow:0 12px 64px #0006;font:inherit;}
+.local-export-dialog::backdrop{background:#0007;backdrop-filter:blur(4px)}
+.local-export-dialog h2{margin:0 0 6px;font-size:1.35rem}
+.local-export-dialog .le-sub,.local-export-dialog .le-status{font-size:.9rem;line-height:1.45;margin:6px 0 14px;overflow-wrap:anywhere}
+.local-export-dialog .le-detail{display:grid;gap:8px;margin:12px 0}.local-export-dialog button,.local-export-dialog a{appearance:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;box-sizing:border-box;border-radius:12px;color:inherit;background:#8882;border:1px solid #8885;text-decoration:none;font:inherit;cursor:pointer;text-align:center;}
+.local-export-dialog .le-primary{background:#ffdf61;color:#17150c;border-color:transparent;font-weight:650}.local-export-dialog button:disabled{opacity:.42;cursor:default}
+.local-export-dialog :focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.local-export-dialog .le-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:12px}
+.local-export-dialog select{width:100%;padding:10px;border-radius:10px;font:inherit;color:inherit;background:var(--panel,#24242a)}
+.local-export-dialog progress{width:100%;height:8px;accent-color:#e3b52c}.local-export-dialog .le-path{user-select:all;white-space:pre-wrap}

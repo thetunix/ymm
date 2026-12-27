@@ -1,5 +1,5 @@
 fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
-        tauri_build::AppManifest::new().commands(&["desktop"])
+        tauri_build::AppManifest::new().commands(&["desktop", "append_local_export"])
     )).expect("Tauri build configuration");
 }

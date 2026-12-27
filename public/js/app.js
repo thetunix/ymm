@@ -3377,11 +3377,7 @@ async function renderAlbum(id,trackId,autoplay=true,refresh=null){
     c.querySelector('.album-retry').onclick=()=>renderAlbum(id,trackId,autoplay);
   }}
 }
-async function downloadCurrentAlbum(){
-  const list=(window._alb||[]).filter(t=>!t.ymmAlbumReference),meta=window._albumPageMeta||{};
-  if(!window.ymmDirectStream){downloadTrackList(list,meta.title||'Альбом');return;}
-  for(const t of list){try{if(window.ymmLocalAudio?.has(t.id)){await window.ymmLocalAudio.download(t.id);continue;}const url=await ensureDirectStream(t.id,false),link=document.createElement('a');link.href=url;link.download=(t.title||t.id)+'.mp3';document.body.appendChild(link);link.click();link.remove();}catch(_){toast('Не удалось скачать '+(t.title||'трек'));break;}}
-}
+function downloadCurrentAlbum(){const m=window._albumPageMeta||{};downloadTrackList(window._alb||[],m.title,m.id);}
 function searchCurrentAlbum(){
   const list=document.querySelector('.album-tracklist');
   if(!list)return;
@@ -5459,7 +5455,8 @@ async function act_pl_play(){var p=sheetPlaylist;closeSheet();try{var items=awai
 function act_pl_wave(){var p=sheetPlaylist;closeSheet();if(p)playPlaylistWave(p.id,p.title);}
 async function togglePlaylistPin(id,button){var on=!pinned('playlist',id),meta=pinMeta('playlist',id);try{await setPinItem(meta,on);}catch(e){toast('Не удалось изменить закрепление в Яндекс Музыке');return false;}if(button)button.classList.toggle('on',on);document.querySelectorAll('[data-pin-id="'+albumSel(id)+'"]').forEach(function(b){b.classList.toggle('on',on);});toast('Плейлист '+(meta.title||'')+(on?' закреплён в боковом меню':' откреплён'));return true;}
 async function act_pl_pin(){var p=sheetPlaylist;closeSheet();if(p)togglePlaylistPin(p.id);}
-function downloadTrackList(items,label){items=(items||[]).filter(t=>!t.ymmAlbumReference);if(!items||!items.length){toast('Плейлист пуст');return;}toast('Скачивание: '+items.length+' '+ruPlural(items.length,'трек','трека','треков'));items.forEach(function(t,i){setTimeout(function(){var a=document.createElement('a');a.href='/api/download/'+encodeURIComponent(t.id);a.download='';a.style.display='none';document.body.appendChild(a);a.click();a.remove();},i*320);});}
+function openTrackFileChoice(t){if(t&&!t.ymmAlbumReference)window.ymmLocalExport?.track(t,yandexTrackShareUrl(t),()=>String(me?.uid||''));}
+function downloadTrackList(items,label,albumId){window.ymmLocalExport?.list(items,label,openTrackFileChoice,exportMyBackup,albumId);}
 async function act_pl_download(){var p=sheetPlaylist;closeSheet();try{downloadTrackList(await playlistItems(p.id),p.title);}catch(e){toast('Не удалось скачать плейлист');}}
 async function act_pl_share(){var p=sheetPlaylist,url='https://music.yandex.ru/users/'+encodeURIComponent(p.uid)+'/playlists/'+encodeURIComponent(p.kind);closeSheet();try{await copyText(url);toast('Ссылка скопирована');}catch(e){toast(url);}}
 async function act_pl_rename(){var p=sheetPlaylist;closeSheet();if(!p)return;
@@ -5468,7 +5465,7 @@ async function act_pl_rename(){var p=sheetPlaylist;closeSheet();if(!p)return;
 async function act_pl_delete(){var p=sheetPlaylist;closeSheet();if(!confirm('Удалить плейлист «'+(p.title||'')+'»?'))return;try{await jaction('/api/playlist/delete','POST',{kind:p.kind});if(pinned('playlist',p.id))await setPinItem(p,false);delete _plmeta[p.id];toast('Плейлист удалён');showPlaylists();}catch(e){toast(e.message||'Не удалось удалить плейлист');}}
 function act_trailer(){const t=sheetTrack;closeSheet();playQueue([t],0);window.clearTimeout(act_trailer.timer);act_trailer.timer=window.setTimeout(function(){if(cur_track()&&String(cur_track().id)===String(t.id))pausePlayback();},30000);}
 async function act_wave_track(){const t=sheetTrack;closeSheet();try{const d=await waveByStation('track:'+String(t.id),String(t.id));const items=(d&&d.items)||[];if(!items.length)throw new Error('empty');playQueue(items,0,true);}catch(e){toast('Не удалось запустить волну по треку');}}
-function act_download(){const t=sheetTrack;closeSheet();if(!t||t.ymmAlbumReference)return;if(window.ymmDirect&&window.ymmLocalAudio&&window.ymmLocalAudio.has(t.id)){window.ymmLocalAudio.download(t.id).catch(function(e){toast(e.message||'Не удалось скачать');});return;}if(window.ymmDirect){window.ymmDirect.streamInfo(String(t.id)).then(async function(info){if(!info.ok||!info.url)throw new Error(info.error||'Поток недоступен');const saved=await window.ymmDirect.downloadFile(info.url,t.title||'Track',info.codec);if(!saved.ok)throw new Error(saved.error||'Не удалось скачать');toast('Файл сохранён на устройстве');}).catch(function(e){toast(e.message);});return;}const a=document.createElement('a');a.href='/api/download/'+encodeURIComponent(t.id);a.download='';a.style.display='none';document.body.appendChild(a);a.click();a.remove();toast('Готовим файл с обложкой и метаданными…');}
+function act_download(){const t=sheetTrack;closeSheet();openTrackFileChoice(t);}
 async function dislikeTrack(t,skip){if(!t)return false;try{await jaction('/api/entity/dislike?type=track&id='+encodeURIComponent(t.id),'POST');_likes.delete(String(t.id));reflectLike();if(waveMode)waveFeedback('skip',t,audio.currentTime||0);toast('Трек больше не будет рекомендоваться');if(skip&&cur_track()&&String(cur_track().id)===String(t.id))next();return true;}catch(e){toast('Не удалось изменить рекомендации');return false;}}
 async function dislikeCurrent(){var t=cur_track();if(!t){toast('Нет трека');return;}await dislikeTrack(t,true);}
 async function act_dislike(){var t=sheetTrack;closeSheet();await dislikeTrack(t,cur_track()&&String(cur_track().id)===String(t.id));}
@@ -6020,6 +6017,7 @@ function audioDur(f,timeout){return new Promise((res,rej)=>{const a=new Audio(),
 
 /* ---- import backup ---- */
 async function exportMyBackup(){
+  if(window.ymmLocalExport?.backup(window.ymmLocalAudio,()=>String(me?.uid||'')))return;
   const local=window.ymmLocalAudio,counts=local?local.counts():{};if(window.ymmDirect&&local){try{await local.exportBackup();toast('Бэкап устройства подготовлен');}catch(e){toast('Ошибка экспорта: '+e.message,'error');}return;}
   if(counts.replacements||counts.covers||counts.renames){try{await local.exportBackup();toast('Бэкап устройства подготовлен');}catch(e){toast('Ошибка экспорта: '+e.message,'error');}return;}
   location.href='/api/export';
@@ -7337,7 +7335,7 @@ function fmobSleep(){var steps=[0,15,30,60],i=(steps.indexOf(_fmobSleepMin)+1)%s
   if(!_fmobSleepMin){toast('Таймер сна выключен');return;}
   toast('Таймер сна: '+_fmobSleepMin+' мин');
   _fmobSleepT=setTimeout(function(){pausePlayback();_fmobSleepMin=0;var bb=$('fmobSleepBtn');if(bb)bb.classList.remove('on');toast('Таймер сна: пауза');},_fmobSleepMin*60000);}
-function fmobDownload(){var t=cur_track();if(!t)return;location.href='/api/download/'+encodeURIComponent(t.id);}
+function fmobDownload(){openTrackFileChoice(cur_track());}
 function fmobToolsHtml(){return '<div class="fmob-tools">'
   +'<button class="fmob-tool'+(_fmobSleepMin?' on':'')+'" id="fmobSleepBtn" onclick="fmobSleep()" title="Таймер сна">'+svg('timer')+'</button>'
   +'<button class="fmob-tool" onclick="openSheet(cur_track(),this)" title="Настройки трека">'+svg('settings')+'</button>'

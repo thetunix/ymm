@@ -18,6 +18,11 @@ let state = { maximized: false, fullscreen: false, zoom: 1, zoomInfo: null };
 contextBridge.exposeInMainWorld("ymmDesktop", Object.freeze({
   isElectron: false,
   isTauri: true,
+  beginExport:(kind,stem,ext)=>invoke('ymm-export-begin',{kind,stem,ext}),
+  writeExport:(id,offset,chunk)=>window.__TAURI__.core.invoke('append_local_export',chunk,{headers:{'x-ymm-job':String(id),'x-ymm-offset':String(offset)}}),
+  finishExport:(id,size)=>invoke('ymm-export-finish',{id,size}),
+  cancelExport:id=>invoke('ymm-export-abort',{id}),
+  revealExport:id=>invoke('ymm-export-reveal',{id}),
   stageUpdate(version,onProgress){
     const channel=new window.__TAURI__.core.Channel();
     if(typeof onProgress==='function')channel.onmessage=onProgress;

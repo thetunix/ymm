@@ -7,6 +7,8 @@ use tauri::{Manager, State, WebviewWindow, WebviewWindowBuilder, WebviewUrl, Run
 use std::os::windows::process::CommandExt;
 
 mod deep_links;
+#[cfg(windows)]
+mod local_export;
 
 #[cfg(windows)]
 mod release_update;
@@ -113,6 +115,8 @@ async fn desktop(window:WebviewWindow, state:State<'_,Desktop>, action:String, p
         }
         return Ok(Value::Null);
     }
+    #[cfg(windows)]
+    if action.starts_with("ymm-export-") { return local_export::dispatch(&window,&action,&payload).await; }
     if action=="ymm-ready" {
         startup("Frontend DOM ready; Rust IPC connected");
         let mode=state.values.lock().map_err(err)?["material"].as_u64().unwrap_or(1);
@@ -172,11 +176,15 @@ async fn desktop(window:WebviewWindow, state:State<'_,Desktop>, action:String, p
     }
 }
 fn run()->Result<(),Box<dyn std::error::Error>>{
-    let app=tauri::Builder::default()
+    let builder=tauri::Builder::default();
+    #[cfg(windows)]
+    let builder=builder.manage(Mutex::new(local_export::Exports::default())).invoke_handler(tauri::generate_handler![desktop,local_export::append_local_export]);
+    #[cfg(not(windows))]
+    let builder=builder.invoke_handler(tauri::generate_handler![desktop]);
+    let app=builder
         .plugin(tauri_plugin_single_instance::init(|app,_,_|{if let Some(w)=app.get_webview_window("main"){let _=w.unminimize();let _=w.show();let _=w.set_focus();}}))
         .plugin(tauri_plugin_deep_link::init())
         .manage(Mutex::new(deep_links::Links::default()))
-        .invoke_handler(tauri::generate_handler![desktop])
         .setup(|app|{
             startup("Tauri setup entered");
             deep_links::register(app)?;
@@ -236,6 +244,13 @@ fn run()->Result<(),Box<dyn std::error::Error>>{
                 .title("YMM Music").inner_size(1280.0,800.0).min_inner_size(900.0,560.0)
                 .decorations(false).transparent(true).background_color(Color(0,0,0,255)).center().visible(true)
                 .initialization_script(include_str!("../desktop-bridge.js"))
+                .on_page_load(|_window,_load|{
+                    #[cfg(windows)]
+                    if matches!(_load.event(),tauri::webview::PageLoadEvent::Started){
+                        let exports=_window.state::<Mutex<local_export::Exports>>();
+                        if let Ok(mut state)=exports.lock(){state.discard_document();};
+                    }
+                })
                 .on_navigation(|url|{if owned(url){true}else{if matches!(url.scheme(),"http"|"https"){let _=open::that(url.as_str());}false}})
                 .on_new_window(|url,_|{if matches!(url.scheme(),"http"|"https"){let _=open::that(url.as_str());}tauri::webview::NewWindowResponse::Deny});
             let win = match isolated {
