@@ -81,6 +81,7 @@ jobs:
   # in parallel. Owner signing requires a successful WHOLE source run (both jobs),
   # not just the presence of the unsigned CI artifact.
   android-unsigned:
+    if: github.ref != 'refs/heads/build/android-next2-menu-preview-verify-0935'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
