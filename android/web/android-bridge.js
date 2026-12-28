@@ -3,7 +3,7 @@
  'use strict';
  const sessionId=Math.random().toString(36).slice(2)+Date.now().toString(36);
  const pending=new Map();let requestId=0,primary=null,generation=0,lastKey='',lastQueueIds='',syncing=false;
- function call(command,data){return new Promise((resolve,reject)=>{const id=sessionId+':'+String(++requestId),timer=setTimeout(()=>{pending.delete(id);reject(Error('Устройство не ответило. Открой приложение ещё раз.'));},120000);pending.set(id,value=>{clearTimeout(timer);resolve(value);});window.ymmNativeAndroid.postMessage(JSON.stringify({id,command,data:data||{}}));});}
+ function call(command,data){return new Promise((resolve,reject)=>{const id=sessionId+':'+String(++requestId),timer=setTimeout(()=>{pending.delete(id);reject(Error('Устройство не ответило. Открой приложение ещё раз.'));},command==='copyShareLink'?3000:120000);pending.set(id,value=>{clearTimeout(timer);resolve(value);});window.ymmNativeAndroid.postMessage(JSON.stringify({id,command,data:data||{}}));});}
  function resolve(id,value){const done=pending.get(String(id));if(done){pending.delete(String(id));done(value);}}
  async function bytes(url){return blobBytes(await(await fetch(url)).blob());}
  async function blobBytes(blob){if(blob.size>100*1024*1024)throw Error('Локальный файл больше 100 МБ');return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('Не удалось прочитать файл'));reader.readAsDataURL(blob);});}
@@ -160,10 +160,10 @@
   return ()=>window.removeEventListener('ymm-deep-link',listener);
  }
  function deepLinkConsumed(trackId){call('deepLinkConsumed',{trackId:String(trackId||'')}).catch(()=>{});}
- window.ymmAndroid={call,resolve,event,createAudio,nativeLocal,invalidatePlaybackSources,handleBack,exportBlob,saveLocalFile:saveBlob,onDeepLink,deepLinkConsumed};
+ window.ymmAndroid={copyShareLink:url=>call('copyShareLink',{url}),call,resolve,event,createAudio,nativeLocal,invalidatePlaybackSources,handleBack,exportBlob,saveLocalFile:saveBlob,onDeepLink,deepLinkConsumed};
  window.ymmDirect=Object.freeze({
   getToken:async()=>{const r=await call('getToken');if(!r.ok)throw Error(r.error);return r;},setToken:token=>call('setToken',{token}),clearToken:()=>call('clearToken'),request:(url,options)=>call('request',{url,options:options||{}}),streamInfo:trackId=>call('streamInfo',{trackId:String(trackId)}),lyricsSignature:trackId=>call('lyricsSignature',{trackId:String(trackId)})
  });
  // Compatibility properties used by the shared device labels and version badge.
- window.ymmIOS=Object.freeze({nativeGlass:false,albumHeader:false,audioRoutes:true,audioSessionOwner:'webkit',appVersion:'0.9.35 (Android)',audioRoute:()=>call('route'),haptic:()=>call('haptic').catch(()=>{})});
+ window.ymmIOS=Object.freeze({nativeGlass:false,albumHeader:false,audioRoutes:true,audioSessionOwner:'webkit',appVersion:'0.9.36 (Android)',audioRoute:()=>call('route'),haptic:()=>call('haptic').catch(()=>{})});
 })();

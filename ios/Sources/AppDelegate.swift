@@ -114,9 +114,9 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
           function call(command, payload){
             return new Promise(function(resolve,reject){
               const id = Math.random().toString(36).slice(2) + Date.now();
-              const timeout = setTimeout(function(){pending.delete(id);reject(new Error('Превышено время ожидания устройства'));}, command==='downloadFile'?600000:120000);
+              const timeout = setTimeout(function(){pending.delete(id);reject(new Error('Превышено время ожидания устройства'));}, command==='downloadFile'?600000:command==='copyShareLink'?3000:120000);
               pending.set(id,function(value){clearTimeout(timeout);resolve(value);});
-              if(command==='alternativeStream'){
+              if(command==='alternativeStream'||command==='copyShareLink'){
                 window.webkit.messageHandlers.ymmNative.postMessage({type:command,payload:{id:id,url:payload.url}});
                 return;
               }
@@ -127,6 +127,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
             request: function(url, options){ return call('request',{url:url,method:(options&&options.method)||'GET',headers:(options&&options.headers)||{},body:(options&&options.body)||null}); },
             streamInfo: function(trackId,processed){ return call('streamInfo',{trackId:String(trackId),processed:!!processed}); },
             alternativeStream: function(url){ return call('alternativeStream',{url:url}); },
+            copyShareLink: function(url){ return call('copyShareLink',{url:url}); },
             lyricsSignature: function(trackId){ return call('lyricsSignature',{trackId:String(trackId)}); },
             downloadFile: function(url,title,codec){ return call('downloadFile',{url:url,title:title,codec:codec}); },
             getToken: function(){ return call('getToken'); },
@@ -248,9 +249,26 @@ final class PlayerController: UIViewController, WKNavigationDelegate, WKUIDelega
         web.evaluateJavaScript("window.ymmDirect && window.ymmDirect._resolve(" + encodedID + "[0]," + json + ")", completionHandler: nil)
     }
 
+    private func validShareClipboardUrl(_ value: String) -> Bool {
+        guard value.utf8.count <= 256, value.utf8.allSatisfy({ $0 > 32 && $0 < 127 }) else { return false }
+        let pattern = #"^https://(?:ymm-share\.vercel\.app/t/u?[1-9][0-9]{0,19}(?:/[A-Za-z0-9_-]{12})?|thetunix\.github\.io/ymm/t/(?:u?[1-9][0-9]{0,19}/|\?id=u?[1-9][0-9]{0,19})|music\.yandex\.ru/(?:album/[1-9][0-9]{0,19}/)?track/[1-9][0-9]{0,19})$"#
+        return value.range(of: pattern, options: .regularExpression) != nil
+    }
+
     func receive(_ message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, sameOrigin(message.frameInfo.request.url) else { return }
         if let value = message.body as? [String: Any], let payload = value["payload"] as? [String: Any] {
+            if value["type"] as? String == "copyShareLink", let id = payload["id"] as? String {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self, self.sameOrigin(self.web?.url) else { return }
+                    let url = payload["url"] as? String ?? ""
+                    let ok = self.validShareClipboardUrl(url)
+                    if ok { UIPasteboard.general.string = url }
+                    let json = ok ? "{\"ok\":true}" : "{\"ok\":false}"
+                    NotificationCenter.default.post(name: .directAPIReply, object: nil, userInfo: ["id": id, "json": json])
+                }
+                return
+            }
             if value["type"] as? String == "alternativeStream", let id = payload["id"] as? String {
                 let finish: (String?) -> Void = { local in
                     let result: [String: Any] = ["ok": local != nil, "url": local ?? ""]

@@ -100,10 +100,79 @@ fn set_memory_target(window:&WebviewWindow,low:bool) -> Result<(),String>{
     Ok(())
 }
 fn owned(url:&tauri::Url)->bool { url.scheme()=="http" && url.host_str()==Some("127.0.0.1") && url.port()==Some(18770) }
+#[cfg(windows)]
+fn valid_share_clipboard_url(value: &str) -> bool {
+    if value.len() > 256 || !value.bytes().all(|b| b.is_ascii_graphic()) { return false; }
+    let Ok(url) = tauri::Url::parse(value) else { return false };
+    if url.as_str() != value || url.scheme() != "https" || url.username() != "" || url.password().is_some() ||
+       url.port().is_some() || url.fragment().is_some() { return false; }
+    fn id(value: &str, custom: bool) -> bool {
+        let v = if custom { value.strip_prefix('u').unwrap_or(value) } else { value };
+        !v.is_empty() && v.len() <= 20 && !v.starts_with('0') && v.bytes().all(|b| b.is_ascii_digit())
+    }
+    let path: Vec<&str> = url.path().split('/').skip(1).collect();
+    match (url.host_str(), path.as_slice(), url.query()) {
+        (Some("ymm-share.vercel.app"), ["t", track], None) => id(track,true),
+        (Some("ymm-share.vercel.app"), ["t", track, key], None) =>
+            id(track,true) && key.len() == 12 && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
+        (Some("thetunix.github.io"), ["ymm", "t", track, ""], None) => id(track,true),
+        (Some("thetunix.github.io"), ["ymm", "t", ""], Some(query)) =>
+            query.strip_prefix("id=").is_some_and(|track| id(track,true)),
+        (Some("music.yandex.ru"), ["track", track], None) => id(track,false),
+        (Some("music.yandex.ru"), ["album", album, "track", track], None) => id(album,false) && id(track,false),
+        _ => false,
+    }
+}
+#[cfg(all(test,windows))]
+#[test]
+fn share_clipboard_only_accepts_generated_links(){
+    for valid in [
+        "https://ymm-share.vercel.app/t/91340238",
+        "https://ymm-share.vercel.app/t/u123/A1b2C3d4E5_f",
+        "https://thetunix.github.io/ymm/t/?id=91340238",
+        "https://thetunix.github.io/ymm/t/u123/",
+        "https://music.yandex.ru/album/88/track/91340238",
+        "https://music.yandex.ru/track/91340238",
+    ] { assert!(valid_share_clipboard_url(valid), "{valid}"); }
+    for invalid in [
+        "https://evil.example/t/1",
+        "http://ymm-share.vercel.app/t/1",
+        "https://ymm-share.vercel.app:443/t/1",
+        "https://ymm-share.vercel.app/t/../t/1",
+        "https://ymm-share.vercel.app/t/1?secret=token",
+        "https://thetunix.github.io/ymm/t/?id=1&token=x",
+        "https://thetunix.github.io/ymm/t/?id=0",
+        "https://music.yandex.ru/track/u1",
+        "https://music.yandex.ru/track/1\n",
+    ] { assert!(!valid_share_clipboard_url(invalid), "{invalid}"); }
+}
+#[cfg(windows)]
+fn copy_share_link(value: String) -> Result<(), String> {
+    // Clipboard is an OS resource; serialize brief attempts across webview calls
+    // and retry transient ownership contention without blocking the UI thread.
+    static COPY_LOCK: Mutex<()> = Mutex::new(());
+    let _guard = COPY_LOCK.lock().map_err(err)?;
+    let mut last = String::new();
+    for _ in 0..5 {
+        match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(value.as_str())) {
+            Ok(()) => return Ok(()),
+            Err(error) => last = error.to_string(),
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    Err(last)
+}
 #[tauri::command]
 async fn desktop(window:WebviewWindow, state:State<'_,Desktop>, action:String, payload:Option<Value>, update_progress:Option<tauri::ipc::JavaScriptChannelId>, deep_link_channel:Option<tauri::ipc::JavaScriptChannelId>)->Result<Value,String>{
     if !owned(&window.url().map_err(err)?) {return Err("Untrusted origin".into());}
     let payload=payload.unwrap_or(Value::Null);
+    #[cfg(windows)]
+    if action=="ymm-copy-share-link" {
+        let text=payload.as_str().filter(|v| valid_share_clipboard_url(v)).ok_or("Invalid share URL")?.to_owned();
+        tauri::async_runtime::spawn_blocking(move||copy_share_link(text)).await.map_err(err)??;
+        return Ok(json!({"ok":true}));
+    }
+
     if action=="ymm-deep-link-listen" || action=="ymm-deep-link-consumed" {
         let links=window.state::<Mutex<deep_links::Links>>();
         let mut links=links.lock().map_err(err)?;

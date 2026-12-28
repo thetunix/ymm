@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - release/0.9.36-cover-clipboard
     paths:
       - 'public/**'
       - 'src/**'
@@ -167,6 +168,8 @@ jobs:
           node --test tests/*.test.cjs
           npx --yes @tauri-apps/cli@2 build --bundles nsis
           cargo test --release --manifest-path src-tauri/Cargo.toml local_export
+          cargo test --release --manifest-path src-tauri/Cargo.toml share_clipboard_only_accepts_generated_links
+          if ($LASTEXITCODE -ne 0) { throw 'Share clipboard URL guard test failed' }
           $ErrorActionPreference = 'Stop'
           $setup = @(Get-ChildItem src-tauri/target/release/bundle/nsis -Filter '*.exe')
           if ($setup.Count -ne 1) { throw 'Expected one installer' }
@@ -241,6 +244,13 @@ jobs:
           $setup = Get-ChildItem src-tauri/target/release/bundle/nsis -Filter '*.exe' | Select-Object -First 1
           if (!$setup) { throw 'Tauri NSIS installer not found' }
           Copy-Item $setup.FullName "out/release/YMM-Music-v$version-Rust-Windows-x64-Setup.exe"
+      - name: Save native clipboard smoke evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-clipboard-qa
+          path: ${{ runner.temp }}/ymm-uri-test/report.json
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows-rust

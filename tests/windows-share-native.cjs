@@ -68,7 +68,14 @@ async function run(){
    await expect('received','987','');
    const lastPid=Number(ps("(Get-Process 'ymm-rust' -ErrorAction Stop | Where-Object Path -eq $env:YMM_QA_EXE | Select-Object -First 1).Id",{YMM_QA_EXE:exe}));
    assert.equal(lastPid,appPid,'Warm link should be delivered to existing native application');
-   fs.writeFileSync(path.join(out,'report.json'),JSON.stringify({ok:true,platform:'Windows NSIS',test:'real registered Windows URI -> installed Tauri binary -> actual WebView2 bridge',fixture:'disposable synthetic document; no account or playback',cold:true,warm:true,custom:true,replay:true,ack:true,malformedRejected:true,executable:exe,registration:command,events},null,2));
+   phase=3;ctrl();
+   const copy=await event();assert.equal(copy.type,'clipboard');
+   assert.equal(copy.link.invalidRejected,true);assert.equal(copy.link.result?.ok,true);
+   const shape=ps("Add-Type -Name Window -Namespace QACopy -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool IsIconic(IntPtr hWnd);'; $w=(Get-Process -Id ([int]$env:YMM_PID)).MainWindowHandle; [QACopy.Window]::IsIconic($w)",{YMM_PID:String(appPid)});
+   assert.equal(shape.toLowerCase(),'true','Actual WebView window must be minimized');
+   assert.equal(ps("Get-Clipboard -Raw"),copy.link.url,'Actual Windows clipboard after delayed native write while minimized');
+
+   fs.writeFileSync(path.join(out,'report.json'),JSON.stringify({ok:true,platform:'Windows NSIS',test:'real registered Windows URI -> installed Tauri binary -> actual WebView2 bridge',fixture:'disposable synthetic document; no account or playback',cold:true,warm:true,custom:true,replay:true,ack:true,malformedRejected:true,backgroundClipboard:true,executable:exe,registration:command,events},null,2));
  }finally{
    // Restore runtime bytes. Close only processes created from the disposable installed path.
    try{ps('$p=Get-Process "ymm-rust" -ErrorAction SilentlyContinue | Where-Object Path -eq $env:YMM_QA_EXE; foreach ($x in $p) { [void]$x.CloseMainWindow(); if (!$x.WaitForExit(5000)) { Stop-Process -Id $x.Id -Force } }',{YMM_QA_EXE:exe})}finally{fs.writeFileSync(launchScript,prior)}

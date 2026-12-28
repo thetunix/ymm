@@ -6,6 +6,7 @@ let state = { maximized: false, fullscreen: false, zoom: 1, zoomInfo: null };
 
 contextBridge.exposeInMainWorld("ymmDesktop", Object.freeze({
   isElectron: true,
+  copyShareLink: url => ipcRenderer.invoke("ymm-copy-share-link",url),
   getWindowMaterial: () => ipcRenderer.invoke("ymm-material-get"),
   setWindowMaterial: mode => ipcRenderer.invoke("ymm-material-set", mode),
   getZoomInfo: () => ipcRenderer.invoke("ymm-zoom-get"),
