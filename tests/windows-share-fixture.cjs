@@ -14,6 +14,17 @@ const probe=String.raw`
  setInterval(async()=>{
    const next=await (await fetch('/control')).json();
    if(next.phase===phase)return;
+   if(next.phase===3){
+     phase=3;
+     await window.__TAURI__.core.invoke('desktop',{action:'ymm-window-control',payload:'minimize'});
+     await new Promise(resolve=>setTimeout(resolve,7500));
+     let invalidRejected=false;
+     try{await window.ymmDesktop.copyShareLink('https://evil.example/');}catch(_){invalidRejected=true;}
+     const url='https://thetunix.github.io/ymm/t/?id=91340238';
+     const result=await window.ymmDesktop.copyShareLink(url);
+     await post('clipboard',{url,result,invalidRejected,focused:document.hasFocus()});
+     return;
+   }
    if(next.phase===2&&last){
      // Await the real Tauri command before reload rather than relying on a delay.
      await window.__TAURI__.core.invoke('desktop',{action:'ymm-deep-link-consumed',payload:last.trackId});

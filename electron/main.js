@@ -2,7 +2,7 @@
 
 const path = require("path");
 const fs = require("fs");
-const { app, BrowserWindow, Menu, ipcMain, shell, dialog, session } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, shell, dialog, session, clipboard } = require("electron");
 
 // 1280 px / 1.1 ≈ 1164: the default window starts at 110%,
 // while a 2K-wide window reaches the 175% cap.
@@ -590,6 +590,20 @@ ipcMain.on("ymm-window-control", (event, action) => {
   if (action === "minimize") win.minimize();
   else if (action === "maximize") win.isMaximized() ? win.unmaximize() : win.maximize();
   else if (action === "close") win.close();
+});
+
+ipcMain.handle("ymm-copy-share-link", (event, text) => {
+  const frame = event.senderFrame;
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents ||
+      frame !== mainWindow.webContents.mainFrame || !appUrl) throw Error("Untrusted clipboard sender");
+  const source = new URL(frame.url), own = new URL(appUrl);
+  if (source.origin !== own.origin || source.protocol !== "http:" || source.hostname !== "127.0.0.1")
+    throw Error("Untrusted clipboard origin");
+  const allowed = /^https:\/\/(?:ymm-share\.vercel\.app\/t\/u?[1-9][0-9]{0,19}(?:\/[A-Za-z0-9_-]{12})?|thetunix\.github\.io\/ymm\/t\/(?:u?[1-9][0-9]{0,19}\/|\?id=u?[1-9][0-9]{0,19})|music\.yandex\.ru\/(?:album\/[1-9][0-9]{0,19}\/)?track\/[1-9][0-9]{0,19})$/;
+  if (typeof text !== "string" || text.length > 256 || !/^[\x21-\x7e]+$/.test(text) || !allowed.test(text))
+    throw Error("Invalid share URL");
+  clipboard.writeText(text);
+  return {ok:true};
 });
 
 ipcMain.handle("ymm-material-get", () => {

@@ -18,6 +18,7 @@ let state = { maximized: false, fullscreen: false, zoom: 1, zoomInfo: null };
 contextBridge.exposeInMainWorld("ymmDesktop", Object.freeze({
   isElectron: false,
   isTauri: true,
+  copyShareLink: url => invoke('ymm-copy-share-link',url),
   beginExport:(kind,stem,ext)=>invoke('ymm-export-begin',{kind,stem,ext}),
   writeExport:(id,offset,chunk)=>window.__TAURI__.core.invoke('append_local_export',chunk,{headers:{'x-ymm-job':String(id),'x-ymm-offset':String(offset)}}),
   finishExport:(id,size)=>invoke('ymm-export-finish',{id,size}),
