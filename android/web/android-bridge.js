@@ -2,7 +2,7 @@
 (function(){
  'use strict';
  const sessionId=Math.random().toString(36).slice(2)+Date.now().toString(36);
- const pending=new Map();let requestId=0,primary=null,generation=0,lastKey='',lastQueueIds='',syncing=false;
+ const pending=new Map();let requestId=0,primary=null,generation=0,lastKey='',lastQueueIds='',syncing=false,transportRevision=0;
  function call(command,data){return new Promise((resolve,reject)=>{const id=sessionId+':'+String(++requestId),timer=setTimeout(()=>{pending.delete(id);reject(Error('Устройство не ответило. Открой приложение ещё раз.'));},command==='copyShareLink'?3000:120000);pending.set(id,value=>{clearTimeout(timer);resolve(value);});window.ymmNativeAndroid.postMessage(JSON.stringify({id,command,data:data||{}}));});}
  function resolve(id,value){const done=pending.get(String(id));if(done){pending.delete(String(id));done(value);}}
  async function bytes(url){return blobBytes(await(await fetch(url)).blob());}
@@ -32,7 +32,7 @@
   await task;
   return local.revision(id)===revision&&local.has(id)?localFiles.get(id).uri:nativeLocal(id);
  }
- async function playNative(state,intent,wanted=true){
+ async function playNative(state,intent,wanted=true,observedTransport=transportRevision){
   const gen=++generation;state.gen=gen;
   const list=typeof queue!=='undefined'&&queue.length?queue.slice():[];if(!list.length)return;
   const alternativeCatalog=typeof directAlternative==='function'&&typeof getSetting==='function'&&getSetting('uncensoredTracks');
@@ -42,11 +42,11 @@
     alternative:(alternativeCatalog||window.ymmSharedLibrary)&&!localUri&&typeof directAlternative==='function'?await directAlternative(t.id):''};
   }));
   if(state.intent!==intent||state.gen!==gen)return;
-  if(list.map(t=>String(t.id)).join('|')!==queue.map(t=>String(t.id)).join('|'))return playNative(state,intent,wanted);
+  if(list.map(t=>String(t.id)).join('|')!==queue.map(t=>String(t.id)).join('|'))return playNative(state,intent,wanted,observedTransport);
   const playlistId=typeof queuePlaylistId==='string'&&!(typeof waveMode!=='undefined'&&waveMode)?queuePlaylistId:'';
   const historyGroup=playlistId&&typeof queueHistoryGroup==='string'?queueHistoryGroup:'';
   const index=typeof qi==='number'?qi:0,key=tracks.map(t=>t.id+'@'+t.localUri+'@'+t.alternative).join('|')+(playlistId?'#'+playlistId+'#'+historyGroup:'');lastKey=key;lastQueueIds=list.map(t=>String(t.id)).join('|');
-  const r=await call('player:play',{tracks,index,key,playlistId,historyGroup,generation:gen,wanted,repeat:typeof repeat==='number'?repeat:0,position:Math.round(state.time*1000)});if(!r.ok)throw Error(r.error||'Не удалось запустить плеер');
+  const r=await call('player:play',{tracks,index,key,playlistId,historyGroup,generation:gen,wanted,transportRevision:observedTransport,repeat:typeof repeat==='number'?repeat:0,position:Math.round(state.time*1000)});if(!r.ok)throw Error(r.error||'Не удалось запустить плеер');
  }
  // Preferences can change while a track is buffered natively, whether it is
  // current, upcoming, playing or paused. Drop old media items before any async
@@ -57,13 +57,13 @@
   const {element,state}=primary;
   if(!state.gen&&!lastKey)return;
   const wanted=typeof playbackWanted!=='undefined'?!!playbackWanted:!state.paused;
-  const intent=++state.intent,gen=++generation;state.gen=gen;
+  const intent=++state.intent,gen=++generation,observedTransport=transportRevision;state.gen=gen;
   lastKey=null;lastQueueIds='';
   try{
    const stopped=await call('player:invalidate',{generation:gen});
    if(!stopped.ok)throw Error(stopped.error||'Не удалось отключить старый источник');
    if(state.intent!==intent||state.gen!==gen)return;
-   await playNative(state,intent,wanted);
+   await playNative(state,intent,wanted,observedTransport);
   }catch(error){
    if(state.intent!==intent)return;
    const canceled=++state.intent;state.gen=++generation;lastKey=null;lastQueueIds='';
@@ -102,7 +102,19 @@
   }
   if(!primary)return;const {element,state}=primary;
   if(type==='player-error'){if(data.generation!==state.gen||data.key!==lastKey)return;state.error={code:2,message:error||'Ошибка плеера'};element.dispatchEvent(new Event('error'));return;}
-  if(type!=='player-state'||data.generation!==state.gen||data.key!==lastKey)return;
+  if(type!=='player-state')return;
+  const matchingSource=data.generation===state.gen&&data.key===lastKey;
+  // A watch/headset command belongs to the native transport, not to a
+  // particular generation of asynchronously prepared queue items.
+  if(Number.isSafeInteger(data.transportRevision)&&data.transportRevision>transportRevision){
+   transportRevision=data.transportRevision;
+   if(!matchingSource&&data.remoteWanted===false){
+    if(typeof playbackWanted!=='undefined')playbackWanted=false;
+    const wasPaused=state.paused;state.paused=true;
+    if(!wasPaused)element.dispatchEvent(new Event('pause'));
+   }
+  }
+  if(!matchingSource)return;
   syncing=true;
   try{
    if(typeof queue!=='undefined'&&queue[data.index]&&String(queue[data.index].id)===data.id&&typeof qi==='number'&&qi!==data.index){qi=data.index;if(typeof applyLySourceForTrack==='function')applyLySourceForTrack(data.id);if(typeof updateNow==='function')updateNow();if(typeof saveLast==='function')saveLast();if(typeof waveMode!=='undefined'&&waveMode&&queue.length-qi<=8&&typeof feedWave==='function')feedWave();}

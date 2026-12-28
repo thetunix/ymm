@@ -23,6 +23,12 @@ public final class PlaybackService extends MediaSessionService {
  private int eqSessionId=0;
  private String fingerprint="";
  private long generation=0;
+ // An external play/pause has priority over a queue request prepared before
+ // that command. Use elapsed realtime so a recreated service can start fresh.
+ private long transportRevision=0;
+ private boolean remoteWanted=false;
+ long transportRevision(){return transportRevision;}
+
  private final Handler handler=new Handler(Looper.getMainLooper());
  private final Runnable ticker=new Runnable(){public void run(){history.sample(player);broadcast();handler.postDelayed(this,1000);}};
  private static android.net.Uri alternativeAudio(String value,String id){
@@ -62,6 +68,15 @@ public final class PlaybackService extends MediaSessionService {
     if(!info.isTrusted()&&!getPackageName().equals(info.getPackageName()))return MediaSession.ConnectionResult.reject();
     return MediaSession.Callback.super.onConnect(mediaSession,info);
    }
+   @Override public void onPlayerInteractionFinished(MediaSession mediaSession,MediaSession.ControllerInfo info,Player.Commands commands){
+    // Media3 1.6 also calls this for legacy Android transport controls (e.g.
+    // Bluetooth and notification listeners). It includes idempotent pauses.
+    if(commands.contains(Player.COMMAND_PLAY_PAUSE)){
+     transportRevision=Math.max(transportRevision+1,SystemClock.elapsedRealtime());
+     remoteWanted=player.getPlayWhenReady();
+     broadcast();
+    }
+   }
   }).build();
   // Playback commands arrive directly from the WebView bridge, without a bound controller.
   // Register the session here so Media3 observes playback and promotes the service.
@@ -93,7 +108,9 @@ public final class PlaybackService extends MediaSessionService {
     }else if(player.getCurrentMediaItemIndex()!=index)player.seekTo(index,0);
     else if(player.getPlaybackState()==Player.STATE_ENDED)player.seekTo(index,0);
     if(player.getPlaybackState()==Player.STATE_IDLE)player.prepare();
-    player.setRepeatMode(data.optInt("repeat")==2?Player.REPEAT_MODE_ONE:data.optInt("repeat")==1?Player.REPEAT_MODE_ALL:Player.REPEAT_MODE_OFF);player.setPlayWhenReady(data.optBoolean("wanted",true));break;
+    player.setRepeatMode(data.optInt("repeat")==2?Player.REPEAT_MODE_ONE:data.optInt("repeat")==1?Player.REPEAT_MODE_ALL:Player.REPEAT_MODE_OFF);boolean wanted=data.optBoolean("wanted",true);
+    if(data.optLong("transportRevision",transportRevision)<transportRevision)wanted=remoteWanted;
+    player.setPlayWhenReady(wanted);break;
    case "invalidate":
     generation=data.optLong("generation");fingerprint="";player.pause();player.stop();player.clearMediaItems();break;
    case "pause":player.pause();break;
@@ -146,6 +163,6 @@ public final class PlaybackService extends MediaSessionService {
    eqStatus(plan.scaled?"limited":any?"active":"flat",plan,hz,levels);
   }catch(Exception ignored){closeEqualizer();eqStatus("unavailable",null,null,null);}
  }
- void broadcast(){if(player==null)return;try{long duration=player.getDuration();JSONObject state=new JSONObject().put("generation",generation).put("key",fingerprint).put("index",player.getCurrentMediaItemIndex()).put("id",player.getCurrentMediaItem()==null?"":player.getCurrentMediaItem().mediaId).put("position",player.getCurrentPosition()/1000.0).put("duration",duration>0?duration/1000.0:0).put("playing",player.isPlaying()).put("wanted",player.getPlayWhenReady()).put("ready",player.getPlaybackState()==Player.STATE_READY).put("ended",player.getPlaybackState()==Player.STATE_ENDED);MainActivity.emit("player-state",state,"");}catch(Exception ignored){}}
+ void broadcast(){if(player==null)return;try{long duration=player.getDuration();JSONObject state=new JSONObject().put("generation",generation).put("transportRevision",transportRevision).put("remoteWanted",remoteWanted).put("key",fingerprint).put("index",player.getCurrentMediaItemIndex()).put("id",player.getCurrentMediaItem()==null?"":player.getCurrentMediaItem().mediaId).put("position",player.getCurrentPosition()/1000.0).put("duration",duration>0?duration/1000.0:0).put("playing",player.isPlaying()).put("wanted",player.getPlayWhenReady()).put("ready",player.getPlaybackState()==Player.STATE_READY).put("ended",player.getPlaybackState()==Player.STATE_ENDED);MainActivity.emit("player-state",state,"");}catch(Exception ignored){}}
  @Override public void onDestroy(){handler.removeCallbacksAndMessages(null);closeEqualizer();history.sample(player);history.close();removeSession(session);session.release();player.release();instance=null;super.onDestroy();}
 }
