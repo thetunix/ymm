@@ -31,7 +31,7 @@ function wav(seconds){
  let browser;
  try{
    browser=await webkit.launch();
-   for(const action of ['ended','nexttrack','two skips','pause pending','aborted start','unsettled start','local pending','shared replacement','unsupported replacement then stalled clock']){
+   for(const action of ['ended','nexttrack','two skips','pause pending','aborted start','unsettled start','local pending','shared replacement','unsupported replacement then stalled clock','headphone pause']){
      const ctx=await browser.newContext({hasTouch:true,isMobile:true,viewport:{width:390,height:844},userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'});
      await ctx.route(/^https?:/,r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
      await ctx.addInitScript(()=>{
@@ -76,6 +76,9 @@ function wav(seconds){
              failed=true;audio.autoplay=false;return action==='aborted start'?Promise.reject(new DOMException('fixture','AbortError')):new Promise(()=>{});
            }
            return play();};
+         if(action==='headphone pause'){
+           audio.addEventListener('playing',()=>{if(audio.src.endsWith('/fixture/2')){pause();window.testHardwarePaused=true;}});
+         }
          audio.load=function(){testLog.push(['load',audio.src]);return load();};
          audio.pause=function(){testLog.push(['pause',audio.src]);return pause();};
          audio.removeAttribute=function(k){if(k==='src')testLog.push(['clear',audio.src]);return rem(k);};
@@ -100,7 +103,12 @@ function wav(seconds){
          if(action==='pause pending')await page.evaluate(()=>testHandlers.pause());
          await page.evaluate(()=>testRelease['2']());
        }
-       if(action==='pause pending'){
+       if(action==='headphone pause'){
+         await page.waitForFunction(()=>window.testHardwarePaused&&audio.paused);
+         await page.evaluate(()=>{delete document.hidden;delete document.visibilityState;document.dispatchEvent(new Event('visibilitychange'));});
+         await page.waitForTimeout(2250);
+         assert.deepEqual(await page.evaluate(()=>[audio.paused,testLog.filter(([k])=>k==='play').length]),[true,1]);
+       }else if(action==='pause pending'){
          await page.waitForFunction(()=>audio.src.endsWith('/fixture/2'));await page.waitForTimeout(300);
          assert.deepEqual(await page.evaluate(()=>[audio.paused,playbackWanted,testLog.filter(([k])=>k==='play').length]),[true,false,0]);
        }else{

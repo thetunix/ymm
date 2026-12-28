@@ -4383,6 +4383,11 @@ function attachAudio(a){
   playerAudioStarted();clearTimeout(audioRecoverTimer);audioRecoverTimer=0;clearTimeout(audioWaitTimer);audioSkipPendingId='';var current=cur_track();if(current)failedTrackIds.delete(String(current.id));lastAudioProgress=a.currentTime||0;lastAudioProgressAt=Date.now();startDesktopProgress();setupMS();});
   a.addEventListener('seeking',function(){if(a===audio){if(playbackEvent){playbackEvent.sample=null;playbackEvent.seek=true;}cancelPlayerFade();}});
   a.addEventListener('pause',function(){if(a!==audio||!a.paused)return;
+    // Some headphone controls pause the element directly without invoking the
+    // MediaSession callback. Do not revive a delivered start on the next unlock.
+    if(a._ymmHandoff?.playing&&!a.ended&&!a.error&&!audioInterrupted&&navigator.audioSession?.state!=='interrupted'){
+      clearTimeout(a._ymmHandoff.timer);a._ymmHandoff=null;
+    }
     if(playbackEvent){samplePlayback(a);playbackEvent.sample=null;if(!a.ended){playbackEvent.pause=true;checkpointPlayback();}}setPP(false);if(homeShaderGL&&homeShaderGL.setPlaying)homeShaderGL.setPlaying(false);if(!window.ymmAndroid&&'mediaSession'in navigator)navigator.mediaSession.playbackState='paused';
     // A hardware pause (headphones, lock screen, Control Center) is a real user
     // pause, not a failed stream. Retrying here made the timer advance silently.
@@ -4782,7 +4787,7 @@ document.addEventListener('visibilitychange',function(){
     // An unexplained paused element may reflect a lock-screen/headphone command.
     lastAudioProgress=audio.currentTime||0;lastAudioProgressAt=Date.now();
     const handoff=audio._ymmHandoff;
-    if(handoff&&handoff.epoch===audioPlayEpoch&&!handoff.wakeTried&&!audio._ymmPendingTrack&&audio.paused){
+    if(handoff&&handoff.epoch===audioPlayEpoch&&!handoff.playing&&!handoff.wakeTried&&!audio._ymmPendingTrack&&audio.paused){
       handoff.wakeTried=true;clearTimeout(handoff.timer);handoff.timer=0;audioPlayPending=null;
       requestAudioPlay();
     }else if(!audio.paused&&!audio.seeking&&playerFxContext&&playerFxContext.state!=='running')ensurePlayerAudioFx();
