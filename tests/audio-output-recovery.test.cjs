@@ -100,7 +100,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
   const calls=[];
   const c={
     window:{},audioPlayEpoch:0,queue:[{id:'1'},{id:'2'}],qi:0,finishPlaybackEvent(){},replacementRequest:0,clearTimeout(){},
-    waveEndTimer:0,waveEndAttempts:0,audioSkipPendingId:'',IS_IOS:true,
+    waveEndTimer:0,waveEndAttempts:0,audioSkipPendingId:'',IS_IOS:true,audioInterrupted:false,
     audio:{ended:true,autoplay:false,pause(){calls.push('pause');},load(){calls.push('load');}},
     playbackWanted:false,audioRecoverCount:0,preloadFailedTrackIds:new Set(),AUDIO_RECOVERY_LIMIT:2,
     audioRecoverTimer:0,audioWaitTimer:0,desktopPlayer:false,nextA:null,

@@ -83,3 +83,11 @@ test('return during 800 ms fade neither cancels nor duplicates the transition',(
  f.step(220);f.native({type:'foreground',fromBackground:true});f.visible(true);f.step(180);
  assert.equal(changes,1);assert.deepEqual(ramps,[[0,.4],[0,0],[1,.4]]);f.step(1300);assert.equal(changes,1);assert.equal(f.c.audio,f.media);
 });
+
+test('ended WebKit interruption while hidden reconciles on return only if playback is wanted',()=>{
+ for(const wanted of [true,false]){
+   const f=fixture();f.webState('interrupted');f.visible(false);f.webState('inactive');f.c.playbackWanted=wanted;
+   assert(f.c.audioInterrupted);assert(f.c.audio.paused);assert(!f.events.includes('play'));
+   f.visible(true);f.visible(true);assert.equal(f.c.audioInterrupted,false);assert.equal(f.events.filter(k=>k==='play').length,wanted?1:0);
+ }
+});

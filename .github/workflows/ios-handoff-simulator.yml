@@ -1,0 +1,52 @@
+name: iOS Simulator background playback
+on:
+  workflow_dispatch:
+  push:
+    branches: [qa/ios-background-handoff-0936]
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/public/silence.mp3
+      - uses: ./.github/actions/setup-xcodegen
+      - name: Choose an installed official iPhone Simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun simctl list runtimes
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/ymm-devices.json"
+          python3 - "$RUNNER_TEMP/ymm-devices.json" >> "$GITHUB_ENV" <<'PY'
+          import json, sys
+          devices=json.load(open(sys.argv[1]))['devices']
+          available=[(tuple(map(int, key.rsplit('iOS-',1)[1].split('-'))), item['name'], item['udid'])
+                     for key, entries in devices.items() if '.SimRuntime.iOS-' in key
+                     for item in entries if item.get('isAvailable') and item['name'].startswith('iPhone')]
+          version, name, key=max(available)
+          print('SIM_UDID='+key);print('SIM_NAME='+name);print('SIM_IOS='+'.'.join(map(str,version)))
+          PY
+      - name: Stage and build the actual player for Simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Simulator: $SIM_NAME, iOS $SIM_IOS"
+          xcrun simctl boot "$SIM_UDID" || xcrun simctl list devices booted | grep -q "$SIM_UDID"
+          node scripts/install-ios-ui-asset.cjs
+          node scripts/package-ios-shell.cjs
+          PROJECT="$RUNNER_TEMP/ymm-probe-ios"
+          python3 tests/ios-simulator/stage.py "$PROJECT"
+          swift scripts/generate-ios-icons.swift "$PROJECT/Resources/Assets.xcassets"
+          (cd "$PROJECT" && xcodegen generate)
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          xcodebuild -project "$PROJECT/YMMMusic.xcodeproj" -scheme YMMMusic -configuration Debug -destination "id=$SIM_UDID" -derivedDataPath "$RUNNER_TEMP/ymm-probe-out" CODE_SIGNING_ALLOWED=NO build
+      - name: Observe two background transitions with local PCM only
+        run: python3 tests/ios-simulator/run.py "$SIM_UDID" "$RUNNER_TEMP/ymm-probe-out/Build/Products/Debug-iphonesimulator/YMM Music.app"
