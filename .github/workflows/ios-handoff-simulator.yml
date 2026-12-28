@@ -1,13 +1,19 @@
 name: iOS Simulator background playback
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Official Apple Simulator runner
+        type: choice
+        options: [macos-26, xcode-27]
+        default: macos-26
   push:
     branches: [qa/ios-background-handoff-0936]
 permissions:
   contents: read
 jobs:
   simulator:
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
