@@ -34,7 +34,8 @@ s=source.read_text()
 anchor='        web = WKWebView(frame: .zero, configuration: config)'
 assert s.count(anchor)==1
 source.write_text(s.replace(anchor,'''        config.userContentController.add(YMMProbeReporter(), name: "ymmProbe")
-        let probeMode = ProcessInfo.processInfo.environment["YMM_QA_MODE"] == "skip" ? "skip" : "ended"
+        let requestedProbe = ProcessInfo.processInfo.environment["YMM_QA_MODE"] ?? "ended"
+        let probeMode = ["ended", "skip", "replacement"].contains(requestedProbe) ? requestedProbe : "ended"
         config.userContentController.addUserScript(WKUserScript(source: "window.ymmProbeMode='\\(probeMode)'", injectionTime: .atDocumentStart, forMainFrameOnly: true))
 '''+anchor)+'''
 // Included in the disposable Simulator host only, never in the release build.
@@ -44,7 +45,8 @@ final class YMMProbeReporter: NSObject, WKScriptMessageHandler {
               url.host == "127.0.0.1", url.port == 18739,
               var row = message.body as? [String: Any] else { return }
         row["nativeBackground"] = UIApplication.shared.applicationState == .background
-        let mode = ProcessInfo.processInfo.environment["YMM_QA_MODE"] == "skip" ? "skip" : "ended"
+        let requested = ProcessInfo.processInfo.environment["YMM_QA_MODE"] ?? "ended"
+        let mode = ["ended", "skip", "replacement"].contains(requested) ? requested : "ended"
         let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("qa-"+mode+".jsonl")
         guard var data = try? JSONSerialization.data(withJSONObject: row) else { return }
         data.append(10)

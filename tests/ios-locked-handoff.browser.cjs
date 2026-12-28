@@ -14,6 +14,7 @@ function wav(seconds){
 (async()=>{
  const httpd=http.createServer((req,res)=>{
    const pathname=new URL(req.url,'http://localhost').pathname;
+   if(pathname==='/fixture/bad'){res.writeHead(200,{'content-type':'application/octet-stream'});res.end('deliberately not a media resource');return;}
    if(pathname.startsWith('/fixture/')){
      const bytes=wav(pathname==='/fixture/1' ? 2 : 8),range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'');
      res.setHeader('content-type','audio/wav');res.setHeader('accept-ranges','bytes');
@@ -30,7 +31,7 @@ function wav(seconds){
  let browser;
  try{
    browser=await webkit.launch();
-   for(const action of ['ended','nexttrack','two skips','pause pending','aborted start','unsettled start','local pending']){
+   for(const action of ['ended','nexttrack','two skips','pause pending','aborted start','unsettled start','local pending','shared replacement','unsupported replacement then stalled clock']){
      const ctx=await browser.newContext({hasTouch:true,isMobile:true,viewport:{width:390,height:844},userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'});
      await ctx.route(/^https?:/,r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
      await ctx.addInitScript(()=>{
@@ -51,6 +52,22 @@ function wav(seconds){
          }
          if(local)window.ymmLocalAudio={has:id=>String(id)==='2',cached:id=>cached.get(String(id)),resolve:id=>delayed(String(id)),releaseExcept(){}};
          window.ymmDirectStream=id=>String(id)==='1'?Promise.resolve(location.origin+'/fixture/1'):delayed(String(id));
+         const shared=action==='shared replacement'||action==='unsupported replacement then stalled clock';
+         if(shared){
+           window.ymmSharedLibrary={...window.ymmSharedLibrary,audio:async id=>String(id)==='2'?'/test-library-entry':''};
+           window.ymmDirect.alternativeStream=async()=>({ok:true,url:action==='shared replacement'?await delayed('2'):(await delayed('2'),location.origin+'/fixture/bad')});
+           const originalDirect=window.ymmDirectStream;
+           window.ymmDirectStream=id=>String(id)==='2'?Promise.resolve(location.origin+'/fixture/2'):originalDirect(id);
+         }
+         if(action==='unsupported replacement then stalled clock'){
+           // Model the device trace after acceptable fallback: WebKit says playing
+           // and ready, but reports the same head position until a transport cycle.
+           const native=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'currentTime');
+           Object.defineProperty(audio,'currentTime',{configurable:true,get(){
+             if(audio.src.endsWith('/fixture/2')&&!testLog.some(([k,u])=>k==='pause'&&u.endsWith('/fixture/2')))return 0;
+             return native.get.call(this);
+           },set(v){native.set.call(this,v);}});
+         }
          window.testBlob=blob;
          const play=audio.play.bind(audio),load=audio.load.bind(audio),pause=audio.pause.bind(audio),rem=audio.removeAttribute.bind(audio);
          let failed=false;
@@ -88,8 +105,14 @@ function wav(seconds){
          assert.deepEqual(await page.evaluate(()=>[audio.paused,playbackWanted,testLog.filter(([k])=>k==='play').length]),[true,false,0]);
        }else{
          const id=action==='two skips'?'3':'2';
-         await page.waitForFunction(({id,local})=>audio===output&&qi===+id-1&&(local?audio.src===testBlob:audio.src.endsWith('/fixture/'+id))&&!audio.paused&&audio.currentTime>.22,{id,local:action==='local pending'},{timeout:6500});
+         await page.waitForFunction(({id,local})=>audio===output&&qi===+id-1&&(local?audio.src===testBlob:audio.src.endsWith('/fixture/'+id))&&!audio.paused&&audio.currentTime>.22,{id,local:action==='local pending'},{timeout:11000});
          const log=await page.evaluate(()=>testLog);assert(!log.some(([k,u])=>k==='play'&&u.endsWith('/fixture/1')));
+         if(action==='unsupported replacement then stalled clock'){
+           const events=await page.evaluate(()=>window.ymmPlaybackDiagnostics().events);
+           assert(events.some(e=>e.trackId==='2'&&e.error===4&&e.source==='library-relay'));
+           assert(events.some(e=>e.trackId==='2'&&e.event==='handoff-clock-stalled'));
+           assert.equal(log.filter(([k,u])=>k==='pause'&&u.endsWith('/fixture/2')).length,1);
+         }
          if(action==='two skips')assert(!log.some(([k,u])=>k==='play'&&u.endsWith('/fixture/2')));
          if(action==='aborted start'||action==='unsettled start')assert.equal(log.filter(([k,u])=>k==='play'&&u.endsWith('/fixture/2')).length,2);
        }

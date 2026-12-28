@@ -15,7 +15,7 @@
  const blobs={};let heardEOF=false;
  let release,done=false,launched=false,sawHidden=false,skipped=false,first=false,releaseWanted=false;
  function deliver(){releaseWanted=true;if(release)release();}
- window.ymmDirectStream=id=>String(id)!=='2'?Promise.resolve(blobs[id]):new Promise(resolve=>{
+ window.ymmDirectStream=id=>(String(id)!=='2'||mode==='replacement')?Promise.resolve(blobs[id]):new Promise(resolve=>{
    release=()=>{release=null;original(blobs['2']).then(r=>{if(!r.ok)throw Error('fixture missing');resolve(blobs['2']);}).catch(e=>post('error',{message:String(e)}));};if(releaseWanted)release();
  });
  window.addEventListener('load',()=>{
@@ -26,6 +26,13 @@
      for(const id of ['1','2','3']){
        const data=await original('/probe'+id+'.wav').then(r=>r.arrayBuffer());
        blobs[id]=URL.createObjectURL(new Blob([data],{type:'audio/wav'}));
+     }
+     if(mode==='replacement'){
+       const invalid=URL.createObjectURL(new Blob(['deliberately unsupported local fixture'],{type:'application/octet-stream'}));
+       window.ymmSharedLibrary={...window.ymmSharedLibrary,audio:async id=>String(id)==='2'?'/test-library-entry':''};
+       window.ymmDirect.alternativeStream=()=>new Promise(resolve=>{
+         release=()=>{release=null;resolve({ok:true,url:invalid});};if(releaseWanted)release();
+       });
      }
      document.addEventListener('visibilitychange',()=>{sawHidden ||= document.hidden;post('visibility');});
      const probe=()=>{
@@ -41,7 +48,7 @@
          done=true;post('pass',{id,pos:element.currentTime,sameElement:audio===element,actualEOF:heardEOF});return;
        }
      };
-     element.addEventListener('ended',()=>{if(mode==='ended'&&element.currentSrc===blobs['1']){heardEOF=true;post('ended');deliver();}});
+     element.addEventListener('ended',()=>{if(mode!=='skip'&&element.currentSrc===blobs['1']){heardEOF=true;post('ended');deliver();}});
      element.addEventListener('error',()=>post('media-error',{code:element.error?.code||0}));
      element.addEventListener('playing',probe);element.addEventListener('timeupdate',probe);
      playQueue([1,2,3].map(id=>({id:String(id),title:'Probe '+id,artist:'Local fixture',durationMs:id===1?15000:8000})),0);

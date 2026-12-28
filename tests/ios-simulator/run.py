@@ -17,14 +17,14 @@ def wait(log,desc,predicate,timeout):
     until=time.monotonic()+timeout
     while time.monotonic()<until:
         events=rows(log)
-        if any(e.get('event') in ('error','media-error') for e in events):
+        if any(e.get('event')=='error' or (e.get('event')=='media-error' and not (e.get('mode')=='replacement' and e.get('code')==4)) for e in events):
             raise RuntimeError(f'{desc}: {events}')
         hit=next((e for e in events if predicate(e)),None)
         if hit: return hit
         time.sleep(.25)
     raise RuntimeError(f'{desc}: deadline; observed events {rows(log)}')
 sim('install',sdk,app)
-for mode in ('ended','skip'):
+for mode in ('ended','skip','replacement'):
     data=Path(sim('get_app_container',sdk,bundle,'data'))
     log=data/'Documents'/('qa-'+mode+'.jsonl')
     env=dict(os.environ,SIMCTL_CHILD_YMM_QA_MODE=mode)
@@ -33,7 +33,8 @@ for mode in ('ended','skip'):
         wait(log,'first track playing in foreground',lambda e:e['event']=='started' and e['nativeBackground'] is False,30)
         sim('launch',sdk,'com.apple.Preferences') # Real native app switch. Do not foreground YMM to check results.
         event=wait(log,'second fixture progressing while still backgrounded',lambda e:e['event']=='pass' and e['nativeBackground'] and e['hidden'] and e['sameElement'] and e['id']=='2' and e['pos']>.3,50)
-        if mode=='ended': assert event['actualEOF'] and any(e['event']=='ended' and e['hidden'] for e in rows(log))
+        if mode=='replacement': assert any(e.get('event')=='media-error' and e.get('code')==4 for e in rows(log))
+        if mode!='skip': assert event['actualEOF'] and any(e['event']=='ended' and e['hidden'] for e in rows(log))
         if mode=='skip': assert any(e['event']=='remote-handler' and e['hidden'] for e in rows(log))
         print('PASS iOS Simulator',mode,json.dumps(event),flush=True)
     finally:

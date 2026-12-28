@@ -48,5 +48,5 @@ jobs:
           (cd "$PROJECT" && xcodegen generate)
           xcrun simctl bootstatus "$SIM_UDID" -b
           xcodebuild -project "$PROJECT/YMMMusic.xcodeproj" -scheme YMMMusic -configuration Debug -destination "id=$SIM_UDID" -derivedDataPath "$RUNNER_TEMP/ymm-probe-out" CODE_SIGNING_ALLOWED=NO build
-      - name: Observe two background transitions with local PCM only
+      - name: Observe background transitions and an unsupported replacement with local PCM only
         run: python3 tests/ios-simulator/run.py "$SIM_UDID" "$RUNNER_TEMP/ymm-probe-out/Build/Products/Debug-iphonesimulator/YMM Music.app"
