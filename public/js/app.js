@@ -216,7 +216,7 @@ const SET_DEFAULTS={
   fblur:18,fbright:82,fopacity:86,fdim:36,fsat:150,fmove:18,fzoom:118,fradius:10,fanim:1,
   flygap:80,fplayerscale:100,lyvertical:-4,lyfont:48,lyfontscale:100,lyactivescale:115,lywrap:100,lylinegap:18,lylinespacing:100,lyinactive:10,lysmooth:450,desktopLyrics:1,desktopBarStyle:1,desktopMaterial:1,desktopFullTranslucent:1,
   dockBlur:28,dockOpacity:64,mobileCover:92,mobileBgBlur:48,mobileBgOpacity:68,mobileBgBrightness:62,mobileBgDim:18,mobileFsMode:0,liquidGlass:0,showBadges:0,showTrackMarks:1,externalLyrics:0,lyAbove:18,lyBelow:18,showExplicit:1,explicitStyle:1,restorePlayback:1,tabNavigation:1,
-  albumWheelScroll:1,trackMenuStyle:2,trackMenuScale:100,shareLinkService:0,
+  albumWheelScroll:1,trackMenuStyle:2,trackMenuScale:100,
   brandLogoStyle:0,
   waveScale:90,waveEnergy:60,waveReaction:70,waveCoverColor:1,waveMotion:1,waveLite:0,
   mobileNavLabels:1,mobileNavHome:1,mobileNavSearch:1,mobileNavMytracks:1,mobileNavLibrary:1,mobileNavForyou:1,mobileLibraryLiked:0,playerHaptics:1,audioFade:0,audioFadeMs:800,uncensoredTracks:0
@@ -1442,7 +1442,6 @@ function showSettings(){
         (rustDesktop?'':settingSwitch('liquidGlass','Liquid Glass',window.ymmIOS&&window.ymmIOS.nativeGlass?'Системное стекло Apple для нативной нижней панели и уведомлений. Размытие обложки не меняется':'WebGL-преломление нижней панели. Для системного стекла Apple нужна новая IPA на iOS 26 или новее'))+
         zoomSettingsMarkup()+
         dataDirectorySettingsMarkup()+
-        settingSelect('shareLinkService','Сервис ссылок на треки','Автоматически создаёт превью новых треков. GitHub остаётся резервом, если сервис недоступен.',[{value:0,label:'Автоматически'},{value:1,label:'Vercel в приоритете'}])+
         settingSwitch('showTrackMarks','Звёздочка у треков','Наведите курсор или нажмите, чтобы узнать о загрузке, замене аудио, названия или обложки')+
         settingSwitch('showBadges','Плашки ЗАМЕНА, ИМЯ и ОБЛ','Показывать подписи изменений в списке треков')+
         settingSwitch('showExplicit','Значок Explicit','Показывать предупреждение о ненормативной лексике')+
@@ -5553,245 +5552,73 @@ function yandexTrackShareUrl(t){
   const meta=trackPublicShareMetadata(t,id),album=String(meta?.album||(t.originalAlbumId??t.albumId??''));
   return validShareAlbumId(album)?'https://music.yandex.ru/album/'+album+'/track/'+id:'https://music.yandex.ru/track/'+id;
 }
-function shareTrackUrl(t,withFallback=false,service=getSetting('shareLinkService')){
+function shareTrackUrl(t){
   const id=String(t?.id||'');if(!validShareTrackId(id))return '';
   if(id.startsWith('u')){
     if(!t.sharedUpload||window.ymmLocalAudio?.hasUpload?.(id)||!window.ymmSharedLibrary?.cachedChanges?.(id)?.uploaded)return '';
   }else if(!yandexTrackShareUrl(t))return '';
-  // Every public track begins with a dynamic, ID-only route. The resolver
-  // registers a short content-addressed card only if server metadata is missing.
   return 'https://ymm-share.vercel.app/t/'+id;
 }
 const shareLookupCache=new Map();
-// Bundled public Pages index is a fallback if the runtime index cannot load.
-let shareHostStatus=null,shareKnownIds={ids:new Set(["103844886","103844890","103844892","104427920","104735373","106018754","106278184","107367768","109990535","25319594","60441406","60441408","60441412","60441416","60441417","60441422","60441423","61212406","69420846","69420850","76711317","76711318","76711323","76711329","81624799","83836715","86965378","90841995","97495955","u178945547523016","u1789455513835868","u1789455552870924","u1789457498633213","u1789457556989386","u1789457672845883","u1789457697182874","u1789457791027271","u1794145089092471","u1797462360744528096","u1797715812077454016","u1797716893008818867","u1798119076301328012","u1798328558131941100","u234428085768458"]),until:0};
-async function shareJson(url,ms,body){
+let shareHostStatus=null,shareKnownIds={ids:new Set(),until:0};
+async function shareJson(url,ms){
   const controller=typeof AbortController==='function'?new AbortController():null;let timeout;
   try{
     const check=Promise.resolve().then(async()=>{
-      const response=await fetch(url,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller?.signal,...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
+      const response=await fetch(url,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller?.signal});
       if(!response.ok)return {state:'response',data:null,status:response.status};
-      // A malformed JSON response still confirms the HTTPS route works.
       try{return {state:'response',data:await response.json()};}catch(_){return {state:'response',data:null};}
     }).catch(()=>({state:'network'}));
     return await Promise.race([check,new Promise(resolve=>{timeout=setTimeout(()=>{resolve({state:'timeout'});controller?.abort();},ms);})]);
   }finally{clearTimeout(timeout);}
 }
 function shareHostRemember(reachable){shareHostStatus={reachable,until:Date.now()+(reachable?60000:15000)};return reachable;}
-async function probeShareHost(){
-  if(shareHostStatus&&shareHostStatus.until>Date.now())return shareHostStatus.reachable;
-  const previous=shareHostStatus,result=await shareJson('https://ymm-share.vercel.app/api/lookup',650);
-  if(shareHostStatus!==previous)return shareHostStatus.reachable;
-  return shareHostRemember(result.state==='response');
-}
 async function probePublicTrack(id){
   if(!validShareTrackId(id))return 'incomplete';
   const cached=shareLookupCache.get(id);if(cached&&cached.until>Date.now())return cached.state;
-  const result=await shareJson('https://ymm-share.vercel.app/api/lookup?id='+id,3200);
+  const result=await shareJson('https://ymm-share.vercel.app/api/lookup?id='+id,6500);
   if(result.state!=='response')return result.state;
+  if(result.data?.id!==id||typeof result.data.complete!=='boolean')return 'unavailable';
   shareHostRemember(true);
-  const state=result.data?.id===id&&result.data.complete===true?'complete':'incomplete';
-  shareLookupCache.delete(id);shareLookupCache.set(id,{state,until:Date.now()+(state==='complete'?300000:15000)});
+  const state=result.data.complete?'complete':'incomplete';
+  shareLookupCache.delete(id);shareLookupCache.set(id,{state,until:Date.now()+(state==='complete'?60000:15000)});
   if(shareLookupCache.size>128)shareLookupCache.delete(shareLookupCache.keys().next().value);
   return state;
 }
 const githubTrackBase='https://thetunix.github.io/ymm/t/';
-function githubTrackRoute(id,reserve){
-  const known=shareKnownIds?.ids.has(id)===true;
+// A static page's prebuilt artwork/title can be stale. Never use it when the
+// public library has an override, its cache is unavailable, or the track is
+// custom/private. The reserve generic page still opens the ID without a preview.
+function githubStaticEligible(t){
+  const id=String(t?.id||'');
+  if(!validShareAlbumId(id)||t.customCover||t.renamed||typeof t.cover==='string'&&t.cover.startsWith('https://raw.githubusercontent.com/'))return false;
+  if(window.ymmSharedLibrary?.cachedShareOverrides?.(t)!==false)return false;
+  const meta=trackPublicShareMetadata(t,id),shown=publicTrackShareFields({id,title:t.title,artist:t.artist,cover:t.cover,albumId:t.albumId});
+  return !!(meta&&shown&&meta.cover&&shown.cover===meta.cover&&shown.title===meta.title&&shown.artist===meta.artist);
+}
+function githubTrackRoute(t,reserve=true){
+  const id=String(t?.id||'');
+  const known=shareKnownIds.until>Date.now()&&shareKnownIds.ids.has(id)&&githubStaticEligible(t);
   return {url:known?githubTrackBase+id+'/':githubTrackBase+'?id='+id,reserve,github:true,known};
 }
-async function githubShareUrl(id,reserve=false){
-  if(!shareKnownIds||shareKnownIds.until<Date.now()){
-    const result=await shareJson(githubTrackBase+'known.json',reserve?300:650);
+async function githubShareUrl(t){
+  if(githubStaticEligible(t)&&shareKnownIds.until<Date.now()){
+    const result=await shareJson(githubTrackBase+'known.json',650);
     if(result.state==='response'&&Array.isArray(result.data?.ids))shareKnownIds={ids:new Set(result.data.ids.slice(0,20000).filter(v=>typeof v==='string'&&validShareTrackId(v))),until:Date.now()+600000};
-    else shareKnownIds.until=Date.now()+15000;
+    else shareKnownIds={ids:new Set(),until:Date.now()+15000};
   }
-  return githubTrackRoute(id,reserve);
+  return githubTrackRoute(t);
 }
-// These are the only image sources that can be snapshotted for sharing. A
-// replacement is public ONLY when Share is clicked; never send its local URI,
-// original file bytes, metadata (EXIF), or the sender's private track edits.
-function sharedShareCoverPath(t,source,albumOnly=false){
-  try{
-    const u=new URL(source),id=String(t?.id||''),album=String(t?.albumId||'');
-    if(u.origin!=='https://raw.githubusercontent.com'||u.username||u.password||u.hash||
-      (u.search&&!/^\?v=[1-9][0-9]{0,15}$/.test(u.search)))return false;
-    const match=u.pathname.match(/^\/thetunix\/FkCensorDataYMM\/(?:refs\/heads\/)?main\/covers\/(albums\/)?([au]?[1-9][0-9]{0,19})\.(?:png|jpe?g|webp)$/);
-    return !!match&&(!albumOnly||!!match[1])&&match[2]===(match[1]?album:id);
-  }catch(_){return false;}
-}
-function replacementShareCover(t){
-  const source=String(t?.cover||t?.coverHd||'');
-  // Shared album artwork also replaces the displayed track cover, even though
-  // the existing decorator does not set customCover for album-level edits.
-  // For a shared custom track, its own library art remains canonical. But a
-  // public *numeric* parent album cover override is also a replacement.
-  const sharedOverride=!t?.sharedUpload?sharedShareCoverPath(t,source):
-    validShareAlbumId(String(t.albumId||''))&&sharedShareCoverPath(t,source,true);
-  return source&&(t.customCover||sharedOverride)?source:'';
-}
-function safeShareImageSource(t,source){
-  if(source.length>12*1024*1024)return null;
-  if(/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(source))return {url:source,credentials:'omit'};
-  try{
-    const u=new URL(source,location.href);
-    if(u.protocol==='blob:'&&u.origin===location.origin)return {url:u.href,credentials:'omit'};
-    if(u.username||u.password||u.hash)return null;
-    if(u.origin===location.origin&&u.pathname==='/api/cover/'+encodeURIComponent(String(t.id))&&(!u.search||/^\?v=[1-9][0-9]{0,15}$/.test(u.search)))return {url:u.href,credentials:'same-origin'};
-    if(sharedShareCoverPath(t,source))return {url:u.href,credentials:'omit'};
-  }catch(_){}
-  return null;
-}
-// Canvas encoders may add color profiles even after drawing only pixels.
-// Remove metadata markers structurally (not by searching raw entropy bytes),
-// and reject invalid bounds, unexpected tables/markers and trailing data.
-function shareJpegWithoutMetadata(data){
-  const prefix='data:image/jpeg;base64,';
-  if(typeof data!=='string'||!data.startsWith(prefix)||data.length>1024*1024)return '';
-  const encoded=data.slice(prefix.length);
-  if(!encoded||encoded.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))return '';
-  try{
-    const bytes=atob(encoded),b=i=>bytes.charCodeAt(i),u16=i=>(b(i)<<8)|b(i+1);
-    if(bytes.length<20||b(0)!==0xff||b(1)!==0xd8)return '';
-    const pieces=[bytes.slice(0,2)];let i=2,frame=false,scans=0,app0=false;
-    while(i<bytes.length){
-      const offset=i;if(b(i++)!==0xff)return '';
-      while(b(i)===0xff)i++;
-      const marker=b(i++);
-      if(marker===0xd9){
-        if(!frame||!scans||i!==bytes.length)return '';
-        pieces.push(bytes.slice(offset,i));
-        const clean=pieces.join('');
-        return clean.length<=48*1024?prefix+btoa(clean):'';
-      }
-      const metadata=marker>=0xe0&&marker<=0xef||marker===0xfe;
-      if((!metadata&&![0xc0,0xc2,0xc4,0xdb,0xdd,0xda].includes(marker))||i+2>bytes.length)return '';
-      const length=u16(i),start=i+2,end=i+length;
-      if(length<2||end>bytes.length)return '';
-      if(metadata){
-        // Keep only an ordinary thumbnail-free JFIF marker if present.
-        if(marker===0xe0&&!app0&&!frame&&length===16&&bytes.slice(start,start+5)==='JFIF\0'&&b(start+5)===1&&b(start+12)===0&&b(start+13)===0){
-          app0=true;pieces.push(bytes.slice(offset,end));
-        }
-      }else{
-        if(marker===0xc0||marker===0xc2){
-          if(frame||length<11||b(start)!==8)return '';
-          const h=u16(start+1),w=u16(start+3),components=b(start+5);
-          if(!w||!h||w>512||h>512||![1,3].includes(components)||length!==8+3*components)return '';
-          frame=true;
-        }
-        pieces.push(bytes.slice(offset,end));
-      }
-      i=end;
-      if(marker===0xda){
-        if(!frame||length<8||++scans>10)return '';
-        const scanStart=i;
-        while(i<bytes.length){
-          if(b(i)!==0xff){i++;continue;}
-          const markerStart=i++;
-          while(b(i)===0xff)i++;
-          const next=b(i);
-          // FF00 is a stuffed data byte; FFD0..FFD7 are restart markers.
-          if(next===0||next>=0xd0&&next<=0xd7){i++;continue;}
-          i=markerStart;break;
-        }
-        if(i===scanStart||i>=bytes.length)return '';
-        pieces.push(bytes.slice(scanStart,i));
-      }
-    }
-  }catch(_){}
-  return '';
-}
-async function encodeReplacementShareCover(t,source){
-  const input=safeShareImageSource(t,source);if(!input)throw Error('Unsupported share image');
-  // Bound network read and decoder input. Re-encode pixels, rather than send
-  // a mutable public URL or the file itself, to make each preview immutable.
-  const limit=8*1024*1024,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
-  let reader,objectUrl,img,canvas;
-  try{
-    const response=await fetch(input.url,{credentials:input.credentials,cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
-    if(!response.ok||Number(response.headers.get('content-length'))>limit)throw Error('Invalid share image');
-    const mime=(response.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
-    if(!/^image\/(?:png|jpeg|webp)$/.test(mime))throw Error('Invalid share image type');
-    let blob;
-    if(response.body?.getReader){
-      reader=response.body.getReader();const parts=[];let total=0;
-      while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit)throw Error('Share image too large');parts.push(value);}
-      blob=new Blob(parts,{type:mime});
-    }else{
-      blob=await response.blob();if(blob.size>limit)throw Error('Share image too large');
-    }
-    if(!blob.size)throw Error('Empty share image');
-    objectUrl=URL.createObjectURL(blob);img=new Image();
-    await new Promise((resolve,reject)=>{
-      const abort=()=>finish(Error('Share image timeout'));
-      function finish(error){controller.signal.removeEventListener('abort',abort);img.onload=img.onerror=null;error?reject(error):resolve();}
-      img.onload=()=>finish();img.onerror=()=>finish(Error('Invalid share image'));
-      if(controller.signal.aborted){finish(Error('Share image timeout'));return;}
-      controller.signal.addEventListener('abort',abort,{once:true});img.src=objectUrl;
-    });
-    const w=img.naturalWidth,h=img.naturalHeight,side=Math.min(w,h);
-    if(!side||w>8192||h>8192||w*h>32*1024*1024)throw Error('Invalid share image dimensions');
-    canvas=document.createElement('canvas');
-    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Cannot render share image');
-    for(const size of [512,400,320,256]){
-      canvas.width=canvas.height=size;
-      ctx.fillStyle='#171717';ctx.fillRect(0,0,size,size);
-      ctx.drawImage(img,(w-side)/2,(h-side)/2,side,side,0,0,size,size);
-      for(const q of [.85,.7,.5]){
-        const data=shareJpegWithoutMetadata(canvas.toDataURL('image/jpeg',q));
-        if(data)return data;
-      }
-    }
-    throw Error('Share image exceeds preview limit');
-  }finally{
-    clearTimeout(timer);if(reader){try{await reader.cancel();}catch(_){}}
-    if(img){img.onload=img.onerror=null;img.removeAttribute('src');}
-    if(objectUrl)URL.revokeObjectURL(objectUrl);
-    if(canvas)canvas.width=canvas.height=0;
-  }
-}
-async function replacementTrackShare(t,url,source){
-  const id=String(t.id);
-  try{
-    const coverImage=await encodeReplacementShareCover(t,source);
-    // Canonical provider metadata, not sender-local rename/artist. Public
-    // custom track metadata is resolved by the service from its catalog.
-    const meta=id.startsWith('u')?null:trackPublicShareMetadata(t,id);
-    const registered=await shareJson('https://ymm-share.vercel.app/api/register',7000,{id,replacement:true,coverImage,...(meta?{title:meta.title,artist:meta.artist}:{})});
-    if(registered.state==='response'){
-      shareHostRemember(true);
-      const short=registered.data?.url;
-      if(registered.data?.replacement===true&&typeof short==='string'&&short.startsWith(url+'/')&&/^[A-Za-z0-9_-]{12}$/.test(short.slice(url.length+1)))return {url:short,replacement:true};
-    }else if(registered.state==='network')shareHostRemember(false);
-  }catch(_){}
-  const route=await githubShareUrl(id,true);
-  return {...route,replacementFailed:true};
-}
-async function resolveTrackShare(t,url,service=getSetting('shareLinkService')){
+async function resolveTrackShare(t,url){
   const id=String(t?.id||'');
-  const replacement=replacementShareCover(t);
-  if(replacement)return replacementTrackShare(t,url,replacement);
-  // Prebuilt GitHub pages are only an optimization/fallback, never a restriction
-  // on which IDs can receive a preview. Both preferences handle unknown IDs.
-  if(service!==1&&shareKnownIds?.ids.has(id))return githubShareUrl(id);
-  if(shareHostStatus&&shareHostStatus.until>Date.now()&&!shareHostStatus.reachable)return githubShareUrl(id,true);
-  const meta=id.startsWith('u')?null:trackPublicShareMetadata(t,id);
-  if(meta?.cover){
-    const registered=await shareJson('https://ymm-share.vercel.app/api/register',7000,{id,title:meta.title,artist:meta.artist,cover:meta.cover});
-    if(registered.state==='response'){
-      shareHostRemember(true);
-      const short=registered.data?.url;
-      if(typeof short==='string'&&(short===url||short.startsWith(url+'/')&&/^[A-Za-z0-9_-]{12}$/.test(short.slice(url.length+1))))return {url:short};
-    }else if(registered.state==='network')shareHostRemember(false);
-    // Do not leak original metadata into a long URL. If storage is full or the
-    // service cannot be reached, verified public pages still work.
-    if(registered.state==='network'||registered.state==='timeout')return githubShareUrl(id,true);
-  }
+  if(shareHostStatus&&shareHostStatus.until>Date.now()&&!shareHostStatus.reachable)return githubShareUrl(t);
+  // The site owns metadata and cover resolution. No registration, image
+  // fetch/encoding or sender title/artist is needed. A reachable site can
+  // still open the track even if metadata is temporarily incomplete.
   const state=await probePublicTrack(id);
-  if(state==='complete')return {url};
-  if(state==='network')shareHostRemember(false);
-  return githubShareUrl(id,true);
+  if(state==='complete'||state==='incomplete')return {url,previewIncomplete:state==='incomplete'};
+  shareHostRemember(false);
+  return githubShareUrl(t);
 }
 function trackShareActions(t){return sit('share','Поделиться','act_share')+(yandexTrackShareUrl(t)?sit('share','Поделиться через Яндекс Музыку','act_share_yandex'):'');}
 async function copyText(text){
@@ -5843,18 +5670,18 @@ function showShareLink(url){
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.appendChild(dialog);dialog.showModal();input.focus();input.select();
 }
 async function shareTrack(t,yandex=false){
-  const service=getSetting('shareLinkService');let url=yandex?yandexTrackShareUrl(t):shareTrackUrl(t,false,service);
+  let url=yandex?yandexTrackShareUrl(t):shareTrackUrl(t);
   if(!url){toast('У этого трека нет публичной ссылки. Локальные треки доступны только после импорта.');return;}
   const request=++trackShareRequest,current=()=>request===trackShareRequest;
   if(!yandex)toast('Готовим ссылку…');
   const native=nativeShareWriter();
   // Start the known official URL write immediately (no lookup). For a
   // calculated link, preserve the original gesture in a deferred ClipboardItem.
-  const routePromise=yandex?Promise.resolve({url}):Promise.resolve().then(()=>resolveTrackShare(t,url,service)).catch(()=>({...githubTrackRoute(String(t.id),true),replacementFailed:!!replacementShareCover(t)}));
+  const routePromise=yandex?Promise.resolve({url}):Promise.resolve().then(()=>resolveTrackShare(t,url)).catch(()=>githubTrackRoute(t));
   const pending=native?null:yandex?copyText(url).then(()=>true,()=>false):startGestureShareCopy(routePromise,current);
   const route=await routePromise;url=route.url;
   if(!current()){if(pending)await pending;return;}
-  const message=(route.reserve?'Резервная ссылка':'Ссылка')+' скопирована'+(route.replacementFailed?' (заменённая обложка не передана)':route.github&&!route.known?' (без превью трека)':'');
+  const message=(route.reserve?'Резервная ссылка':'Ссылка')+' скопирована'+(route.github&&!route.known?' (без превью трека)':route.previewIncomplete?' (превью пока недоступно)':'');
   try{
     const copied=pending?await pending:false;
     if(!current())return;
