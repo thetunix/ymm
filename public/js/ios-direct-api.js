@@ -1168,6 +1168,48 @@ async function removeFromPlaylist(token, uid, kind, position, expected = {}) {
   return !!result;
 }
 
+// One revision and one upstream mutation per user action. A retry rereads the
+// playlist, so a response lost after a successful insert cannot create copies.
+async function addTracksToPlaylist(token, uid, body) {
+  function fail(status, message) { throw Object.assign(new Error(message), { status }); }
+  function textId(x) { return typeof x === "string" || Number.isSafeInteger(x) ? String(x) : ""; }
+  const id = /^\d{1,20}$/, kind = textId(body?.kind), owner = textId(body?.owner);
+  if (!id.test(kind)) fail(400, "Неверный плейлист");
+  if (!owner || owner !== String(uid) || kind === "3") fail(403, "Доступны только свои обычные плейлисты");
+  if (!Array.isArray(body.tracks) || !body.tracks.length || body.tracks.length > 1000)
+    fail(400, "Выберите от 1 до 1000 треков");
+  const unique = new Map();
+  for (const t of body.tracks) {
+    const trackId = textId(t?.id);
+    let albumId = t?.albumId == null ? "" : textId(t.albumId);
+    if (!id.test(trackId)) fail(400, "Можно добавить только треки из каталога");
+    if (t.albumId != null && typeof t.albumId !== "string" && !Number.isSafeInteger(t.albumId))
+      fail(400, "Неверный идентификатор альбома");
+    if (/^a\d{1,20}$/.test(albumId)) albumId = "";
+    if (albumId && !id.test(albumId)) fail(400, "Неверный идентификатор альбома");
+    if (!unique.has(trackId)) unique.set(trackId, { id: trackId, albumId });
+  }
+  const path = "/users/" + uid + "/playlists/" + kind;
+  const pl = await api(token, path);
+  // Some empty playlists omit the tracks array, but an absent array on a
+  // non-empty or unknown-size playlist is not an authoritative snapshot.
+  const entries = pl?.tracks ?? (pl?.trackCount != null && Number(pl.trackCount) === 0 ? [] : null);
+  if (!pl || pl.revision == null || pl.revision === "" || !Array.isArray(entries) ||
+      Number(pl.trackCount || 0) > entries.length)
+    fail(502, "Не удалось получить актуальный состав плейлиста");
+  if ((pl.uid != null && String(pl.uid) !== owner) || (pl.owner?.uid != null && String(pl.owner.uid) !== owner))
+    fail(403, "Доступны только свои обычные плейлисты");
+  const present = new Set(entries.map(e => String(e?.track?.id ?? e?.id ?? e?.trackId ?? "")));
+  const tracks = [...unique.values()].filter(t => !present.has(t.id));
+  if (tracks.length) {
+    const diff = JSON.stringify([{ op:"insert", at:0, tracks }]);
+    const result = await api(token, path + "/change-relative", { method:"POST", form:{ diff, revision:pl.revision } });
+    if (!result) fail(502, "Яндекс не подтвердил добавление. Проверьте плейлист и повторите");
+  }
+  clearPlaylistListCache(uid);
+  return { added:tracks.length, skipped:unique.size - tracks.length };
+}
+
 async function addToPlaylist(token, uid, kind, trackId, albumId) {
   if (/^u\d+$/.test(String(trackId))) return false;
   if (/^a\d+$/.test(String(albumId))) albumId = "";
@@ -1269,7 +1311,7 @@ async function setPin(token, type, data, enabled) {
 }
 
 return {
-  similarTracks, addToPlaylist, removeFromPlaylist, createPlaylist, renamePlaylist, deletePlaylist,
+  similarTracks, addTracksToPlaylist, addToPlaylist, removeFromPlaylist, createPlaylist, renamePlaylist, deletePlaylist,
   presavesRequest, collectionShelf, likedEntityIds, setEntityLike, setEntityDislike, pins, setPin,
   accountStatus, search, searchAll, searchLanding, chartTracks, feedBlocks, rotorStations, getTracks, trackCredits, likedTracks, dislikedTracksPage, likedTrackIds, likeTracks, unlikeTracks, userPlaylists, playlistTracks,
   artistInfo, artistTracks, artistAlbums, albumWithTracks, waveTracks, waveFeedback, reportPlayback, musicHistoryTracks, musicHistoryPage,
@@ -2232,6 +2274,11 @@ return {
       if(p==='/api/playlist/create'){const b=body();return result({item:await catalog.createPlaylist(token,uid,b.title,b.visibility)});}
       if(p==='/api/playlist/name'){const b=body();return response(200,{ok:await catalog.renamePlaylist(token,uid,String(b.kind).split(':').pop(),b.title)});}
       if(p==='/api/playlist/delete')return response(200,{ok:await catalog.deletePlaylist(token,uid,String(body().kind).split(':').pop())});
+      if(p==='/api/playlist/add-tracks'){
+        if(method!=='POST')return response(405,{ok:false,error:'Требуется POST'});
+        try{return result(await catalog.addTracksToPlaylist(token,uid,body()));}
+        catch(e){return response(e.status||502,{ok:false,error:e.status===409?'Плейлист изменился. Повторите добавление':e.message});}
+      }
       if(p==='/api/playlist/add')return response(200,{ok:await catalog.addToPlaylist(token,uid,String(q.get('kind')||'').split(':').pop(),q.get('track'),q.get('album')||'')});
       if(p==='/api/playlist/remove'){
         if(method!=='POST')return response(405,{ok:false,error:'Требуется POST'});

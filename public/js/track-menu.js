@@ -93,9 +93,10 @@
     const s=$('sheet'),veil=$('veil');closeSheet();sheetTrack=t;sheetAnchor=anchor||null;state={t,v:variant(),map:actionMap(t),tab:0,route:null,query:'',category:0};
     const popover=!!(anchor&&matchMedia('(min-width:900px)').matches);
     s.classList.add('track-menu-v');s.dataset.trackMenuStyle=String(state.v);s.dataset.trackMenuScale=String(menuScale());s.classList.toggle('track-popover',popover);veil.classList.toggle('popover',popover);
+    const pick=window.ymmPlaylistSelection?.available(anchor)?'<button type="button" class="tm-multi-select" data-tm-multi title="Выбрать несколько треков" aria-label="Выбрать несколько треков">'+icon('playlistAdd')+'</button>':'';
     const f=trackFileSources(t),extra=(!t.uploaded?trackFileSwitches(t):'')+(f.device?sit('download','Сохранить копию локальной замены','act_local_export'):'');
     s.innerHTML='<div class="tm-layout" role="dialog" aria-modal="true" aria-label="Действия с треком">'+
-      '<div class="sh-h">'+coverImage(t.cover,trackCoverFallback)+'<div class="tm-head-copy"><div class="bt sheet-track-title">'+esc(t.title||'Без названия')+explicitMarkup(t)+replacementMark(t)+'</div><div class="ba sheet-track-artist">'+esc(t.artist||'')+'</div></div><button type="button" class="tm-dismiss" aria-label="Закрыть меню">'+icon('close')+'</button></div>'+
+      '<div class="sh-h">'+coverImage(t.cover,trackCoverFallback)+'<div class="tm-head-copy"><div class="bt sheet-track-title">'+esc(t.title||'Без названия')+explicitMarkup(t)+replacementMark(t)+'</div><div class="ba sheet-track-artist">'+esc(t.artist||'')+'</div></div>'+pick+'<button type="button" class="tm-dismiss" aria-label="Закрыть меню">'+icon('close')+'</button></div>'+
       '<div class="tm-scroll"><div class="tm-body">'+content()+'</div><section class="tm-extra">'+box(extra)+'<div data-uncensored-track hidden></div></section></div>'+
       ((canReplaceTrackFile()||canEditTrackLibrary())?'<footer class="tm-footer">'+box(sitSub('edit','Редактировать трек','act_edit_track'))+'</footer>':'')+'</div>';
     paintIcons(s);s.classList.add('on');veil.classList.add('on');fitMenu(s);reposition();document.fonts?.ready.then(()=>{if(state?.t===t)reposition();});
@@ -117,6 +118,7 @@
   const s=$('sheet');
   s.addEventListener('click',e=>{if(!state||!s.classList.contains('track-menu-v'))return;const b=e.target.closest('button');if(!b)return;const d=b.dataset;
     if(b.classList.contains('tm-dismiss'))return closeSheet();
+    if(b.hasAttribute('data-tm-multi'))return window.ymmPlaylistSelection.fromMenu();
     if(d.tmTab!==undefined){state.tab=Number(d.tmTab);refresh('[data-tm-tab="'+state.tab+'"]');}
     if(d.tmRoute!==undefined){state.route=Number(d.tmRoute);refresh('[data-tm-back]');}
     if(d.tmBack!==undefined){const prev=state.route;state.route=null;refresh('[data-tm-route="'+prev+'"]');}

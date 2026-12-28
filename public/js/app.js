@@ -1090,6 +1090,7 @@ function applyMobileNavigation(){
   nav.style.setProperty('--nav-icon-size',Math.min(34,(labels?22:26)+(6-visible)*2)+'px');
 }
 function route(v){
+  globalThis.ymmPlaylistSelection?.end();
   globalThis.ymmTrackMarks?.dismiss();
 
   // Do not carry a bright album/artist dominant colour into the next page's
@@ -1585,6 +1586,7 @@ function watchTrackPage(el,cleanup,type='page'){
   pageCleanups.get(el).set(type,cleanup);
 }
 function releaseClosedPages(){
+  globalThis.ymmPlaylistSelection?.cleanup();
   for(const [el,handlers] of pageCleanups){
     if(el.isConnected)continue;
     pageCleanups.delete(el);
@@ -1630,6 +1632,7 @@ document.addEventListener('click',function(event){
   }
 },true);
 function bindTrackRow(row,list,i,ctxWave){
+  if(row.isConnected)globalThis.ymmPlaylistSelection?.bind(row,list[i],row.closest('#historyGroups')||row.parentElement);
   row.addEventListener('click',()=>rowActivate(list,i,ctxWave));
 }
 function renderTracks(el,list,ctxWave,initialCount){
@@ -6927,7 +6930,7 @@ function appendTrackRows(el,list,start,end,make,bind,before=null){
   let html='';
   for(let i=start;i<end;i++)html+=make(list[i],i);
   const batch=document.createRange().createContextualFragment(html);
-  batch.querySelectorAll('.tr').forEach((row,i)=>bind(row,start+i));
+  batch.querySelectorAll('.tr').forEach((row,i)=>{bind(row,start+i);globalThis.ymmPlaylistSelection?.bind(row,list[start+i],el);});
   paintIcons(batch);
   markPlaying(batch);
   el.insertBefore(batch,before);
@@ -6935,6 +6938,12 @@ function appendTrackRows(el,list,start,end,make,bind,before=null){
 var LAZY_STEP=20;
 function lazyRows(el,list,make,bind,step,initialCount){
   if(!el)return;
+  globalThis.ymmPlaylistSelection?.list(el,()=>{
+    const field=document.getElementById('albumTrackSearch');
+    if(field?.nextElementSibling!==el||!field.value.trim())return list;
+    const visible=new Set([...el.querySelectorAll('.tr:not([hidden])')].map(r=>r.dataset.id));
+    return list.filter(t=>visible.has(String(t.id)));
+  });
   step=step||LAZY_STEP;
   if(el._lazyIo){try{el._lazyIo.disconnect();}catch(_){}el._lazyIo=null;}
   if(el._lazyScroll&&el._lazyScrollTarget){try{el._lazyScrollTarget.removeEventListener('scroll',el._lazyScroll);}catch(_){}el._lazyScroll=null;}
@@ -6989,6 +6998,13 @@ function pagedTrackList(el,firstPage,fetchPage,options={}){
   const state={items,visible:items,filter:null,offset:0,total:null,hasMore:true,pending:null};
   items._historyPlaylistId=options.historyPlaylistId;
   if(options.loadAll)items._queueAll=options.loadAll;
+  if(options.loadAll)globalThis.ymmPlaylistSelection?.list(el,async()=>{
+    if(!state.hasMore)return state.visible;
+    if(!state.filter&&state.total>1000)throw Error('Больше 1000 треков: выберите нужные вручную');
+    const all=await options.loadAll();
+    if(!Array.isArray(all)||all.length<items.length)throw Error('Не удалось получить весь список');
+    return state.filter?all.filter(state.filter):all;
+  });
   let more=document.createElement('button'),observer=null;
   more.type='button';
   more.className='page-sent track-more';
@@ -7242,7 +7258,7 @@ function artistMobPlaylistCards(a,id){var cover=a.cover||'';return '<section cla
  +'<button onclick="playArtist(\''+q1(id)+'\')">'+(cover?'<img src="'+esc(cover)+'">':'')+'<b>Лучшее: '+esc(a.name||'')+'</b><small>'+svg('heart')+' Популярное</small></button>'
  +'<button onclick="playArtistWave(\''+q1(id)+'\',\''+q1(a.name||'')+'\')">'+(cover?'<img src="'+esc(cover)+'">':'')+'<b>В стиле: '+esc(a.name||'')+'</b><small>'+svg('heart')+' Моя волна</small></button>'
  +'</div></section>';}
-function artistMobBindTracks(){var rows=document.querySelectorAll('.artist-mob-track');rows.forEach(function(row){var i=Number(row.dataset.mi)||0;row.onclick=function(){rowActivate(_artistMobTracks,i,false);};});}
+function artistMobBindTracks(){var rows=document.querySelectorAll('.artist-mob-track');rows.forEach(function(row){var i=Number(row.dataset.mi)||0;globalThis.ymmPlaylistSelection?.bind(row,_artistMobTracks[i],row.parentElement.parentElement);row.onclick=function(){rowActivate(_artistMobTracks,i,false);};});}
 function artistMobLike(e,id){if(typeof fmobArtLike==='function')fmobArtLike(e,id);}
 
 function artistMobHeadScroll(){var c=$('content'),page=document.getElementById('artistMobilePage');if(!c||!page)return;
@@ -7365,7 +7381,7 @@ async function fmobFillSimilar(id){var box=$('fmobSim');if(!box)return;
     if(!items.length){box.innerHTML='<p class="fmob-empty">Похожие треки пока недоступны</p>';return;}
     _fmobSimMap={};items.forEach(function(t){_fmobSimMap[String(t.id)]=t;});
     box.innerHTML=items.map(fmobTrackRowHtml).join('');
-    box.querySelectorAll('.fmob-tr').forEach(function(row,i){row.onclick=function(){playQueue(items,i);};row.onkeydown=function(e){if(e.target===row&&(e.key==='Enter'||e.key===' ')){e.preventDefault();playQueue(items,i);}};});
+    box.querySelectorAll('.fmob-tr').forEach(function(row,i){globalThis.ymmPlaylistSelection?.bind(row,items[i],box);row.onclick=function(){playQueue(items,i);};row.onkeydown=function(e){if(e.target===row&&(e.key==='Enter'||e.key===' ')){e.preventDefault();playQueue(items,i);}};});
     paintIcons(box);
   }catch(e){if(box===$('fmobSim'))box.innerHTML='<p class="fmob-empty">Не удалось загрузить похожие треки</p>';}}
 async function fmobFillPlaylists(){var box=$('fmobPl');if(!box)return;

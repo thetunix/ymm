@@ -1,0 +1,81 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {launchChromium}=require('./helpers/browser.cjs');
+const origin='http://127.0.0.1:18551', root=path.resolve(__dirname,'../public');
+const tracks=['71','72','73','74','u55'].map(id=>({id,title:'Fixture '+id,albumId:'27',durationMs:60000,artist:'Fixture'}));
+const paged=Array.from({length:100},(_,i)=>({id:String(1000+i),title:"Fixture "+i,albumId:"27"}));
+const own={uid:'42',kind:'9',id:'42:9',title:'My fixture'};
+async function run(browser,touch) {
+  const page=await browser.newPage({viewport:{width:touch?390:1280,height:840},isMobile:touch,hasTouch:touch,serviceWorkers:'block'});
+  const writes=[],errors=[],media=[]; let fail=true,delayResponse,fullReads=0;
+  page.on('pageerror',e=>errors.push(String(e)));
+  await page.route('**/*',async r=>{
+    const u=new URL(r.request().url()),p=u.pathname;
+    if(r.request().resourceType()==='media'||p==='/api/stream'){media.push(p);return r.abort();}
+    if(u.origin!==origin)return r.abort();
+    if(p.startsWith('/api/')) {
+      if(p==='/api/playlist' && u.searchParams.get('id')==='42:99'){
+        if(!u.searchParams.has('offset')){fullReads++;return r.fulfill({json:{ok:true,items:paged}});}
+        const start=Number(u.searchParams.get('offset'))||0;
+        return r.fulfill({json:{ok:true,items:paged.slice(start,start+20),nextOffset:start+20,total:100,hasMore:start+20<100}});
+      }
+      if(p==='/api/playlist/add-tracks'){
+        writes.push(r.request().postDataJSON());if (delayResponse) await delayResponse;
+        return r.fulfill(fail?{status:409,json:{ok:false,error:'Плейлист изменился'}}:{json:{ok:true,added:2,skipped:1}});
+      }
+      const responses={'/api/me':{me:{uid:'42',name:'Fixture'},stats:{}},'/api/library':{items:tracks,total:tracks.length,nextOffset:tracks.length,hasMore:false},'/api/playlists':{items:[own,{id:'42:3',title:'Likes'},{id:'77:5',title:'Other'}]}};
+      return r.fulfill({json:{ok:true,...(responses[p]||{items:[],ids:[],blocks:[]})}});
+    }
+    const f=path.join(root,p==='/'?'app.html':p);
+    return r.fulfill(fs.existsSync(f)&&fs.statSync(f).isFile()?{path:f}:{status:404});
+  });
+  const click=async l=>touch?l.tap():l.click();
+  try{
+    await page.goto(origin+'/#liked'); const row=id=>page.locator('#lst .tr[data-id="'+id+'"]');
+    await row('71').waitFor();
+    await page.evaluate(()=>{window.played=[];rowActivate=(list,i)=>window.played.push(list[i].id);});
+    await click(row('71').locator('.mid'));assert.deepEqual(await page.evaluate(()=>window.played),['71']);
+    if(touch){
+      const target=row('73').locator('.mid');await target.evaluate(t=>t.scrollIntoView({block:'center',behavior:'instant'}));await target.tap({trial:true});
+      const b=await target.boundingBox(), c=await page.context().newCDPSession(page);
+      const pt={x:b.x+b.width/2,y:b.y+b.height/2};assert(await target.evaluate((t,p)=>t.contains(document.elementFromPoint(p.x,p.y)),pt),'touch starts on a visible row');await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[pt]});
+      await page.locator('.multi-bar').waitFor();await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await click(row('71').locator('.multi-check'));await click(row('72').locator('.mid'));
+    }else{
+      await row('73').locator('.mid').click({modifiers:['Control']});
+      await row('71').locator('.mid').click({modifiers:['Shift']});
+    }
+    assert.equal(await page.locator('.multi-check:checked').count(),3);
+    const expected={owner:'42',kind:'9',tracks:['71','72','73'].map(id=>({id,albumId:'27'}))};
+    const open=()=>click(page.getByRole('button',{name:'В плейлист',exact:true}));
+    await open();const pick=page.locator('.multi-picker');await pick.getByText('My fixture').waitFor();
+    assert.equal(await pick.getByText('Other').count(),0);assert.equal(await pick.getByText('Likes').count(),0);
+    await click(pick.getByRole('button',{name:'Закрыть'}));assert.equal(writes.length,0);
+    await open();await click(pick.getByText('My fixture'));await pick.getByText(/Выбор сохранён/).waitFor();
+    assert.deepEqual(writes,[expected]);assert.equal(await page.locator('.multi-check:checked').count(),3);
+    fail=false;let unlock;delayResponse=new Promise(r=>unlock=r);
+    await click(pick.getByText('My fixture'));await pick.getByText('Добавляем…').waitFor();
+    await pick.getByText('My fixture').evaluate(b=>b.click());unlock();
+    await pick.waitFor({state:'detached'});assert.deepEqual(writes,[expected,expected]);
+    assert.deepEqual(await page.evaluate(()=>window.played),['71']);
+    if(!touch)await row('72').hover();
+    await click(row('72').locator('.mbtn'));await click(page.getByRole('button',{name:'Выбрать несколько треков',exact:true}));
+    await click(page.getByRole('button',{name:'Выбрать все'}));
+    assert.equal(await page.locator('.multi-check:checked').count(),4);assert.equal(await row('u55').locator('input').isDisabled(),true);
+    if(touch)await click(page.getByRole('button',{name:'Отмена',exact:true}));else await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.multi-bar').count(),0);
+    await click(row('74').locator('.mid'));assert.deepEqual(await page.evaluate(()=>window.played),['71','74']);
+    if(!touch){
+      await page.evaluate(()=>openPlaylist('42:99'));
+      const first=page.locator('#lst .tr[data-id="1000"]');await first.locator('.mid').click({modifiers:['Control']});
+      await click(page.getByRole('button',{name:'Выбрать все'}));
+      await page.locator('.multi-bar').getByText('Выбрано: 100').waitFor();
+      assert.equal(fullReads,1,'select all includes unrendered entries');
+      await page.evaluate(()=>go('home'));
+      await page.locator('.multi-bar').waitFor({state:'detached'});
+      assert.equal(writes.length,2,'navigation/cancel cannot submit');
+    }
+    assert.deepEqual(errors,[]);assert.deepEqual(media,[]);
+  }finally{await page.close();}
+}
+(async()=>{const browser=await launchChromium();try{await run(browser,false);console.log('desktop: passed');await run(browser,true);console.log('touch: passed');}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
