@@ -2,6 +2,7 @@
 // Early injection only in the CI-staged simulator bundle.
 (()=>{
  const mode=window.ymmProbeMode, post=(event,extra={})=>window.webkit.messageHandlers.ymmProbe.postMessage({event,mode,hidden:document.hidden,...extra});
+ post('bootstrap'); // Distinguish WK startup from an audio playback failure.
  const original=fetch.bind(window);
  window.fetch=async (input,opts)=>{
    const u=new URL(input.url||input,location.href);if(u.origin!==location.origin)throw Error('network outside fixture');
