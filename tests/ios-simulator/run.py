@@ -24,6 +24,8 @@ def wait(log,desc,predicate,timeout):
         time.sleep(.25)
     raise RuntimeError(f'{desc}: deadline; observed events {rows(log)}')
 sim('install',sdk,app)
+sim('launch',sdk,'com.apple.Preferences')  # warm the OS-owned foreground target first
+failures=[]
 for mode in ('ended','skip','replacement'):
     data=Path(sim('get_app_container',sdk,bundle,'data'))
     log=data/'Documents'/('qa-'+mode+'.jsonl')
@@ -34,9 +36,16 @@ for mode in ('ended','skip','replacement'):
         sim('launch',sdk,'com.apple.Preferences') # Real native app switch. Do not foreground YMM to check results.
         event=wait(log,'second fixture progressing while still backgrounded',lambda e:e['event']=='pass' and e['nativeBackground'] and e['hidden'] and e['sameElement'] and e['id']=='2' and e['pos']>.3,50)
         if mode=='replacement': assert any(e.get('event')=='media-error' and e.get('code')==4 for e in rows(log))
-        if mode!='skip': assert event['actualEOF'] and any(e['event']=='ended' and e['hidden'] for e in rows(log))
-        if mode=='skip': assert any(e['event']=='remote-handler' and e['hidden'] for e in rows(log))
+        if mode!='skip':
+            assert event['actualEOF'] and any(e['event']=='armed-eof' and e['hidden'] for e in rows(log))
+            assert any(e['event']=='ended' and e['hidden'] and e['nativeBackground'] for e in rows(log))
+        if mode=='skip': assert any(e['event']=='remote-handler' and e['hidden'] and e['nativeBackground'] for e in rows(log))
         print('PASS iOS Simulator',mode,json.dumps(event),flush=True)
+    except Exception as error:
+        print('FAIL iOS Simulator',mode,repr(error),flush=True)
+        failures.append(mode+': '+repr(error))
     finally:
         print(log.read_text() if log.exists() else 'No probe events',flush=True)
         subprocess.run(['xcrun','simctl','terminate',sdk,bundle],check=False)
+
+if failures: raise RuntimeError('; '.join(failures))

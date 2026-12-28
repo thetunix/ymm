@@ -22,7 +22,7 @@ import re
 text, count = re.subn(r'<script src="/js/ios-direct-api\.js[^"]*"></script>', '', text)
 assert count == 1
 html.write_text(text)
-for number,seconds in [(1,15),(2,8),(3,8)]:
+for number,seconds in [(1,90),(2,12),(3,12)]:
     with wave.open(str(ui/f'probe{number}.wav'),'wb') as f:
         f.setparams((1,2,16000,0,'NONE','not compressed'))
         # Nonmusical audible test signal, not commercial recordings.

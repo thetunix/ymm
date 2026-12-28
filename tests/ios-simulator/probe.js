@@ -12,7 +12,7 @@
  window.addEventListener('error',e=>post('js-error',{detail:String(e.message||'')}));
  const actions={},session=navigator.mediaSession,set=session?.setActionHandler?.bind(session);
  if(set)session.setActionHandler=(name,cb)=>{actions[name]=cb;return set(name,cb);};
- const blobs={};let heardEOF=false;
+ const blobs={};let heardEOF=false,hiddenAt=0;
  let release,done=false,launched=false,sawHidden=false,skipped=false,first=false,releaseWanted=false;
  function deliver(){releaseWanted=true;if(release)release();}
  window.ymmDirectStream=id=>(String(id)!=='2'||mode==='replacement')?Promise.resolve(blobs[id]):new Promise(resolve=>{
@@ -34,13 +34,25 @@
          release=()=>{release=null;resolve({ok:true,url:invalid});};if(releaseWanted)release();
        });
      }
-     document.addEventListener('visibilitychange',()=>{sawHidden ||= document.hidden;post('visibility');});
+     document.addEventListener('visibilitychange',()=>{
+       sawHidden ||= document.hidden;post('visibility');
+       if(!document.hidden||String(cur_track()?.id)!=='1')return;
+       hiddenAt=performance.now();
+       // The first Settings launch can take longer than a short media fixture.
+       // Advance the long, already-playing FIRST file near EOF only after
+       // WebKit really reports hidden. Its ensuing 'ended' must still be a
+       // real playback event with a matching backgrounded UIApplication.
+       if(mode!=='skip'&&Number.isFinite(element.duration)&&element.duration>8){
+         element.currentTime=element.duration-4;post('armed-eof',{pos:element.currentTime});
+       }
+       if(mode==='skip')setTimeout(probe,900);
+     });
      const probe=()=>{
        if(done)return;
        const t=cur_track(),id=String(t?.id||'');if(id==='1'&&!first&&element.currentTime>=.2){
          first=true;post('started',{id,pos:element.currentTime});
        }
-       if(mode==='skip'&&document.hidden&&id==='1'&&!skipped&&element.currentTime>1){
+       if(mode==='skip'&&document.hidden&&id==='1'&&!skipped&&hiddenAt>0&&performance.now()-hiddenAt>500){
          skipped=true;post('remote-handler');if(typeof actions.nexttrack!=='function'){post('error',{message:'Missing real MediaSession handler'});return;}
          actions.nexttrack();deliver();
        }
@@ -51,7 +63,7 @@
      element.addEventListener('ended',()=>{if(mode!=='skip'&&element.currentSrc===blobs['1']){heardEOF=true;post('ended');deliver();}});
      element.addEventListener('error',()=>post('media-error',{code:element.error?.code||0}));
      element.addEventListener('playing',probe);element.addEventListener('timeupdate',probe);
-     playQueue([1,2,3].map(id=>({id:String(id),title:'Probe '+id,artist:'Local fixture',durationMs:id===1?15000:8000})),0);
+     playQueue([1,2,3].map(id=>({id:String(id),title:'Probe '+id,artist:'Local fixture',durationMs:id===1?90000:12000})),0);
    };launch();
  });
 })();
