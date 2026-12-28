@@ -3497,7 +3497,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.35 (Android Next 2)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.35');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.36 (Android Next 2)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.36');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
@@ -5608,8 +5608,170 @@ async function githubShareUrl(id,reserve=false){
   }
   return githubTrackRoute(id,reserve);
 }
+// These are the only image sources that can be snapshotted for sharing. A
+// replacement is public ONLY when Share is clicked; never send its local URI,
+// original file bytes, metadata (EXIF), or the sender's private track edits.
+function sharedShareCoverPath(t,source,albumOnly=false){
+  try{
+    const u=new URL(source),id=String(t?.id||''),album=String(t?.albumId||'');
+    if(u.origin!=='https://raw.githubusercontent.com'||u.username||u.password||u.hash||
+      (u.search&&!/^\?v=[1-9][0-9]{0,15}$/.test(u.search)))return false;
+    const match=u.pathname.match(/^\/thetunix\/FkCensorDataYMM\/(?:refs\/heads\/)?main\/covers\/(albums\/)?([au]?[1-9][0-9]{0,19})\.(?:png|jpe?g|webp)$/);
+    return !!match&&(!albumOnly||!!match[1])&&match[2]===(match[1]?album:id);
+  }catch(_){return false;}
+}
+function replacementShareCover(t){
+  const source=String(t?.cover||t?.coverHd||'');
+  // Shared album artwork also replaces the displayed track cover, even though
+  // the existing decorator does not set customCover for album-level edits.
+  // For a shared custom track, its own library art remains canonical. But a
+  // public *numeric* parent album cover override is also a replacement.
+  const sharedOverride=!t?.sharedUpload?sharedShareCoverPath(t,source):
+    validShareAlbumId(String(t.albumId||''))&&sharedShareCoverPath(t,source,true);
+  return source&&(t.customCover||sharedOverride)?source:'';
+}
+function safeShareImageSource(t,source){
+  if(source.length>12*1024*1024)return null;
+  if(/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(source))return {url:source,credentials:'omit'};
+  try{
+    const u=new URL(source,location.href);
+    if(u.protocol==='blob:'&&u.origin===location.origin)return {url:u.href,credentials:'omit'};
+    if(u.username||u.password||u.hash)return null;
+    if(u.origin===location.origin&&u.pathname==='/api/cover/'+encodeURIComponent(String(t.id))&&(!u.search||/^\?v=[1-9][0-9]{0,15}$/.test(u.search)))return {url:u.href,credentials:'same-origin'};
+    if(sharedShareCoverPath(t,source))return {url:u.href,credentials:'omit'};
+  }catch(_){}
+  return null;
+}
+// Canvas encoders may add color profiles even after drawing only pixels.
+// Remove metadata markers structurally (not by searching raw entropy bytes),
+// and reject invalid bounds, unexpected tables/markers and trailing data.
+function shareJpegWithoutMetadata(data){
+  const prefix='data:image/jpeg;base64,';
+  if(typeof data!=='string'||!data.startsWith(prefix)||data.length>1024*1024)return '';
+  const encoded=data.slice(prefix.length);
+  if(!encoded||encoded.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))return '';
+  try{
+    const bytes=atob(encoded),b=i=>bytes.charCodeAt(i),u16=i=>(b(i)<<8)|b(i+1);
+    if(bytes.length<20||b(0)!==0xff||b(1)!==0xd8)return '';
+    const pieces=[bytes.slice(0,2)];let i=2,frame=false,scans=0,app0=false;
+    while(i<bytes.length){
+      const offset=i;if(b(i++)!==0xff)return '';
+      while(b(i)===0xff)i++;
+      const marker=b(i++);
+      if(marker===0xd9){
+        if(!frame||!scans||i!==bytes.length)return '';
+        pieces.push(bytes.slice(offset,i));
+        const clean=pieces.join('');
+        return clean.length<=48*1024?prefix+btoa(clean):'';
+      }
+      const metadata=marker>=0xe0&&marker<=0xef||marker===0xfe;
+      if((!metadata&&![0xc0,0xc2,0xc4,0xdb,0xdd,0xda].includes(marker))||i+2>bytes.length)return '';
+      const length=u16(i),start=i+2,end=i+length;
+      if(length<2||end>bytes.length)return '';
+      if(metadata){
+        // Keep only an ordinary thumbnail-free JFIF marker if present.
+        if(marker===0xe0&&!app0&&!frame&&length===16&&bytes.slice(start,start+5)==='JFIF\0'&&b(start+5)===1&&b(start+12)===0&&b(start+13)===0){
+          app0=true;pieces.push(bytes.slice(offset,end));
+        }
+      }else{
+        if(marker===0xc0||marker===0xc2){
+          if(frame||length<11||b(start)!==8)return '';
+          const h=u16(start+1),w=u16(start+3),components=b(start+5);
+          if(!w||!h||w>512||h>512||![1,3].includes(components)||length!==8+3*components)return '';
+          frame=true;
+        }
+        pieces.push(bytes.slice(offset,end));
+      }
+      i=end;
+      if(marker===0xda){
+        if(!frame||length<8||++scans>10)return '';
+        const scanStart=i;
+        while(i<bytes.length){
+          if(b(i)!==0xff){i++;continue;}
+          const markerStart=i++;
+          while(b(i)===0xff)i++;
+          const next=b(i);
+          // FF00 is a stuffed data byte; FFD0..FFD7 are restart markers.
+          if(next===0||next>=0xd0&&next<=0xd7){i++;continue;}
+          i=markerStart;break;
+        }
+        if(i===scanStart||i>=bytes.length)return '';
+        pieces.push(bytes.slice(scanStart,i));
+      }
+    }
+  }catch(_){}
+  return '';
+}
+async function encodeReplacementShareCover(t,source){
+  const input=safeShareImageSource(t,source);if(!input)throw Error('Unsupported share image');
+  // Bound network read and decoder input. Re-encode pixels, rather than send
+  // a mutable public URL or the file itself, to make each preview immutable.
+  const limit=8*1024*1024,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
+  let reader,objectUrl,img,canvas;
+  try{
+    const response=await fetch(input.url,{credentials:input.credentials,cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+    if(!response.ok||Number(response.headers.get('content-length'))>limit)throw Error('Invalid share image');
+    const mime=(response.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
+    if(!/^image\/(?:png|jpeg|webp)$/.test(mime))throw Error('Invalid share image type');
+    let blob;
+    if(response.body?.getReader){
+      reader=response.body.getReader();const parts=[];let total=0;
+      while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit)throw Error('Share image too large');parts.push(value);}
+      blob=new Blob(parts,{type:mime});
+    }else{
+      blob=await response.blob();if(blob.size>limit)throw Error('Share image too large');
+    }
+    if(!blob.size)throw Error('Empty share image');
+    objectUrl=URL.createObjectURL(blob);img=new Image();
+    await new Promise((resolve,reject)=>{
+      const abort=()=>finish(Error('Share image timeout'));
+      function finish(error){controller.signal.removeEventListener('abort',abort);img.onload=img.onerror=null;error?reject(error):resolve();}
+      img.onload=()=>finish();img.onerror=()=>finish(Error('Invalid share image'));
+      if(controller.signal.aborted){finish(Error('Share image timeout'));return;}
+      controller.signal.addEventListener('abort',abort,{once:true});img.src=objectUrl;
+    });
+    const w=img.naturalWidth,h=img.naturalHeight,side=Math.min(w,h);
+    if(!side||w>8192||h>8192||w*h>32*1024*1024)throw Error('Invalid share image dimensions');
+    canvas=document.createElement('canvas');
+    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Cannot render share image');
+    for(const size of [512,400,320,256]){
+      canvas.width=canvas.height=size;
+      ctx.fillStyle='#171717';ctx.fillRect(0,0,size,size);
+      ctx.drawImage(img,(w-side)/2,(h-side)/2,side,side,0,0,size,size);
+      for(const q of [.85,.7,.5]){
+        const data=shareJpegWithoutMetadata(canvas.toDataURL('image/jpeg',q));
+        if(data)return data;
+      }
+    }
+    throw Error('Share image exceeds preview limit');
+  }finally{
+    clearTimeout(timer);if(reader){try{await reader.cancel();}catch(_){}}
+    if(img){img.onload=img.onerror=null;img.removeAttribute('src');}
+    if(objectUrl)URL.revokeObjectURL(objectUrl);
+    if(canvas)canvas.width=canvas.height=0;
+  }
+}
+async function replacementTrackShare(t,url,source){
+  const id=String(t.id);
+  try{
+    const coverImage=await encodeReplacementShareCover(t,source);
+    // Canonical provider metadata, not sender-local rename/artist. Public
+    // custom track metadata is resolved by the service from its catalog.
+    const meta=id.startsWith('u')?null:trackPublicShareMetadata(t,id);
+    const registered=await shareJson('https://ymm-share.vercel.app/api/register',7000,{id,replacement:true,coverImage,...(meta?{title:meta.title,artist:meta.artist}:{})});
+    if(registered.state==='response'){
+      shareHostRemember(true);
+      const short=registered.data?.url;
+      if(registered.data?.replacement===true&&typeof short==='string'&&short.startsWith(url+'/')&&/^[A-Za-z0-9_-]{12}$/.test(short.slice(url.length+1)))return {url:short,replacement:true};
+    }else if(registered.state==='network')shareHostRemember(false);
+  }catch(_){}
+  const route=await githubShareUrl(id,true);
+  return {...route,replacementFailed:true};
+}
 async function resolveTrackShare(t,url,service=getSetting('shareLinkService')){
   const id=String(t?.id||'');
+  const replacement=replacementShareCover(t);
+  if(replacement)return replacementTrackShare(t,url,replacement);
   // Prebuilt GitHub pages are only an optimization/fallback, never a restriction
   // on which IDs can receive a preview. Both preferences handle unknown IDs.
   if(service!==1&&shareKnownIds?.ids.has(id))return githubShareUrl(id);
@@ -5637,15 +5799,45 @@ async function copyText(text){
   const area=document.createElement('textarea');area.value=text;area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();
   try{if(!document.execCommand('copy'))throw Error('clipboard unavailable');}finally{area.remove();}
 }
+let trackShareRequest=0,trackShareNativeQueue=Promise.resolve();
+function nativeShareWriter(){
+  const bridge=[window.ymmDesktop,window.ymmAndroid,window.ymmDirect].find(b=>typeof b?.copyShareLink==='function');
+  return bridge?url=>bridge.copyShareLink(url):null;
+}
+async function copyTrackShareLink(url,native=nativeShareWriter(),current=()=>true){
+  if(native){
+    // Native writes must finish in click order. A newer click may resolve its
+    // URL first; never let a slow earlier request overwrite the new link.
+    const write=trackShareNativeQueue.then(async()=>{
+      if(!current())return false;
+      try{const result=await native(url);return result?.ok===true;}catch(_){return false;}
+    });
+    trackShareNativeQueue=write.catch(()=>false);
+    if(await write)return;
+  }
+  if(current())await copyText(url);
+}
+function startGestureShareCopy(route,current){
+  // WebKit requires clipboard.write() itself to start during the tap. Its
+  // promised text can be fulfilled after the asynchronous preview lookup.
+  if(!window.isSecureContext||typeof ClipboardItem!=='function'||typeof navigator.clipboard?.write!=='function')return null;
+  const text=route.then(r=>{
+    if(!current())throw Error('Share superseded');
+    return new Blob([r.url],{type:'text/plain'});
+  });
+  // Browser may reject a clipboard write before it consumes the promise.
+  text.catch(()=>{});
+  try{return Promise.resolve(navigator.clipboard.write([new ClipboardItem({'text/plain':text})])).then(()=>true,()=>false);}
+  catch(_){return null;}
+}
 function showShareLink(url){
-  // Some native WebViews lose transient activation after an async provider
-  // lookup. A visible, selectable URL and a fresh tap recover the share.
+  // Only actual clipboard failure should reach the selectable manual fallback.
   const dialog=document.createElement('dialog');dialog.className='confirm-dialog text-input-dialog';
   dialog.setAttribute('aria-label','Поделиться ссылкой');
   dialog.innerHTML='<h2>Поделиться ссылкой</h2><input readonly aria-label="Ссылка"><div class="confirm-actions"><button type="button" class="confirm-cancel">Закрыть</button><button type="button" class="text-input-save">Скопировать</button></div>';
   const input=dialog.querySelector('input'),buttons=dialog.querySelectorAll('button');input.value=url;
   buttons[0].onclick=()=>dialog.close();buttons[1].onclick=async()=>{
-    try{await copyText(url);dialog.close();toast('Ссылка скопирована');}
+    try{await copyTrackShareLink(url);dialog.close();toast('Ссылка скопирована');}
     catch(_){input.focus();input.select();toast('Выделите ссылку для копирования');}
   };
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.appendChild(dialog);dialog.showModal();input.focus();input.select();
@@ -5653,15 +5845,22 @@ function showShareLink(url){
 async function shareTrack(t,yandex=false){
   const service=getSetting('shareLinkService');let url=yandex?yandexTrackShareUrl(t):shareTrackUrl(t,false,service);
   if(!url){toast('У этого трека нет публичной ссылки. Локальные треки доступны только после импорта.');return;}
+  const request=++trackShareRequest,current=()=>request===trackShareRequest;
   if(!yandex)toast('Готовим ссылку…');
-  const route=yandex?{url}:await resolveTrackShare(t,url,service);url=route.url;
-  const message=(copied)=>(route.reserve?'Резервная ссылка':'Ссылка')+' '+(copied?'скопирована':'подготовлена')+(route.github&&!route.known?' (без превью трека)':'');
+  const native=nativeShareWriter();
+  // Start the known official URL write immediately (no lookup). For a
+  // calculated link, preserve the original gesture in a deferred ClipboardItem.
+  const routePromise=yandex?Promise.resolve({url}):Promise.resolve().then(()=>resolveTrackShare(t,url,service)).catch(()=>({...githubTrackRoute(String(t.id),true),replacementFailed:!!replacementShareCover(t)}));
+  const pending=native?null:yandex?copyText(url).then(()=>true,()=>false):startGestureShareCopy(routePromise,current);
+  const route=await routePromise;url=route.url;
+  if(!current()){if(pending)await pending;return;}
+  const message=(route.reserve?'Резервная ссылка':'Ссылка')+' скопирована'+(route.replacementFailed?' (заменённая обложка не передана)':route.github&&!route.known?' (без превью трека)':'');
   try{
-    if(navigator.share&&matchMedia('(pointer:coarse)').matches){await navigator.share({url});toast(message(false));}
-    else{await copyText(url);toast(message(true));}
-  }catch(e){if(e&&e.name!=='AbortError'){
-    try{await copyText(url);toast(message(true));}catch(_){showShareLink(url);}
-  }}
+    const copied=pending?await pending:false;
+    if(!current())return;
+    if(!copied)await copyTrackShareLink(url,native,current);
+    if(current())toast(message);
+  }catch(_){if(current()){toast('Не удалось записать в буфер обмена');showShareLink(url);}}
 }
 async function act_share(){const t=sheetTrack;closeSheet();await shareTrack(t);}
 async function act_share_yandex(){const t=sheetTrack;closeSheet();await shareTrack(t,true);}
@@ -6094,7 +6293,7 @@ function normalizeDesktopDeepLink(value){
     }
     if(url.protocol==='https:'&&url.hostname==='ymm-share.vercel.app'){
       const match=url.pathname.match(/^\/t\/(u?[1-9][0-9]{0,19})(?:\/([A-Za-z0-9_-]{12}))?\/?$/);
-      if(!match||(match[2]&&match[1].startsWith('u'))||[...url.searchParams.keys()].some(k=>!['album','title','artist','cover','n','a','c'].includes(k))||url.searchParams.getAll('album').length>1)return null;
+      if(!match||[...url.searchParams.keys()].some(k=>!['album','title','artist','cover','n','a','c'].includes(k))||url.searchParams.getAll('album').length>1)return null;
       return normalizeDesktopDeepLink({trackId:match[1],albumId:url.searchParams.get('album')||''});
     }
     if(url.protocol==='https:'&&url.hostname==='thetunix.github.io'){

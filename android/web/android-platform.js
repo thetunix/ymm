@@ -16,14 +16,14 @@
     }
     pending.delete(result.id);clearTimeout(run.timer);run.resolve(result);
   };
-  function call(command,version,onProgress){
+  function call(command,version,onProgress,tag){
     return new Promise(function(resolve,reject){
       const id=String(++nextId);
       const timer=setTimeout(function(){
         pending.delete(id);reject(Error('Устройство не ответило'));
       },['insets','historyDiagnostics'].includes(command)?5000:240000);
       pending.set(id,{resolve,timer,onProgress});
-      bridge.postMessage(JSON.stringify({id,command,version}));
+      bridge.postMessage(JSON.stringify({id,command,version,...(tag?{tag}:{})}));
     });
   }
   function setInsets(values){
@@ -37,8 +37,8 @@
     releaseChannel:'android-next2',
     setInsets,
     historyDiagnostics:()=>call('historyDiagnostics'),
-    stageUpdate:(version,onProgress)=>call('stageUpdate',version,onProgress),
-    installUpdate:version=>call('installUpdate',version),
+    stageUpdate:(version,onProgress,tag)=>call('stageUpdate',version,onProgress,tag),
+    installUpdate:(version,tag)=>call('installUpdate',version,undefined,tag),
   });
   call('insets').then(result=>{if(result.ok)setInsets(result.insets);}).catch(function(){});
 })();

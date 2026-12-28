@@ -74,8 +74,21 @@ public final class MainActivity extends ComponentActivity {
   web.loadUrl(ORIGIN+"/app.html");
  }
  private static boolean own(Uri u){return "https".equals(u.getScheme())&&"appassets.androidplatform.net".equals(u.getHost());}
+ private static boolean validShareClipboardUrl(String text){
+  return text.length()<=256&&text.matches("https://(?:ymm-share\\.vercel\\.app/t/u?[1-9][0-9]{0,19}(?:/[A-Za-z0-9_-]{12})?|thetunix\\.github\\.io/ymm/t/(?:u?[1-9][0-9]{0,19}/|\\?id=u?[1-9][0-9]{0,19})|music\\.yandex\\.ru/(?:album/[1-9][0-9]{0,19}/)?track/[1-9][0-9]{0,19})");
+ }
  private void handle(JSONObject p)throws JSONException{String id=p.getString("id"),command=p.getString("command");JSONObject data=p.optJSONObject("data");if(data==null)data=new JSONObject();final JSONObject value=data;
   if(command.startsWith("player:")){runOnUiThread(()->{try{if(PlaybackService.instance==null)throw new IOException("Плеер ещё запускается");PlaybackService.instance.command(command.substring(7),value);resolve(id,new JSONObject().put("ok",true));}catch(Exception e){reject(id,e);}});return;}
+  if(command.equals("copyShareLink")){runOnUiThread(()->{
+   try{
+    String text=value.getString("url");
+    if(!validShareClipboardUrl(text)||web==null||!own(Uri.parse(web.getUrl()==null?"":web.getUrl())))throw new IOException("Некорректная ссылка");
+    ClipboardManager clipboard=(ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+    if(clipboard==null)throw new IOException("Буфер обмена недоступен");
+    clipboard.setPrimaryClip(ClipData.newPlainText("YMM Music",text));
+    resolve(id,new JSONObject().put("ok",true));
+   }catch(Exception e){reject(id,e);}
+  });return;}
   if(command.equals("haptic")){runOnUiThread(()->{
    web.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
    resolve(id,new JSONObject());

@@ -43,10 +43,11 @@ final class ReleaseUpdate {
                           java.util.function.IntConsumer progress, Consumer<JSONObject> reply, Consumer<Exception> reject) {
         if (!command.equals("stageUpdate") && !command.equals("installUpdate")) return false;
         String version = payload.optString("version");
+        String requestedTag = payload.optString("tag", "");
         executor.execute(() -> {
             try {
                 boolean stage = command.equals("stageUpdate");
-                File file = verifiedUpdate(activity, version, stage ? progress : ignored -> {});
+                File file = verifiedUpdate(activity, version, requestedTag, stage ? progress : ignored -> {});
                 if (stage) {
                     reply.accept(new JSONObject().put("ok", true));
                     return;
@@ -76,7 +77,7 @@ final class ReleaseUpdate {
         activity.startActivity(install);
     }
 
-    private static synchronized File verifiedUpdate(Context context, String version, java.util.function.IntConsumer progress) throws Exception {
+    private static synchronized File verifiedUpdate(Context context, String version, String requestedTag, java.util.function.IntConsumer progress) throws Exception {
         if (!version.matches("\\d{1,5}\\.\\d{1,5}\\.\\d{1,5}")) throw new IOException("Неверная версия обновления");
         PackageManager manager = context.getPackageManager();
         int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
@@ -87,9 +88,9 @@ final class ReleaseUpdate {
         boolean next2 = NEXT2_ID.equals(context.getPackageName());
         if (!next && !next2 && !"com.ymm.music".equals(context.getPackageName())) throw new IOException("Неизвестный канал обновлений YMM");
         String name = "YMM-Music-v" + version + (next2 ? "-Android-Next2.apk" : next ? "-Android-Next.apk" : "-Android.apk");
-        String tag = (next2 ? "android-next2-v" : next ? "android-next-v" : "v") + version;
+        String tag = releaseTag(context.getPackageName(), version, requestedTag);
         String link = "https://github.com/" + REPO + "/releases/download/" + tag + "/" + name;
-        JSONObject asset = releaseAsset(tag, next || next2, name, link);
+        JSONObject asset = releaseAsset(tag, next || (next2 && tag.startsWith("android-next2-v")), name, link);
         String digest = asset.optString("digest");
         long size = asset.optLong("size");
         if (!digest.matches("sha256:[a-f0-9]{64}") || size <= 0 || size > MAX_APK) {
@@ -126,6 +127,22 @@ final class ReleaseUpdate {
         }
         verifyPackage(manager, installed, file, version, flags);
         return file;
+    }
+
+    // The web UI selects an exact published release. Native code independently
+    // verifies its tag, stable/prerelease status, asset name/URL, digest, size,
+    // app identity, version and pinned signing certificate; no arbitrary URL.
+    static String releaseTag(String packageName, String version, String requestedTag) throws IOException {
+        if (version == null || !version.matches("\\d{1,5}\\.\\d{1,5}\\.\\d{1,5}")) throw new IOException("Неверная версия обновления");
+        if (NEXT2_ID.equals(packageName)) {
+            String legacy = "android-next2-v" + version, combined = "v" + version;
+            if (requestedTag == null || requestedTag.isEmpty()) return legacy; // old packaged WebView compatibility
+            if (requestedTag.equals(combined) || requestedTag.equals(legacy)) return requestedTag;
+        } else if (NEXT_ID.equals(packageName) || "com.ymm.music".equals(packageName)) {
+            String expected = (NEXT_ID.equals(packageName) ? "android-next-v" : "v") + version;
+            if (requestedTag == null || requestedTag.isEmpty() || requestedTag.equals(expected)) return expected;
+        }
+        throw new IOException("Неверный канал обновлений YMM");
     }
 
     private static JSONObject releaseAsset(String tag, boolean next, String name, String link) throws Exception {
