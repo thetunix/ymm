@@ -26,7 +26,26 @@
       bridge.postMessage(JSON.stringify({id,command,version,...(tag?{tag}:{})}));
     });
   }
+  let buttons=false, backdropObserver=null;
+  function refreshBackdrop(){
+    if(buttons)bridge.postMessage(JSON.stringify({id:'appearance',command:'navBackdrop'}));
+  }
+  function observeBackdrop(){
+    if(!buttons || backdropObserver || !document.body)return;
+    backdropObserver=new MutationObserver(refreshBackdrop);
+    // No frame/scroll polling. Only inspect the app's visual state, not its contents.
+    for(const id of ['full','fullbg','main','mobile-dock']){
+      const el=document.getElementById(id);
+      if(el)backdropObserver.observe(el,{attributes:true,attributeFilter:['class','style']});
+    }
+    backdropObserver.observe(document.body,{attributes:true,attributeFilter:['class']});
+    refreshBackdrop();
+  }
+  document.addEventListener('DOMContentLoaded',observeBackdrop,{once:true});
   function setInsets(values){
+    buttons=values[4]===true;
+    if(buttons)observeBackdrop();
+    else if(backdropObserver){backdropObserver.disconnect();backdropObserver=null;}
     const style=document.documentElement.style;
     ['top','bottom','left','right'].forEach(function(side,i){
       const value=Number(values[i]);

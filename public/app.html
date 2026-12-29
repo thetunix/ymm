@@ -218,7 +218,7 @@
     <button class="off" onclick="toggleLyrics()"><span class="ic" data-i="close" style="width:16px;height:16px"></span> Выключить текст</button>
   </div>
   <button class="ovb f-settings" onclick="openSheet(cur_track(),this)" title="Настройки трека"><span class="ic" data-i="settings"></span></button>
-  <button class="ovb" style="position:absolute;right:18px;bottom:18px;z-index:6" id="lpbtn" onclick="toggleLp()"><span class="ic" data-i="eq"></span></button>
+  <button class="ovb" style="position:absolute;right:18px;bottom:18px;z-index:6" id="lpbtn" aria-label="Настройки текста" aria-controls="lp" aria-expanded="false" onclick="toggleLp()"><span class="ic" data-i="eq"></span></button>
 </div>
 
 <div id="veil" onclick="closeSheet()"></div>

@@ -47,7 +47,8 @@ public final class MainActivity extends ComponentActivity {
  }
  @Override public void onCreate(Bundle state){super.onCreate(state);current=new WeakReference<>(this);tokens=new TokenStore(this);api=new YandexApi(this);
   if(state==null)acceptDeepLink(getIntent());else pendingDeepLink=MusicDeepLink.parse(state.getString("ymmPendingDeepLink"));
-  web=new WebView(this);web.setBackgroundColor(Color.rgb(17,17,23));setContentView(web);
+  web=new WebView(this);web.setBackgroundColor(Color.rgb(17,17,23));ButtonNavigationFrame frame=new ButtonNavigationFrame(this, web);setContentView(frame);
+  ((YmmApplication)getApplication()).configure(this,web,frame);
   WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setMediaPlaybackRequiresUserGesture(false);settings.setAllowFileAccess(false);settings.setAllowContentAccess(true);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setSupportMultipleWindows(false);
   WebViewAssetLoader loader=new WebViewAssetLoader.Builder().addPathHandler("/",path->{
    try{if(path.contains("..")||path.contains("\\"))return null;String name=path.isEmpty()?"app.html":path.equals("login")?"login.html":path;String ext=name.substring(name.lastIndexOf('.')+1);String mime=android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);if(mime==null)mime=ext.equals("js")?"application/javascript":ext.equals("json")?"application/json":"application/octet-stream";

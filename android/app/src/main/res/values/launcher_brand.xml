@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name" translatable="false">YMM Music</string>
+    <!-- Opaque sRGB background sampled from the shared iPhone/Windows master. -->
+    <color name="ymm_launcher_background">#0B0B0D</color>
+</resources>
