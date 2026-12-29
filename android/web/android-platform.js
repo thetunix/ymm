@@ -41,10 +41,10 @@
     backdropObserver.observe(document.body,{attributes:true,attributeFilter:['class']});
     refreshBackdrop();
   }
-  document.addEventListener('DOMContentLoaded',observeBackdrop,{once:true});
   function setInsets(values){
     buttons=values[4]===true;
-    if(buttons)observeBackdrop();
+    if(buttons && !document.body)document.addEventListener('DOMContentLoaded',observeBackdrop,{once:true});
+    else if(buttons)observeBackdrop();
     else if(backdropObserver){backdropObserver.disconnect();backdropObserver=null;}
     const style=document.documentElement.style;
     ['top','bottom','left','right'].forEach(function(side,i){
