@@ -46,6 +46,25 @@ public final class PlaybackService extends MediaSessionService {
   }catch(java.io.IOException ignored){}finally{if(connection!=null)connection.disconnect();}
   return null;
  }
+ // HEAD may succeed while the actual GET fails. Retry only when Media3
+ // identifies the failed HTTP URI as this exact current item's alternative.
+ // Do not touch the queue on local/original errors or stale preload failures.
+ private boolean tryOriginalAfterNetworkError(PlaybackException error){
+  MediaItem item=player.getCurrentMediaItem();
+  if(item==null||item.localConfiguration==null||!item.mediaId.matches("[0-9]{1,20}"))return false;
+  android.net.Uri uri=item.localConfiguration.uri;
+  if(!"ymm".equals(uri.getScheme()))return false;
+  String alt=uri.getQueryParameter("alternative");if(alt==null||alt.isEmpty())return false;
+  for(Throwable cause=error;cause!=null;cause=cause.getCause()){
+   if(!(cause instanceof HttpDataSource.HttpDataSourceException))continue;
+   if(!alt.equals(((HttpDataSource.HttpDataSourceException)cause).dataSpec.uri.toString()))continue;
+   // Removing the alternate from the MediaItem makes this retry one-shot.
+   int index=player.getCurrentMediaItemIndex();long position=Math.max(0,player.getCurrentPosition());
+   player.replaceMediaItem(index,item.buildUpon().setUri(uri.buildUpon().clearQuery().build()).build());
+   player.seekTo(index,position);player.prepare();return true;
+  }
+  return false;
+ }
  @Override public void onCreate(){super.onCreate();instance=this;api=new YandexApi(this);history=new ListeningHistory(this,api);
   ResolvingDataSource.Factory sources=new ResolvingDataSource.Factory(new DefaultDataSource.Factory(this,new DefaultHttpDataSource.Factory().setUserAgent("YMM/0.6.9").setAllowCrossProtocolRedirects(false)),spec->{if("ymm".equals(spec.uri.getScheme())){try{
    android.net.Uri alternative=alternativeAudio(spec.uri.getQueryParameter("alternative"),spec.uri.getLastPathSegment());
@@ -71,7 +90,7 @@ public final class PlaybackService extends MediaSessionService {
    @Override public void onMediaItemTransition(MediaItem item,int reason){history.transition();}
    @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition,Player.PositionInfo newPosition,int reason){history.resetPosition();}
    @Override public void onAudioSessionIdChanged(int id){openEqualizer(id);}
-   @Override public void onPlayerError(PlaybackException error){try{MainActivity.emit("player-error",new JSONObject().put("generation",generation).put("key",fingerprint),error.getMessage());}catch(JSONException ignored){}}
+   @Override public void onPlayerError(PlaybackException error){if(tryOriginalAfterNetworkError(error))return;try{MainActivity.emit("player-error",new JSONObject().put("generation",generation).put("key",fingerprint),error.getMessage());}catch(JSONException ignored){}}
   });openEqualizer(player.getAudioSessionId());handler.post(ticker);
  }
  @Override public MediaSession onGetSession(MediaSession.ControllerInfo info){return session;}

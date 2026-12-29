@@ -39,7 +39,7 @@
   const tracks=await Promise.all(list.map(async t=>{
    const localUri=window.ymmLocalAudio?.has(t.id)?await nativeLocal(t.id):'';
    return {id:String(t.id),title:t.title||'',artist:t.artist||'',album:t.album||'',cover:t.cover||'',localUri,
-    alternative:(alternativeCatalog||window.ymmSharedLibrary)&&!localUri&&typeof directAlternative==='function'?await directAlternative(t.id):''};
+    alternative:(alternativeCatalog||/^u\d+$/.test(t.id))&&!localUri&&typeof directAlternative==='function'?await directAlternative(t.id):''};
   }));
   if(state.intent!==intent||state.gen!==gen)return;
   if(list.map(t=>String(t.id)).join('|')!==queue.map(t=>String(t.id)).join('|'))return playNative(state,intent,wanted);
