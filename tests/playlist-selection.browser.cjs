@@ -4,7 +4,9 @@ const {launchChromium}=require('./helpers/browser.cjs');
 const origin='http://127.0.0.1:18551', root=path.resolve(__dirname,'../public');
 const tracks=['71','72','73','74','u55'].map(id=>({id,title:'Fixture '+id,albumId:'27',durationMs:60000,artist:'Fixture'}));
 const paged=Array.from({length:100},(_,i)=>({id:String(1000+i),title:"Fixture "+i,albumId:"27"}));
-const own={uid:'42',kind:'9',id:'42:9',title:'My fixture'};
+const own={uid:'42',kind:'9',id:'42:9',title:'My fixture',cover:'/img/fixture-playlist.svg',trackCount:24};
+const ownNoCover={uid:'42',kind:'11',id:'42:11',title:'Empty fixture',trackCount:0};
+const ownBrokenCover={uid:'42',kind:'12',id:'42:12',title:'<Fixture with long title>',cover:'/img/fixture-broken.svg',trackCount:5};
 async function run(browser,touch) {
   const page=await browser.newPage({viewport:{width:touch?390:1280,height:840},isMobile:touch,hasTouch:touch,serviceWorkers:'block'});
   const writes=[],errors=[],media=[]; let fail=true,delayResponse,fullReads=0;
@@ -13,6 +15,7 @@ async function run(browser,touch) {
     const u=new URL(r.request().url()),p=u.pathname;
     if(r.request().resourceType()==='media'||p==='/api/stream'){media.push(p);return r.abort();}
     if(u.origin!==origin)return r.abort();
+    if(p==='/img/fixture-playlist.svg')return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect width="160" height="160" fill="#9f774c"/></svg>'});
     if(p.startsWith('/api/')) {
       if(p==='/api/playlist' && u.searchParams.get('id')==='42:99'){
         if(!u.searchParams.has('offset')){fullReads++;return r.fulfill({json:{ok:true,items:paged}});}
@@ -23,7 +26,7 @@ async function run(browser,touch) {
         writes.push(r.request().postDataJSON());if (delayResponse) await delayResponse;
         return r.fulfill(fail?{status:409,json:{ok:false,error:'Плейлист изменился'}}:{json:{ok:true,added:2,skipped:1}});
       }
-      const responses={'/api/me':{me:{uid:'42',name:'Fixture'},stats:{}},'/api/library':{items:tracks,total:tracks.length,nextOffset:tracks.length,hasMore:false},'/api/playlists':{items:[own,{id:'42:3',title:'Likes'},{id:'77:5',title:'Other'}]}};
+      const responses={'/api/me':{me:{uid:'42',name:'Fixture'},stats:{}},'/api/library':{items:tracks,total:tracks.length,nextOffset:tracks.length,hasMore:false},'/api/playlists':{items:[own,ownNoCover,ownBrokenCover,{id:'42:3',title:'Likes'},{id:'77:5',title:'Other'}]}};
       return r.fulfill({json:{ok:true,...(responses[p]||{items:[],ids:[],blocks:[]})}});
     }
     const f=path.join(root,p==='/'?'app.html':p);
@@ -56,6 +59,16 @@ async function run(browser,touch) {
     const expected={owner:'42',kind:'9',tracks:['71','72','73'].map(id=>({id,albumId:'27'}))};
     const open=()=>click(page.getByRole('button',{name:'В плейлист',exact:true}));
     await open();const pick=page.locator('.multi-picker');await pick.getByText('My fixture').waitFor();
+    assert.equal(await pick.locator('.multi-playlist-cover').count(),3);
+    await pick.getByRole('button',{name:'My fixture',exact:true}).getByText('24 трека').waitFor();
+    await pick.getByRole('button',{name:'Empty fixture',exact:true}).getByText('0 треков').waitFor();
+    await page.waitForFunction(()=>[...document.querySelectorAll('.multi-playlist-cover')].every(i=>i.complete&&i.naturalWidth>0));
+    const covers=await pick.locator('.multi-playlist-cover').evaluateAll(imgs=>imgs.map(i=>({src:i.getAttribute('src'),w:i.offsetWidth,h:i.offsetHeight,lazy:i.loading})));
+    const size=touch?48:44;
+    assert.deepEqual(covers.map(c=>c.src),['/img/fixture-playlist.svg','/img/album-fallback.png','/img/album-fallback.png']);
+    for(const c of covers)assert.deepEqual([c.w,c.h,c.lazy],[size,size,'lazy']);
+    assert.equal(await pick.getByText('<Fixture with long title>',{exact:true}).count(),1);
+
     assert.equal(await pick.getByText('Other').count(),0);assert.equal(await pick.getByText('Likes').count(),0);
     await click(pick.getByRole('button',{name:'Закрыть'}));assert.equal(writes.length,0);
     await open();await click(pick.getByText('My fixture'));await pick.getByText(/Выбор сохранён/).waitFor();

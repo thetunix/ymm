@@ -146,7 +146,17 @@
       if (!active()) return;
       if (data?.ok === false || !Array.isArray(data?.items)) throw Error('Не удалось получить плейлисты');
       const items = data.items.map(rememberPlaylist).filter(p => p && playlistOwn(p) && p.kind !== '3');
-      for(const p of items){const choice=button(p.title,()=>add(p)),label=document.createElement('span');label.textContent=p.title;choice.innerHTML=svg('playlist');choice.append(label);list.append(choice);}
+      for(const p of items){
+        const choice=button(p.title,()=>add(p));
+        choice.className='multi-playlist-choice';
+        choice.setAttribute('aria-label',p.title);
+        // Same cover URL, loading and fallback path as the ordinary playlist picker.
+        choice.innerHTML=coverImage(plCoverUrl(p.cover),albumCoverFallback,'class="multi-playlist-cover" alt="" loading="lazy" decoding="async"');
+        const copy=document.createElement('span');copy.className='multi-playlist-copy';
+        const title=document.createElement('b');title.textContent=p.title;
+        const count=document.createElement('small');count.textContent=trackCountLabel(p.count);
+        copy.append(title,count);choice.append(copy);list.append(choice);
+      }
       status.textContent = items.length ? 'Треки, которые уже есть в плейлисте, пропустим.' : 'Нет своих плейлистов. Создайте плейлист в коллекции.';
     } catch(e) { if (active()) status.textContent = e.message || 'Не удалось загрузить плейлисты'; }
   }
