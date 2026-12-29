@@ -10,7 +10,8 @@ test('repeat one restarts on natural end but advances on skip', () => {
   const ctx = vm.createContext({
     queue: [{id: '1'}, {id: '2'}], qi: 0, repeat: 2, waveMode: false,
     failedTrackIds: new Set(), playAt: index => advances.push(index),
-    audio: {currentTime: 50, play: () => played.push(1)},
+    window:{ymmIOS:{audioSessionOwner:'webkit'}}, audioPlayEpoch:4, requestAudioPlay:()=>played.push(1),
+    audio: {currentTime: 50},
     finishPlaybackEvent() {}, cancelPlayerFade() {},
   });
   vm.runInContext(app.slice(app.indexOf('function next(fromEnded'), app.indexOf('function finishQueue(')), ctx);
@@ -21,6 +22,7 @@ test('repeat one restarts on natural end but advances on skip', () => {
   ctx.next(true);
   assert.equal(ctx.audio.currentTime, 0);
   assert.equal(played.length, 1);
+  assert.equal(ctx.audio._ymmHandoff.epoch,5);
 });
 
 test('track and album artwork use alternate catalog images if coverUri is missing', () => {
