@@ -37,7 +37,12 @@ final class ButtonNavigationFrame extends FrameLayout {
         this.web=web;
         setWillNotDraw(false);
         addView(web,new LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.MATCH_PARENT));
+        // Preserve the original shell's JS-owned inset handling on the child as well.
+        // In gesture mode WebView must not start applying native padding/env in addition.
+        ViewCompat.setOnApplyWindowInsetsListener(web,(v,remaining)->remaining);
         ViewCompat.setOnApplyWindowInsetsListener(this,(v,insets)->{
+            boolean keyboardClosed=latest!=null && latest.isVisible(WindowInsetsCompat.Type.ime())
+                    && !insets.isVisible(WindowInsetsCompat.Type.ime());
             latest=insets;
             Insets next=buttonArea(insets);
             if (!next.equals(reserved)) {
@@ -49,6 +54,7 @@ final class ButtonNavigationFrame extends FrameLayout {
                 invalidate();
                 refresh();
             }
+            if(keyboardClosed)refresh();
             WindowInsetsCompat remaining=remainingInsets();
             if(onInsets!=null)onInsets.changed(remaining);
             // Do not hand WebView the already-reserved nav padding a second time.

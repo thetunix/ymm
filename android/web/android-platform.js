@@ -26,7 +26,7 @@
       bridge.postMessage(JSON.stringify({id,command,version,...(tag?{tag}:{})}));
     });
   }
-  let buttons=false, backdropObserver=null;
+  let buttons=false, backdropObserver=null, receivedInsets=false;
   function refreshBackdrop(){
     if(buttons)bridge.postMessage(JSON.stringify({id:'appearance',command:'navBackdrop'}));
   }
@@ -42,6 +42,7 @@
     refreshBackdrop();
   }
   function setInsets(values){
+    receivedInsets=true;
     buttons=values[4]===true;
     if(buttons && !document.body)document.addEventListener('DOMContentLoaded',observeBackdrop,{once:true});
     else if(buttons)observeBackdrop();
@@ -59,5 +60,5 @@
     stageUpdate:(version,onProgress,tag)=>call('stageUpdate',version,onProgress,tag),
     installUpdate:(version,tag)=>call('installUpdate',version,undefined,tag),
   });
-  call('insets').then(result=>{if(result.ok)setInsets(result.insets);}).catch(function(){});
+  call('insets').then(result=>{if(result.ok&&!receivedInsets)setInsets(result.insets);}).catch(function(){});
 })();

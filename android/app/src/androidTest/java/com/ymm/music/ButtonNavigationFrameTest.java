@@ -1,6 +1,8 @@
 package com.ymm.music;
 
 import android.os.SystemClock;
+import android.graphics.Bitmap;
+import android.content.Context;
 import android.view.*;
 import android.webkit.WebView;
 import androidx.core.graphics.Insets;
@@ -61,6 +63,18 @@ public class ButtonNavigationFrameTest {
         fail("No match: "+expression);
     }
 
+    private static void evidence(String name)throws Exception {
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        File dir=new File(c.getExternalFilesDir(null),"nav-qa");
+        assertTrue(dir.isDirectory()||dir.mkdirs());
+        String mode=InstrumentationRegistry.getArguments().getString("navMode","default");
+        Bitmap bitmap=InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
+        assertNotNull(bitmap);
+        try(FileOutputStream file=new FileOutputStream(new File(dir,mode+"-"+InstrumentationRegistry.getArguments().getString("orientation","default")+"-"+name+".png"))){
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,file));
+        }finally{bitmap.recycle();}
+    }
+
     @Test public void nativeTapOpensPackagedLyricsSettings()throws Exception{
         String raw=asset("app.html").replaceAll("(?is)<script\\b[^>]*>.*?</script>","")
                 .replace("<body>","<body class=\"full-open\">").replace("id=\"full\"","id=\"full\" class=\"on lyon\"");
@@ -68,7 +82,10 @@ public class ButtonNavigationFrameTest {
         Matcher handlers=Pattern.compile("(?m)^function setLpOpen[^\\n]*\\nfunction toggleLp[^\\n]*").matcher(app);
         assertTrue("packaged lyrics handlers",handlers.find());
         final String html=inlineAppStyles(raw).replace("</body>","<script>const $=id=>document.getElementById(id);"+handlers.group()
-                +";document.querySelector('#full').classList.add('on','lyon');</script></body>");
+                +";document.querySelector('#full').classList.add('on','lyon');"
+                +"document.querySelector('#full').style.setProperty('--player-color','#546a83');"
+                +"document.querySelector('#fullbg').style.background='linear-gradient(145deg,#8c7336,#3d5267)';"
+                +"document.querySelector('#lyscroll').innerHTML='<div class=\"ly-line cur\">Тест навигации</div>';</script></body>");
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(a->{a.web.stopLoading();a.web.getSettings().setBlockNetworkLoads(true);
                 a.web.loadDataWithBaseURL(MainActivity.ORIGIN+"/",html,"text/html","UTF-8",null);});
@@ -79,8 +96,11 @@ public class ButtonNavigationFrameTest {
             float[] rect={Float.parseFloat(v[0]),Float.parseFloat(v[1]),Float.parseFloat(v[2]),Float.parseFloat(v[3])};
             float[] hit=new float[2];
             String mode=InstrumentationRegistry.getArguments().getString("navMode","");
+            String orientation=InstrumentationRegistry.getArguments().getString("orientation","");
             scenario.onActivity(a->{
                 WebView web=a.web;ButtonNavigationFrame frame=(ButtonNavigationFrame)web.getParent();
+                if("landscape".equals(orientation))assertTrue("test is actually landscape",frame.getWidth()>frame.getHeight());
+                if("portrait".equals(orientation))assertTrue("test is actually portrait",frame.getWidth()<frame.getHeight());
                 Insets area=ButtonNavigationFrame.buttonArea(ViewCompat.getRootWindowInsets(frame));
                 assertEquals(frame.getWidth()-area.left-area.right,web.getWidth());
                 assertEquals(frame.getHeight()-area.bottom,web.getHeight());
@@ -92,6 +112,7 @@ public class ButtonNavigationFrameTest {
                 assertTrue("whole button inside horizontal safe area",rect[0]>=0&&rect[2]*scale<=web.getWidth()+1);
                 hit[0]=pos[0]+(rect[0]+rect[2])*.5f*scale;hit[1]=pos[1]+(rect[1]+rect[3])*.5f*scale;
             });
+            evidence("lyrics");
             long now=SystemClock.uptimeMillis();
             for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
                 MotionEvent event=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,hit[0],hit[1],0);
@@ -99,6 +120,7 @@ public class ButtonNavigationFrameTest {
                 InstrumentationRegistry.getInstrumentation().sendPointerSync(event);event.recycle();
             }
             waitFor(scenario,"document.getElementById('lp').classList.contains('on') && document.getElementById('lpbtn').getAttribute('aria-expanded')==='true'");
+            evidence("picker");
         }
     }
 }
