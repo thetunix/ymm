@@ -1,5 +1,6 @@
 package com.ymm.music;
 
+import android.app.Activity;
 import android.graphics.*;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,7 +19,7 @@ final class ButtonNavigationFrame extends FrameLayout {
     InsetsListener onInsets;
     private WindowInsetsCompat latest;
     private Insets reserved = Insets.NONE;
-    private final MainActivity activity;
+    private final Activity activity;
     private final WebView web;
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -31,7 +32,7 @@ final class ButtonNavigationFrame extends FrameLayout {
     private long lastSample;
     private int generation;
     private final Runnable sample = this::sampleBands;
-    ButtonNavigationFrame(MainActivity activity, WebView web) {
+    ButtonNavigationFrame(Activity activity, WebView web) {
         super(activity);
         this.activity=activity;
         this.web=web;

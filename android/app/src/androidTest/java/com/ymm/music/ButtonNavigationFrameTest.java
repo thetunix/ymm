@@ -23,6 +23,7 @@ import static org.junit.Assert.*;
 /** No account, audio or remote content. Exercise actual packaged player markup, styles and
  * its real settings handlers inside the application's own native WebView and Activity. */
 @RunWith(AndroidJUnit4.class)
+@androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 public class ButtonNavigationFrameTest {
     @org.junit.Rule public androidx.test.rule.GrantPermissionRule notifications=
             androidx.test.rule.GrantPermissionRule.grant(android.Manifest.permission.POST_NOTIFICATIONS);
