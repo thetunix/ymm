@@ -54,8 +54,12 @@ function wav(seconds){
          window.ymmDirectStream=id=>String(id)==='1'?Promise.resolve(location.origin+'/fixture/1'):delayed(String(id));
          const shared=action==='shared replacement'||action==='unsupported replacement then stalled clock';
          if(shared){
+           // Current mobile defaults disable both replacement indexes. Enable the
+           // setting explicitly, and isolate the optional secondary catalogue.
+           localStorage.setItem('ymm.setting.uncensoredTracks','1');
+           window.ymmUncensored={...window.ymmUncensored,findTrack:async()=>null,allowedAudioUrl:()=>false};
            window.ymmSharedLibrary={...window.ymmSharedLibrary,audio:async id=>String(id)==='2'?'/test-library-entry':''};
-           window.ymmDirect.alternativeStream=async()=>({ok:true,url:action==='shared replacement'?await delayed('2'):(await delayed('2'),location.origin+'/fixture/bad')});
+           window.ymmDirect.alternativeStream=async()=>({ok:true,url:(await delayed('2'),location.origin+'/fixture/'+(action==='shared replacement'?'library2':'bad'))});
            const originalDirect=window.ymmDirectStream;
            window.ymmDirectStream=id=>String(id)==='2'?Promise.resolve(location.origin+'/fixture/2'):originalDirect(id);
          }
@@ -113,7 +117,7 @@ function wav(seconds){
          assert.deepEqual(await page.evaluate(()=>[audio.paused,playbackWanted,testLog.filter(([k])=>k==='play').length]),[true,false,0]);
        }else{
          const id=action==='two skips'?'3':'2';
-         await page.waitForFunction(({id,local})=>audio===output&&qi===+id-1&&(local?audio.src===testBlob:audio.src.endsWith('/fixture/'+id))&&!audio.paused&&audio.currentTime>.22,{id,local:action==='local pending'},{timeout:11000});
+         await page.waitForFunction(({id,local,sourceId})=>audio===output&&qi===+id-1&&(local?audio.src===testBlob:audio.src.endsWith('/fixture/'+sourceId))&&!audio.paused&&audio.currentTime>.22,{id,local:action==='local pending',sourceId:action==='shared replacement'?'library2':id},{timeout:11000});
          const log=await page.evaluate(()=>testLog);assert(!log.some(([k,u])=>k==='play'&&u.endsWith('/fixture/1')));
          if(action==='unsupported replacement then stalled clock'){
            const events=await page.evaluate(()=>window.ymmPlaybackDiagnostics().events);

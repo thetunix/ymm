@@ -3516,7 +3516,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.35 (Android)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.35');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.37 (Android Next 2)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.37');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
@@ -4889,7 +4889,7 @@ function releaseLyricsView(){
   clearTimeout(lyManualTimer);
   lyLines=[];lyTimedLines=[];lyLineEls=[];lyGaps=[];lyLastTarget=null;lyCur=-1;
   $('lyscroll').replaceChildren();
-  $('lp').classList.remove('on');
+  setLpOpen(false);
 }
 function closeFull(){
   var f=$('full');if(!f||!f.classList.contains('on'))return;
@@ -5048,7 +5048,8 @@ function toggleLyrics(){
   fmobDockSync();
 }
 $('lytoggle')&&null;
-function toggleLp(){$('lp').classList.toggle('on');}
+function setLpOpen(open){const lp=$('lp');if(!lp)return;lp.classList.toggle('on',open);$('lpbtn')?.setAttribute('aria-expanded',String(open));}
+function toggleLp(){setLpOpen(!$('lp').classList.contains('on'));}
 // Preserve the draft and the player's position in the UI when dismissing a nested panel.
 function dismissLyricsSettings(){
   const panel=$('lp');
@@ -5677,7 +5678,13 @@ function act_album(){const id=sheetTrack&&sheetTrack.albumId;closeSheet();if(id)
 function act_info(){const t=sheetTrack;closeSheet();if(t)openTrackInfo(t);}
 function act_playnext(){const t=sheetTrack;closeSheet();enqueueNext(t);}
 function act_addqueue(){const t=sheetTrack;closeSheet();enqueueEnd(t);}
-function act_lyrics(){cancelPlayerFade();closeSheet();const i=queue.findIndex(x=>x.id===sheetTrack.id);if(i>=0)qi=i;else{finishPlaybackEvent();queue=[sheetTrack];queuePlaylistId="";waveMode=false;qi=0;assignPlayerSource(sheetTrack.id);}updateNow();openFull(true);}
+function act_lyrics(){
+  const target=sheetTrack;closeSheet();if(!target)return;
+  // Synchronized lyrics belong to the playing track. Other recordings already
+  // have a reading-only lyric card; opening it must not change playback state.
+  if(String(cur_track()?.id)===String(target.id)){openFull(true);return;}
+  openTrackCard(target);
+}
 function act_artist(){const id=currentArtistId(sheetTrack);closeSheet();if(id)openArtist(id);}
 // Preview metadata is captured before device/shared decorators, only from
 // provider-normalized tracks. Local titles, covers, paths and tokens never enter URLs.
@@ -6404,7 +6411,7 @@ function openCustomEditor(){
   ++lyReqId;lyLoadController?.abort();
   const t=cur_track();
   lySource='custom';if(t)rememberLySource(t.id,'custom');
-  const lp=$('lp');if(lp)lp.classList.add('on');
+  setLpOpen(true);
   setSrcTabs();showCustomBox(true);
   lyResolvedSource='custom';lyLines=customLrc==null?[]:parseLrcC(customLrc);lyIsSynced=window.ymmLyricsChoice.hasTiming(lyLines);
   renderLyrics();
@@ -6431,7 +6438,7 @@ function clearCustomLyrics(){
 async function openLyVariants(){
   const t=cur_track();if(!t){toast('Сначала включите трек');return;}
   const box=$('lyVariants');if(!box)return;
-  const lp=$('lp');if(lp)lp.classList.add('on');
+  setLpOpen(true);
   box.hidden=false;box.innerHTML='<div class="lp-var-empty">Ищем варианты текста…</div>';
   let artist=(t.artistList&&t.artistList[0]&&t.artistList[0].name)||t.artist||'',title=t.title||'';
   const q=$('lyq').value.trim(),rid=++lyVariantReqId,scope=lyricScope();

@@ -68,14 +68,41 @@ async function run(){
    await expect('received','987','');
    const lastPid=Number(ps("(Get-Process 'ymm-rust' -ErrorAction Stop | Where-Object Path -eq $env:YMM_QA_EXE | Select-Object -First 1).Id",{YMM_QA_EXE:exe}));
    assert.equal(lastPid,appPid,'Warm link should be delivered to existing native application');
+   // Capture the HWND while visible. Process.MainWindowHandle can be zero or
+   // refer to another window after minimization. A late single-instance
+   // callback from the previous test must finish before changing window state.
+   await pause(1200);
+   const hwnd=ps("$p=Get-Process -Id ([int]$env:YMM_PID); $p.Refresh(); $p.MainWindowHandle.ToInt64()",{YMM_PID:String(appPid)});
+   assert(/^[1-9][0-9]*$/.test(hwnd),'Expected visible app HWND: '+hwnd);
+   const envWindow={YMM_HWND:hwnd,YMM_PID:String(appPid)};
+   const user32=String.raw`Add-Type -Name Window -Namespace QACopy -MemberDefinition '[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd); [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);'; $w=[IntPtr]([Int64]$env:YMM_HWND);`;
+   const snap=()=>JSON.parse(ps(user32+String.raw`
+     $owner=[uint32]0; [void][QACopy.Window]::GetWindowThreadProcessId($w,[ref]$owner);
+     @{exists=[QACopy.Window]::IsWindow($w);minimized=[QACopy.Window]::IsIconic($w);foreground=([QACopy.Window]::GetForegroundWindow() -eq $w);owner=$owner} | ConvertTo-Json -Compress
+   `,envWindow));
+   const visible=snap();assert.equal(visible.exists,true);assert.equal(Number(visible.owner),appPid);assert.equal(visible.minimized,false);
+   console.log('Exact visible HWND',hwnd,visible);
+   ps(user32+'[void][QACopy.Window]::ShowWindowAsync($w,6)',envWindow);
+   let minimized;
+   for(let i=0;i<20;i++){minimized=snap();if(minimized.exists&&minimized.minimized&&!minimized.foreground)break;await pause(250);}
+   assert(minimized?.exists&&minimized.minimized&&!minimized.foreground,'Native HWND failed to lose foreground/minimize: '+JSON.stringify(minimized));
+   assert.equal(Number(minimized.owner),appPid);
+   console.log('Exact HWND minimized before route resolves',minimized);
+   // Release the delayed clipboard operation ONLY after the real native window
+   // is in the background. The synthetic site never contacts external media.
    phase=3;ctrl();
    const copy=await event();assert.equal(copy.type,'clipboard');
    assert.equal(copy.link.invalidRejected,true);assert.equal(copy.link.result?.ok,true);
-   const shape=ps("Add-Type -Name Window -Namespace QACopy -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool IsIconic(IntPtr hWnd);'; $w=(Get-Process -Id ([int]$env:YMM_PID)).MainWindowHandle; [QACopy.Window]::IsIconic($w)",{YMM_PID:String(appPid)});
-   assert.equal(shape.toLowerCase(),'true','Actual WebView window must be minimized');
+   assert.equal(copy.link.focusedBefore,false,'WebView must lose focus before delayed copy');
+   assert.equal(copy.link.focused,false,'WebView must remain unfocused at clipboard completion');
+   assert(copy.link.elapsed>=7400,'Delayed route must exercise at least 7.4s');
+   const after=snap();
+   assert(after.exists&&after.minimized&&!after.foreground,'Native HWND must stay minimized through copy: '+JSON.stringify(after));
+   assert.equal(Number(after.owner),appPid);
    assert.equal(ps("Get-Clipboard -Raw"),copy.link.url,'Actual Windows clipboard after delayed native write while minimized');
+   console.log('Actual OS clipboard verified while minimized',copy.link.elapsed,after);
 
-   fs.writeFileSync(path.join(out,'report.json'),JSON.stringify({ok:true,platform:'Windows NSIS',test:'real registered Windows URI -> installed Tauri binary -> actual WebView2 bridge',fixture:'disposable synthetic document; no account or playback',cold:true,warm:true,custom:true,replay:true,ack:true,malformedRejected:true,backgroundClipboard:true,executable:exe,registration:command,events},null,2));
+   fs.writeFileSync(path.join(out,'report.json'),JSON.stringify({ok:true,platform:'Windows NSIS',test:'real registered Windows URI -> installed Tauri binary -> actual WebView2 bridge',fixture:'disposable synthetic document; no account or playback',cold:true,warm:true,custom:true,replay:true,ack:true,malformedRejected:true,backgroundClipboard:true,clipboardElapsedMs:copy.link.elapsed,hwnd,minimizedBefore:minimized,minimizedAfter:after,focusedBefore:copy.link.focusedBefore,focusedAfter:copy.link.focused,executable:exe,registration:command,events},null,2));
  }finally{
    // Restore runtime bytes. Close only processes created from the disposable installed path.
    try{ps('$p=Get-Process "ymm-rust" -ErrorAction SilentlyContinue | Where-Object Path -eq $env:YMM_QA_EXE; foreach ($x in $p) { [void]$x.CloseMainWindow(); if (!$x.WaitForExit(5000)) { Stop-Process -Id $x.Id -Force } }',{YMM_QA_EXE:exe})}finally{fs.writeFileSync(launchScript,prior)}

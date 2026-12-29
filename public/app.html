@@ -9,17 +9,17 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Музыка">
 <title>Музыка</title>
-<script src="/js/brand-logo.js?v=0.9.35"></script>
+<script src="/js/brand-logo.js?v=0.9.37"></script>
 <link rel="stylesheet" href="/css/fonts.css">
-<link rel="stylesheet" href="/css/app.css?v=0.9.35">
+<link rel="stylesheet" href="/css/app.css?v=0.9.37">
 <link rel="stylesheet" href="/css/playlist-selection.css?v=5">
-<link rel="stylesheet" href="/css/track-menu.css?v=0.9.35-menu-scale3">
-<link rel="stylesheet" href="/css/local-export.css?v=0.9.35-library1">
-<link rel="stylesheet" href="/css/desktop-wave-stage.css?v=0.9.35" media="(min-width: 900px)">
-<link rel="stylesheet" href="/css/mobile-home-stage.css?v=0.9.35" media="(max-width: 899px)">
-<link rel="stylesheet" href="/css/app-updates.css?v=0.9.35">
-<link rel="stylesheet" href="/css/presaves.css?v=0.9.35">
-<link rel="stylesheet" href="/css/acrylic-surfaces.css?v=0.9.35" media="(min-width: 900px)">
+<link rel="stylesheet" href="/css/track-menu.css?v=0.9.37-menu-scale3">
+<link rel="stylesheet" href="/css/local-export.css?v=0.9.37-library1">
+<link rel="stylesheet" href="/css/desktop-wave-stage.css?v=0.9.37" media="(min-width: 900px)">
+<link rel="stylesheet" href="/css/mobile-home-stage.css?v=0.9.37" media="(max-width: 899px)">
+<link rel="stylesheet" href="/css/app-updates.css?v=0.9.37">
+<link rel="stylesheet" href="/css/presaves.css?v=0.9.37">
+<link rel="stylesheet" href="/css/acrylic-surfaces.css?v=0.9.37" media="(min-width: 900px)">
 <link rel="stylesheet" href="/css/startup-glass.css?v=2">
 </head>
 <body>
@@ -219,7 +219,7 @@
     <button class="off" onclick="toggleLyrics()"><span class="ic" data-i="close" style="width:16px;height:16px"></span> Выключить текст</button>
   </div>
   <button class="ovb f-settings" onclick="openSheet(cur_track(),this)" title="Настройки трека"><span class="ic" data-i="settings"></span></button>
-  <button class="ovb" style="position:absolute;right:18px;bottom:18px;z-index:6" id="lpbtn" onclick="toggleLp()"><span class="ic" data-i="eq"></span></button>
+  <button class="ovb" style="position:absolute;right:18px;bottom:18px;z-index:6" id="lpbtn" aria-label="Настройки текста" aria-controls="lp" aria-expanded="false" onclick="toggleLp()"><span class="ic" data-i="eq"></span></button>
 </div>
 
 <div id="veil" onclick="closeSheet()"></div>
@@ -279,29 +279,29 @@
 
 <script src="/js/original-icons.js?v=20260808-ui37"></script>
 <script src="/js/device-backup.js?v=20261007-device-backup1"></script>
-<script src="/js/local-audio.js?v=0.9.35"></script>
-<script src="/js/local-export-tags.js?v=0.9.35"></script>
+<script src="/js/local-audio.js?v=0.9.37"></script>
+<script src="/js/local-export-tags.js?v=0.9.37"></script>
 <script src="/js/local-export-library.js?v=1"></script>
-<script src="/js/local-export.js?v=0.9.35-library1"></script>
-<script src="/js/lyrics-choice.js?v=0.9.35"></script>
-<script src="/js/ios-direct-api.js?v=0.9.35-multiselect1"></script>
-<script src="/js/listening-history.js?v=0.9.35"></script>
-<script src="/js/shared-library.js?v=0.9.35"></script>
-<script src="/js/album-order.js?v=0.9.35"></script>
-<script src="/js/album-order-editor.js?v=0.9.35"></script>
-<script src="/js/track-marks.js?v=0.9.35"></script>
-<script src="/js/presaves.js?v=0.9.35"></script>
+<script src="/js/local-export.js?v=0.9.37-library1"></script>
+<script src="/js/lyrics-choice.js?v=0.9.37"></script>
+<script src="/js/ios-direct-api.js?v=0.9.37-multiselect1"></script>
+<script src="/js/listening-history.js?v=0.9.37"></script>
+<script src="/js/shared-library.js?v=0.9.37"></script>
+<script src="/js/album-order.js?v=0.9.37"></script>
+<script src="/js/album-order-editor.js?v=0.9.37"></script>
+<script src="/js/track-marks.js?v=0.9.37"></script>
+<script src="/js/presaves.js?v=0.9.37"></script>
 <script src="/js/mobile-home-layout.js?v=1"></script>
-<script src="/js/mobile-home-stage.js?v=0.9.35"></script>
-<script src="/js/desktop-wave-stage.js?v=0.9.35"></script>
+<script src="/js/mobile-home-stage.js?v=0.9.37"></script>
+<script src="/js/desktop-wave-stage.js?v=0.9.37"></script>
 <script src="/js/playlist-selection.js?v=4"></script>
-<script src="/js/app.js?v=0.9.35-multiselect1"></script>
-<script src="/js/track-menu.js?v=0.9.35-multiselect1"></script>
-<script src="/js/track-editor.js?v=0.9.35"></script>
-<script src="/js/equalizer.js?v=0.9.35"></script>
-<script src="/js/desktop-scroll-rail.js?v=0.9.35"></script>
-<script src="/js/native-chrome.js?v=0.9.35"></script>
+<script src="/js/app.js?v=0.9.37-multiselect1"></script>
+<script src="/js/track-menu.js?v=0.9.37-multiselect1"></script>
+<script src="/js/track-editor.js?v=0.9.37"></script>
+<script src="/js/equalizer.js?v=0.9.37"></script>
+<script src="/js/desktop-scroll-rail.js?v=0.9.37"></script>
+<script src="/js/native-chrome.js?v=0.9.37"></script>
 <script src="/js/np-report.js?v=2"></script>
-<script src="/js/app-updates.js?v=0.9.35"></script>
+<script src="/js/app-updates.js?v=0.9.37"></script>
 </body>
 </html>

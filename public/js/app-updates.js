@@ -5,6 +5,8 @@
   const releasesPage='https://github.com/'+repo+'/releases/latest';
   const assets={
     android:'Android.apk',
+    'android-next':'Android-Next.apk',
+    'android-next2':'Android-Next2.apk',
     windows:'Rust-Windows-x64-Setup.exe',
     ios:'iOS-arm64-unsigned.ipa',
   };
@@ -20,15 +22,19 @@
   function selectRelease(releases,platform){
     let selected=null;
     for(const release of releases){
-      if(!release||release.draft!==false||release.prerelease!==false||!assets[platform])continue;
-      const match=/^v(\d{1,5}\.\d{1,5}\.\d{1,5})(-ios)?$/.exec(release.tag_name);
+      if(!release||release.draft!==false||!assets[platform])continue;
+      const tag=release.tag_name;
+      const combined=platform==='android-next2'&&/^v\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(tag);
+      const next=platform==='android-next'||(platform==='android-next2'&&!combined);
+      if(release.prerelease!==next)continue;
+      const match=(platform==='android-next2'&&!combined?/^android-next2-v(\d{1,5}\.\d{1,5}\.\d{1,5})$/:platform==='android-next'?/^android-next-v(\d{1,5}\.\d{1,5}\.\d{1,5})$/:/^v(\d{1,5}\.\d{1,5}\.\d{1,5})(-ios)?$/).exec(tag);
       if(!match||(match[2]&&platform!=='ios'))continue;
       const [,version]=match;
       const name='YMM-Music-v'+version+'-'+assets[platform];
       const url='https://github.com/'+repo+'/releases/download/'+release.tag_name+'/'+name;
       const matching=(Array.isArray(release.assets)?release.assets:[]).find(asset=>asset&&asset.name===name&&asset.browser_download_url===url&&asset.state==='uploaded');
       if(!matching||(platform!=='ios'&&!/^sha256:[a-f0-9]{64}$/.test(matching.digest)))continue;
-      if(!selected||compareVersions(version,selected.version)>0)selected={version,url};
+      if(!selected||compareVersions(version,selected.version)>0||(combined&&compareVersions(version,selected.version)===0&&selected.tag!==tag))selected={version,url,tag};
     }
     return selected;
   }
@@ -42,6 +48,7 @@
   const apple=!android&&(window.ymmIOS||(typeof IS_IOS!=='undefined'&&IS_IOS));
   const platform=android?'android':desktop?'windows':apple?'ios':'web';
   const updateBridge=android?window.ymmPlatform:desktop;
+  const releaseChannel=android&&['android-next','android-next2'].includes(updateBridge?.releaseChannel)?updateBridge.releaseChannel:platform;
   const native=typeof updateBridge?.installUpdate==='function'?updateBridge:null;
   const canStage=typeof native?.stageUpdate==='function';
   const current=typeof appVersionLabel==='function'?(appVersionLabel().match(/\b\d+\.\d+\.\d+\b/)||[])[0]:null;
@@ -73,7 +80,7 @@
       const item=document.createElement('li');item.textContent=text;return item;
     }));
   }
-  function ready(){return !!selection&&(!canStage||stagedVersion===selection.version);}
+  function ready(){return !!selection&&(!canStage||stagedVersion===selection.version+'|'+(selection.tag||''));}
   function renderBanner(){
     const visible=native&&selection&&(downloading||(canStage&&ready()))&&dismissed!==selection.version;
     if(!visible){if(banner)banner.hidden=true;return;}
@@ -177,15 +184,16 @@
           if(selection)latestNotes=releaseNotes(await getJson('https://api.github.com/repos/'+repo+'/releases/tags/v'+selection.version).catch(()=>null));
         }else{
           const releases=await getJson('https://api.github.com/repos/'+repo+'/releases?per_page=12');
-          const latest=selectRelease(Array.isArray(releases)?releases:[],platform);
+          const latest=selectRelease(Array.isArray(releases)?releases:[],releaseChannel);
           selection=latest&&(platform==='ios'||compareVersions(latest.version,current)>0)?latest:null;
-          latestNotes=releaseNotes(selection&&releases.find(release=>release.tag_name==='v'+selection.version||release.tag_name==='v'+selection.version+'-ios'));
+          latestNotes=releaseNotes(selection&&releases.find(release=>release.tag_name===selection.tag));
         }
         if(!selection){message='Установлена версия '+(current||'приложения');return;}
         message=compareVersions(selection.version,current)>0?'Доступна версия '+selection.version:'Установлена версия '+current;
         if(canStage){
           const version=selection.version;
-          if(stagedVersion!==version){
+          const stagedKey=version+'|'+(selection.tag||'');
+          if(stagedVersion!==stagedKey){
             downloading=true;progress=0;
             message='Скачиваем версию '+version+'…';
             render();
@@ -193,9 +201,9 @@
               if(!downloading||selection?.version!==version||!Number.isFinite(value))return;
               progress=Math.max(progress,Math.min(99,Math.floor(value)));
               render();
-            });
+            },releaseChannel==='android-next2'?selection.tag:undefined);
             if(!result?.ok)throw Error(result?.error||'Не удалось скачать обновление');
-            stagedVersion=version;
+            stagedVersion=stagedKey;
             progress=100;
           }
           message='Версия '+version+' готова к установке';
@@ -224,7 +232,7 @@
     render();
     let restarting=false;
     try{
-      const result=await native.installUpdate(version);
+      const result=await native.installUpdate(version,releaseChannel==='android-next2'?selection.tag:undefined);
       if(!result||!result.ok)throw Error(result?.error||'Не удалось запустить обновление');
       if(result.permissionNeeded){
         message='Разрешите установку из YMM и вернитесь в приложение. Android откроет подтверждение установки.';

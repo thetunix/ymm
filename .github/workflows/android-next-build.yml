@@ -1,0 +1,148 @@
+name: Android Next 2 unsigned build
+on:
+  push:
+    branches: [build/android-next2-stable-0933, release/android-next2, build/android-next2-safe-0936]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ymm-android-next2-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate source and regressions
+        run: |
+          node scripts/build-ios-direct.cjs
+          node --test tests/*.test.cjs
+          node tests/android-player-bridge.cjs
+          node tests/android-replacement-invalidation.cjs
+          node tests/ios-direct-regression.cjs
+      - name: Download verified public legacy APK (application resources only)
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 https://github.com/thetunix/ymm/releases/download/v0.9.27/YMM-Music-v0.9.27-Android.apk -o "$RUNNER_TEMP/ymm-legacy.apk"
+          printf '%s  %s\n' f21861efd91cccc7d40cdd79b55704dc4bbba48089c5f4afbcdec5bd49c3157e "$RUNNER_TEMP/ymm-legacy.apk" | sha256sum -c -
+          node -e 'const fs=require("node:fs"),path=require("node:path"),files=require("./src/zip").unzip(fs.readFileSync(process.argv[1])),out=process.argv[2];fs.mkdirSync(out,{recursive:true});for(const name of ["device-backup.js","local-audio.js"])fs.writeFileSync(path.join(out,name),files.get("assets/www/js/"+name));' "$RUNNER_TEMP/ymm-legacy.apk" "$RUNNER_TEMP/ymm-legacy-js"
+      - name: Verify old APK backup against new package source in isolated profiles
+        env:
+          YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
+          YMM_LEGACY_JS: ${{ runner.temp }}/ymm-legacy-js
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ymm-browser" --no-package-lock --ignore-scripts --no-audit --no-fund --fetch-retries=1 --fetch-timeout=30000 playwright@1.66.1
+          node tests/android-next-migration.browser.cjs
+          YMM_EQ_LAYOUT_ANDROID_ONLY=1 node tests/equalizer-settings-layout.browser.cjs
+      - name: Verify old Next APK backup against new package in isolated profiles
+        env:
+          YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
+          YMM_LEGACY_JS: ${{ runner.temp }}/ymm-next-0932-js
+        run: |
+          curl -fsSL --retry 3 https://github.com/thetunix/ymm/releases/download/android-next-v0.9.32/YMM-Music-v0.9.32-Android-Next.apk -o "$RUNNER_TEMP/ymm-next-0932.apk"
+          printf '%s  %s\n' ac15fee37738420e2638b4fca20239720fcfd2c7281973caa89166a8a366fed4 "$RUNNER_TEMP/ymm-next-0932.apk" | sha256sum -c -
+          node -e 'const fs=require("node:fs"),path=require("node:path"),files=require("./src/zip").unzip(fs.readFileSync(process.argv[1])),out=process.argv[2];fs.mkdirSync(out,{recursive:true});for(const name of ["device-backup.js","local-audio.js"])fs.writeFileSync(path.join(out,name),files.get("assets/www/js/"+name));' "$RUNNER_TEMP/ymm-next-0932.apk" "$YMM_LEGACY_JS"
+          node tests/android-next-migration.browser.cjs
+      - name: Verify share menus and local editor in browser
+        env:
+          YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
+        run: |
+          node tests/share-links.browser.cjs
+          node tests/track-menu-editor.browser.cjs
+          node tests/track-menu-density.browser.cjs
+          node tests/full-player-cover-background.browser.cjs
+          YMM_TEST_ENGINE=webkit node tests/full-player-cover-background.browser.cjs
+          YMM_BROWSER=webkit node tests/track-menu-density.browser.cjs
+          YMM_BROWSER=webkit node tests/track-menu-editor.browser.cjs
+          node tests/local-audio-storage.browser.cjs
+          YMM_BROWSER=webkit node tests/local-audio-storage.browser.cjs
+          node tests/brand-logo.browser.cjs
+          YMM_BROWSER=webkit node tests/brand-logo.browser.cjs
+          node tests/official-album-refs.browser.cjs
+          node tests/local-export.browser.cjs
+      - name: Verify published Next 2 update against candidate assets
+        env:
+          YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
+          YMM_PREVIOUS_NEXT_JS: ${{ runner.temp }}/ymm-next2-0935-js
+        run: |
+          curl -fsSL --retry 3 https://github.com/thetunix/ymm/releases/download/v0.9.35/YMM-Music-v0.9.35-Android-Next2.apk -o "$RUNNER_TEMP/ymm-next2-0935.apk"
+          printf '%s  %s\n' 8418b4799ec0a8a4fa6919310da2143e167c44d805a33d9574bbd438bfc49470 "$RUNNER_TEMP/ymm-next2-0935.apk" | sha256sum -c -
+          node -e 'const fs=require("node:fs"),path=require("node:path"),files=require("./src/zip").unzip(fs.readFileSync(process.argv[1])),out=process.argv[2];fs.mkdirSync(out,{recursive:true});for(const name of ["device-backup.js","local-audio.js"])fs.writeFileSync(path.join(out,name),files.get("assets/www/js/"+name));' "$RUNNER_TEMP/ymm-next2-0935.apk" "$YMM_PREVIOUS_NEXT_JS"
+          node tests/android-next-upgrade.browser.cjs
+  # The unsigned candidate can compile and exercise its independent emulator
+  # in parallel. Owner signing requires a successful WHOLE source run (both jobs),
+  # not just the presence of the unsigned CI artifact.
+  android-unsigned:
+    if: github.ref != 'refs/heads/build/android-next2-menu-preview-verify-0935'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-read-only: false
+      - name: Enable emulator acceleration
+        run: if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
+      - name: Package shared UI and build unsigned release
+        run: |
+          node scripts/build-ios-direct.cjs
+          node scripts/install-ios-ui-asset.cjs
+          node scripts/package-android.cjs
+          gradle -p android --no-daemon :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$apk"
+          version=$(node -p "require('./package.json').version")
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.ymm.music.next2'" | grep -F "versionName='$version'"
+          mkdir -p out/release
+          cp "$apk" "out/release/YMM-Music-v${version}-Android-Next2-unsigned.apk"
+          (cd out/release && sha256sum *.apk > SHA256SUMS.txt)
+          printf 'Source commit: %s\nPackage: com.ymm.music.next2\nSigning: unsigned; owner-controlled signer\n' "$GITHUB_SHA" > out/release/BUILD.txt
+      - name: Verify public legacy install identity
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 https://github.com/thetunix/ymm/releases/download/v0.9.27/YMM-Music-v0.9.27-Android.apk -o "$RUNNER_TEMP/ymm-legacy.apk"
+          printf '%s  %s\n' f21861efd91cccc7d40cdd79b55704dc4bbba48089c5f4afbcdec5bd49c3157e "$RUNNER_TEMP/ymm-legacy.apk" | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/ymm-legacy.apk" | grep -F 'Signer #1 certificate SHA-256 digest: f2d29e2df1d43185618dff120e1987238ebc497ae7ae5ac26c1aa59e5994033a'
+      - name: Verify published original Next APK identity and digest
+        run: |
+          curl -fsSL --retry 3 https://github.com/thetunix/ymm/releases/download/android-next-v0.9.32/YMM-Music-v0.9.32-Android-Next.apk -o "$RUNNER_TEMP/ymm-next-0932.apk"
+          printf '%s  %s\n' ac15fee37738420e2638b4fca20239720fcfd2c7281973caa89166a8a366fed4 "$RUNNER_TEMP/ymm-next-0932.apk" | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/ymm-next-0932.apk" | grep -F 'Signer #1 certificate SHA-256 digest: 52396e4246815913c92f2e10397aad875b6bed2b6fced27b6a8f2702ab8309c6'
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RUNNER_TEMP/ymm-next-0932.apk" | grep -F "package: name='com.ymm.music.next'" | grep -F "versionCode='932'"
+      - name: Install alongside both previous apps, run native tests and preserve private data
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          avd-name: ymm-next2-native-test
+          force-avd-creation: true
+          script: |
+            adb install "$RUNNER_TEMP/ymm-legacy.apk"
+            adb install "$RUNNER_TEMP/ymm-next-0932.apk"
+            bash scripts/smoke-android-next2-coexist.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-next2-unsigned
+          path: out/release/*
+          if-no-files-found: error
+          retention-days: 7

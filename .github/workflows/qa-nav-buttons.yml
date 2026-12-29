@@ -1,0 +1,54 @@
+name: Next2 navigation and launcher QA (no release)
+on:
+  push:
+    branches: [qa/android-next2-system-buttons-branding]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+      - name: Assemble isolated Next2 QA build
+        run: |
+          node scripts/install-ios-ui-asset.cjs
+          node scripts/package-android.cjs
+          gradle -p android --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+          mkdir -p out/nav-qa
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/nav-qa/YMM-Android-Next2-QA-debug.apk
+          echo "Temporary debug signature. Do NOT uninstall a stable copy or try to upgrade it with this APK." > out/nav-qa/README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Next2-QA-debug-not-an-update
+          path: out/nav-qa
+          retention-days: 7
+      - name: Enable emulator acceleration
+        run: if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: bash scripts/test-android-navigation.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-navigation-test-logs
+          path: out/nav-test
+          if-no-files-found: ignore
+          retention-days: 7

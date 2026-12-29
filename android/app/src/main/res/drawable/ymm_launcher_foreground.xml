@@ -1,0 +1,7 @@
+<!-- AdaptiveIconDrawable scales its layers to 108/72 of the mask size.
+     Counter that expansion so the four bars keep the proportions of the iOS icon.
+     Reuse the same vector as the existing system splash, not a second drawing. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ymm_startup_mark"
+    android:insetLeft="16.666667%" android:insetRight="16.666667%"
+    android:insetTop="16.666667%" android:insetBottom="16.666667%"/>

@@ -16,13 +16,15 @@ const probe=String.raw`
    if(next.phase===phase)return;
    if(next.phase===3){
      phase=3;
-     await window.__TAURI__.core.invoke('desktop',{action:'ymm-window-control',payload:'minimize'});
+     // The parent smoke harness has confirmed the exact native HWND is
+     // minimized and not foreground before releasing phase 3.
+     const began=Date.now(),focusedBefore=document.hasFocus();
      await new Promise(resolve=>setTimeout(resolve,7500));
      let invalidRejected=false;
      try{await window.ymmDesktop.copyShareLink('https://evil.example/');}catch(_){invalidRejected=true;}
      const url='https://thetunix.github.io/ymm/t/?id=91340238';
      const result=await window.ymmDesktop.copyShareLink(url);
-     await post('clipboard',{url,result,invalidRejected,focused:document.hasFocus()});
+     await post('clipboard',{url,result,invalidRejected,focusedBefore,focused:document.hasFocus(),elapsed:Date.now()-began});
      return;
    }
    if(next.phase===2&&last){

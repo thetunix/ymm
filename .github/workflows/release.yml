@@ -1,4 +1,4 @@
-name: Multi-platform release
+name: Multi-platform release candidate
 on:
   workflow_dispatch:
   push:
@@ -40,8 +40,6 @@ concurrency:
 
 jobs:
   verify:
-    outputs:
-      legacy_android: ${{ steps.channels.outputs.legacy_android }}
     if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[repo-cleanup]')
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -54,10 +52,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Select Android publication channel
-        id: channels
-        # Next 2 is signed outside this public repository; never substitute a legacy APK.
-        run: node -e "require('fs').appendFileSync(process.env.GITHUB_OUTPUT,'legacy_android=' + false + '\n')"
       - name: Generate the shared direct API adapter
         run: node scripts/build-ios-direct.cjs
       - name: Check JavaScript and run regression tests
@@ -137,6 +131,13 @@ jobs:
           node tests/brand-logo.browser.cjs
           YMM_BROWSER=webkit node tests/brand-logo.browser.cjs
           node tests/local-export.browser.cjs
+          YMM_TEST_ENGINE=webkit node tests/ios-locked-handoff.browser.cjs
+          node tests/mobile-whitelist.browser.cjs
+          node tests/player-transport-edges.browser.cjs
+          node tests/overlay-dismissal.browser.cjs
+          node tests/playlist-selection.browser.cjs
+          node tests/device-backup-reimport.browser.cjs
+          node tests/lyrics-menu-playback.browser.cjs
 
   windows-rust:
     # The installer artifact can be downloaded early; publishing still needs verify.
@@ -248,11 +249,77 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  android:
-    if: needs.verify.outputs.legacy_android == 'true'
-    outputs:
-      compatible: ${{ steps.android_signing.outputs.eligible }}
-    needs: verify
+  android-next2-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate source and regressions
+        run: |
+          node scripts/build-ios-direct.cjs
+          node --test tests/*.test.cjs
+          node tests/android-player-bridge.cjs
+          node tests/android-replacement-invalidation.cjs
+          node tests/ios-direct-regression.cjs
+      - name: Download verified public legacy APK (application resources only)
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 https://github.com/thetunix/ymm/releases/download/v0.9.27/YMM-Music-v0.9.27-Android.apk -o "$RUNNER_TEMP/ymm-legacy.apk"
+          printf '%s  %s\n' f21861efd91cccc7d40cdd79b55704dc4bbba48089c5f4afbcdec5bd49c3157e "$RUNNER_TEMP/ymm-legacy.apk" | sha256sum -c -
+          node -e 'const fs=require("node:fs"),path=require("node:path"),files=require("./src/zip").unzip(fs.readFileSync(process.argv[1])),out=process.argv[2];fs.mkdirSync(out,{recursive:true});for(const name of ["device-backup.js","local-audio.js"])fs.writeFileSync(path.join(out,name),files.get("assets/www/js/"+name));' "$RUNNER_TEMP/ymm-legacy.apk" "$RUNNER_TEMP/ymm-legacy-js"
+      - name: Verify old APK backup against new package source in isolated profiles
+        env:
+          YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
+          YMM_LEGACY_JS: ${{ runner.temp }}/ymm-legacy-js
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ymm-browser" --no-package-lock --ignore-scripts --no-audit --no-fund --fetch-retries=1 --fetch-timeout=30000 playwright@1.66.1
+          node tests/android-next-migration.browser.cjs
+          YMM_EQ_LAYOUT_ANDROID_ONLY=1 node tests/equalizer-settings-layout.browser.cjs
+      - name: Verify old Next APK backup against new package in isolated profiles
+        env:
+          YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
+          YMM_LEGACY_JS: ${{ runner.temp }}/ymm-next-0932-js
+        run: |
+          curl -fsSL --retry 3 https://github.com/thetunix/ymm/releases/download/android-next-v0.9.32/YMM-Music-v0.9.32-Android-Next.apk -o "$RUNNER_TEMP/ymm-next-0932.apk"
+          printf '%s  %s\n' ac15fee37738420e2638b4fca20239720fcfd2c7281973caa89166a8a366fed4 "$RUNNER_TEMP/ymm-next-0932.apk" | sha256sum -c -
+          node -e 'const fs=require("node:fs"),path=require("node:path"),files=require("./src/zip").unzip(fs.readFileSync(process.argv[1])),out=process.argv[2];fs.mkdirSync(out,{recursive:true});for(const name of ["device-backup.js","local-audio.js"])fs.writeFileSync(path.join(out,name),files.get("assets/www/js/"+name));' "$RUNNER_TEMP/ymm-next-0932.apk" "$YMM_LEGACY_JS"
+          node tests/android-next-migration.browser.cjs
+      - name: Verify share menus and local editor in browser
+        env:
+          YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
+        run: |
+          node tests/share-links.browser.cjs
+          node tests/track-menu-editor.browser.cjs
+          node tests/track-menu-density.browser.cjs
+          node tests/full-player-cover-background.browser.cjs
+          YMM_TEST_ENGINE=webkit node tests/full-player-cover-background.browser.cjs
+          YMM_BROWSER=webkit node tests/track-menu-density.browser.cjs
+          YMM_BROWSER=webkit node tests/track-menu-editor.browser.cjs
+          node tests/local-audio-storage.browser.cjs
+          YMM_BROWSER=webkit node tests/local-audio-storage.browser.cjs
+          node tests/brand-logo.browser.cjs
+          YMM_BROWSER=webkit node tests/brand-logo.browser.cjs
+          node tests/official-album-refs.browser.cjs
+          node tests/local-export.browser.cjs
+      - name: Verify published Next 2 update against candidate assets
+        env:
+          YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
+          YMM_PREVIOUS_NEXT_JS: ${{ runner.temp }}/ymm-next2-0936-js
+        run: |
+          curl -fsSL --retry 3 https://github.com/thetunix/ymm/releases/download/v0.9.36/YMM-Music-v0.9.36-Android-Next2.apk -o "$RUNNER_TEMP/ymm-next2-0936.apk"
+          printf '%s  %s\n' dbe23db0e2adc970fc05612116c1e5f11a8291979dae276bab4c5b9557bffcfd "$RUNNER_TEMP/ymm-next2-0936.apk" | sha256sum -c -
+          node -e 'const fs=require("node:fs"),path=require("node:path"),files=require("./src/zip").unzip(fs.readFileSync(process.argv[1])),out=process.argv[2];fs.mkdirSync(out,{recursive:true});for(const name of ["device-backup.js","local-audio.js"])fs.writeFileSync(path.join(out,name),files.get("assets/www/js/"+name));' "$RUNNER_TEMP/ymm-next2-0936.apk" "$YMM_PREVIOUS_NEXT_JS"
+          node tests/android-next-upgrade.browser.cjs
+  # The unsigned candidate can compile and exercise its independent emulator
+  # in parallel. Owner signing requires a successful WHOLE source run (both jobs),
+  # not just the presence of the unsigned CI artifact.
+  android-unsigned:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -273,49 +340,48 @@ jobs:
           cache-read-only: false
       - name: Enable emulator acceleration
         run: if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
-      - name: Package shared UI and validate native bridge
+      - name: Package shared UI and build unsigned release
         run: |
           node scripts/build-ios-direct.cjs
           node scripts/install-ios-ui-asset.cjs
           node scripts/package-android.cjs
-          node --check android/app/src/main/assets/www/js/app.js
-          node --check android/web/android-bridge.js
-          node --check android/web/android-player.js
-          node tests/android-player-bridge.cjs
-      - name: Assemble installable APK and Android tests
-        working-directory: android
+          gradle -p android --no-daemon :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$apk"
+          version=$(node -p "require('./package.json').version")
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.ymm.music.next2'" | grep -F "versionName='$version'"
+          mkdir -p out/release
+          cp "$apk" "out/release/YMM-Music-v${version}-Android-Next2-unsigned.apk"
+          (cd out/release && sha256sum *.apk > SHA256SUMS.txt)
+          printf 'Source commit: %s\nPackage: com.ymm.music.next2\nSigning: unsigned; owner-controlled signer\n' "$GITHUB_SHA" > out/release/BUILD.txt
+      - name: Verify public legacy install identity
+        shell: bash
         run: |
-          if ! gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug; then
-            report=app/build/reports/lint-results-debug.xml
-            if [ -f "$report" ]; then
-              python3 -c 'import sys, xml.etree.ElementTree as ET; root = ET.parse(sys.argv[1]); [print(issue.attrib["id"] + ": " + issue.attrib["message"]) for issue in root.findall("issue") if issue.attrib["severity"] in {"Error", "Fatal"}]' "$report"
-            fi
-            exit 1
-          fi
-      - name: Prepare owner-signed update if the v0.9.27 identity is available
-        id: android_signing
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        env:
-          KEYSTORE_B64: ${{ secrets.YMM_ANDROID_KEYSTORE_B64 }}
-          STORE_PASSWORD: ${{ secrets.YMM_ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.YMM_ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.YMM_ANDROID_KEY_PASSWORD }}
-        run: bash scripts/prepare-android-update.sh
-      - name: Test native background queue on Android
+          curl -fsSL --retry 3 https://github.com/thetunix/ymm/releases/download/v0.9.27/YMM-Music-v0.9.27-Android.apk -o "$RUNNER_TEMP/ymm-legacy.apk"
+          printf '%s  %s\n' f21861efd91cccc7d40cdd79b55704dc4bbba48089c5f4afbcdec5bd49c3157e "$RUNNER_TEMP/ymm-legacy.apk" | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/ymm-legacy.apk" | grep -F 'Signer #1 certificate SHA-256 digest: f2d29e2df1d43185618dff120e1987238ebc497ae7ae5ac26c1aa59e5994033a'
+      - name: Verify published original Next APK identity and digest
+        run: |
+          curl -fsSL --retry 3 https://github.com/thetunix/ymm/releases/download/android-next-v0.9.32/YMM-Music-v0.9.32-Android-Next.apk -o "$RUNNER_TEMP/ymm-next-0932.apk"
+          printf '%s  %s\n' ac15fee37738420e2638b4fca20239720fcfd2c7281973caa89166a8a366fed4 "$RUNNER_TEMP/ymm-next-0932.apk" | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/ymm-next-0932.apk" | grep -F 'Signer #1 certificate SHA-256 digest: 52396e4246815913c92f2e10397aad875b6bed2b6fced27b6a8f2702ab8309c6'
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RUNNER_TEMP/ymm-next-0932.apk" | grep -F "package: name='com.ymm.music.next'" | grep -F "versionCode='932'"
+      - name: Install alongside both previous apps, run native tests and preserve private data
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
           disable-animations: true
-          working-directory: android
+          avd-name: ymm-next2-native-test
+          force-avd-creation: true
           script: |
-            gradle --no-daemon :app:connectedDebugAndroidTest
-            if [ "${{ steps.android_signing.outputs.eligible }}" = "true" ]; then bash ../scripts/smoke-android-upgrade.sh; fi
+            adb install "$RUNNER_TEMP/ymm-legacy.apk"
+            adb install "$RUNNER_TEMP/ymm-next-0932.apk"
+            bash scripts/smoke-android-next2-coexist.sh
       - uses: actions/upload-artifact@v4
-        if: steps.android_signing.outputs.eligible == 'true'
         with:
-          name: release-android
-          path: out/release/*.apk
+          name: android-next2-unsigned
+          path: out/release/*
           if-no-files-found: error
           retention-days: 7
 
@@ -400,74 +466,17 @@ jobs:
           swiftc tests/webkit-playback/main.swift -framework AppKit -framework WebKit -o "$probe"
           python3 scripts/serve-webkit-fixture.py build/webkit-fixture "$probe"
 
-  publish:
-    needs: [verify, windows-rust, android, ios]
-    if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
-          needs.verify.result == 'success' && needs.windows-rust.result == 'success' && needs.ios.result == 'success' &&
-          (needs.android.result == 'success' ||
-           (needs.verify.outputs.legacy_android == 'false' && needs.android.result == 'skipped')) }}
+  release-ready:
+    # Keep unsigned APKs out of public releases. The original owner-only private
+    # signer verifies the exact source SHA and APK hash, then the signed upgrade
+    # test verifies the original certificate and in-place update from latest.
+    # Only after these pass does the authenticated release operator publish one
+    # ordinary stable release containing the three verified installers.
+    needs: [verify, windows-rust, android-next2-verify, android-unsigned, ios]
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: release-*
-          path: out/release
-          merge-multiple: true
-      - name: Publish one release with all platforms
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ANDROID_COMPATIBLE: ${{ needs.android.outputs.compatible }}
+      - name: Confirm all release candidate jobs passed
         run: |
-          set -euo pipefail
-          version=$(node -p "require('./package.json').version")
-          tag="v${version}"
-          files=("out/release/YMM-Music-v${version}-Rust-Windows-x64-Setup.exe" "out/release/YMM-Music-v${version}-iOS-arm64-unsigned.ipa")
-          if [[ "$ANDROID_COMPATIBLE" = "true" ]]; then files+=("out/release/YMM-Music-v${version}-Android.apk"); fi
-          # Embed exactly the APK already published on the verified Next 2 channel.
-          apk="YMM-Music-v${version}-Android-Next2.apk"
-          channel="android-next2-v${version}"
-          mkdir -p "$RUNNER_TEMP/next2"
-          gh release download "$channel" -D "$RUNNER_TEMP/next2" -p "$apk" -p SHA256SUMS.txt
-          expected=$(awk -v name="$apk" '($2 == name || $2 == "*" name) { print $1 }' "$RUNNER_TEMP/next2/SHA256SUMS.txt")
-          [[ "$expected" =~ ^[[:xdigit:]]{64}$ ]]
-          actual=$(sha256sum "$RUNNER_TEMP/next2/$apk" | cut -d' ' -f1)
-          [[ "$actual" == "$expected" ]]
-          cp "$RUNNER_TEMP/next2/$apk" "out/release/$apk"
-          printf '%s  %s\n' "$expected" "$apk" >out/release/SHA256SUMS-Android-Next2.txt
-          files+=("out/release/$apk")
-          for file in "${files[@]}"; do test -s "$file"; done
-          if [[ "$version" = "0.9.24" ]]; then
-            python3 tools/track-uploader/3.2/package.py out/release
-            files+=(out/release/YMM_Track_Uploader_V3_2.zip)
-          fi
-          (cd out/release && sha256sum "${files[@]##*/}" > SHA256SUMS.txt)
-          {
-            printf '## Что изменилось в YMM Music %s\n\n' "$version"
-            awk -v heading="## Что нового в $version" '
-              $0 == heading { section = 1; next }
-              section && /^## / { exit }
-              section { print }
-            ' README.md
-            cat <<'EOF'
-          ## Установщики
-
-          - **Windows** — установщик EXE для x64.
-          - **iOS** — IPA без подписи для arm64.
-
-          Контрольные суммы файлов — в `SHA256SUMS.txt`.
-          EOF
-            printf '\n- **Android Next 2:** подписанный APK, обновляет Next 2 поверх 0.9.33. [Отдельный канал и сведения о подписи](https://github.com/thetunix/ymm/releases/tag/%s).\n' "$channel"
-          } > out/release-notes.md
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "$tag is already published."
-          else
-            gh release create "$tag" "${files[@]}" out/release/SHA256SUMS.txt out/release/SHA256SUMS-Android-Next2.txt out/release/BUILD.txt --target "$GITHUB_SHA" --title "YMM Music ${version}" --notes-file out/release-notes.md
-          fi
-
+          echo "Verified build source: $GITHUB_SHA"
+          echo "Artifact names: release-windows-rust, release-ios, android-next2-unsigned"
+          echo "Await owner signature and signed upgrade verification before publishing."

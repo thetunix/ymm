@@ -9,8 +9,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.view.View;
-import android.view.ViewGroup;
 import android.webkit.WebView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -48,38 +46,25 @@ public final class YmmApplication extends Application implements Application.Act
         WindowCompat.getInsetsController(activity.getWindow(), activity.getWindow().getDecorView())
                 .setAppearanceLightNavigationBars(false);
 
-        // Activity.onCreate has not set the WebView yet. Attach before it starts loading the UI.
-        ViewGroup content = activity.findViewById(android.R.id.content);
-        content.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
-            @Override public void onChildViewAdded(View parent, View child) {
-                if (child instanceof WebView web) {
-                    content.setOnHierarchyChangeListener(null);
-                    configure((MainActivity) activity, web);
-                }
-            }
-            @Override public void onChildViewRemoved(View parent, View child) {}
-        });
     }
 
-    private static JSONArray insets(WebView web, WindowInsetsCompat windowInsets) {
+    private static JSONArray insets(WebView web, WindowInsetsCompat windowInsets, boolean buttons) {
         Insets values = windowInsets == null ? Insets.NONE : windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
         float density = web.getResources().getDisplayMetrics().density;
         JSONArray result = new JSONArray();
         try {
             result.put(values.top / density).put(values.bottom / density)
-                    .put(values.left / density).put(values.right / density);
+                    .put(values.left / density).put(values.right / density).put(buttons);
         } catch (org.json.JSONException ignored) {}
         return result;
     }
 
-    private void configure(MainActivity activity, WebView web) {
+    void configure(MainActivity activity, WebView web, ButtonNavigationFrame frame) {
         web.setBackgroundColor(Color.rgb(12, 12, 12));
-        ViewCompat.setOnApplyWindowInsetsListener(web, (view, values) -> {
-            web.evaluateJavascript("window.ymmPlatform?.setInsets(" + insets(web, values) + ")", null);
-            return values;
-        });
-        ViewCompat.requestApplyInsets(web);
+        frame.onInsets = remaining ->
+                web.evaluateJavascript("window.ymmPlatform?.setInsets(" + insets(web, remaining, frame.hasButtonArea()) + ")", null);
+        ViewCompat.requestApplyInsets(frame);
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
         WebViewCompat.addWebMessageListener(web, "ymmNativePlatform", Collections.singleton(MainActivity.ORIGIN),
                 (view, message, origin, mainFrame, reply) -> {
@@ -87,13 +72,17 @@ public final class YmmApplication extends Application implements Application.Act
                     try {
                         JSONObject request = new JSONObject(message.getData());
                         String id = request.getString("id"), command = request.getString("command");
+                        if (command.equals("navBackdrop")) {
+                            frame.refresh();
+                            return; // one-way, no pending JS timer
+                        }
                         if (command.equals("historyDiagnostics")) {
                             send(reply, id, new JSONObject().put("ok", true).put("events", ListeningHistory.diagnostics()));
                             return;
                         }
                         if (command.equals("insets")) {
                             reply.postMessage(new JSONObject().put("id", id).put("ok", true)
-                                    .put("insets", insets(web, ViewCompat.getRootWindowInsets(web))).toString());
+                                    .put("insets", insets(web, frame.remainingInsets(), frame.hasButtonArea())).toString());
                             return;
                         }
                         if (!ReleaseUpdate.handle(activity, updates, command, request, percent ->
