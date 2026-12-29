@@ -2581,7 +2581,7 @@ h2.sh.shlink:hover .sharr,.fam-card:hover .sharr{transform:translateX(5px);color
   .artist-mobile-aura{background:linear-gradient(180deg,transparent,var(--artist-color) 22%,color-mix(in srgb,var(--artist-color) 90%,#000));filter:saturate(1.3)}
   .artist-mobile-body{background:#000}
 }
-.artist-photo-preview{position:fixed;inset:0;z-index:250;background:#151515;color:#fff;overflow:hidden}
+.artist-photo-preview{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;box-sizing:border-box;margin:0;padding:0;border:0;z-index:250;background:#151515;color:#fff;overflow:hidden}
 .artist-preview-blur{position:absolute;left:-12%;right:-12%;top:-12%;height:38%;background-position:center;background-size:cover;filter:blur(35px) brightness(.42);transform:scale(1.18);opacity:.9}
 .artist-preview-close{position:absolute;left:22px;top:calc(18px + env(safe-area-inset-top));z-index:5;width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:#fff}.artist-preview-close svg{width:27px;height:27px}
 .artist-preview-slides{position:absolute;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}.artist-preview-slides::-webkit-scrollbar{display:none}

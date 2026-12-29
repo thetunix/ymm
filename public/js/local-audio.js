@@ -292,6 +292,37 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
     if(coverUrls.has(id))URL.revokeObjectURL(coverUrls.get(id));coverUrls.delete(id);
     if(typeof old==='string'&&old.startsWith(uid+':'))try{await transaction('readwrite',function(store){return store.delete(old);},'backupFiles',c.database);}catch(_){}
   }
+  // Import stages new files under fresh keys. Merge only the archive's edits
+  // with the latest metadata; retire the replaced blobs in the same commit.
+  function commitImport(c, changes) {
+    return new Promise(function(resolve,reject){
+      const tx=c.database.transaction(['backupMeta','backupFiles'],'readwrite');
+      const meta=tx.objectStore('backupMeta'), files=tx.objectStore('backupFiles'), read=meta.get(c.uid);
+      let failure;
+      tx.oncomplete=resolve;
+      tx.onabort=()=>reject(failure||tx.error||new Error('Не удалось сохранить бэкап'));
+      read.onsuccess=()=>{
+        try {
+          ensureCurrent(c);
+          const previous=read.result||{}, merged={...previous}, retired=new Set();
+          for(const kind of ['tracks','covers','renames','uploads','catalog']){
+            const current=previous[kind]||{};
+            merged[kind]=Object.assign(Object.create(null),current,changes[kind]);
+            if(kind==='tracks'||kind==='covers')
+              for(const id of Object.keys(changes[kind])){
+                const old=kind==='tracks'?own(current,id)?.fileKey:own(current,id);
+                if(ownedBackupKey(c,old))retired.add(old);
+              }
+          }
+          // Old manifests may have more than one pointer to the same blob.
+          for(const record of Object.values(merged.tracks))retired.delete(record?.fileKey);
+          for(const key of Object.values(merged.covers))retired.delete(key);
+          meta.put(merged,c.uid);
+          for(const key of retired)files.delete(key);
+        } catch(e){failure=e;tx.abort();}
+      };
+    });
+  }
   async function importBackup(file,onProgress) {
     if(!db||!account)throw new Error('Войдите в аккаунт перед импортом');
     if(importBackup.busy)throw new Error('Дождитесь окончания текущего импорта');
@@ -301,7 +332,7 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
       if(!window.ymmDeviceBackup)throw new Error('Перезапустите приложение для обновления импорта');
       var archive=await window.ymmDeviceBackup.open(file),man=archive.manifest,plan=[];ensureCurrent(c);
       ['renames','uploads'].forEach(function(kind){if(man[kind]!=null&&(typeof man[kind]!=='object'||Array.isArray(man[kind])))throw new Error('Неверные '+kind+' в бэкапе');});
-      next={tracks:Object.assign(Object.create(null),backup.tracks),covers:Object.assign(Object.create(null),backup.covers),renames:Object.assign(Object.create(null),backup.renames),uploads:Object.assign(Object.create(null),backup.uploads),catalog:Object.assign(Object.create(null),backup.catalog)};
+      next={tracks:Object.create(null),covers:Object.create(null),renames:Object.create(null),uploads:Object.create(null),catalog:Object.create(null)};
       (man.tracks||[]).forEach(function(track){if(!track||track.trackId==null)throw new Error('Трек без ID в бэкапе');plan.push({kind:'tracks',id:String(track.trackId),meta:track,entry:archive.entry(track.archivePath),limit:128*1024*1024});});
       (man.covers||[]).forEach(function(cover){if(!cover||cover.trackId==null)throw new Error('Обложка без ID в бэкапе');plan.push({kind:'covers',id:String(cover.trackId),meta:cover,entry:archive.entry(cover.archivePath),limit:20*1024*1024});});
       var total=0,done=0,unique=new Set();
@@ -321,7 +352,7 @@ if (typeof module === 'object' && module.exports) module.exports = { collectCata
       Object.entries(man.renames||{}).forEach(function(pair){if(typeof pair[1]==='string'){Object.defineProperty(next.renames,pair[0],{value:pair[1],enumerable:true,writable:true,configurable:true});count.renames++;}});
       Object.entries(man.uploads||{}).forEach(function(pair){if(pair[1]&&typeof pair[1]==='object'){Object.defineProperty(next.uploads,pair[0],{value:pair[1],enumerable:true,writable:true,configurable:true});count.uploads++;}});
       ensureCurrent(c);
-      await transaction('readwrite',function(store){return store.put(next,oldAccount);},'backupMeta',c.database);
+      await commitImport(c,next);
       staged=[];ensureCurrent(c);
       // Commit the metadata pointer only after every file succeeds. Existing
       // replacements remain available if decoding, CRC or storage fails.

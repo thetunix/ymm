@@ -77,9 +77,9 @@
  }
  function createAudio(){
   // A real DOM node keeps all existing player event handlers and selectors.
-  const element=document.createElement('audio'),state={src:'',time:0,duration:0,paused:true,ended:false,volume:1,rate:1,error:null,gen:0,intent:0,ready:0};primary={element,state};
+  const element=document.createElement('audio'),state={src:'',time:0,duration:0,paused:true,playing:false,ended:false,volume:1,rate:1,error:null,gen:0,intent:0,ready:0};primary={element,state};
   const prop=(name,get,set)=>Object.defineProperty(element,name,{configurable:true,get,set});
-  prop('src',()=>state.src,value=>{if(state.src!==String(value)){state.src=String(value);state.time=0;state.duration=0;state.ended=false;state.error=null;state.ready=0;}element.setAttribute('data-native-source','prepared');});
+  prop('src',()=>state.src,value=>{if(state.src!==String(value)){state.src=String(value);state.time=0;state.duration=0;state.playing=false;state.ended=false;state.error=null;state.ready=0;}element.setAttribute('data-native-source','prepared');});
   prop('currentSrc',()=>state.src);
   prop('currentTime',()=>state.time,value=>{state.time=Math.max(0,Number(value)||0);if(!syncing)call('player:seek',{position:Math.round(state.time*1000)});element.dispatchEvent(new Event('seeking'));});
   prop('duration',()=>state.duration);prop('paused',()=>state.paused);prop('ended',()=>state.ended);prop('error',()=>state.error);prop('readyState',()=>state.ready);prop('networkState',()=>state.src?1:0);
@@ -90,7 +90,7 @@
   element.removeAttribute=name=>{if(name==='src'){state.src='';state.ready=0;}else originalRemove(name);};
   element.setNativeStartPosition=position=>{state.gen=0;state.time=Math.max(0,Number(position)||0);};
   element.load=()=>{state.error=null;state.ended=false;element.dispatchEvent(new Event('emptied'));};
-  element.pause=()=>{state.intent++;state.paused=true;call('player:pause',{});element.dispatchEvent(new Event('pause'));};
+  element.pause=()=>{state.intent++;state.paused=true;state.playing=false;call('player:pause',{});element.dispatchEvent(new Event('pause'));};
   element.play=()=>playNative(state,++state.intent);
   return element;
  }
@@ -106,10 +106,13 @@
   syncing=true;
   try{
    if(typeof queue!=='undefined'&&queue[data.index]&&String(queue[data.index].id)===data.id&&typeof qi==='number'&&qi!==data.index){qi=data.index;if(typeof applyLySourceForTrack==='function')applyLySourceForTrack(data.id);if(typeof updateNow==='function')updateNow();if(typeof saveLast==='function')saveLast();if(typeof waveMode!=='undefined'&&waveMode&&queue.length-qi<=8&&typeof feedWave==='function')feedWave();}
-   const wasPaused=state.paused,wasReady=state.ready,oldDuration=state.duration;state.time=data.position||0;state.duration=data.duration||0;state.paused=!data.wanted;state.ended=!!data.ended;state.ready=data.ready?4:1;state.error=null;
+   const wasPaused=state.paused,wasPlaying=state.playing,oldDuration=state.duration;state.time=data.position||0;state.duration=data.duration||0;state.paused=!data.wanted;state.playing=!!data.playing;state.ended=!!data.ended;state.ready=data.ready?4:1;state.error=null;
    if(typeof playbackWanted!=='undefined')playbackWanted=!!data.wanted;
    if(oldDuration!==state.duration){element.dispatchEvent(new Event('loadedmetadata'));element.dispatchEvent(new Event('durationchange'));}
-   if(data.playing&&(wasPaused||wasReady<4)){element.dispatchEvent(new Event('play'));element.dispatchEvent(new Event('playing'));}
+   // READY may arrive while playback is suppressed (e.g. transient loss of audio focus).
+   // Intent and audible playback are independent; send each event on its own edge.
+   if(!state.paused&&wasPaused)element.dispatchEvent(new Event('play'));
+   if(state.playing&&!wasPlaying)element.dispatchEvent(new Event('playing'));
    if(!data.wanted&&!wasPaused)element.dispatchEvent(new Event('pause'));
    element.dispatchEvent(new Event('timeupdate'));
    if(!data.ended&&data.wanted&&!state.syncPending&&typeof queue!=='undefined'&&queue.map(t=>String(t.id)).join('|')!==lastQueueIds){
@@ -133,15 +136,15 @@
   for(const [selector,method] of [
    ['#artistPhotoPreview','artistPhotoClose'],['#uploadTrackDialog.on','closeOwnUpload'],
    ['#logoutConfirm.on','closeLogoutConfirm'],['#sheet.on','closeSheet'],
-   ['#profileMenu.open','setProfileMenu'],['#waveSettings.on','closeWaveSettings'],['#full.on','closeFull'],
+   ['#full.on #lp.on','dismissLyricsSettings'],['#full.on','closeFull'],
+   ['#profileMenu.open','setProfileMenu'],['#waveSettings.on','closeWaveSettings'],
   ]){
-   if(selector==='#full.on'&&window.ymmPlaylistSelection?.back?.())return true;
    if(document.querySelector(selector)&&typeof window[method]==='function'){
     if(method==='setProfileMenu')window[method](false);else window[method]();
     return true;
    }
   }
-  return false;
+  return !!window.ymmPlaylistSelection?.back?.();
  }
  async function saveBlob(blob,name){
   const payload={base64:await blobBytes(blob),mime:blob.type};

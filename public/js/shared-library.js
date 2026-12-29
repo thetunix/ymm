@@ -390,7 +390,7 @@
   }
   // The fork's large inherited index changes far less often than owner edits.
   // Refresh independently; a failed fetch must never wipe the other catalog.
-  const ownedFile={name:'custom_tracks.json',ttl:30000,next:0,raw:null};
+  const ownedFile={name:'custom_tracks.json',ttl:30000,next:0,raw:null,checkedAt:0};
   const inheritedFile={name:'list_v2.json',ttl:6*60*60*1000,next:0,raw:null};
   // Two public JSON manifests only. Never persist an API response, token,
   // user data or audio here. Storage may be disabled or full in a WebView.
@@ -409,7 +409,7 @@
       const cut=data.indexOf('\n'),at=Number(data.slice(0,cut));
       if(cut<1||cut>24||!Number.isSafeInteger(at)||at<=0)return;
       const body=data.slice(cut+1);
-      file.raw=decode(file,body);file.next=at<=now?at+file.ttl:0;
+      file.raw=decode(file,body);file.checkedAt=at<=now?at:0;file.next=at<=now?at+file.ttl:0;
     }catch(_){/* A bad or unavailable snapshot must not block a live read. */}
   }
   async function refresh(file){
@@ -418,7 +418,7 @@
       const response=await fetch(base+file.name+'?v='+Math.floor(now/file.ttl),{redirect:'error',signal:AbortSignal.timeout(12000),cache:'no-cache',credentials:'omit',headers:{Accept:'application/json'}});
       if(!response.ok||Number(response.headers.get('content-length')||0)>2097152)throw Error('catalog unavailable');
       const body=await response.text(),raw=decode(file,body),at=Date.now();
-      file.raw=raw;file.next=at+file.ttl;
+      file.raw=raw;file.checkedAt=at;file.next=at+file.ttl;
       try{window.localStorage.setItem(snapshotKey(file),at+'\n'+body);}catch(_){/* Keep in-memory cache. */}
     }catch(_){file.next=Date.now()+Math.min(60000,file.ttl);}
   }
@@ -628,5 +628,16 @@
     return {uploaded:cache.uploads.has(id),audio:!!cache.tracks.get(id)?.enabled,
       renamed:cache.renames.has(id),cover:cache.covers.has(id)};
   }
-  return {custom,fillParentCovers,trackList,albumView,discography,parse,load,audio,decorate,relevant,cachedChanges,resolveAlbumReferences};
+  // Conservative static-share eligibility. Unknown cache means that the
+  // app cannot establish that the prebuilt page still matches current art.
+  function cachedShareOverrides(t){
+    if(!cache||!ownedFile.raw||!ownedFile.checkedAt||Date.now()-ownedFile.checkedAt>ownedFile.ttl)return null;
+    const id=String(t?.id||'');
+    const albums=[t?.albumId,t?.originalAlbumId,...(Array.isArray(t?.albums)?t.albums.map(a=>a?.id):[])].map(String);
+    const artists=[t?.artistId,...(Array.isArray(t?.artistList)?t.artistList.map(a=>a?.id):[])].map(String);
+    return cache.uploads.has(id)||cache.renames.has(id)||cache.covers.has(id)||
+      !!cache.trackMetadata.get(id)?.artist||albums.some(a=>cache.albumCovers.has(a))||
+      artists.some(a=>cache.artistRenames.has(a));
+  }
+  return {custom,fillParentCovers,trackList,albumView,discography,parse,load,audio,decorate,relevant,cachedChanges,cachedShareOverrides,resolveAlbumReferences};
 });

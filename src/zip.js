@@ -30,6 +30,8 @@ function unzip(buf) {
     if (method === 0) data = Buffer.from(comp);
     else if (method === 8) data = zlib.inflateRawSync(comp);
     else throw new Error("Неподдерживаемое сжатие: " + method);
+    if (data.length !== buf.readUInt32LE(off + 24) || crc32(data) !== buf.readUInt32LE(off + 16))
+      throw new Error("Повреждён файл " + name + " (размер или CRC)");
     if (!name.endsWith("/")) files.set(name, data);
     off += 46 + nameLen + extraLen + commentLen;
   }
@@ -37,6 +39,7 @@ function unzip(buf) {
 }
 
 function crc32(buf) {
+  if (typeof zlib.crc32 === "function") return zlib.crc32(buf);
   let c = ~0;
   for (let i = 0; i < buf.length; i++) {
     c ^= buf[i];

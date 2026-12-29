@@ -33,6 +33,29 @@ public class AndroidPlaybackTest {
    AtomicReference<String> url=new AtomicReference<>("");for(int i=0;i<40;i++){scenario.onActivity(a->url.set(a.web.getUrl()));if(url.get()!=null&&url.get().contains("login"))break;Thread.sleep(250);}assertNotNull(url.get());assertTrue("Empty-token app should open bundled login, got "+url.get(),url.get().contains("login"));
   }
  }
+ @Test public void repeatCommandPreservesPausedQueueAndPosition()throws Exception{
+  Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+  File fixture=wave(c,"repeat-local.wav",3);
+  try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+   for(int i=0;i<40&&PlaybackService.instance==null;i++)Thread.sleep(100);
+   assertNotNull(PlaybackService.instance);
+   main(()->{PlaybackService s=PlaybackService.instance;
+    try{
+     s.player.pause();
+     s.player.setMediaItem(new MediaItem.Builder().setMediaId("repeat-fixture").setUri(Uri.fromFile(fixture)).build(),1200);
+     int[] modes={androidx.media3.common.Player.REPEAT_MODE_ALL,androidx.media3.common.Player.REPEAT_MODE_ONE,androidx.media3.common.Player.REPEAT_MODE_OFF};
+     for(int i=0;i<3;i++){
+      s.command("repeat",new org.json.JSONObject().put("repeat",(i+1)%3));
+      assertEquals(modes[i],s.player.getRepeatMode());
+      assertFalse(s.player.getPlayWhenReady());
+      assertEquals(1200,s.player.getCurrentPosition());
+      assertEquals("repeat-fixture",s.player.getCurrentMediaItem().mediaId);
+     }
+    }catch(Exception e){throw new AssertionError(e);}
+    finally{s.player.stop();s.player.clearMediaItems();}
+   });
+  }
+ }
  @Test public void nextTrackPlaysWhileActivityIsBackgrounded()throws Exception{
   Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();File first=wave(c,"first.wav",1),second=wave(c,"second.wav",8);
   try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
