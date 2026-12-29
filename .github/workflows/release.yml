@@ -36,7 +36,8 @@ permissions:
   contents: read
 concurrency:
   group: ymm-release-${{ github.ref }}
-  cancel-in-progress: false
+  # A newer main source supersedes unsigned artifacts from the previous source.
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
 
 jobs:
   verify:
@@ -367,6 +368,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/ymm-next-0932.apk" | grep -F 'Signer #1 certificate SHA-256 digest: 52396e4246815913c92f2e10397aad875b6bed2b6fced27b6a8f2702ab8309c6'
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RUNNER_TEMP/ymm-next-0932.apk" | grep -F "package: name='com.ymm.music.next'" | grep -F "versionCode='932'"
       - name: Install alongside both previous apps, run native tests and preserve private data
+        timeout-minutes: 18
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -378,6 +380,15 @@ jobs:
             adb install "$RUNNER_TEMP/ymm-legacy.apk"
             adb install "$RUNNER_TEMP/ymm-next-0932.apk"
             bash scripts/smoke-android-next2-coexist.sh
+            bash scripts/test-android-navigation.sh
+      - name: Save synthetic native navigation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-next2-native-nav
+          path: out/nav-test
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: android-next2-unsigned

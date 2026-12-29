@@ -7,8 +7,14 @@ adb install -r -g android/app/build/outputs/apk/debug/app-debug.apk
 adb install -r -g android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 run() {
   local mode="$1" orientation="$2" classes="$3" log="out/nav-test/$1-$2.log"
-  adb shell am instrument -w -e class "$classes" -e navMode "$mode" -e orientation "$orientation" com.ymm.music.next2.test/androidx.test.runner.AndroidJUnitRunner | tee "$log"
-  grep -Eq '^OK \([0-9]+ tests?\)' "$log"
+  if ! timeout --signal=TERM --kill-after=10s 3m adb shell am instrument -w -e class "$classes" -e navMode "$mode" -e orientation "$orientation" com.ymm.music.next2.test/androidx.test.runner.AndroidJUnitRunner | tee "$log"; then
+    adb logcat -d -s YMMNavQA TestRunner AndroidJUnitRunner AndroidRuntime >"out/nav-test/$1-$2-logcat.txt" || true
+    return 1
+  fi
+  if ! grep -Eq '^OK \([0-9]+ tests?\)' "$log"; then
+    adb logcat -d -s YMMNavQA TestRunner AndroidJUnitRunner AndroidRuntime >"out/nav-test/$1-$2-logcat.txt" || true
+    return 1
+  fi
 }
 adb shell settings put system accelerometer_rotation 0
 for nav in threebutton gestural; do

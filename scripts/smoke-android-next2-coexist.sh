@@ -19,7 +19,10 @@ for package in com.ymm.music com.ymm.music.next; do
   adb shell chmod 600 "$fixture"
 done
 ! adb shell pm path com.ymm.music.next2 | grep -q '^package:'
-gradle -p android --no-daemon :app:connectedDebugAndroidTest
+if ! timeout --signal=TERM --kill-after=20s 8m gradle -p android --no-daemon :app:connectedDebugAndroidTest; then
+  adb logcat -d -s YMMNavQA TestRunner AndroidJUnitRunner AndroidRuntime || true
+  exit 1
+fi
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 for package in com.ymm.music com.ymm.music.next; do
   adb shell pm path "$package" | grep '^package:'
