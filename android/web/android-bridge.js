@@ -135,6 +135,7 @@
    ['#logoutConfirm.on','closeLogoutConfirm'],['#sheet.on','closeSheet'],
    ['#profileMenu.open','setProfileMenu'],['#waveSettings.on','closeWaveSettings'],['#full.on','closeFull'],
   ]){
+   if(selector==='#full.on'&&window.ymmPlaylistSelection?.back?.())return true;
    if(document.querySelector(selector)&&typeof window[method]==='function'){
     if(method==='setProfileMenu')window[method](false);else window[method]();
     return true;

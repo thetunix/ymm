@@ -3,7 +3,7 @@
   'use strict';
   const names=['По разделам','Быстрые действия','Три вкладки','Короткое меню','Пульт команд'];
   const help=['Все команды разбиты на четыре группы','Частые действия в верхней строке','Переключение между тремя разделами','Главное сразу, остальное внутри разделов','Навигация по категориям и поиск'];
-  const groups=[['Слушать','queue',['wave','next','last']],['Коллекция','library',['like','dislike','playlist','dl']],['Ссылки','share',['share','ym']],['О треке','album',['album','artist','lyrics','info']]];
+  const groups=[['Слушать','queue',['wave','next','last']],['Коллекция','library',['like','dislike','playlist','multi','dl']],['Ссылки','share',['share','ym']],['О треке','album',['album','artist','lyrics','info']]];
   let state=null,frame=0;
   function variant(){const v=Number(getSetting('trackMenuStyle'));return Number.isInteger(v)&&v>=1&&v<=5?v:2;}
   function menuScale(){return getSetting('trackMenuScale');}
@@ -19,7 +19,7 @@
   function actionMap(t){const sharing=document.createElement('template');sharing.innerHTML=trackShareActions(t);
     return {like:_likes.has(String(t.id))?sit('heartf','Убрать отметку «Нравится»','act_unlike'):sit('heart','Нравится','act_like'),
       wave:sit('wave','Моя волна по треку','act_wave_track'),next:sit('playNext','Играть следующим','act_playnext'),last:sit('playLast','Добавить в конец очереди','act_addqueue'),
-      dislike:sit('dislike','Не нравится','act_dislike'),playlist:sitSub('playlistAdd','Добавить в плейлист','act_playlist'),dl:t.ymmAlbumReference?'':sit('download','Скачать','act_download'),
+      dislike:sit('dislike','Не нравится','act_dislike'),playlist:sitSub('playlistAdd','Добавить в плейлист','act_playlist'),multi:window.ymmPlaylistSelection?.available(sheetAnchor)?'<div class="sit" data-tm-multi>'+icon('multiSelect')+'<span>Выбрать несколько треков</span></div>':'',dl:t.ymmAlbumReference?'':sit('download','Скачать','act_download'),
       share:sharing.content.children[0]?.outerHTML||'',ym:sharing.content.children[1]?.outerHTML||'',
       album:t.albumId?sit('album','Перейти к альбому','act_album'):'',artist:currentArtistId(t)?sit('artist','Перейти к исполнителю','act_artist'):'',
       lyrics:sit('trackLyrics','Текст песни','act_lyrics'),info:sit('info','О треке','act_info')};
@@ -37,7 +37,7 @@
   function content(){
     if(state.v===1)return group('Слушать',groups[0][2])+group('Коллекция',groups[1][2])+group('Ссылки',groups[2][2])+group('Открыть',groups[3][2]);
     if(state.v===2)return tiles(['like','wave','dl','share'],[_likes.has(String(state.t.id))?'Нравится':'Нравится','Волна','Скачать','Поделиться'])+
-      group('Очередь и плейлисты',['next','last','playlist'])+group('Подробнее',groups[3][2])+group('Ещё',['ym','dislike']);
+      group('Очередь и плейлисты',['next','last','playlist','multi'])+group('Подробнее',groups[3][2])+group('Ещё',['ym','dislike']);
     if(state.v===3)return '<div class="tm-segs" role="group" aria-label="Разделы">'+['Слушать','Коллекция','О треке'].map((l,n)=>choice('tab',n,l,state.tab===n)).join('')+'</div>'+
       (state.tab===0?group('',groups[0][2])+group('Ссылки',groups[2][2]):state.tab===1?group('Моя музыка',groups[1][2]):group('Переходы и сведения',groups[3][2]));
     if(state.v===4){if(state.route!==null)return '<div class="tm-back"><button type="button" data-tm-back>'+icon('back')+'Все действия</button></div><h3 class="tm-section-name">'+groups[state.route][0]+'</h3>'+group('',groups[state.route][2]);
@@ -117,6 +117,7 @@
   const s=$('sheet');
   s.addEventListener('click',e=>{if(!state||!s.classList.contains('track-menu-v'))return;const b=e.target.closest('button');if(!b)return;const d=b.dataset;
     if(b.classList.contains('tm-dismiss'))return closeSheet();
+    if(b.hasAttribute('data-tm-multi'))return window.ymmPlaylistSelection.fromMenu();
     if(d.tmTab!==undefined){state.tab=Number(d.tmTab);refresh('[data-tm-tab="'+state.tab+'"]');}
     if(d.tmRoute!==undefined){state.route=Number(d.tmRoute);refresh('[data-tm-back]');}
     if(d.tmBack!==undefined){const prev=state.route;state.route=null;refresh('[data-tm-route="'+prev+'"]');}

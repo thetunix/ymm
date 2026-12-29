@@ -182,3 +182,35 @@ test('invalid request bodies do not silently create likes or change a replacemen
   assert.equal(db.replacements['101'].enabled, true);
   assert.equal((await call('/api/login', 'POST', 'null')).status, 400);
 });
+
+test('bulk playlist insertion validates before mutation, preserves order, skips existing IDs and rereads revisions', async () => {
+  const saved = upstream, hits = [], existing = [{id:'8'}];
+  let revision = 16, conflict = false;
+  upstream = async (_, path, o = {}) => {
+    hits.push(path);
+    if (path === '/users/1/playlists/9') return {uid:1, revision, trackCount:existing.length, tracks:existing};
+    assert.equal(path, '/users/1/playlists/9/change-relative');
+    assert.equal(o.method, 'POST');
+    assert.equal(o.form.revision,revision);
+    const diff = JSON.parse(o.form.diff); assert.equal(diff.length,1); assert.equal(diff[0].op,'insert'); assert.equal(diff[0].at,0);
+    if (conflict) { revision++; throw Object.assign(Error('conflict'),{status:409}); }
+    assert.deepEqual(diff[0].tracks,[{id:'7',albumId:'88'},{id:'4',albumId:''}]);
+    existing.unshift(...diff[0].tracks);revision++;return {revision};
+  };
+  const path = '/api/playlist/add-tracks';
+  const base = {owner:'1',kind:'9',tracks:[{id:'7',albumId:'88'},{id:'8'},{id:'7'},{id:'4',albumId:'a99'}]};
+  const post = b => call(path,'POST',JSON.stringify(b));
+  try {
+    assert.equal((await call(path)).status,405);
+    assert.equal((await call(path,'POST','{bad')).status,400);
+    assert.equal((await call(path,'POST','x'.repeat(140000))).status,413);
+    for(const [delta,status] of [[{owner:2},403],[{kind:'3'},403],[{tracks:[]},400],[{tracks:[{id:'u3'}]},400],[{tracks:Array(1001).fill({id:'42'})},400]]) {
+      assert.equal((await post({...base,...delta})).status,status);
+    }
+    assert.equal(hits.length,0);
+    conflict=true;assert.equal((await post(base)).status,409);assert.equal(hits.length,2);
+    conflict=false;
+    assert.deepEqual(await(await post(base)).json(),{ok:true,added:2,skipped:1}); assert.equal(hits.length,4);
+    assert.deepEqual(await(await post(base)).json(),{ok:true,added:0,skipped:3}); assert.equal(hits.length,5);
+  } finally { upstream=saved; }
+});

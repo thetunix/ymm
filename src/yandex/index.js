@@ -23,6 +23,7 @@ module.exports = {
   collectionShelf: catalog.collectionShelf,
   presavesRequest: catalog.presavesRequest,
   playlistTracks: catalog.playlistTracks,
+  addTracksToPlaylist: catalog.addTracksToPlaylist,
   addToPlaylist: catalog.addToPlaylist,
   removeFromPlaylist: catalog.removeFromPlaylist,
   createPlaylist: catalog.createPlaylist,

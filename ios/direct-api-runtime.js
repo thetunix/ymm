@@ -168,6 +168,11 @@
       if(p==='/api/playlist/create'){const b=body();return result({item:await catalog.createPlaylist(token,uid,b.title,b.visibility)});}
       if(p==='/api/playlist/name'){const b=body();return response(200,{ok:await catalog.renamePlaylist(token,uid,String(b.kind).split(':').pop(),b.title)});}
       if(p==='/api/playlist/delete')return response(200,{ok:await catalog.deletePlaylist(token,uid,String(body().kind).split(':').pop())});
+      if(p==='/api/playlist/add-tracks'){
+        if(method!=='POST')return response(405,{ok:false,error:'Требуется POST'});
+        try{return result(await catalog.addTracksToPlaylist(token,uid,body()));}
+        catch(e){return response(e.status||502,{ok:false,error:e.status===409?'Плейлист изменился. Повторите добавление':e.message});}
+      }
       if(p==='/api/playlist/add')return response(200,{ok:await catalog.addToPlaylist(token,uid,String(q.get('kind')||'').split(':').pop(),q.get('track'),q.get('album')||'')});
       if(p==='/api/playlist/remove'){
         if(method!=='POST')return response(405,{ok:false,error:'Требуется POST'});

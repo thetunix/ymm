@@ -363,6 +363,16 @@ async function handle(ctx) {
   if (p === "/api/search/landing") { const blocks = await ya.searchLanding(s.token); for (const block of blocks) block.items = block.items.map(item => item.entityType === "track" ? applyOverrides([item])[0] : item); send(res, 200, { ok: true, blocks }); return true; }
   if (p === "/api/chart") { const chart = await ya.chartTracks(s.token, u.searchParams.get("id") || "russia"); chart.items = applyOverrides(chart.items); send(res, 200, { ok: true, chart }); return true; }
   if (p === "/api/similar") { const id = u.searchParams.get("id"); const items = await ya.similarTracks(s.token, id); send(res, 200, { ok: true, items: applyOverrides(items) }); return true; }
+  if (p === "/api/playlist/add-tracks") {
+    if (req.method !== "POST") { send(res, 405, { ok:false, error:"Требуется POST" }); return true; }
+    try {
+      const body = await readJsonObject(req, 128 * 1024);
+      const result = await ya.addTracksToPlaylist(s.token, s.uid, body);
+      invalidatePlaylist(s, String(s.uid) + ":" + body.kind);
+      send(res, 200, { ok:true, ...result });
+    } catch (e) { send(res, e.httpStatus || e.status || 502, { ok:false, error:e.status === 409 ? "Плейлист изменился. Повторите добавление" : e.message || "Не удалось добавить треки" }); }
+    return true;
+  }
   if (p === "/api/playlist/add" && req.method === "POST") { const kind = u.searchParams.get("kind"); const id = u.searchParams.get("track"); const album = u.searchParams.get("album") || ""; if (!kind || !id) { send(res, 400, { ok: false, error: "Нужны плейлист и трек" }); return true; } try { const ok = await ya.addToPlaylist(s.token, s.uid, kind, id, album); if (ok) invalidatePlaylist(s, String(s.uid) + ":" + kind); send(res, ok ? 200 : 502, { ok }); } catch (e) { send(res, e.status || 502, { ok: false, error: e.message || "Не удалось добавить трек" }); } return true; }
   if (p === "/api/playlist/remove" && req.method === "POST") {
     const kind = u.searchParams.get("kind"), index = u.searchParams.get("index");
