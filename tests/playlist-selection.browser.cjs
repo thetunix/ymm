@@ -46,6 +46,13 @@ async function run(browser,touch) {
       await row('71').locator('.mid').click({modifiers:['Shift']});
     }
     assert.equal(await page.locator('.multi-check:checked').count(),3);
+    const geometry=await page.evaluate(()=>{
+      const bar=document.querySelector('.multi-bar').getBoundingClientRect(),content=document.getElementById('content').getBoundingClientRect();
+      const row=document.querySelector('.multi-ready'),box=row.querySelector('.multi-check').getBoundingClientRect(),cover=row.querySelector('.tcbox').getBoundingClientRect();
+      return {inline:bar.bottom<=content.top+1,ownRail:box.right<=cover.left+1,target:box.width>=44&&box.height>=44,
+        hidden:row.querySelector('.mbtn').getClientRects().length===0,scroll:document.body.scrollWidth<=innerWidth};
+    });
+    assert.deepEqual(geometry,{inline:true,ownRail:true,target:true,hidden:true,scroll:true},'selection must not cover normal controls or the artwork');
     const expected={owner:'42',kind:'9',tracks:['71','72','73'].map(id=>({id,albumId:'27'}))};
     const open=()=>click(page.getByRole('button',{name:'В плейлист',exact:true}));
     await open();const pick=page.locator('.multi-picker');await pick.getByText('My fixture').waitFor();

@@ -121,6 +121,7 @@ Object.assign(P,{
   trailer:oi('trailer_xxs',P.vol),
   playNext:oi('playNext_xxs',P.next),
   playLast:oi('playLast_xxs',P.plus),
+  multiSelect:{v:'0 0 24 24',p:'<path d="m3 7 2 2 4-5m-6 12 2 2 4-5m3-6h9m-9 9h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'},
   playlistAdd:oi('addToPlaylist_xxs',P.plus),
   playlist:{v:'0 0 24 24',p:'<path d="M9 17V3h5v5H9m6-4h7m-7 7h7m-7 7h7" fill="none" stroke="currentColor" stroke-width="2"/><ellipse cx="5.5" cy="18" rx="3.5" ry="3" fill="none" stroke="currentColor" stroke-width="2"/>'},
   headphones:{v:'0 0 24 24',p:'<path d="M4 14v-3a8 8 0 0 1 16 0v3M4 12H3v8h4v-8H4Zm16 0h1v8h-4v-8h3Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>'},

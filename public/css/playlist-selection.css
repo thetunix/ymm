@@ -1,9 +1,35 @@
-.multi-bar,.multi-picker{color:#f3f3f3;background:#242427;border:1px solid #525256;border-radius:16px;box-shadow:0 12px 40px #0007;font:inherit}
-.multi-bar{position:fixed;top:max(56px,calc(env(safe-area-inset-top) + 10px));left:50%;transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:6px;padding:8px;max-width:calc(100vw - 16px);width:max-content}
-.multi-bar strong{padding:0 8px;white-space:nowrap}.multi-bar button,.multi-picker button{background:#39393d;color:inherit;font:inherit;font-weight:600;cursor:pointer;border:0;border-radius:10px;padding:10px 12px;min-height:40px}
-.multi-bar button.multi-primary{background:#ffdf36;color:#151515}.multi-bar button:disabled,.multi-picker button:disabled{opacity:.5}.multi-bar button:focus-visible,.multi-picker button:focus-visible,.multi-check:focus-visible{outline:2px solid #ffde36;outline-offset:2px}
-.multi-ready{position:relative;user-select:none;-webkit-user-select:none}.multi-ready.multi-picked{background:rgba(255,215,56,.14)!important}.multi-ready .multi-check{appearance:auto;position:absolute;z-index:2;inset-inline-start:5px;top:50%;transform:translateY(-50%);width:22px;height:22px;accent-color:#ffdc38;cursor:pointer;margin:0}
-.multi-picker{width:min(420px,calc(100vw - 28px));max-height:75dvh;padding:18px;box-sizing:border-box;overflow:auto}.multi-picker::backdrop{background:#0009}.multi-picker header{display:flex;align-items:center;justify-content:space-between;gap:10px}.multi-picker h2{margin:4px 0 12px;font-size:21px}.multi-picker small,.multi-picker p{color:#cececf}.multi-picker p{margin:12px 0 0;font-size:14px}.multi-list{display:grid;gap:6px}.multi-list button{text-align:start;overflow-wrap:anywhere}
-@media(max-width:600px){.multi-bar{top:max(48px,calc(env(safe-area-inset-top) + 6px));display:grid;grid-template-columns:1fr 1fr;width:min(365px,calc(100vw - 16px))}.multi-bar button{min-height:44px;padding:6px}.multi-bar strong{font-size:14px}.multi-picker button{min-height:44px}}
+/* A contextual header, not a floating card: activating selection must never cover the list. */
+#main.multi-selecting > :is(#top,#collection-title){display:none!important}
+.multi-bar,.multi-picker{color:var(--tx,#f5f5f5);font:inherit}
+.multi-bar{box-sizing:border-box;display:flex;flex:0 0 auto;align-items:center;gap:8px;min-width:0;width:100%;padding:8px clamp(8px,2vw,24px);background:var(--bg,#141414);border-bottom:1px solid var(--line,#ffffff18);z-index:2}
+.multi-bar strong{font:700 clamp(14px,2.4vw,18px)/1.2 var(--font-text,inherit);margin-inline-end:auto;white-space:nowrap}
+.multi-bar button,.multi-picker button{box-sizing:border-box;color:inherit;font:inherit;font-weight:600;cursor:pointer;border:none;background:transparent;min-height:44px}
+.multi-bar button{border-radius:100px;padding:0 14px}
+.multi-bar button.multi-primary{background:var(--acc,#ffdb4d);color:#171717}
+.multi-bar .multi-exit,.multi-picker .multi-exit{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border-radius:50%}
+.multi-exit svg,.multi-list svg{width:20px;height:20px;fill:currentColor}
+.multi-picker .multi-exit{background:var(--card2,#ffffff12)}
+@media(hover:hover){.multi-bar button:not(.multi-primary):hover,.multi-list button:hover{background:#ffffff12}.multi-primary:hover{filter:brightness(.94)}}
+.multi-bar button:disabled,.multi-picker button:disabled{opacity:.55}
+.multi-bar button:focus-visible,.multi-picker button:focus-visible,.multi-check:focus-visible{outline:2px solid var(--acc,#ffdb4d);outline-offset:-2px}
+.multi-ready{user-select:none;-webkit-user-select:none}
+.multi-ready.multi-picked{background:color-mix(in srgb,var(--acc,#ffdb4d) 13%,transparent)!important}
+.multi-ready .multi-check{appearance:none;display:grid;place-content:center;position:static;align-self:center;flex:0 0 44px;width:44px;height:44px;padding:0;margin:0;background:transparent;border:0;cursor:pointer;color:var(--acc,#ffdb4d)}
+.multi-check::before{content:'';box-sizing:border-box;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--mut,#aaa)}
+.multi-check:checked::before{background:currentColor;border-color:currentColor}
+.multi-check:checked::after{content:'';width:8px;height:4px;transform:rotate(-45deg);border:solid #171717;border-width:0 0 2px 2px}
+.multi-check::before,.multi-check::after{grid-area:1/1;place-self:center}
+.multi-check:disabled{opacity:.38;cursor:not-allowed}
+.multi-ready :is(button,.mbtn,.lbtn,.lkbtn,[data-track-mark]){display:none!important}
+.multi-picker{width:min(420px,calc(100vw - 32px));max-height:80dvh;box-sizing:border-box;padding:20px;overflow:hidden;border:1px solid var(--line,#ffffff20);border-radius:22px;background:var(--bg2,#252527);box-shadow:0 16px 70px #0008}
+.multi-picker[open]{display:flex;flex-direction:column;gap:14px}
+.multi-picker::backdrop{background:#0009}
+.multi-picker header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.multi-picker h2{margin:0 0 2px;font-size:21px;line-height:1.22}.multi-picker small,.multi-picker p{color:var(--mut,#aaa);font-size:14px}.multi-picker p{margin:0;line-height:1.4}
+.multi-list{min-height:0;overflow:auto;overscroll-behavior:contain}.multi-list button{display:flex;gap:12px;align-items:center;width:100%;padding:10px 8px;text-align:start;border-radius:10px;overflow-wrap:anywhere}.multi-list svg{flex:none;color:var(--mut,#aaa)}
+@media(max-width:600px){.multi-bar{gap:4px;padding:max(4px,env(safe-area-inset-top)) 6px 4px}.multi-bar button{padding-inline:10px}.multi-picker{inset:auto 0 0;width:100%;max-width:100%;max-height:82dvh;margin:0;padding:16px 20px max(16px,var(--mobile-safe-bottom,env(safe-area-inset-bottom)));border-radius:22px 22px 0 0}.multi-inline{padding-top:4px}}
 
-#sheet .tm-multi-select{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border:0;border-radius:50%;background:#ffffff12;color:inherit;cursor:pointer}#sheet .tm-multi-select:hover,#sheet .tm-multi-select:focus-visible{background:#ffffff26}#sheet .tm-multi-select .ic{width:18px;height:18px}
+.multi-local-note{display:block;color:var(--mut,#aaa);font-size:11px;line-height:1.2}.multi-ready:has(.multi-local-note) .ar{display:none}
+.multi-ready .track-play,.multi-selecting .liked-toolbar{display:none!important}
+@media(max-width:600px){#main.multi-selecting>.multi-bar{padding-top:4px}}
+@media(max-width:340px){#sheet.track-menu-v[data-track-menu-style="2"].track-popover .tm-dismiss{min-width:28px;min-height:28px}}
