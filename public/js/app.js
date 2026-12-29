@@ -581,7 +581,7 @@ if(window.ymmDesktop&&window.ymmDesktop.getWindowMaterial){
 // keyboard. The setting can disable Tab traversal without disabling clicks.
 document.addEventListener('keydown',function(e){
   if(e.key!=='Tab')return;
-  if(e.target&&e.target.closest('dialog.text-input-dialog')){document.documentElement.classList.add('keyboard-focus');return;}
+  if(e.target&&e.target.closest('dialog[open]')){document.documentElement.classList.add('keyboard-focus');return;}
   if(!getSetting('tabNavigation')){
     e.preventDefault();
     document.documentElement.classList.remove('keyboard-focus');
@@ -1515,7 +1515,7 @@ function bindWavePickerWheel(box){if(!box||box._wheelBound)return;box._wheelBoun
 async function loadWaveStationPicker(){if(wavePickerBusy)return;wavePickerBusy=true;var box=$('waveStationList');if(!wavePickerItems.length){wavePickerItems=[shakeWaveChoice()];renderWavePickerChunk(true);}try{var raw=_stationsCache||((await jget('/api/stations')).items||[]);if(raw.length)_stationsCache=raw;var seenIds={},seenNames={},choices=raw.filter(function(st){if(!st||!st.id||!st.name||st.type==='track'||st.type==='artist')return false;var id=String(st.id),name=String(st.name).trim().toLocaleLowerCase('ru').replace(/\s+/g,' ');if(id==='user:onyourwave'||seenIds[id]||seenNames[name])return false;seenIds[id]=1;seenNames[name]=1;return true;});var selected=currentWaveChoice(),selectedIndex=choices.findIndex(function(st){return String(st.id)===String(selected.id);});if(selectedIndex>0)choices.unshift(choices.splice(selectedIndex,1)[0]);wavePickerItems=[shakeWaveChoice()].concat(choices.slice(0,19));renderWavePickerChunk(true);}catch(e){if(box&&!wavePickerItems.length)box.innerHTML='<div class="empty">Не удалось загрузить варианты волн</div>';}wavePickerBusy=false;}
 function chooseWaveStation(id){var st=wavePickerItems.find(function(x){return String(x.id)===String(id);})||defaultWaveChoice();try{localStorage.setItem(WAVE_PICK_KEY,JSON.stringify({id:String(st.id),type:String(st.type||''),name:String(st.name||'Моя волна'),color:String(st.color||''),image:String(st.image||'')}));}catch(e){}document.querySelectorAll('.wave-station-row').forEach(function(row){row.classList.toggle('selected',row.dataset.station===String(st.id));});var current=$('wavePickerCurrent');if(current)current.textContent=st.name||'Моя волна';window._homeWave=[];window._homeWaveStation='';closeWaveSettings();toast('Запускаем: '+(st.name||'Моя волна'));startHomeWave();}
 function shakeHomeWave(){window._homeWave=[];window._homeWaveStation='';homeWavePromise=null;homeWavePromiseStation='';waveBatchId='';closeWaveSettings();toast('Встряхиваем Мою волну');startHomeWave(true);}
-document.addEventListener('keydown',function(e){if(e.key==='Escape')closeWaveSettings();});
+
 
 /* ============ RENDER PARTS ============ */
 function explicitMarkup(t,extraClass){
@@ -4285,12 +4285,19 @@ function next(fromEnded,forceAdvance){if(!queue.length)return;if(waveMode&&!from
 }
 function finishQueue(fromEnded){
   if(repeat===1){
+    const order=shuffle?shuffleArray(queueNatural.length?queueNatural:queue):queue;
+    const available=t=>t&&!failedTrackIds.has(String(t.id));
+    const first=order.findIndex(available);
+    if(first<0){pausePlayback();markPlaying();toast('В очереди не осталось доступных треков');return;}
     if(shuffle){
       const last=cur_track();
-      queue=shuffleArray(queueNatural.length?queueNatural:queue);
-      if(queue.length>1&&trackIndex(queue,last)===0){const swap=queue[0];queue[0]=queue[1];queue[1]=swap;}
+      if(last&&String(order[first].id)===String(last.id)){
+        const other=order.findIndex(t=>available(t)&&String(t.id)!==String(last.id));
+        if(other>=0)[order[first],order[other]]=[order[other],order[first]];
+      }
+      queue=order;
     }
-    playAt(0);
+    playAt(first);
   }else if(queueArtistId){
     if(fromEnded){pausePlayback();markPlaying();}
   }else startWaveContinuation();
@@ -4368,7 +4375,13 @@ function attachAudio(a){
   a.addEventListener('durationchange',function(){if(a!==audio)return;if(!document.hidden)refreshPlaybackProgress();updatePos();});
   // Publish transport changes immediately: the lock screen must not wait for timeupdate.
   ['playing','pause','seeked','ratechange'].forEach(function(type){a.addEventListener(type,function(){if(a===audio)updatePos();});});
-  a.addEventListener('timeupdate',function(){if(a!==audio)return;const ct=audio.currentTime||0;if(ct>lastAudioProgress+.2){lastAudioProgress=ct;lastAudioProgressAt=Date.now();if(ct-audioStablePosition>=3)audioRecoverCount=0;clearTimeout(audioWaitTimer);}
+  a.addEventListener('timeupdate',function(){if(a!==audio)return;const ct=audio.currentTime||0;
+    // A native seek or automatic queue transition can rewind the clock without
+    // a new 'playing' event. Do not compare the new track with the old high-water mark.
+    if(Math.abs(ct-lastAudioProgress)>.2){
+      if(ct<lastAudioProgress)audioStablePosition=ct;
+      lastAudioProgress=ct;lastAudioProgressAt=Date.now();if(ct-audioStablePosition>=3)audioRecoverCount=0;clearTimeout(audioWaitTimer);
+    }
     if(!a.paused){
       samplePlayback(a);
       checkpointPlayback(false,false,45);
@@ -4938,6 +4951,14 @@ function toggleLyrics(){
 }
 $('lytoggle')&&null;
 function toggleLp(){$('lp').classList.toggle('on');}
+// Preserve the draft and the player's position in the UI when dismissing a nested panel.
+function dismissLyricsSettings(){
+  const panel=$('lp');
+  if(!$('full').classList.contains('on')||!panel.classList.contains('on'))return false;
+  const restore=panel.contains(document.activeElement);toggleLp();
+  if(restore)$('lpbtn')?.focus({preventScroll:true});
+  return true;
+}
 function setSrcTabs(){document.querySelectorAll('.lp .tab').forEach(t=>t.classList.toggle('on',t.dataset.s===lySource));if(typeof syncCustomBox==='function')syncCustomBox();}
 document.querySelectorAll('.lp .tab').forEach(t=>t.addEventListener('click',()=>{
   const s=t.dataset.s,track=cur_track(),trackId=track&&track.id;
@@ -6238,9 +6259,9 @@ function cur_track(){return queue[qi]||null;}
   setTimeout(function(){loadLibraryEntities().catch(function(){});},1400);
 })();
 document.addEventListener('keydown',e=>{
-  if(document.querySelector('dialog.text-input-dialog[open]'))return;
+  if(document.querySelector('dialog[open]'))return;
   if(window.ymmTrackEditor?.active()){if(e.key==='Escape'){e.preventDefault();window.ymmTrackEditor.back();return;}if(e.target?.closest?.('#trackEditorPage'))return;}
-  if(e.key==='Escape'){if($('uploadTrackDialog').classList.contains('on')){closeOwnUpload();return;}if($('logoutConfirm').classList.contains('on')){closeLogoutConfirm();return;}if($('profileMenu').classList.contains('open')){setProfileMenu(false);return;}closeSheet();closeFull();return;}
+  if(e.key==='Escape'){if($('uploadTrackDialog').classList.contains('on')){closeOwnUpload();return;}if($('logoutConfirm').classList.contains('on')){closeLogoutConfirm();return;}if($('sheet').classList.contains('on')){closeSheet();return;}if(dismissLyricsSettings())return;if($('full').classList.contains('on')){closeFull();return;}if($('profileMenu').classList.contains('open')){setProfileMenu(false);return;}if($('waveSettings')?.classList.contains('on'))closeWaveSettings();return;}
   const target=e.target;if(target&&(target.isContentEditable||target.closest('input,textarea,select,button,a,[role="slider"]')))return;
   if(e.ctrlKey&&e.code==='ArrowRight'){e.preventDefault();next();return;}
   if(e.ctrlKey&&e.code==='ArrowLeft'){e.preventDefault();prev();return;}
@@ -7271,8 +7292,27 @@ function artistMobInitGallery(){
   artistBindSwipe(sc,root,false);
   artistGallerySync(sc,root);
 }
-function artistPhotoOpen(index){if(!_artistGallery.length)return;artistPhotoClose();_artistGalleryIndex=Math.max(0,Math.min(_artistGallery.length-1,Number(index)||0));var arrows=_artistGallery.length>1?'<button class="artist-preview-arrow artist-preview-prev" onclick="artistGalleryStep(-1,true)" aria-label="Предыдущая фотография">'+svg('arrowRight')+'</button><button class="artist-preview-arrow artist-preview-next" onclick="artistGalleryStep(1,true)" aria-label="Следующая фотография">'+svg('arrowRight')+'</button>':'';var m=document.createElement('div');m.id='artistPhotoPreview';m.className='artist-photo-preview';m.tabIndex=-1;m.innerHTML='<button class="artist-preview-close" onclick="artistPhotoClose()">'+svg('close')+'</button><div class="artist-preview-blur" style="background-image:url(&quot;'+esc(_artistGallery[_artistGalleryIndex])+'&quot;)"></div><div class="artist-preview-slides">'+_artistGallery.map(function(u){return '<div class="artist-preview-slide"><img draggable="false" src="'+esc(u)+'" alt=""></div>';}).join('')+'</div>'+arrows+'<div class="artist-preview-count">'+(_artistGalleryIndex+1)+' / '+_artistGallery.length+'</div><div class="artist-preview-dots">'+_artistGallery.map(function(_,i){return '<button data-gallery-dot="'+i+'" class="'+(i===_artistGalleryIndex?'on':'')+'" onclick="artistGalleryGo('+i+',true)"></button>';}).join('')+'</div>';document.body.appendChild(m);document.body.classList.add('artist-preview-open');var sc=m.querySelector('.artist-preview-slides');requestAnimationFrame(function(){sc.scrollLeft=_artistGalleryIndex*sc.clientWidth;});artistBindSwipe(sc,m,true);m.addEventListener('keydown',function(e){if(e.key==='ArrowLeft'){e.preventDefault();artistGalleryStep(-1,true);}else if(e.key==='ArrowRight'){e.preventDefault();artistGalleryStep(1,true);}else if(e.key==='Escape'){artistPhotoClose();}});artistGalleryPaint(m,_artistGalleryIndex);try{m.focus({preventScroll:true});}catch(_){m.focus();}}
-function artistPhotoClose(){var m=document.getElementById('artistPhotoPreview');if(m)m.remove();document.body.classList.remove('artist-preview-open');}
+function artistPhotoOpen(index){
+  if(!_artistGallery.length)return;
+  artistPhotoClose();
+  _artistGalleryIndex=Math.max(0,Math.min(_artistGallery.length-1,Number(index)||0));
+  var arrows=_artistGallery.length>1?'<button class="artist-preview-arrow artist-preview-prev" onclick="artistGalleryStep(-1,true)" aria-label="Предыдущая фотография">'+svg('arrowRight')+'</button><button class="artist-preview-arrow artist-preview-next" onclick="artistGalleryStep(1,true)" aria-label="Следующая фотография">'+svg('arrowRight')+'</button>':'';
+  var m=document.createElement('dialog');m.id='artistPhotoPreview';m.className='artist-photo-preview';m.setAttribute('aria-label','Фотографии исполнителя');
+  m.innerHTML='<button class="artist-preview-close" aria-label="Закрыть фотографии" onclick="artistPhotoClose()">'+svg('close')+'</button><div class="artist-preview-blur" style="background-image:url(&quot;'+esc(_artistGallery[_artistGalleryIndex])+'&quot;)"></div><div class="artist-preview-slides">'+_artistGallery.map(function(u){return '<div class="artist-preview-slide"><img draggable="false" src="'+esc(u)+'" alt=""></div>';}).join('')+'</div>'+arrows+'<div class="artist-preview-count">'+(_artistGalleryIndex+1)+' / '+_artistGallery.length+'</div><div class="artist-preview-dots">'+_artistGallery.map(function(_,i){return '<button aria-label="Фотография '+(i+1)+'" data-gallery-dot="'+i+'" class="'+(i===_artistGalleryIndex?'on':'')+'" onclick="artistGalleryGo('+i+',true)"></button>';}).join('')+'</div>';
+  m.addEventListener('close',function(){m.remove();if(!document.getElementById('artistPhotoPreview'))document.body.classList.remove('artist-preview-open');},{once:true});
+  document.body.appendChild(m);document.body.classList.add('artist-preview-open');m.showModal();
+  var sc=m.querySelector('.artist-preview-slides');
+  requestAnimationFrame(function(){sc.scrollLeft=_artistGalleryIndex*sc.clientWidth;});
+  artistBindSwipe(sc,m,true);
+  m.addEventListener('keydown',function(e){
+    e.stopPropagation();
+    if(e.key==='ArrowLeft'){e.preventDefault();artistGalleryStep(-1,true);}
+    else if(e.key==='ArrowRight'){e.preventDefault();artistGalleryStep(1,true);}
+    else if(e.key==='Escape'){e.preventDefault();artistPhotoClose();}
+  });
+  artistGalleryPaint(m,_artistGalleryIndex);
+}
+function artistPhotoClose(){var m=document.getElementById('artistPhotoPreview');if(m){if(m.open)m.close();m.remove();}document.body.classList.remove('artist-preview-open');}
 function artistMobDominant(url,cb){try{var im=new Image();im.crossOrigin='anonymous';im.onload=function(){try{var cv=document.createElement('canvas'),S=48;cv.width=S;cv.height=S;var x=cv.getContext('2d');x.drawImage(im,0,0,S,S);var d=x.getImageData(0,0,S,S).data,bins={};for(var i=0;i<d.length;i+=4){if(d[i+3]<180)continue;var r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);if(mx<18||mn>238)continue;var sat=mx?((mx-mn)/mx):0;if(sat<.18)continue;var skin=r>g*1.12&&g>b*1.08&&r>75;if(skin)continue;var kr=Math.round(r/24)*24,kg=Math.round(g/24)*24,kb=Math.round(b/24)*24,key=kr+','+kg+','+kb,lum=(r+g+b)/765,score=(.3+sat*2.2)*(1-Math.abs(lum-.42)*.55);bins[key]=(bins[key]||0)+score;}var best='',val=0;Object.keys(bins).forEach(function(k){if(bins[k]>val){val=bins[k];best=k;}});if(!best){artColor(url,cb);return;}var p=best.split(',').map(Number),mx=Math.max.apply(null,p);if(mx<105){var q=105/Math.max(1,mx);p=p.map(function(n){return Math.min(255,Math.round(n*q));});}cb('rgb('+p.join(',')+')');}catch(e){artColor(url,cb);}};im.onerror=function(){artColor(url,cb);};im.src=url;}catch(e){artColor(url,cb);}}
 var _artistMobTracks=[];
 function artistMobHp(){return svg('users');}

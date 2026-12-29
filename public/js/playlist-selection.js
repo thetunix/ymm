@@ -192,7 +192,7 @@
     e.stopImmediatePropagation(); toggle(row,e.shiftKey);
   },true);
   document.addEventListener('keydown', e => {
-    if (!session || session.dialog || e.target.closest('input:not(.multi-check),textarea,[contenteditable=true]')) return;
+    if (!session || session.dialog || document.querySelector('dialog[open],#artistPhotoPreview,#sheet.on,#full.on,.confirm-layer.on') || e.target.closest('input:not(.multi-check),textarea,[contenteditable=true]')) return;
     if (e.key==='Escape') { e.preventDefault(); e.stopImmediatePropagation(); end(); }
     else if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='a') { e.preventDefault(); e.stopImmediatePropagation(); selectAll(session); }
   },true);

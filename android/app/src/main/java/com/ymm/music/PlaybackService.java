@@ -94,6 +94,10 @@ public final class PlaybackService extends MediaSessionService {
   });openEqualizer(player.getAudioSessionId());handler.post(ticker);
  }
  @Override public MediaSession onGetSession(MediaSession.ControllerInfo info){return session;}
+ private void applyRepeat(JSONObject data){
+  int mode=data.optInt("repeat");
+  player.setRepeatMode(mode==2?Player.REPEAT_MODE_ONE:mode==1?Player.REPEAT_MODE_ALL:Player.REPEAT_MODE_OFF);
+ }
  void command(String command,JSONObject data)throws Exception{
   switch(command){
    case "play":
@@ -112,9 +116,10 @@ public final class PlaybackService extends MediaSessionService {
     }else if(player.getCurrentMediaItemIndex()!=index)player.seekTo(index,0);
     else if(player.getPlaybackState()==Player.STATE_ENDED)player.seekTo(index,0);
     if(player.getPlaybackState()==Player.STATE_IDLE)player.prepare();
-    player.setRepeatMode(data.optInt("repeat")==2?Player.REPEAT_MODE_ONE:data.optInt("repeat")==1?Player.REPEAT_MODE_ALL:Player.REPEAT_MODE_OFF);player.setPlayWhenReady(data.optBoolean("wanted",true));break;
+    applyRepeat(data);player.setPlayWhenReady(data.optBoolean("wanted",true));break;
    case "invalidate":
     generation=data.optLong("generation");fingerprint="";player.pause();player.stop();player.clearMediaItems();break;
+   case "repeat":applyRepeat(data);break;
    case "pause":player.pause();break;
    case "seek":player.seekTo(Math.max(0,data.optLong("position")));break;
    case "volume":player.setVolume((float)data.optDouble("volume",1));break;

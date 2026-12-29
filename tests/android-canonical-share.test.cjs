@@ -1,0 +1,56 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+const bridge=fs.readFileSync('android/web/android-bridge.js','utf8');
+const app=fs.readFileSync('public/js/app.js','utf8');
+const share=app.slice(app.indexOf('function rememberPublicShareMetadata'),app.indexOf('let actTarget=null;'));
+const canonical=id=>'https://ymm-share.vercel.app/t/'+id;
+const fixture={id:'76711323',title:'Original fixture',artist:'Fixture',albumId:'88',cover:'https://avatars.yandex.net/get-music-content/1/fixture/400x400',sourceUrl:'https://music.yandex.ru/track/76711323'};
+function setup(){
+ const calls=[],requests=[],notices=[];
+ const state={network:'online',overrides:true};
+ const scope={URL,Map,AbortController,atob,btoa,setTimeout,clearTimeout,console,Date,
+  location:new URL('https://appassets.androidplatform.net/app.html'),getSetting:()=>0,
+  publicTrackShareMetadata:new Map(),
+  navigator:{clipboard:{writeText:async()=>{throw Error('Document is not focused');}}},
+  toast:m=>notices.push(m),closeSheet(){},
+  fetch:async(url,options)=>{
+   requests.push({url,method:options.method,body:options.body});
+   if(url.includes('/known.json'))return {ok:true,json:async()=>({ids:[fixture.id]})};
+   if(state.network==='offline'||!url.startsWith('https://ymm-share.vercel.app/api/lookup?id='))throw Error('Unexpected request');
+   if(typeof state.wait==='function')await state.wait();
+   return {ok:true,json:async()=>({id:new URL(url).searchParams.get('id'),complete:true})};
+  }};
+ const window={isSecureContext:true,ymmLocalAudio:{hasUpload:()=>false},
+  ymmSharedLibrary:{cachedShareOverrides:()=>state.overrides,cachedChanges:()=>({uploaded:true})},
+  ymmNativeAndroid:{postMessage(raw){const message=JSON.parse(raw);calls.push(message);scope.window.ymmAndroid.resolve(message.id,{ok:true});}}};
+ scope.window=window;vm.createContext(scope);vm.runInContext(bridge,scope);vm.runInContext(share,scope);
+ return {scope,state,calls,requests,notices};
+}
+test('real Android native bridge receives only canonical IDs after a public rename and replacement cover',async()=>{
+ const {scope,calls,requests}=setup();
+ scope.rememberPublicShareMetadata({items:[fixture]});
+ await scope.shareTrack({...fixture,title:'New shared title',renamed:true});
+ await scope.shareTrack({...fixture,id:'91340238',cover:'blob:private-cover',customCover:true});
+ assert.deepEqual(calls.map(x=>[x.command,x.data.url]),[['copyShareLink',canonical(fixture.id)],['copyShareLink',canonical('91340238')]]);
+ assert.deepEqual(requests.map(x=>[x.url,x.method,x.body]),[
+  ['https://ymm-share.vercel.app/api/lookup?id='+fixture.id,undefined,undefined],
+  ['https://ymm-share.vercel.app/api/lookup?id=91340238',undefined,undefined]]);
+});
+test('native clipboard still copies when lookup completes after the browser loses focus',async()=>{
+ const {scope,state,calls,notices}=setup();
+ let unblock;state.wait=()=>new Promise(r=>unblock=r);
+ const pending=scope.shareTrack(fixture);
+ for(let i=0;i<100&&!unblock;i++)await new Promise(r=>setImmediate(r));
+ assert.equal(typeof unblock,'function','The route must begin its asynchronous canonical lookup');
+ assert.equal(calls.length,0);unblock();await pending;
+ assert.equal(calls.at(-1).data.url,canonical(fixture.id));
+ assert.equal(notices.at(-1),'Ссылка скопирована');
+});
+test('offline public replacement uses a generic route, never stale static preview',async()=>{
+ const {scope,state,requests,calls,notices}=setup();state.network='offline';
+ scope.rememberPublicShareMetadata({items:[fixture]});await scope.shareTrack(fixture);
+ assert.equal(calls.at(-1).data.url,'https://thetunix.github.io/ymm/t/?id='+fixture.id);
+ assert(!requests.some(r=>r.url.endsWith('known.json')));
+ assert.match(notices.at(-1),/без превью/);
+});
