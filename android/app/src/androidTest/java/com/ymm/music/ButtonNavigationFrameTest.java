@@ -4,6 +4,8 @@ import android.os.SystemClock;
 import android.os.Handler;
 import android.os.Looper;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.app.UiAutomation;
 import android.net.Uri;
 import android.util.Log;
 import android.graphics.Bitmap;
@@ -25,6 +27,7 @@ import org.junit.runner.RunWith;
 import java.io.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.regex.*;
@@ -91,6 +94,36 @@ public class ButtonNavigationFrameTest {
             Intent intent=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK);
             return (MainActivity)InstrumentationRegistry.getInstrumentation().startActivitySync(intent);
         });
+    }
+    private static boolean oriented(MainActivity a,boolean landscape,long wait)throws Exception {
+        long deadline=SystemClock.elapsedRealtime()+wait;
+        do {
+            if(onMain("rotation dimensions",()->{
+                View frame=(View)a.web.getParent();
+                return landscape?frame.getWidth()>frame.getHeight():frame.getHeight()>frame.getWidth();
+            }))return true;
+            Thread.sleep(100);
+        }while(SystemClock.elapsedRealtime()<deadline);
+        return false;
+    }
+    private static void requestOrientation(MainActivity a,String orientation, AtomicBoolean restoreDisplay)throws Exception {
+        if(orientation.isEmpty())return;
+        assertTrue("known orientation",orientation.equals("portrait")||orientation.equals("landscape"));
+        boolean landscape="landscape".equals(orientation);
+        // user_rotation alone can remain portrait when the Activity launches.
+        // Request the actual Activity configuration, allow the layout to settle,
+        // and only if needed freeze the emulator's real display rotation.
+        onMain("request "+orientation,()->{
+            a.setRequestedOrientation(landscape?ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE:ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            return null;
+        });
+        if(!oriented(a,landscape,5000)){
+            restoreDisplay.set(true);
+            boolean rotated=bounded("emulator rotation",5000,()->InstrumentationRegistry.getInstrumentation().getUiAutomation()
+                    .setRotation(landscape?UiAutomation.ROTATION_FREEZE_90:UiAutomation.ROTATION_FREEZE_0));
+            mark("emulator rotation requested="+rotated);
+        }
+        assertTrue("native activity reached "+orientation,oriented(a,landscape,12000));
     }
     private static WebResourceResponse error(int code,String reason) {
         return new WebResourceResponse("text/plain","UTF-8",code,reason,Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
@@ -160,9 +193,12 @@ public class ButtonNavigationFrameTest {
                 +"document.querySelector('#full').style.setProperty('--player-color','#546a83');"
                 +"document.querySelector('#fullbg').style.background='linear-gradient(145deg,#8c7336,#3d5267)';"
                 +"document.querySelector('#lyscroll').innerHTML='<div class=\"ly-line cur\">Тест навигации</div>';</script></body>");
+        String orientation=InstrumentationRegistry.getArguments().getString("orientation","");
         MainActivity activity=launch();
         Throwable original=null;
+        AtomicBoolean restoreDisplay=new AtomicBoolean();
         try{
+            requestOrientation(activity,orientation,restoreDisplay);
             mark("fixture load begin");
             onMain("fixture load",()->{
                 activity.web.stopLoading();
@@ -179,7 +215,6 @@ public class ButtonNavigationFrameTest {
             float[] rect={Float.parseFloat(v[0]),Float.parseFloat(v[1]),Float.parseFloat(v[2]),Float.parseFloat(v[3])};
             float[] hit=new float[2];
             String mode=InstrumentationRegistry.getArguments().getString("navMode","");
-            String orientation=InstrumentationRegistry.getArguments().getString("orientation","");
             long focusDeadline=SystemClock.elapsedRealtime()+10000;
             while(!onMain("focus",()->activity.web.hasWindowFocus())&&SystemClock.elapsedRealtime()<focusDeadline)Thread.sleep(100);
             mark("geometry begin");
@@ -226,6 +261,14 @@ public class ButtonNavigationFrameTest {
                 assertTrue("fixture activity destroyed",onMain("finished",activity::isDestroyed));
             }
             catch(Throwable close){if(original!=null)original.addSuppressed(close);else throw close;}
+            finally{
+                if(restoreDisplay.get())try{
+                    bounded("restore display rotation",5000,()->{
+                        InstrumentationRegistry.getInstrumentation().getUiAutomation().setRotation(UiAutomation.ROTATION_UNFREEZE);
+                        return null;
+                    });
+                }catch(Throwable restore){if(original!=null)original.addSuppressed(restore);else throw restore;}
+            }
         }
     }
 }

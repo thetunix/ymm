@@ -16,6 +16,15 @@ run() {
     return 1
   fi
 }
+original_nav=$(adb shell cmd overlay list | tr -d '\r' | awk '$1=="[x]" && $2 ~ /^com\.android\.internal\.systemui\.navbar\./{print $2; exit}')
+original_auto=$(adb shell settings get system accelerometer_rotation | tr -d '\r')
+original_rotation=$(adb shell settings get system user_rotation | tr -d '\r')
+restore_navigation() {
+  if [[ -n "$original_nav" ]]; then adb shell cmd overlay enable-exclusive --category "$original_nav" || true; fi
+  if [[ "$original_rotation" =~ ^[0-3]$ ]]; then adb shell settings put system user_rotation "$original_rotation" || true; else adb shell settings delete system user_rotation || true; fi
+  if [[ "$original_auto" =~ ^[01]$ ]]; then adb shell settings put system accelerometer_rotation "$original_auto" || true; else adb shell settings delete system accelerometer_rotation || true; fi
+}
+trap restore_navigation EXIT
 adb shell settings put system accelerometer_rotation 0
 for nav in threebutton gestural; do
   adb shell cmd overlay enable-exclusive --category "com.android.internal.systemui.navbar.$nav"
