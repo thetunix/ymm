@@ -1313,6 +1313,10 @@ function setUncensoredTracks(enabled){
   var on=!!enabled,was=!!getSetting('uncensoredTracks');
   if(was===on)return;
   setSetting('uncensoredTracks',on?1:0);
+  if(window.ymmAndroid||window.ymmIOS){
+    mobileLookupBackoff=0;directStreamCache.clear();directStreamCacheTime.clear();directStreamPending.clear();
+    unavailableAlternatives.clear();mobileFailedUntil.clear();alternativeRelays.clear();
+  }
   clearPreload();
   var track=cur_track(),local=window.ymmLocalAudio;
   if(window.ymmAndroid?.invalidatePlaybackSources){
@@ -3571,17 +3575,54 @@ function useIOSAudioRelay(includeAttached=true){
 }
 const alternativeRelays=new Map();
 function alternativeRelayUrl(id){return alternativeRelays.get(String(id));}
+// On phones the global switch governs *both* replacement indexes. A library-only
+// upload has no provider original and is deliberately not treated as an override.
+// A failed recording should not poison this ID permanently after reconnecting.
+const mobileFailedUntil=new Map();
+function alternativeUnavailable(id){
+  const k=String(id);if(!(window.ymmIOS||window.ymmAndroid))return unavailableAlternatives.has(k);
+  if((mobileFailedUntil.get(k)||0)>Date.now())return true;
+  mobileFailedUntil.delete(k);return false;
+}
+function noteAlternativeFailure(id){
+  const k=String(id);
+  if(!(window.ymmIOS||window.ymmAndroid)){unavailableAlternatives.add(k);return;}
+  mobileFailedUntil.delete(k);mobileFailedUntil.set(k,Date.now()+30000);
+  if(mobileFailedUntil.size>128)mobileFailedUntil.delete(mobileFailedUntil.keys().next().value);
+}
+function mobileLibraryOff(){return !!(window.ymmIOS||window.ymmAndroid)&&!getSetting('uncensoredTracks');}
+let mobileLookupBackoff=0,mobileLookupBudget=null;
+async function mobileOptionalLookup(run){
+  if(!(window.ymmIOS||window.ymmAndroid))return run();
+  if(Date.now()<mobileLookupBackoff)return '';
+  // Share one deadline across a native playlist rather than starting N timers.
+  // Never apply it to local files or the normal provider request.
+  let budget=mobileLookupBudget;
+  if(!budget){
+    budget={users:0,timer:null};
+    budget.expired=new Promise(resolve=>{
+      budget.timer=setTimeout(()=>{mobileLookupBackoff=Date.now()+15000;resolve('');},1500);
+    });
+    mobileLookupBudget=budget;
+  }
+  budget.users++;
+  try{return await Promise.race([Promise.resolve().then(run),budget.expired]);}
+  catch(_){return '';}
+  finally{if(--budget.users===0){clearTimeout(budget.timer);if(mobileLookupBudget===budget)mobileLookupBudget=null;}}
+}
 async function directAlternative(id){
   const upload=/^u\d+$/.test(id);
-  if(unavailableAlternatives.has(String(id))||(!upload&&!libraryOverridesAllowed(id)))return '';
-  const shared=await window.ymmSharedLibrary?.audio(id);
-  if(!upload&&!libraryOverridesAllowed(id))return '';
-  if(shared)return shared;
-  if(/^u\d+$/.test(id)||!usesUncensoredTrack(id))return '';
-  try{const entry=await window.ymmUncensored?.findTrack(id);return usesUncensoredTrack(id)?entry?.url||'':'';}catch(_){return '';}
+  const allowed=()=>upload||libraryOverridesAllowed(id);
+  if(alternativeUnavailable(id)||!allowed())return '';
+  const alt=await mobileOptionalLookup(async()=>{
+    const shared=await window.ymmSharedLibrary?.audio(id);
+    if(shared||upload||!allowed()||Date.now()<mobileLookupBackoff||!usesUncensoredTrack(id))return shared||'';
+    try{return (await window.ymmUncensored?.findTrack(id))?.url||'';}catch(_){return '';}
+  });
+  return allowed()?alt:'';
 }
 function directStreamKey(id,processed){
-  return String(id)+'/'+String(me?.uid||'')+'/'+Number(processed)+'/'+Number(libraryOverridesAllowed(id))+'/'+Number(usesUncensoredTrack(id)&&!unavailableAlternatives.has(String(id)));
+  return String(id)+'/'+String(me?.uid||'')+'/'+Number(processed)+'/'+Number(libraryOverridesAllowed(id))+'/'+Number(usesUncensoredTrack(id)&&!alternativeUnavailable(id));
 }
 async function resolveDirectPlayback(id,processed){
   const allowed=()=>/^u\d+$/.test(id)||libraryOverridesAllowed(id);
@@ -3589,8 +3630,8 @@ async function resolveDirectPlayback(id,processed){
   if(alternative&&allowed()){
     try{
       if(window.ymmDirect?.alternativeStream){
-        const result=await window.ymmDirect.alternativeStream(alternative);
-        if(!result.ok)throw Error('Не удалось открыть альтернативную запись');
+        const result=await mobileOptionalLookup(()=>window.ymmDirect.alternativeStream(alternative));
+        if(!result?.ok)throw Error('Не удалось открыть альтернативную запись');
         if(!allowed())return window.ymmDirectStream(id,processed);
         alternativeRelays.set(String(id),result.url);
         if(alternativeRelays.size>128)alternativeRelays.delete(alternativeRelays.keys().next().value);
@@ -3599,7 +3640,7 @@ async function resolveDirectPlayback(id,processed){
       const response=await fetch(alternative,{method:'HEAD',redirect:'error',signal:AbortSignal.timeout(3500)});
       if(response.ok&&allowed())return alternative;
     }catch(_){}
-    if(allowed())unavailableAlternatives.add(String(id));
+    if(allowed())noteAlternativeFailure(id);
   }
   if(/^u\d+$/.test(id))throw Error('Аудиофайл библиотеки недоступен');
   return window.ymmDirectStream(id,processed);
@@ -3627,6 +3668,7 @@ function uncensoredDisableKey(id){return SET_PREFIX+'uncensoredOff.'+String(me?.
 // same recording. Disabling it for a track must exclude both routes.
 function libraryOverridesAllowed(id){
   if(/^u\d+$/.test(id))return true;
+  if(mobileLibraryOff())return false;
   try{return localStorage.getItem(uncensoredDisableKey(id))!=='1';}catch(_){return false;}
 }
 function usesUncensoredTrack(id){return !!getSetting('uncensoredTracks')&&libraryOverridesAllowed(id);}
@@ -3634,7 +3676,7 @@ function invalidateLibraryStream(id){
   const prefix=String(id)+'/';
   for(const cache of [directStreamCache,directStreamCacheTime,directStreamPending])
     for(const key of cache.keys())if(key.startsWith(prefix))cache.delete(key);
-  unavailableAlternatives.delete(String(id));alternativeRelays.delete(String(id));
+  unavailableAlternatives.delete(String(id));mobileFailedUntil.delete(String(id));alternativeRelays.delete(String(id));
 }
 function sourceWithRevision(url){return url+(url.includes('?')?'&':'?')+'replacement-state='+Date.now();}
 function streamUrl(id){const local=window.ymmLocalAudio;if(local&&local.has(id))return local.cached(id)||'';if(window.ymmDirectStream){const key=directStreamKey(id,useIOSAudioRelay()),hit=directStreamCache.get(key),at=directStreamCacheTime.get(key)||0;return hit&&(!at||Date.now()-at<60000)?hit:'';}const url='/api/stream/'+encodeURIComponent(id);return !libraryOverridesAllowed(id)?url+'?library=0':usesUncensoredTrack(id)?url+'?uncensored=1':url;}
@@ -3642,7 +3684,7 @@ let sourceAssignment=0,sourcePendingAssignment=0;
 function assignPlayerSource(id,suffix){
   const assignment=++sourceAssignment;
   if(window.ymmDirect&&suffix){
-    if(window.ymmUncensored?.allowedAudioUrl(audio.src)||audio.src===alternativeRelayUrl(id))unavailableAlternatives.add(String(id));
+    if(window.ymmUncensored?.allowedAudioUrl(audio.src)||audio.src===alternativeRelayUrl(id))noteAlternativeFailure(id);
     const key=directStreamKey(id,useIOSAudioRelay());
     directStreamCache.delete(key);directStreamCacheTime.delete(key);directStreamPending.delete(key);
   }
@@ -5881,7 +5923,7 @@ function act_replace(){
 }
 async function showUncensoredTrackToggle(track,sheet){
   const id=String(track.id),slot=sheet.querySelector('[data-uncensored-track]');
-  if(!slot||track.uploaded||!/^\d{1,20}$/.test(id))return;
+  if(!slot||track.uploaded||mobileLibraryOff()||!/^\d{1,20}$/.test(id))return;
   try{
     const shared=trackFileSources(track).shared;
     if(!shared&&!getSetting('uncensoredTracks'))return;
