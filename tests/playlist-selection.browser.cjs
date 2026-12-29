@@ -33,9 +33,31 @@ async function run(browser,touch) {
     return r.fulfill(fs.existsSync(f)&&fs.statSync(f).isFile()?{path:f}:{status:404});
   });
   const click=async l=>touch?l.tap():l.click();
+  async function fontProof(selector, weight, postScript) {
+    // Checking a CSS family alone can pass while Chromium renders fallback glyphs.
+    await page.waitForFunction(sel=>!!document.querySelector(sel),selector);
+    const family=await page.locator(selector).first().evaluate(async(el,w)=>{
+      const sample=el.textContent.trim();
+      const faces=await document.fonts.load(w+' 15px "YS Text"',sample);
+      await document.fonts.ready;
+      return {family:getComputedStyle(el).fontFamily,weight:getComputedStyle(el).fontWeight,loaded:faces.length>0&&faces.every(f=>f.status==='loaded')};
+    },weight);
+    assert.ok(family.family.includes('YS Text')&&family.loaded,JSON.stringify(family));
+    assert.equal(family.weight,String(weight));
+    const c=await page.context().newCDPSession(page);
+    try {
+      await c.send('DOM.enable');await c.send('CSS.enable');
+      const {root}=await c.send('DOM.getDocument');
+      const {nodeId}=await c.send('DOM.querySelector',{nodeId:root.nodeId,selector});
+      const {fonts}=await c.send('CSS.getPlatformFontsForNode',{nodeId});
+      assert.ok(fonts.length&&fonts.every(f=>f.isCustomFont&&f.postScriptName===postScript),JSON.stringify({selector,fonts}));
+      return family.family.split(',')[0].trim();
+    }finally{await c.detach();}
+  }
   try{
     await page.goto(origin+'/#liked'); const row=id=>page.locator('#lst .tr[data-id="'+id+'"]');
     await row('71').waitFor();
+    const nativeText=await fontProof('#lst .tr .tt',500,'YSText-Medium');
     await page.evaluate(()=>{window.played=[];rowActivate=(list,i)=>window.played.push(list[i].id);});
     await click(row('71').locator('.mid'));assert.deepEqual(await page.evaluate(()=>window.played),['71']);
     if(touch){
@@ -56,9 +78,15 @@ async function run(browser,touch) {
         hidden:row.querySelector('.mbtn').getClientRects().length===0,scroll:document.body.scrollWidth<=innerWidth};
     });
     assert.deepEqual(geometry,{inline:true,ownRail:true,target:true,hidden:true,scroll:true},'selection must not cover normal controls or the artwork');
+    assert.equal(await fontProof('.multi-bar strong',500,'YSText-Medium'),nativeText);
+    await fontProof('.multi-bar .multi-primary',500,'YSText-Medium');
     const expected={owner:'42',kind:'9',tracks:['71','72','73'].map(id=>({id,albumId:'27'}))};
     const open=()=>click(page.getByRole('button',{name:'В плейлист',exact:true}));
     await open();const pick=page.locator('.multi-picker');await pick.getByText('My fixture').waitFor();
+    await fontProof('.multi-picker h2',700,'YSText-Bold');
+    assert.equal(await fontProof('.multi-playlist-copy b',500,'YSText-Medium'),nativeText);
+    await fontProof('.multi-playlist-copy small',400,'YSText-Regular');
+    await fontProof('.multi-picker p',400,'YSText-Regular');
     assert.equal(await pick.locator('.multi-playlist-cover').count(),3);
     await pick.getByRole('button',{name:'My fixture',exact:true}).getByText('24 трека').waitFor();
     await pick.getByRole('button',{name:'Empty fixture',exact:true}).getByText('0 треков').waitFor();
@@ -78,6 +106,13 @@ async function run(browser,touch) {
     await pick.getByText('My fixture').evaluate(b=>b.click());unlock();
     await pick.waitFor({state:'detached'});assert.deepEqual(writes,[expected,expected]);
     assert.deepEqual(await page.evaluate(()=>window.played),['71']);
+    if(!touch)await row('72').hover();
+    await click(row('72').locator('.mbtn'));
+    await click(page.getByRole('button',{name:'Добавить в плейлист',exact:true}));
+    await page.locator('.playlist-pick b').first().waitFor();
+    const normalPickerFamily=await page.locator('.playlist-pick b').first().evaluate(el=>getComputedStyle(el).fontFamily);
+    assert.equal(normalPickerFamily.split(',')[0].trim(),nativeText);
+    await page.evaluate(()=>closeSheet());
     if(!touch)await row('72').hover();
     await click(row('72').locator('.mbtn'));await click(page.getByRole('button',{name:'Выбрать несколько треков',exact:true}));
     await click(page.getByRole('button',{name:'Выбрать все'}));
