@@ -5724,73 +5724,57 @@ function yandexTrackShareUrl(t){
   const meta=trackPublicShareMetadata(t,id),album=String(meta?.album||(t.originalAlbumId??t.albumId??''));
   return validShareAlbumId(album)?'https://music.yandex.ru/album/'+album+'/track/'+id:'https://music.yandex.ru/track/'+id;
 }
+const githubTrackBase='https://thetunix.github.io/ymm/t/';
 function shareTrackUrl(t){
   const id=String(t?.id||'');if(!validShareTrackId(id))return '';
   if(id.startsWith('u')){
     if(!t.sharedUpload||window.ymmLocalAudio?.hasUpload?.(id)||!window.ymmSharedLibrary?.cachedChanges?.(id)?.uploaded)return '';
-  }else if(!yandexTrackShareUrl(t))return '';
-  return 'https://ymm-share.vercel.app/t/'+id;
+  }else if(!yandexTrackShareUrl(t)){
+    // A numeric replacement can also be known in the shared catalog while the
+    // external catalog cannot return its metadata. Never expose a device-only
+    // placeholder: require an actual cached public replacement entry.
+    if(t.uploaded||t.localMetadataPlaceholder||!t.sharedReplacement||!window.ymmSharedLibrary?.cachedChanges?.(id)?.replacement)return '';
+  }
+  return githubTrackBase+'?id='+id;
 }
-const shareLookupCache=new Map();
-let shareHostStatus=null,shareKnownIds={ids:new Set(),until:0};
-async function shareJson(url,ms){
+// GitHub Pages owns the preview metadata. Its public index lists static pages
+// generated from the shared catalog, including renamed tracks, album covers
+// and public uploads. Local title/art is never sent or compared to the index.
+let shareKnownIds={ids:new Set(),complete:new Set(),until:0},shareIndexPending=null;
+async function fetchGithubShareIndex(){
   const controller=typeof AbortController==='function'?new AbortController():null;let timeout;
   try{
     const check=Promise.resolve().then(async()=>{
-      const response=await fetch(url,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller?.signal});
-      if(!response.ok)return {state:'response',data:null,status:response.status};
-      try{return {state:'response',data:await response.json()};}catch(_){return {state:'response',data:null};}
-    }).catch(()=>({state:'network'}));
-    return await Promise.race([check,new Promise(resolve=>{timeout=setTimeout(()=>{resolve({state:'timeout'});controller?.abort();},ms);})]);
+      const response=await fetch(githubTrackBase+'known.json',{method:'GET',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller?.signal});
+      if(!response.ok)return null;
+      const data=await response.json();
+      // Schema 1 had only a list of older catalog pages and could not promise
+      // current library overrides. Trust only the new published index schema.
+      if(data?.schema!==2||!(/^[a-f0-9]{40}$/).test(data.catalogSha||'')||!Array.isArray(data.ids)||!Array.isArray(data.withCover)||!data.incomplete||typeof data.incomplete!=='object'||Array.isArray(data.incomplete))return null;
+      const ids=new Set(data.ids.slice(0,20000).filter(v=>typeof v==='string'&&validShareTrackId(v)));
+      const complete=new Set(data.withCover.slice(0,20000).filter(id=>ids.has(id)&&!Object.prototype.hasOwnProperty.call(data.incomplete,id)));
+      return {ids,complete};
+    }).catch(()=>null);
+    return await Promise.race([check,new Promise(resolve=>{timeout=setTimeout(()=>{resolve(null);controller?.abort();},650);})]);
   }finally{clearTimeout(timeout);}
 }
-function shareHostRemember(reachable){shareHostStatus={reachable,until:Date.now()+(reachable?60000:15000)};return reachable;}
-async function probePublicTrack(id){
-  if(!validShareTrackId(id))return 'incomplete';
-  const cached=shareLookupCache.get(id);if(cached&&cached.until>Date.now())return cached.state;
-  const result=await shareJson('https://ymm-share.vercel.app/api/lookup?id='+id,6500);
-  if(result.state!=='response')return result.state;
-  if(result.data?.id!==id||typeof result.data.complete!=='boolean')return 'unavailable';
-  shareHostRemember(true);
-  const state=result.data.complete?'complete':'incomplete';
-  shareLookupCache.delete(id);shareLookupCache.set(id,{state,until:Date.now()+(state==='complete'?60000:15000)});
-  if(shareLookupCache.size>128)shareLookupCache.delete(shareLookupCache.keys().next().value);
-  return state;
+function githubTrackRoute(t){
+  const id=String(t?.id||''),known=shareKnownIds.until>Date.now()&&shareKnownIds.ids.has(id);
+  return {url:known?githubTrackBase+id+'/':githubTrackBase+'?id='+id,github:true,known,previewIncomplete:known&&!shareKnownIds.complete.has(id)};
 }
-const githubTrackBase='https://thetunix.github.io/ymm/t/';
-// A static page's prebuilt artwork/title can be stale. Never use it when the
-// public library has an override, its cache is unavailable, or the track is
-// custom/private. The reserve generic page still opens the ID without a preview.
-function githubStaticEligible(t){
-  const id=String(t?.id||'');
-  if(!validShareAlbumId(id)||t.customCover||t.renamed||typeof t.cover==='string'&&t.cover.startsWith('https://raw.githubusercontent.com/'))return false;
-  if(window.ymmSharedLibrary?.cachedShareOverrides?.(t)!==false)return false;
-  const meta=trackPublicShareMetadata(t,id),shown=publicTrackShareFields({id,title:t.title,artist:t.artist,cover:t.cover,albumId:t.albumId});
-  return !!(meta&&shown&&meta.cover&&shown.cover===meta.cover&&shown.title===meta.title&&shown.artist===meta.artist);
+function refreshGithubShareIndex(){
+  if(shareKnownIds.until>Date.now())return Promise.resolve();
+  if(shareIndexPending)return shareIndexPending;
+  // Share one bounded index lookup for concurrent clicks (including cold
+  // startup); never probe a dynamic host or issue one request per track.
+  shareIndexPending=fetchGithubShareIndex().then(index=>{
+    shareKnownIds={ids:index?.ids||new Set(),complete:index?.complete||new Set(),until:Date.now()+(index?60000:15000)};
+  }).finally(()=>{shareIndexPending=null;});
+  return shareIndexPending;
 }
-function githubTrackRoute(t,reserve=true){
-  const id=String(t?.id||'');
-  const known=shareKnownIds.until>Date.now()&&shareKnownIds.ids.has(id)&&githubStaticEligible(t);
-  return {url:known?githubTrackBase+id+'/':githubTrackBase+'?id='+id,reserve,github:true,known};
-}
-async function githubShareUrl(t){
-  if(githubStaticEligible(t)&&shareKnownIds.until<Date.now()){
-    const result=await shareJson(githubTrackBase+'known.json',650);
-    if(result.state==='response'&&Array.isArray(result.data?.ids))shareKnownIds={ids:new Set(result.data.ids.slice(0,20000).filter(v=>typeof v==='string'&&validShareTrackId(v))),until:Date.now()+600000};
-    else shareKnownIds={ids:new Set(),until:Date.now()+15000};
-  }
+async function resolveTrackShare(t){
+  await refreshGithubShareIndex();
   return githubTrackRoute(t);
-}
-async function resolveTrackShare(t,url){
-  const id=String(t?.id||'');
-  if(shareHostStatus&&shareHostStatus.until>Date.now()&&!shareHostStatus.reachable)return githubShareUrl(t);
-  // The site owns metadata and cover resolution. No registration, image
-  // fetch/encoding or sender title/artist is needed. A reachable site can
-  // still open the track even if metadata is temporarily incomplete.
-  const state=await probePublicTrack(id);
-  if(state==='complete'||state==='incomplete')return {url,previewIncomplete:state==='incomplete'};
-  shareHostRemember(false);
-  return githubShareUrl(t);
 }
 function trackShareActions(t){return sit('share','Поделиться','act_share')+(yandexTrackShareUrl(t)?sit('share','Поделиться через Яндекс Музыку','act_share_yandex'):'');}
 async function copyText(text){
@@ -5849,11 +5833,11 @@ async function shareTrack(t,yandex=false){
   const native=nativeShareWriter();
   // Start the known official URL write immediately (no lookup). For a
   // calculated link, preserve the original gesture in a deferred ClipboardItem.
-  const routePromise=yandex?Promise.resolve({url}):Promise.resolve().then(()=>resolveTrackShare(t,url)).catch(()=>githubTrackRoute(t));
+  const routePromise=yandex?Promise.resolve({url}):Promise.resolve().then(()=>resolveTrackShare(t)).catch(()=>githubTrackRoute(t));
   const pending=native?null:yandex?copyText(url).then(()=>true,()=>false):startGestureShareCopy(routePromise,current);
   const route=await routePromise;url=route.url;
   if(!current()){if(pending)await pending;return;}
-  const message=(route.reserve?'Резервная ссылка':'Ссылка')+' скопирована'+(route.github&&!route.known?' (без превью трека)':route.previewIncomplete?' (превью пока недоступно)':'');
+  const message='Ссылка скопирована'+(route.github&&!route.known?' (без превью трека)':route.previewIncomplete?' (превью неполное)':'');
   try{
     const copied=pending?await pending:false;
     if(!current())return;

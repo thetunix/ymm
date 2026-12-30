@@ -22,7 +22,7 @@ const probe=String.raw`
      await new Promise(resolve=>setTimeout(resolve,7500));
      let invalidRejected=false;
      try{await window.ymmDesktop.copyShareLink('https://evil.example/');}catch(_){invalidRejected=true;}
-     const url='https://thetunix.github.io/ymm/t/?id=91340238';
+     const url='https://thetunix.github.io/ymm/t/91340238/';
      const result=await window.ymmDesktop.copyShareLink(url);
      await post('clipboard',{url,result,invalidRejected,focusedBefore,focused:document.hasFocus(),elapsed:Date.now()-began});
      return;

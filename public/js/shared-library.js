@@ -625,7 +625,7 @@
   const relevant=path=>/^\/api\/(?:track(?:\/info)?|tracks|search(?:all)?|artist(?:\/(?:tracks|albums))?|album|pins|uploaded|mytracks|collection\/(?:albums|artists)|library|playlist|wave|history|feed|chart|similar)(?:\?|$)/.test(path);
   function cachedChanges(id){
     if(!cache)return null;
-    return {uploaded:cache.uploads.has(id),audio:!!cache.tracks.get(id)?.enabled,
+    return {uploaded:cache.uploads.has(id),replacement:cache.tracks.has(id),audio:!!cache.tracks.get(id)?.enabled,
       renamed:cache.renames.has(id),cover:cache.covers.has(id)};
   }
   // Conservative static-share eligibility. Unknown cache means that the

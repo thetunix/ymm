@@ -4,7 +4,7 @@ const fs=require('node:fs'),vm=require('node:vm');
 const bridge=fs.readFileSync('android/web/android-bridge.js','utf8');
 const app=fs.readFileSync('public/js/app.js','utf8');
 const share=app.slice(app.indexOf('function rememberPublicShareMetadata'),app.indexOf('let actTarget=null;'));
-const canonical=id=>'https://ymm-share.vercel.app/t/'+id;
+const canonical=id=>'https://thetunix.github.io/ymm/t/'+id+'/';
 const fixture={id:'76711323',title:'Original fixture',artist:'Fixture',albumId:'88',cover:'https://avatars.yandex.net/get-music-content/1/fixture/400x400',sourceUrl:'https://music.yandex.ru/track/76711323'};
 function setup(){
  const calls=[],requests=[],notices=[];
@@ -16,10 +16,11 @@ function setup(){
   toast:m=>notices.push(m),closeSheet(){},
   fetch:async(url,options)=>{
    requests.push({url,method:options.method,body:options.body});
-   if(url.includes('/known.json'))return {ok:true,json:async()=>({ids:[fixture.id]})};
-   if(state.network==='offline'||!url.startsWith('https://ymm-share.vercel.app/api/lookup?id='))throw Error('Unexpected request');
+   assert.equal(url,'https://thetunix.github.io/ymm/t/known.json');
+   assert.equal(options.credentials,'omit');assert.equal(options.referrerPolicy,'no-referrer');
+   if(state.network==='offline')throw Error('Network unavailable');
    if(typeof state.wait==='function')await state.wait();
-   return {ok:true,json:async()=>({id:new URL(url).searchParams.get('id'),complete:true})};
+   return {ok:true,json:async()=>({schema:2,catalogSha:'a'.repeat(40),ids:[fixture.id,'91340238'],withCover:[fixture.id,'91340238'],incomplete:{}})};
   }};
  const window={isSecureContext:true,ymmLocalAudio:{hasUpload:()=>false},
   ymmSharedLibrary:{cachedShareOverrides:()=>state.overrides,cachedChanges:()=>({uploaded:true})},
@@ -34,8 +35,7 @@ test('real Android native bridge receives only canonical IDs after a public rena
  await scope.shareTrack({...fixture,id:'91340238',cover:'blob:private-cover',customCover:true});
  assert.deepEqual(calls.map(x=>[x.command,x.data.url]),[['copyShareLink',canonical(fixture.id)],['copyShareLink',canonical('91340238')]]);
  assert.deepEqual(requests.map(x=>[x.url,x.method,x.body]),[
-  ['https://ymm-share.vercel.app/api/lookup?id='+fixture.id,undefined,undefined],
-  ['https://ymm-share.vercel.app/api/lookup?id=91340238',undefined,undefined]]);
+  ['https://thetunix.github.io/ymm/t/known.json','GET',undefined]]);
 });
 test('native clipboard still copies when lookup completes after the browser loses focus',async()=>{
  const {scope,state,calls,notices}=setup();
@@ -51,6 +51,6 @@ test('offline public replacement uses a generic route, never stale static previe
  const {scope,state,requests,calls,notices}=setup();state.network='offline';
  scope.rememberPublicShareMetadata({items:[fixture]});await scope.shareTrack(fixture);
  assert.equal(calls.at(-1).data.url,'https://thetunix.github.io/ymm/t/?id='+fixture.id);
- assert(!requests.some(r=>r.url.endsWith('known.json')));
+ assert.deepEqual(requests.map(r=>r.url),['https://thetunix.github.io/ymm/t/known.json']);
  assert.match(notices.at(-1),/без превью/);
 });
