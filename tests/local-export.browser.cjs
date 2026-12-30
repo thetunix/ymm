@@ -55,27 +55,33 @@ const {launchChromium}=require('./helpers/browser.cjs'),{unzip}=require('../src/
   // Exactly three sources. The Yandex row downloads via /api/download into the same chosen-location writer.
   const shared={...official,id:'997',sharedReplacement:true,sharedReplacementEnabled:true};
   const ownLibrary=Buffer.alloc(744000,0);ownLibrary.write('RIFF',0);ownLibrary.writeUInt32LE(ownLibrary.length-8,4);ownLibrary.write('WAVE',8);
-  async function three(){assert.deepEqual(await page.locator('.le-source-choices .le-detail > button,.le-source-choices .le-detail > a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Сохранить из библиотеки','Сохранить локальную замену','Скачать с Яндекс Музыки']);assert.equal(await page.locator('.le-source-choices input').count(),0);}
-  await menu(shared);await three();const before=await page.evaluate(()=>jobs.begun.length);
-  await find('Сохранить из библиотеки').click();await page.getByRole('button',{name:'Выбрать файл…',exact:true}).waitFor();await find('Отмена').click();assert.equal(await page.evaluate(()=>jobs.begun.length),before);
-  await menu(shared);await three();await find('Сохранить из библиотеки').click();
+  async function sources(attached=false){assert.deepEqual(await page.locator('.le-source-choices .le-detail > button,.le-source-choices .le-detail > a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),[...(attached?['Сохранить подключённый файл']:[]),'Сохранить локальную замену','Скачать с Яндекс Музыки']);assert.equal(await page.locator('.le-source-choices input').count(),0);}
+  await menu({id:'u90001234',title:'Тестовая запись',artist:'Тест',sharedUpload:true});
+  await page.waitForFunction(()=>document.querySelector('.local-export-dialog .le-status')?.textContent.includes('общей библиотеке YMM'));
+  assert.equal(await find('Сохранить свой файл').isDisabled(),true);
+  assert.equal(await find('Сохранить подключённый файл').count(),0);
+  assert.equal(await page.locator('.local-export-dialog input[type=file]').count(),0);
+  await find('Закрыть').click();
+  await menu(shared);await sources();const before=await page.evaluate(()=>jobs.begun.length);
+  await find('Подключить свой файл…').click();await page.getByRole('button',{name:'Выбрать файл…',exact:true}).waitFor();await find('Отмена').click();assert.equal(await page.evaluate(()=>jobs.begun.length),before);
+  await menu(shared);await sources();await find('Подключить свой файл…').click();
   await page.locator('input[aria-label="Мой аудиофайл для этого трека"]').setInputFiles({name:'invalid.exe',mimeType:'application/octet-stream',buffer:Buffer.from('MZ invalid fixture')});
   await page.locator('[role="alert"].le-status').waitFor();
   assert.equal(await page.evaluate(()=>jobs.begun.length),before);
   await page.locator('input[aria-label="Мой аудиофайл для этого трека"]').setInputFiles({name:'owned-source.wav',mimeType:'audio/wav',buffer:ownLibrary});
   await find('Открыть папку').waitFor();assert.deepEqual(Buffer.from(await page.evaluate(()=>jobs.saved)),ownLibrary);await find('Готово').click();
-  await menu(shared);await three();await find('Сохранить из библиотеки').click();await find('Открыть папку').waitFor();assert.deepEqual(Buffer.from(await page.evaluate(()=>jobs.saved)),ownLibrary);await find('Готово').click();
+  await menu(shared);await sources(true);await find('Сохранить подключённый файл').click();await find('Открыть папку').waitFor();assert.deepEqual(Buffer.from(await page.evaluate(()=>jobs.saved)),ownLibrary);await find('Готово').click();
   await menu(shared);await find('Сменить файл').click();await find('Выбрать файл…').waitFor();await find('Отмена').click();
   await menu(official);await find('Сведения (.json)').click();await find('Открыть папку').waitFor();assert.equal(JSON.parse(Buffer.from(await page.evaluate(()=>jobs.saved)).toString()).id,'123');await find('Готово').click();
   // Select a real directory with extensionless files and export the matched ID.
   const os=require('node:os');const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ymm-owned-directory-'));
   try{
     await fs.mkdir(path.join(dir,'tracks'));await fs.writeFile(path.join(dir,'tracks','998'),ownLibrary);await fs.writeFile(path.join(dir,'tracks','123'),ownLibrary);
-    await menu({...shared,id:'998'});await three();await find('Сохранить из библиотеки').click();await page.locator('input[aria-label="Папка моей библиотеки"]').setInputFiles(dir);
+    await menu({...shared,id:'998'});await sources();await find('Подключить свой файл…').click();await page.locator('input[aria-label="Папка моей библиотеки"]').setInputFiles(dir);
     await find('Открыть папку').waitFor();assert.deepEqual(Buffer.from(await page.evaluate(()=>jobs.saved)),ownLibrary);await find('Готово').click();
-    await menu(official);await three();
+    await menu(official);await sources(true);
     if(process.env.YMM_EXPORT_PREVIEW_SCREENSHOT)await page.locator('.local-export-dialog[open]').screenshot({path:process.env.YMM_EXPORT_PREVIEW_SCREENSHOT});
-    assert.equal(await find('Сохранить локальную замену').isDisabled(),false);await find('Сохранить из библиотеки').click();await find('Открыть папку').waitFor();assert.deepEqual(Buffer.from(await page.evaluate(()=>jobs.saved)),ownLibrary);await find('Готово').click();
+    assert.equal(await find('Сохранить локальную замену').isDisabled(),false);await find('Сохранить подключённый файл').click();await find('Открыть папку').waitFor();assert.deepEqual(Buffer.from(await page.evaluate(()=>jobs.saved)),ownLibrary);await find('Готово').click();
   }finally{await fs.rm(dir,{recursive:true,force:true});}
   await page.evaluate(()=>{showMyTracks();});await page.locator('[onclick="exportMyBackup()"]').first().click();await find('Файлы и правки на устройстве').click();await find('Открыть папку').waitFor();
   const saved=Buffer.from(await page.evaluate(()=>jobs.saved));const entries=unzip(saved);assert.equal(entries.get('audio/123.wav').length,745000);const m=JSON.parse(entries.get('manifest.json'));assert.equal(m.type,'ymm-backup');
