@@ -135,6 +135,7 @@ jobs:
           YMM_TEST_ENGINE=webkit node tests/ios-locked-handoff.browser.cjs
           node tests/mobile-whitelist.browser.cjs
           node tests/player-transport-edges.browser.cjs
+          node tests/player-mode-outline.browser.cjs
           node tests/overlay-dismissal.browser.cjs
           node tests/playlist-selection.browser.cjs
           node tests/device-backup-reimport.browser.cjs

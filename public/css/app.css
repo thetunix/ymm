@@ -4151,6 +4151,14 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
   #bar.desktop-bar .binfo .bt,#bar.desktop-bar .pbtn:hover{color:var(--bar-fg)}
   #bar.desktop-bar .binfo .ba,#bar.desktop-bar .pbtn{color:var(--bar-quiet)}
   #bar.desktop-bar .pbtn.on{color:var(--bar-seek-accent)}
+  /* Shuffle/repeat are persistent playback modes, not momentary commands.
+     Mirror the selected outline from the phone without shifting the bar or
+     shrinking its existing icons. Theme contrast follows the actual bar. */
+  #bar :is(#bshuf,#brep){position:relative;overflow:visible;border-radius:50%}
+  #bar :is(#bshuf,#brep)::after{content:"";position:absolute;inset:-5px;border:2px solid transparent;border-radius:50%;pointer-events:none}
+  #bar :is(#bshuf,#brep).on::after{border-color:var(--bar-fg,#e6ebeb)}
+  #bar :is(#bshuf,#brep).on:focus-visible{outline-offset:8px}
+  #full :is(#fshuf,#frep).on{box-shadow:inset 0 0 0 2px rgba(255,255,255,.92)}
   #bar.desktop-bar #bplay{color:var(--desktop-bar-color,#18181e);background:var(--bar-fg)}
   #bar.desktop-bar .desktop-bar-seek{
     position:absolute;

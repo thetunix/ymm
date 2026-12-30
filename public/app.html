@@ -11,7 +11,7 @@
 <title>Музыка</title>
 <script src="/js/brand-logo.js?v=0.9.38"></script>
 <link rel="stylesheet" href="/css/fonts.css">
-<link rel="stylesheet" href="/css/app.css?v=0.9.38">
+<link rel="stylesheet" href="/css/app.css?v=0.9.38-mode-outline1">
 <link rel="stylesheet" href="/css/playlist-selection.css?v=5">
 <link rel="stylesheet" href="/css/track-menu.css?v=0.9.38-menu-scale3">
 <link rel="stylesheet" href="/css/local-export.css?v=0.9.38-library1">
@@ -91,11 +91,11 @@
   <div class="bctr">
     <div class="btns">
       <button class="pbtn sm" id="bdis" onclick="dislikeCurrent()" title="Не нравится"><span class="ic" data-i="dislike"></span></button>
-      <button class="pbtn sm" id="bshuf" onclick="toggleShuffle()"><span class="ic" data-i="shuffle"></span></button>
+      <button class="pbtn sm" id="bshuf" type="button" onclick="toggleShuffle()" title="Перемешать" aria-label="Перемешать" aria-pressed="false"><span class="ic" data-i="shuffle"></span></button>
       <button class="pbtn" id="bprev" type="button" onclick="prev()" title="Предыдущий трек" aria-label="Предыдущий трек"><span class="ic" data-i="prev"></span></button>
       <button id="bplay" onclick="togglePlay()"><span class="ic" id="bpp"></span></button>
       <button class="pbtn" id="bnext" type="button" onclick="next()" title="Следующий трек" aria-label="Следующий трек"><span class="ic" data-i="next"></span></button>
-      <button class="pbtn sm" id="brep" onclick="toggleRepeat()"><span class="ic" data-i="repeat"></span></button>
+      <button class="pbtn sm" id="brep" type="button" onclick="toggleRepeat()" title="Повтор" aria-label="Повтор выключен" aria-pressed="false"><span class="ic" data-i="repeat"></span></button>
       <button class="pbtn sm on" id="blike" onclick="toggleLike()"><span class="ic" data-i="heart"></span></button>
     </div>
     <div class="prog"><span id="cur">0:00</span><div class="seek" id="seek" role="slider" tabindex="0" aria-label="Позиция в треке" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="fill" id="fill"></div></div><span id="dur">0:00</span></div>
@@ -137,11 +137,11 @@
         <div class="f-ov">
           <div class="r1"><button class="ovb" onclick="openQueue()" title="Очередь"><span class="ic" data-i="queue"></span></button></div>
           <div class="r2">
-            <button class="ovb" id="fshuf" onclick="toggleShuffle()" title="Перемешать"><span class="ic" data-i="shuffle"></span></button>
+            <button class="ovb" id="fshuf" type="button" onclick="toggleShuffle()" title="Перемешать" aria-label="Перемешать" aria-pressed="false"><span class="ic" data-i="shuffle"></span></button>
             <button class="ovb" onclick="prev()"><span class="ic" data-i="prev"></span></button>
             <button class="ovb big" onclick="togglePlay()"><span class="ic" id="fpp"></span></button>
             <button class="ovb" onclick="next()"><span class="ic" data-i="next"></span></button>
-            <button class="ovb" id="frep" onclick="toggleRepeat()" title="Повтор"><span class="ic" data-i="repeat"></span></button>
+            <button class="ovb" id="frep" type="button" onclick="toggleRepeat()" title="Повтор" aria-label="Повтор выключен" aria-pressed="false"><span class="ic" data-i="repeat"></span></button>
           </div>
           <div class="r3">
             <button class="ovb" onclick="openSheet(cur_track(),this)" title="Ещё"><span class="ic" data-i="more"></span></button>
@@ -295,7 +295,7 @@
 <script src="/js/mobile-home-stage.js?v=0.9.38"></script>
 <script src="/js/desktop-wave-stage.js?v=0.9.38"></script>
 <script src="/js/playlist-selection.js?v=4"></script>
-<script src="/js/app.js?v=0.9.38-share-github1"></script>
+<script src="/js/app.js?v=0.9.38-share-github1-mode-outline1"></script>
 <script src="/js/track-menu.js?v=0.9.38-multiselect1"></script>
 <script src="/js/track-editor.js?v=0.9.38"></script>
 <script src="/js/equalizer.js?v=0.9.38"></script>

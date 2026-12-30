@@ -4,7 +4,8 @@ const fs=require('node:fs'),vm=require('node:vm');
 const bridge=fs.readFileSync('android/web/android-bridge.js','utf8');
 const binding=fs.readFileSync('android/web/android-player.js','utf8');
 const shared=fs.readFileSync('public/js/app.js','utf8');
-const toggle=shared.match(/^function toggleRepeat\(\).*$/m)[0];
+const refresh=shared.slice(shared.indexOf('function refreshRepeatButtons(){'),shared.indexOf('function refreshPlaybackModeButtons(){'));
+const toggle=refresh+shared.match(/^function toggleRepeat\(\).*$/m)[0];
 
 function setup(){
  const calls=[];

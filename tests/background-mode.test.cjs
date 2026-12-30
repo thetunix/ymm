@@ -25,7 +25,7 @@ const context={$:node,window:{},document:{getElementById:node},desktopPlayer:fal
   currentArtistId:()=>'',lyricsShown:()=>false,toast:noop,
   setSetting:(key,value)=>{mode=value;context.syncFullBackgroundMode();}
 };
-for(const name of ['refreshPlaybackProgress','applyLySourceForTrack','setBarTitle','setFullTitle',
+for(const name of ['refreshPlaybackModeButtons','refreshPlaybackProgress','applyLySourceForTrack','setBarTitle','setFullTitle',
   'setFullArtists','setBarArtists','updateFullArtistAvatar','updateMediaSession','reflectLike','invalidateMobileGlass'])context[name]=noop;
 vm.createContext(context);
 vm.runInContext(source.slice(source.indexOf('var trackCoverFallback='),source.indexOf('function trackRow(')),context);
