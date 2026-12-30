@@ -4,7 +4,7 @@
 
 Неофициальный клиент Яндекс Музыки для Windows, Android, iOS и Web.
 
-[![Version](https://img.shields.io/badge/version-0.9.37-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
+[![Version](https://img.shields.io/badge/version-0.9.38-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
 
 **[Сайт YMM](https://thetunix.github.io/ymm/) · [Скачать приложение](https://github.com/thetunix/ymm/releases) · [Сообщить об ошибке](https://github.com/thetunix/ymm/issues) · [Состояние сборок](https://github.com/thetunix/ymm/actions)**
 
@@ -83,7 +83,11 @@ YMM — альтернативный клиент Яндекс Музыки с �
 | iOS arm64 | IPA | Подписать своим сертификатом через Feather, ESign или аналогичный инструмент |
 | Web | Node.js | Запустить сервер из исходного кода |
 
-Android-приложение с локальными треками нельзя удалять ради обновления: данные могут пропасть. В обычном релизе публикуется подписанный APK Next 2 (com.ymm.music.next2), совместимый с установленной Next 2 0.9.36. Для более старых каналов используйте резервную копию данных и следуйте инструкциям по миграции: пакеты и сертификаты отличаются. Если APK нет в релизе или Android сообщает о несовместимости, оставьте установленную версию. IPA распространяется без подписи.
+Android-приложение с локальными треками нельзя удалять ради обновления: данные могут пропасть. В обычном релизе публикуется подписанный APK Next 2 (com.ymm.music.next2), совместимый с установленной Next 2 0.9.36 и 0.9.37. Для более старых каналов используйте резервную копию данных и следуйте инструкциям по миграции: пакеты и сертификаты отличаются. Если APK нет в релизе или Android сообщает о несовместимости, оставьте установленную версию. IPA распространяется без подписи.
+
+## Что нового в 0.9.38
+
+- Исправлено окно сохранения: оно различает запись из общей библиотеки YMM и собственный файл. Если своего файла для записи нет, интерфейс честно сообщает об этом вместо предложения сохранить недоступный файл. Подключение файла остаётся отдельным действием.
 
 ## Что нового в 0.9.37
 

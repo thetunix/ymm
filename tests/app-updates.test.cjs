@@ -81,6 +81,11 @@ test('Android Next 2 accepts its exact asset in ordinary stable releases plus ve
     assert.match(selectRelease(order,'android-next2').url,/v0\.9\.36\/YMM-Music-v0\.9\.36-Android-Next2\.apk$/);
   }
   assert.equal(selectRelease(unsafe,'android-next2'),null);
+  // The actual published previous stable and the next combined stable.
+  const prev37=release('0.9.37','Android-Next2.apk'),new38=release('0.9.38','Android-Next2.apk');
+  assert.equal(compareVersions('0.9.38','0.9.37'),1);
+  assert.equal(selectRelease([prev37,new38],'android-next2').tag,'v0.9.38');
+
   assert.equal(selectRelease([combined,next('0.9.37','android-next2')],'android-next2').tag,'android-next2-v0.9.37');
   for(const channel of ['android','android-next','windows','ios'])assert.equal(selectRelease([combined],channel),null);
 

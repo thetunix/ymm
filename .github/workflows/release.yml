@@ -311,11 +311,11 @@ jobs:
       - name: Verify published Next 2 update against candidate assets
         env:
           YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
-          YMM_PREVIOUS_NEXT_JS: ${{ runner.temp }}/ymm-next2-0936-js
+          YMM_PREVIOUS_NEXT_JS: ${{ runner.temp }}/ymm-next2-0937-js
         run: |
-          curl -fsSL --retry 3 https://github.com/thetunix/ymm/releases/download/v0.9.36/YMM-Music-v0.9.36-Android-Next2.apk -o "$RUNNER_TEMP/ymm-next2-0936.apk"
-          printf '%s  %s\n' dbe23db0e2adc970fc05612116c1e5f11a8291979dae276bab4c5b9557bffcfd "$RUNNER_TEMP/ymm-next2-0936.apk" | sha256sum -c -
-          node -e 'const fs=require("node:fs"),path=require("node:path"),files=require("./src/zip").unzip(fs.readFileSync(process.argv[1])),out=process.argv[2];fs.mkdirSync(out,{recursive:true});for(const name of ["device-backup.js","local-audio.js"])fs.writeFileSync(path.join(out,name),files.get("assets/www/js/"+name));' "$RUNNER_TEMP/ymm-next2-0936.apk" "$YMM_PREVIOUS_NEXT_JS"
+          curl -fsSL --retry 3 https://github.com/thetunix/ymm/releases/download/v0.9.37/YMM-Music-v0.9.37-Android-Next2.apk -o "$RUNNER_TEMP/ymm-next2-0937.apk"
+          printf '%s  %s\n' 346dce96331c0d96c45f39d266c35f69bec406c01d6cc6c215708c24a0dbdbcc "$RUNNER_TEMP/ymm-next2-0937.apk" | sha256sum -c -
+          node -e 'const fs=require("node:fs"),path=require("node:path"),files=require("./src/zip").unzip(fs.readFileSync(process.argv[1])),out=process.argv[2];fs.mkdirSync(out,{recursive:true});for(const name of ["device-backup.js","local-audio.js"])fs.writeFileSync(path.join(out,name),files.get("assets/www/js/"+name));' "$RUNNER_TEMP/ymm-next2-0937.apk" "$YMM_PREVIOUS_NEXT_JS"
           node tests/android-next-upgrade.browser.cjs
   # The unsigned candidate can compile and exercise its independent emulator
   # in parallel. Owner signing requires a successful WHOLE source run (both jobs),
