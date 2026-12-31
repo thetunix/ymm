@@ -71,9 +71,9 @@ const owned={tracks:{'456':{title:'Fixture replacement',artist:'Fixture',enabled
  assert.deepEqual(forbidden,[]);
  assert.deepEqual(indexCalls,[{url:base+'known.json',method:'GET',body:null}]);
  slowOffline=true;
- // Background-copy regression: emulate the actual Tauri native ack while
- // the foreground-only Web Clipboard API rejects. Let real timeout resolve a
- // generic Pages fallback within a short bounded timeout after focus loss.
+ // Background-copy regression: slow cold index; even after focus loss,
+ // the native clipboard must receive the verified static route without
+ // waiting for an unavailable manifest.
  await page.evaluate(({slowTrack,official})=>{
    window.nativeCopies=[];window.webClipboardCalls=0;window.systemShareCalls=0;window.testUnfocused=false;window.copyWasUnfocused=false;
    navigator.clipboard.writeText=async text=>{window.webClipboardCalls++;if(window.testUnfocused)throw Error('Document is not focused');window.shareCopies.push(text);};
@@ -83,7 +83,7 @@ const owned={tracks:{'456':{title:'Fixture replacement',artist:'Fixture',enabled
    let releaseFocus;const focusReady=new Promise(r=>releaseFocus=r);
    window.releaseFocus=releaseFocus;
    window.ymmDesktop.copyShareLink=async url=>{await focusReady;window.copyWasUnfocused=window.testUnfocused;window.nativeCopies.push(url);return {ok:true};};
-   shareKnownIds={ids:new Set(),complete:new Set(),until:0};shareIndexPending=null;
+   localStorage.removeItem(shareIndexStorageKey);shareKnownIds=loadGithubShareIndex();shareIndexPending=null;
    rememberPublicShareMetadata({items:[slowTrack,official]});renderTracks(document.getElementById('content'),[slowTrack,official]);
  },{slowTrack,official});
  const background=await browser.newPage();await page.bringToFront();
@@ -93,9 +93,9 @@ const owned={tracks:{'456':{title:'Fixture replacement',artist:'Fixture',enabled
  await background.bringToFront();
  await page.evaluate(()=>{window.testUnfocused=true;window.releaseFocus();});
  await page.waitForFunction(()=>window.nativeCopies.length===1,null,{polling:100,timeout:5000});
- const elapsed=Date.now()-started;assert(elapsed<3500,'No old 6.5s dynamic lookup delay');console.log('Cold Pages index timeout + background native copy:',elapsed,'ms');
+ const elapsed=Date.now()-started;assert(elapsed<3500,'No old 6.5s dynamic lookup delay');console.log('Cold Pages seed + background native copy:',elapsed,'ms');
  assert.equal(await page.evaluate(()=>window.copyWasUnfocused),true);
- assert.deepEqual(await page.evaluate(()=>window.nativeCopies),['https://thetunix.github.io/ymm/t/?id='+slowId]);
+ assert.deepEqual(await page.evaluate(()=>window.nativeCopies),[canonical(slowId)]);
  assert.equal(await page.evaluate(()=>window.webClipboardCalls),0);assert.equal(await page.evaluate(()=>window.systemShareCalls),0);
  assert.equal(await page.locator('dialog[aria-label="Поделиться ссылкой"]').count(),0);
  await background.close();await page.bringToFront();await page.evaluate(()=>window.testUnfocused=false);
@@ -116,6 +116,23 @@ const owned={tracks:{'456':{title:'Fixture replacement',artist:'Fixture',enabled
    }
  }
  assert.equal(await page.evaluate(()=>window.systemShareCalls),0);assert.equal(await page.evaluate(()=>window.webClipboardCalls),0);
+ // Default action on fresh ordinary track copies only the official verified ID
+ // in native clipboard; no guessed or edited album, no per-track probe.
+ const ordinary={...official,id:'18669569',sourceUrl:'https://music.yandex.ru/track/18669569',albumId:'2077427'};
+ const missingAlbum={...official,id:'187',sourceUrl:'https://music.yandex.ru/track/187',albumId:''};
+ await page.evaluate(({ordinary,missingAlbum})=>{
+   rememberPublicShareMetadata({items:[ordinary,missingAlbum]});
+   localStorage.setItem('ymm.setting.trackMenuStyle','2');
+   renderTracks(document.getElementById('content'),[ordinary,missingAlbum,{...missingAlbum,id:'188',sourceUrl:'https://music.yandex.ru/track/188',albumId:'999'}]);
+ },{ordinary,missingAlbum});
+ for(const [id,expected] of [[ordinary.id,'https://music.yandex.ru/track/18669569'],[missingAlbum.id,'https://music.yandex.ru/track/187'],['188',base+'?id=188']]){
+   let n=await page.evaluate(()=>window.nativeCopies.length);
+   await page.locator(`.tr[data-id="${id}"] .mbtn`).click({force:true});
+   await page.locator('#sheet .sit').filter({hasText:/^\u041f\u043e\u0434\u0435\u043b\u0438\u0442\u044c\u0441\u044f$/}).click();
+   await page.waitForFunction(n=>window.nativeCopies.length===n+1,n);
+   assert.equal(await page.evaluate(()=>window.nativeCopies.at(-1)),expected);
+ }
+ await page.evaluate(official=>renderTracks(document.getElementById('content'),[official]),official);
  // Browser-only (no native bridge): assert deferred ClipboardItem begins in
  // the click task before any async route promise fulfills.
  await page.evaluate(()=>{

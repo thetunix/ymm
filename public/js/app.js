@@ -3427,13 +3427,41 @@ async function renderAlbum(id,trackId,autoplay=true,refresh=null){
       try{const single=await jget('/api/track?id='+encodeURIComponent(wanted));if(page.isConnected&&single&&single.track)playQueue([single.track],0);}
       catch(_){if(page.isConnected)toast('Трек не найден в альбоме');}
     }else if(wanted)toast('Трек не найден в альбоме');
-    if(a.cover)artColor(plCoverUrl(a.cover),function(col,measured,naturalRgb){
-      if(naturalRgb)col='rgb('+naturalRgb.join(',')+')';
-      var hero=$('albumHero');if(!hero||!hero.closest('.album-page')||hero.closest('.album-page').dataset.albumId!==String(a.id||id))return;hero.style.setProperty('--albumc',col);setMobilePageTop(col);});
+    bindAlbumPageArtwork(page,$('albumHero'),a.cover);
   }catch(e){if(!refresh&&loader.isConnected){
     c.innerHTML='<div class="empty">Не удалось открыть альбом<br><button type="button" class="album-retry">Повторить</button></div>';
     c.querySelector('.album-retry').onclick=()=>renderAlbum(id,trackId,autoplay);
   }}
+}
+// The mobile gradient follows this rendered album only, not the current track.
+// A retry may replace the image URL, and an album refresh may replace its hero
+// without changing either the page element or album ID.
+function bindAlbumPageArtwork(page,hero,cover){
+  if(!page||!hero||!hero.isConnected||!page.contains(hero))return;
+  page.style.removeProperty('--album-page-color');
+  const image=hero.querySelector('.album-cover');
+  if(!image||!cover)return;
+  let requested='',generation=0;
+  const current=()=>page.isConnected&&hero.isConnected&&page.contains(hero);
+  function update(){
+    if(!current())return;
+    const source=image.getAttribute('src')||'';
+    if(!source||source===requested)return;
+    requested=source;
+    const attempt=++generation;
+    page.style.removeProperty('--album-page-color');
+    if(source===albumCoverFallback)return;
+    artColor(plCoverUrl(source),function(col,measured,naturalRgb){
+      if(!current()||attempt!==generation||image.getAttribute('src')!==source)return;
+      if(naturalRgb)col='rgb('+naturalRgb.join(',')+')';
+      hero.style.setProperty('--albumc',col);
+      // A CORS/decoding error is not a real white artwork colour.
+      if(measured)page.style.setProperty('--album-page-color',col);
+      setMobilePageTop(measured?col:'#0c0c0c');
+    });
+  }
+  image.addEventListener('load',update);
+  update();
 }
 function downloadCurrentAlbum(){const m=window._albumPageMeta||{};downloadTrackList(window._alb||[],m.title,m.id);}
 function searchCurrentAlbum(){
@@ -3516,7 +3544,7 @@ function continueWaveAtEnd(){
 }
 
 /* ============ PLAYER ============ */
-function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.38 (Android Next 2)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.38');}
+function appVersionLabel(){return 'YMM '+(window.ymmAndroid?'0.9.39 (Android Next 2)':window.ymmIOS&&window.ymmIOS.appVersion||'0.9.39');}
 function playerContextTitle(isWave){
   if(isWave)return 'Моя волна';const active=document.querySelector('#side [data-v].act,#nav .nb.act'),view=active&&active.dataset.v;
   if(view==='search'){var _q=(($('q')&&$('q').value)||'').trim();return _q?('Найденное по запросу «'+_q+'»'):'Поиск';}
@@ -5747,43 +5775,103 @@ function shareTrackUrl(t){
   }
   return githubTrackBase+'?id='+id;
 }
-// GitHub Pages owns the preview metadata. Its public index lists static pages
-// generated from the shared catalog, including renamed tracks, album covers
-// and public uploads. Local title/art is never sent or compared to the index.
-let shareKnownIds={ids:new Set(),complete:new Set(),until:0},shareIndexPending=null;
+// GitHub Pages owns preview metadata. Only public IDs are cached locally;
+// never send or persist a selected track's local title, artist or artwork.
+// The embedded release snapshot is a fallback for cold/offline starts, not
+// a merge target: a subsequently verified manifest replaces it completely.
+// BEGIN GENERATED PUBLIC SHARE SNAPSHOT
+const shareBundledIndex=(()=>{
+  const ids='103844886 103844890 103844892 104427920 104735373 105330717 106018754 106278184 107367768 108046214 108924318 109990535 109990536 109990537 109996933 109996934 109996936 109996942 109996944 109996948 110263525 111498364 111843995 111857721 114088774 114382002 116649698 117165566 119296544 119469046 119469050 119890654 119923186 121733051 123382745 125752004 128237159 128507530 128507531 128507532 129053051 130011719 131538268 131538271 133179861 133901297 135256909 135256913 135256920 135266727 136901411 137300017 138778164 139910364 140313695 140740617 142512511 144622062 147993020 148715960 148716092 148716899 148716901 148716953 148716964 148716967 148716988 148716996 148825093 150461750 150598645 153232438 153436984 153486403 159336624 159920993 24442537 25319594 28123190 28123896 30212997 35699152 50573122 60441406 60441408 60441412 60441416 60441417 60441422 60441423 61212406 69420846 69420850 72531498 76711317 76711318 76711323 76711329 81624799 83836715 86965378 89947313 90841995 91340238 97495955 u178945547523016 u1789455513835868 u1789455552870924 u1789457498633213 u1789457556989386 u1789457672845883 u1789457697182874 u1789457791027271 u1794145089092471 u1797462360744528096 u1797715812077454016 u1797716893008818867 u1798119076301328012 u1798328558131941100 u1798534157846094151 u234428085768458 u600000001000000 u600000001000001 u600000001000002 u600000001000003 u600000001000004 u600000001000005 u600000001000006 u600000001000007 u600000001000008 u600000001000009 u600000001000010 u600000001000011 u600000001000012 u600000001000013 u600000001000014 u600000001000015 u600000001000016 u600000001000017 u600000001000018 u600000001000019 u600000001000020 u600000001000021 u600000001000022 u600000001000023 u600000001000024 u600000001000025 u600000001000026 u600000001000027 u600000001000028 u600000001000029 u600000001000030 u600000001000031 u600000001000032 u600000001000033 u600000001000034 u600000001000035 u600000001000036 u600000001000037 u600000001000038 u600000001000039 u600000001000045 u600000001000046 u600000001000047 u600000001000048 u600000001000049 u600000001000050 u600000001000051 u600000001000052 u600000001000053 u600000001000054 u600000001000055 u600000001000056 u600000001000057 u600000001000058 u600000001000059 u600000001000060 u600000001000061 u600000001000062 u600000001000063 u600000001000064 u600000001000065 u600000001000066 u600000001000067 u600000001000068 u600000001000069 u600000001000070 u600000001000071 u600000001000072 u600000001000073 u600000001000074 u600000001000075 u600000001000076 u600000001000077 u600000001000078 u600000001000079 u600000001000080 u600000001000081 u600000001000082 u600000001000083 u600000001000084 u600000001000085 u600000001000086 u600000001000087 u600000001000088 u600000001000089 u600000001000090 u600000001000091 u600000001000092 u600000001000093 u600000001000094 u600000001000095 u600000001000096 u600000001000097 u600000001000098 u600000001000099 u600000001000100 u600000001000101 u600000001000102 u600000001000103 u600000001000104 u600000001000105 u600000001000106 u600000001000107 u600000001000108 u600000001000109 u600000001000110 u600000001000111 u600000001000112 u600000001000113 u600000001000114 u600000001000115 u600000001000116 u600000001000117 u600000001000118 u600000001000119 u600000001000120 u600000001000121 u600000001000122 u600000001000123 u600000001000124 u600000001000125 u600000001000126 u600000001000127 u600000001000128 u600000001000129 u600000001000130 u600000001000131 u600000001000132 u600000001000133 u600000001000134 u600000001000135 u600000001000136 u600000001000137 u600000001000138 u600000001000139 u600000001000140 u600000001000141 u600000001000142 u600000001000143 u600000001000144 u600000001000145 u600000001000147 u600000001000148 u600000001000149 u600000001000150 u600000001000151 u600000001000152 u600000001000153 u600000001000154 u600000001000155 u600000001000156 u600000001000157 u600000001000158 u600000001000159 u600000001000160 u600000001000161 u600000001000162 u600000001000163 u600000001000164 u600000001000165 u600000001000167 u600000001000168 u600000001000169 u600000001000170 u600000001000171 u600000001000172 u600000001000173 u600000001000174 u600000001000175 u600000001000176 u600000001000178 u600000001000179 u600000001000180 u600000001000181 u600000001000182 u600000001000183 u600000001000184 u600000001000185 u600000001000186 u600000001000187 u600000001000188 u600000001000189 u600000001000190 u600000001000191 u600000001000192 u600000001000193 u600000001000194 u600000001000195 u600000001000196 u600000001000197 u600000001000198 u600000001000199 u600000001000200 u600000001000201 u600000001000202 u600000001000203 u600000001000204 u600000001000205 u600000001000206 u600000001000207 u600000001000209 u600000001000210 u600000001000211 u600000001000212 u600000001000213 u600000001000214 u600000001000215 u600000001000216 u600000001000217 u600000001000218 u600000001000219 u600000001000220 u600000001000221 u600000001000222 u600000001000223 u600000001000224 u600000001000225 u600000001000226 u600000001000227 u600000001000228 u600000001000229 u600000001000230 u600000001000231 u600000001000232 u600000001000233 u600000001000234 u600000001000235 u600000001000236 u600000001000237 u600000001000239 u600000001000240 u600000001000241 u600000001000242 u600000001000243 u600000001000244 u600000001000245 u600000001000246 u600000001000247 u600000001000248 u600000001000249 u600000001000250 u600000001000251 u600000001000252 u600000001000253 u600000001000254 u600000001000255 u600000001000256 u600000001000257 u600000001000258 u600000001000259 u600000001000260 u600000001000261 u600000001000262 u600000001000263 u600000001000264 u600000001000265 u600000001000266 u600000001000267 u600000001000268 u600000001000269 u600000001000270 u600000001000271 u600000001000272 u600000001000273 u600000001000274 u600000001000275 u600000001000276 u600000001000277 u600000001000278 u600000001000279 u600000001000280 u600000001000281 u600000001000282 u600000001000283 u600000001000284 u600000001000285 u600000001000286 u600000001000287 u600000001000288 u600000001000289 u600000001000290 u600000001000291 u600000001000292 u600000001000293 u600000001000294 u600000001000295 u600000001000296 u600000001000297 u600000001000298 u600000001000299 u600000001000300 u600000001000301 u600000001000302 u600000001000303 u600000001000304 u600000001000305 u600000001000306 u600000001000307 u600000001000308 u600000001000309 u600000001000310 u600000001000311 u600000001000312 u600000001000313 u600000001000314 u600000001000315 u600000001000316 u600000001000317 u600000001000318 u600000001000319 u600000001000320 u600000001000321 u600000001000322 u600000001000323 u600000001000324 u600000001000325 u600000001000326 u600000001000327 u600000001000328'.split(' ');
+  const incomplete={"u600000001000148":["cover"],"u600000001000161":["cover"],"u600000001000162":["cover"],"u600000001000163":["cover"],"u600000001000164":["cover"],"u600000001000165":["cover"],"u600000001000167":["cover"],"u600000001000230":["cover"]};
+  return {schema:2,catalogSha:'9f65d939e9711c0bba8ec5b23d6d43b5d6da361c',ids,withCover:ids.filter(id=>!incomplete[id]?.includes('cover')),incomplete};
+})();
+// END GENERATED PUBLIC SHARE SNAPSHOT (gh-pages 019821fa8c4410475a6d912203ccf2eacd04d30b)
+const shareIndexStorageKey='ymm.public-share-index.v2';
+function parseGithubShareIndex(data){
+  // Schema 1 cannot promise current library overrides. Reject malformed or
+  // partially transferred indexes rather than silently deleting valid IDs.
+  if(data?.schema!==2||typeof data.catalogSha!=='string'||!(/^[a-f0-9]{40}$/).test(data.catalogSha)||!Array.isArray(data.ids)||!Array.isArray(data.withCover)||!data.incomplete||typeof data.incomplete!=='object'||Array.isArray(data.incomplete)||data.ids.length>20000||data.withCover.length>data.ids.length)return null;
+  if(data.ids.some(id=>typeof id!=='string'||!validShareTrackId(id)))return null;
+  const ids=new Set(data.ids),withCover=new Set(data.withCover);
+  if(ids.size!==data.ids.length||withCover.size!==data.withCover.length||[...withCover].some(id=>!ids.has(id)))return null;
+  const incomplete=Object.create(null);
+  for(const [id,reasons] of Object.entries(data.incomplete)){
+    if(!ids.has(id)||!Array.isArray(reasons)||!reasons.length||reasons.length>3||reasons.some(r=>!['cover','artist','title'].includes(r)))return null;
+    incomplete[id]=[...new Set(reasons)];
+  }
+  // An ID without a cover may be an explicitly partial public page, never
+  // a complete preview. Contradictory status must not replace good state.
+  for(const id of ids)if(withCover.has(id)===!!incomplete[id]?.includes('cover'))return null;
+  return {catalogSha:data.catalogSha,ids,withCover,incomplete,complete:new Set([...withCover].filter(id=>!incomplete[id]))};
+}
+function loadGithubShareIndex(){
+  // Always prefer the last successfully persisted network snapshot, even
+  // when empty, so deleted IDs cannot reappear from a packaged snapshot.
+  try{
+    const raw=window.localStorage?.getItem(shareIndexStorageKey);
+    if(raw&&raw.length<=1048576){const saved=parseGithubShareIndex(JSON.parse(raw));if(saved)return {...saved,until:0};}
+  }catch(_){}
+  return {...parseGithubShareIndex(shareBundledIndex),until:0};
+}
+function saveGithubShareIndex(index){
+  try{window.localStorage?.setItem(shareIndexStorageKey,JSON.stringify({schema:2,catalogSha:index.catalogSha,ids:[...index.ids],withCover:[...index.withCover],incomplete:index.incomplete}));}catch(_){}
+}
+let shareKnownIds=loadGithubShareIndex(),shareIndexPending=null;
 async function fetchGithubShareIndex(){
   const controller=typeof AbortController==='function'?new AbortController():null;let timeout;
   try{
     const check=Promise.resolve().then(async()=>{
       const response=await fetch(githubTrackBase+'known.json',{method:'GET',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller?.signal});
       if(!response.ok)return null;
-      const data=await response.json();
-      // Schema 1 had only a list of older catalog pages and could not promise
-      // current library overrides. Trust only the new published index schema.
-      if(data?.schema!==2||!(/^[a-f0-9]{40}$/).test(data.catalogSha||'')||!Array.isArray(data.ids)||!Array.isArray(data.withCover)||!data.incomplete||typeof data.incomplete!=='object'||Array.isArray(data.incomplete))return null;
-      const ids=new Set(data.ids.slice(0,20000).filter(v=>typeof v==='string'&&validShareTrackId(v)));
-      const complete=new Set(data.withCover.slice(0,20000).filter(id=>ids.has(id)&&!Object.prototype.hasOwnProperty.call(data.incomplete,id)));
-      return {ids,complete};
+      return parseGithubShareIndex(await response.json());
     }).catch(()=>null);
-    return await Promise.race([check,new Promise(resolve=>{timeout=setTimeout(()=>{resolve(null);controller?.abort();},650);})]);
+    // Let valid slow responses finish (even after a known track has been
+    // copied). A single bounded request serves all concurrent clicks.
+    return await Promise.race([check,new Promise(resolve=>{timeout=setTimeout(()=>{resolve(null);controller?.abort();},5000);})]);
   }finally{clearTimeout(timeout);}
 }
 function githubTrackRoute(t){
-  const id=String(t?.id||''),known=shareKnownIds.until>Date.now()&&shareKnownIds.ids.has(id);
+  const id=String(t?.id||''),known=shareKnownIds.ids.has(id);
+  // Pages cannot synthesize Telegram OG tags on request. For an ordinary
+  // numeric track with provider-verified metadata, prefer the official
+  // ID-only destination over a generic YMM landing page with no track preview.
+  // Never replace a library/custom route or export edited metadata into URLs.
+  const meta=!known&&!isPublicLibraryShare(t)&&yandexTrackShareUrl(t)?trackPublicShareMetadata(t,id):null;
+  if(meta){
+    return {url:'https://music.yandex.ru/track/'+id,officialFallback:true};
+  }
   return {url:known?githubTrackBase+id+'/':githubTrackBase+'?id='+id,github:true,known,previewIncomplete:known&&!shareKnownIds.complete.has(id)};
 }
 function refreshGithubShareIndex(){
-  if(shareKnownIds.until>Date.now())return Promise.resolve();
   if(shareIndexPending)return shareIndexPending;
-  // Share one bounded index lookup for concurrent clicks (including cold
-  // startup); never probe a dynamic host or issue one request per track.
-  shareIndexPending=fetchGithubShareIndex().then(index=>{
-    shareKnownIds={ids:index?.ids||new Set(),complete:index?.complete||new Set(),until:Date.now()+(index?60000:15000)};
-  }).finally(()=>{shareIndexPending=null;});
+  if(shareKnownIds.until>Date.now())return Promise.resolve();
+  let pending;
+  pending=fetchGithubShareIndex().then(index=>{
+    if(shareIndexPending!==pending)return;
+    if(index){
+      shareKnownIds={...index,until:Date.now()+60000};
+      saveGithubShareIndex(index);
+    }else{
+      // Network failure is not proof that a public page was deleted.
+      shareKnownIds={...shareKnownIds,until:Date.now()+15000};
+    }
+  }).finally(()=>{if(shareIndexPending===pending)shareIndexPending=null;});
+  shareIndexPending=pending;
   return shareIndexPending;
 }
+function isPublicLibraryShare(t){
+  const library=window.ymmSharedLibrary,id=String(t?.id||''),entry=library?.cachedChanges?.(id);
+  return !!(t?.sharedUpload||t?.sharedReplacement||entry?.uploaded||entry?.replacement||entry?.renamed||entry?.cover||library?.cachedShareOverrides?.(t)===true);
+}
 async function resolveTrackShare(t){
-  await refreshGithubShareIndex();
+  const id=String(t?.id||''),pending=refreshGithubShareIndex();
+  // Known routes remain responsive; ordinary unknown Yandex tracks retain
+  // the short fallback deadline. A newly published shared-library ID can
+  // wait for the bounded live lookup instead of permanently losing preview.
+  const wait=!shareKnownIds.ids.has(id)&&isPublicLibraryShare(t)?5000:650;
+  let timeout;
+  try{await Promise.race([pending,new Promise(resolve=>{timeout=setTimeout(resolve,wait);})]);}
+  finally{clearTimeout(timeout);}
   return githubTrackRoute(t);
 }
 function trackShareActions(t){return sit('share','Поделиться','act_share')+(yandexTrackShareUrl(t)?sit('share','Поделиться через Яндекс Музыку','act_share_yandex'):'');}
@@ -5847,7 +5935,7 @@ async function shareTrack(t,yandex=false){
   const pending=native?null:yandex?copyText(url).then(()=>true,()=>false):startGestureShareCopy(routePromise,current);
   const route=await routePromise;url=route.url;
   if(!current()){if(pending)await pending;return;}
-  const message='Ссылка скопирована'+(route.github&&!route.known?' (без превью трека)':route.previewIncomplete?' (превью неполное)':'');
+  const message=route.officialFallback?'Ссылка Яндекс Музыки скопирована':'Ссылка скопирована'+(route.github&&!route.known?' (без превью трека)':route.previewIncomplete?' (превью неполное)':'');
   try{
     const copied=pending?await pending:false;
     if(!current())return;
@@ -6342,6 +6430,7 @@ function cur_track(){return queue[qi]||null;}
   paintIcons(document);setSrcTabs();
   try{const d=await jget('/api/me');me=d.me;const nm=me.name||me.login||'?';$('sidenm').textContent=nm;$('sidefoot').setAttribute('aria-label','Открыть меню профиля '+nm);if(me.avatar){$('ava2').innerHTML='<img src="'+esc(me.avatar)+'" alt="">';}else{$('ava2').textContent=(nm[0]||'?').toUpperCase();}if(me.plus){$('sidepl').hidden=false;$('sidefoot').classList.add('plus');}}catch(e){}
   $('impbtn').hidden=!canImportBackup();
+  if(me?.uid)void refreshGithubShareIndex().catch(()=>{});
   if(me&&me.uid&&window.ymmListeningHistory&&!window.ymmAndroid)window.ymmListeningHistory.useAccount(String(me.uid));
   if(window.ymmDirect&&me&&me.uid){
     LY_SOURCE_MAP_KEY='ymm.lyrics.source.map.'+String(me.uid);LY_CUSTOM_MAP_KEY='ymm.lyrics.custom.map.'+String(me.uid);

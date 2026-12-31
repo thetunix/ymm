@@ -4,7 +4,7 @@
 
 Неофициальный клиент Яндекс Музыки для Windows, Android, iOS и Web.
 
-[![Version](https://img.shields.io/badge/version-0.9.38-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
+[![Version](https://img.shields.io/badge/version-0.9.39-blue)](https://github.com/thetunix/ymm/releases) [![Windows](https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri-0078D4)](#windows) [![Android](https://img.shields.io/badge/Android-Media3-3DDC84)](#android) [![iOS](https://img.shields.io/badge/iOS-Swift-555555)](#ios)
 
 **[Сайт YMM](https://thetunix.github.io/ymm/) · [Скачать приложение](https://github.com/thetunix/ymm/releases) · [Сообщить об ошибке](https://github.com/thetunix/ymm/issues) · [Состояние сборок](https://github.com/thetunix/ymm/actions)**
 
@@ -84,6 +84,12 @@ YMM — альтернативный клиент Яндекс Музыки с �
 | Web | Node.js | Запустить сервер из исходного кода |
 
 Android-приложение с локальными треками нельзя удалять ради обновления: данные могут пропасть. В обычном релизе публикуется подписанный APK Next 2 (com.ymm.music.next2), совместимый с установленной Next 2 0.9.36 и 0.9.37. Для более старых каналов используйте резервную копию данных и следуйте инструкциям по миграции: пакеты и сертификаты отличаются. Если APK нет в релизе или Android сообщает о несовместимости, оставьте установленную версию. IPA распространяется без подписи.
+
+## Что нового в 0.9.39
+
+- GitHub Pages: ссылки публичной библиотеки сохраняют превью при медленной сети.
+- Подсветка активных режимов повтора и перемешивания на ПК.
+- Фон мобильного экрана альбома учитывает цвет обложки.
 
 ## Что нового в 0.9.38
 

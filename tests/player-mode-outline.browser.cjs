@@ -70,8 +70,31 @@ async function run(browser,profile){
   if(desktop){
    await pg.evaluate(()=>setSetting('desktopBarStyle',0));await pg.setViewportSize({width:1024,height:768});
    await modes(pg,true,2);await visual(pg,sh,kind,true);
-   await pg.evaluate(()=>openFull(false));await pg.locator('#fcover').hover();await pg.locator('#fshuf').waitFor();
-   await visual(pg,'#fshuf','overlay',true);await visual(pg,'#frep','overlay',true);await snap(pg,profile,'overlay-on','#fcover');
+   // Exercise the real cover's fullscreen entry point with both modes set.
+   const order=await pg.evaluate(()=>({queue:queue.map(t=>t.id),natural:queueNatural.map(t=>t.id),current:cur_track().id}));
+   async function openDesktopFull(){
+    await pg.locator('#bar .bcover').hover();await pg.locator('#bar .bcover .bfs').click();
+    await pg.locator('#full.on').waitFor();
+   }
+   async function hoverCover(show){
+    if(show)await pg.locator('#fcover').hover();
+    else{const r=await pg.locator('#fcover').boundingBox();a.ok(r&&(8<r.x||8<r.y||8>r.x+r.width||8>r.y+r.height));await pg.mouse.move(8,8);}
+    await pg.waitForFunction(show=>{const opacity=Number(getComputedStyle(document.querySelector('#fcover .f-ov')).opacity);return show?opacity>=.99:opacity<=.01},show);
+    await modes(pg,true,2);
+    // Hover may hide the overlay, but does not clear either selected state.
+    await visual(pg,'#fshuf','overlay',true);await visual(pg,'#frep','overlay',true);
+   }
+   await openDesktopFull();await hoverCover(true);await hoverCover(false);await hoverCover(true);
+   await pg.locator('#full .f-close').click();await pg.locator('#full.on').waitFor({state:'hidden'});
+   await modes(pg,true,2);await visual(pg,sh,kind,true);await visual(pg,rp,kind,true);
+   await openDesktopFull();await hoverCover(true);
+   if(captures)await pg.locator('#toast').waitFor({state:'hidden'});
+   await snap(pg,profile,'fullscreen-reopened-both-on','#full');
+   // The cover-only and lyrics layouts must use the identical selected modes.
+   await pg.locator('#flytoggle').click();await hoverCover(true);await hoverCover(false);await hoverCover(true);
+   await snap(pg,profile,'fullscreen-cover-only-both-on','#full');
+   await snap(pg,profile,'overlay-on','#fcover');
+   a.deepEqual(await pg.evaluate(()=>({queue:queue.map(t=>t.id),natural:queueNatural.map(t=>t.id),current:cur_track().id})),order,'opening, hovering, closing and changing fullscreen layout must not alter queue or modes');
    await pg.locator('#fshuf').click();await modes(pg,false,2);await visual(pg,'#fshuf','overlay',false);
    await pg.locator('#frep').click();await modes(pg,false,0);await visual(pg,'#frep','overlay',false);
    await pg.locator('#full .f-close').click();await pg.locator('#full.on').waitFor({state:'hidden'});

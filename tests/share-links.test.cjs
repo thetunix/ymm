@@ -6,6 +6,7 @@ const section = (start,end) => src.slice(src.indexOf(start),src.indexOf(end,src.
 const official={id:'12345678901234567',title:'Fixture song',artist:'Fixture artist',albumId:'88',durationMs:1000,catalogAvailable:true,sourceUrl:'https://music.yandex.ru/track/12345678901234567',cover:'https://avatars.yandex.net/get-music-content/1/fixture/1000x1000'};
 const custom={id:'u1789457498633213',title:'Fixture custom',artist:'Fixture',albumId:'a44',durationMs:1000,uploaded:true,sharedUpload:true};
 const base='https://thetunix.github.io/ymm/t/',canonical=id=>base+id+'/',generic=id=>base+'?id='+id;
+const ym=id=>'https://music.yandex.ru/track/'+id;
 const publicIds=[official.id,custom.id,'789','91340238','76711318','76711323','456'];
 let copied=[],toasts=[],opened=[],ack=[],localUpload=false,requestCount=0,closeCount=0,callback,indexRequests=[],lookupMode='complete',service=0,overrides=false,waitIndex;
 const window={isSecureContext:true,ymmLocalAudio:{hasUpload:()=>localUpload},ymmSharedLibrary:{cachedChanges:id=>({uploaded:id===custom.id,replacement:id==="456"}),cachedShareOverrides:()=>overrides,load:async()=>({uploads:new Map([[custom.id,custom]])})},ymmIOS:{onDeepLink:fn=>callback=fn,deepLinkConsumed:id=>ack.push(id)}};
@@ -16,7 +17,7 @@ const stub=async(url,opts)=>{
  if(lookupMode==='offline')throw Error('offline');
  if(lookupMode==='hang')return new Promise(()=>{});
  if(waitIndex)await waitIndex();
- return {ok:true,json:async()=>lookupMode==='old'?{ids:publicIds}:lookupMode==='malformed'?{schema:2,catalogSha:'not-a-sha',ids:publicIds,withCover:publicIds,incomplete:{}}:{schema:2,catalogSha:'a'.repeat(40),ids:lookupMode==='missing'?[]:publicIds,withCover:publicIds.filter(id=>id!=='789'),incomplete:{'789':['cover']}}};
+ return {ok:true,json:async()=>lookupMode==='old'?{ids:publicIds}:lookupMode==='malformed'?{schema:2,catalogSha:'not-a-sha',ids:publicIds,withCover:publicIds,incomplete:{}}:{schema:2,catalogSha:'a'.repeat(40),ids:lookupMode==='missing'?[]:publicIds,withCover:lookupMode==='missing'?[]:publicIds.filter(id=>id!=='789'),incomplete:lookupMode==='missing'?{}:{'789':['cover']}}};
 };
 const scope={window,URL,URLSearchParams,WeakSet,Map,AbortController,atob,btoa,setTimeout,clearTimeout,getSetting:()=>service,fetch:stub,publicTrackShareMetadata:new Map(),navigator:{clipboard:{writeText:async text=>copied.push(text)}},matchMedia:()=>({matches:false}),toast:t=>toasts.push(t),closeSheet:()=>{},closeFull:()=>closeCount++,openTrackCard:t=>opened.push(t),openAlbum:id=>opened.push(id),jget:async path=>{requestCount++;const id=new URL(path,'https://fixture.invalid').searchParams.get('id');return {track:id===official.id?official:id===custom.id?custom:null}},yandexAlbumLink:()=>null,sit:(ic,label,fn)=>`<button onclick="${fn}">${label}</button>`,sheetTrack:official,cur_track:()=>custom,me:null,_rowCtx:[]};
 vm.createContext(scope);
@@ -48,13 +49,27 @@ vm.runInContext(section('function rememberPublicShareMetadata','let actTarget=nu
   assert.equal(indexRequests.length,1,'known index serves all subsequent shares without a per-track probe');
   overrides=true;await scope.shareTrack(official);assert.equal(copied.pop(),canonical(official.id));
   overrides=null;await scope.shareTrack({...official,renamed:true});assert.equal(copied.pop(),canonical(official.id));overrides=false;
-  reset();lookupMode='missing';await scope.shareTrack(edited);assert.equal(copied.pop(),generic('789'));assert.match(toasts.at(-1),/без превью/);
-  reset();lookupMode='offline';await scope.shareTrack(official);assert.equal(copied.pop(),generic(official.id));
+  reset();lookupMode='missing';await scope.shareTrack(edited);assert.equal(copied.pop(),ym('789'));assert.match(toasts.at(-1),/Яндекс/);
+  reset();lookupMode='offline';await scope.shareTrack(official);assert.equal(copied.pop(),ym(official.id));
   await scope.fmobShare();assert.equal(copied.pop(),generic(custom.id));assert.match(toasts.at(-1),/без превью/);
-  reset();lookupMode='malformed';await scope.shareTrack(official);assert.equal(copied.pop(),generic(official.id));
-  reset();lookupMode='old';await scope.shareTrack(official);assert.equal(copied.pop(),generic(official.id));
-  reset();lookupMode='hang';const started=Date.now();await scope.shareTrack(official);assert.equal(copied.pop(),generic(official.id));
+  reset();lookupMode='malformed';await scope.shareTrack(official);assert.equal(copied.pop(),ym(official.id));
+  reset();lookupMode='old';await scope.shareTrack(official);assert.equal(copied.pop(),ym(official.id));
+  reset();lookupMode='hang';const started=Date.now();await scope.shareTrack(official);assert.equal(copied.pop(),ym(official.id));
   assert(Date.now()-started>=500&&Date.now()-started<3500,'unreachable Pages index should not delay sharing like the old dynamic lookup');
+  // A fresh uncatalogued ordinary provider track uses the official landing
+  // page, with only the verified public track ID, never local metadata.
+  reset();lookupMode='missing';
+  const ordinary={...official,id:'18669569',sourceUrl:'https://music.yandex.ru/track/18669569',albumId:'2077427'};
+  scope.rememberPublicShareMetadata(ordinary);
+  await scope.shareTrack({...ordinary,title:'PRIVATE RENAME',albumId:'999',cover:'blob:private'});
+  assert.equal(copied.pop(),ym('18669569'));assert.match(toasts.at(-1),/\u042f\u043d\u0434\u0435\u043a\u0441/);
+  // Provider-verified ordinary without an album can still use the official ID-only URL.
+  const missingAlbum={...ordinary,id:'609',sourceUrl:'https://music.yandex.ru/track/609',albumId:''};
+  scope.rememberPublicShareMetadata(missingAlbum);await scope.shareTrack(missingAlbum);assert.equal(copied.pop(),ym('609'));
+  // An unverified track must retain the generic YMM fallback, not claim preview.
+  await scope.shareTrack({...ordinary,id:'610',sourceUrl:'https://music.yandex.ru/track/610',albumId:'999'});assert.equal(copied.pop(),generic('610'));
+  // Shared replacements remain YMM-only if no page is indexed yet.
+  overrides=true;await scope.shareTrack(ordinary);assert.equal(copied.pop(),generic(ordinary.id));overrides=false;
   // Simultaneous cold clicks share one lookup; the newer click alone copies.
   reset();lookupMode='complete';let releaseIndex;waitIndex=()=>new Promise(r=>releaseIndex=r);
   const count=indexRequests.length,first=scope.shareTrack(official);
@@ -94,5 +109,6 @@ vm.runInContext(section('function rememberPublicShareMetadata','let actTarget=nu
   window.ymmDesktop.copyShareLink=async()=>({ok:false});
   await scope.shareTrack({...official,id:'779',albumId:''},true);
   assert.deepEqual(fallbackCopies,['https://music.yandex.ru/track/779']);
+  await require('./share-index-cold.fixture.cjs')(src);
   console.log('share entrypoints, privacy, custom resolution and queued native links: passed');
 })().catch(err=>{console.error(err);process.exitCode=1;});

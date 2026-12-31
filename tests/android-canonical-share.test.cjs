@@ -23,7 +23,7 @@ function setup(){
    return {ok:true,json:async()=>({schema:2,catalogSha:'a'.repeat(40),ids:[fixture.id,'91340238'],withCover:[fixture.id,'91340238'],incomplete:{}})};
   }};
  const window={isSecureContext:true,ymmLocalAudio:{hasUpload:()=>false},
-  ymmSharedLibrary:{cachedShareOverrides:()=>state.overrides,cachedChanges:()=>({uploaded:true})},
+  ymmSharedLibrary:{cachedShareOverrides:()=>state.overrides,cachedChanges:id=>({uploaded:id===fixture.id})},
   ymmNativeAndroid:{postMessage(raw){const message=JSON.parse(raw);calls.push(message);scope.window.ymmAndroid.resolve(message.id,{ok:true});}}};
  scope.window=window;vm.createContext(scope);vm.runInContext(bridge,scope);vm.runInContext(share,scope);
  return {scope,state,calls,requests,notices};
@@ -47,10 +47,16 @@ test('native clipboard still copies when lookup completes after the browser lose
  assert.equal(calls.at(-1).data.url,canonical(fixture.id));
  assert.equal(notices.at(-1),'Ссылка скопирована');
 });
-test('offline public replacement uses a generic route, never stale static preview',async()=>{
+test('ordinary unindexed provider track copies official track ID only through Android bridge',async()=>{
+ const {scope,state,calls}=setup();state.overrides=false;
+ const t={...fixture,id:'18669569',sourceUrl:'https://music.yandex.ru/track/18669569',albumId:'2077427',catalogAvailable:true};
+ scope.rememberPublicShareMetadata(t);await scope.shareTrack({...t,albumId:'999'});
+ assert.equal(calls.at(-1).data.url,'https://music.yandex.ru/track/18669569');
+});
+test('offline published library track retains its verified canonical route',async()=>{
  const {scope,state,requests,calls,notices}=setup();state.network='offline';
  scope.rememberPublicShareMetadata({items:[fixture]});await scope.shareTrack(fixture);
- assert.equal(calls.at(-1).data.url,'https://thetunix.github.io/ymm/t/?id='+fixture.id);
+ assert.equal(calls.at(-1).data.url,canonical(fixture.id));
  assert.deepEqual(requests.map(r=>r.url),['https://thetunix.github.io/ymm/t/known.json']);
- assert.match(notices.at(-1),/без превью/);
+ assert.equal(notices.at(-1),'Ссылка скопирована');
 });

@@ -136,6 +136,8 @@ jobs:
           node tests/mobile-whitelist.browser.cjs
           node tests/player-transport-edges.browser.cjs
           node tests/player-mode-outline.browser.cjs
+          node tests/mobile-album-cover-color.browser.cjs
+          YMM_TEST_ENGINE=webkit node tests/mobile-album-cover-color.browser.cjs
           node tests/overlay-dismissal.browser.cjs
           node tests/playlist-selection.browser.cjs
           node tests/device-backup-reimport.browser.cjs
@@ -312,11 +314,11 @@ jobs:
       - name: Verify published Next 2 update against candidate assets
         env:
           YMM_PLAYWRIGHT: ${{ runner.temp }}/ymm-browser/node_modules/playwright
-          YMM_PREVIOUS_NEXT_JS: ${{ runner.temp }}/ymm-next2-0937-js
+          YMM_PREVIOUS_NEXT_JS: ${{ runner.temp }}/ymm-next2-0938-js
         run: |
-          curl -fsSL --retry 3 https://github.com/thetunix/ymm/releases/download/v0.9.37/YMM-Music-v0.9.37-Android-Next2.apk -o "$RUNNER_TEMP/ymm-next2-0937.apk"
-          printf '%s  %s\n' 346dce96331c0d96c45f39d266c35f69bec406c01d6cc6c215708c24a0dbdbcc "$RUNNER_TEMP/ymm-next2-0937.apk" | sha256sum -c -
-          node -e 'const fs=require("node:fs"),path=require("node:path"),files=require("./src/zip").unzip(fs.readFileSync(process.argv[1])),out=process.argv[2];fs.mkdirSync(out,{recursive:true});for(const name of ["device-backup.js","local-audio.js"])fs.writeFileSync(path.join(out,name),files.get("assets/www/js/"+name));' "$RUNNER_TEMP/ymm-next2-0937.apk" "$YMM_PREVIOUS_NEXT_JS"
+          curl -fsSL --retry 3 https://github.com/thetunix/ymm/releases/download/v0.9.38/YMM-Music-v0.9.38-Android-Next2.apk -o "$RUNNER_TEMP/ymm-next2-0938.apk"
+          printf '%s  %s\n' d95dda36ea5769b885f261709d5b6b29f972ad264ec6c5d5dfba21b6bfbea7bb "$RUNNER_TEMP/ymm-next2-0938.apk" | sha256sum -c -
+          node -e 'const fs=require("node:fs"),path=require("node:path"),files=require("./src/zip").unzip(fs.readFileSync(process.argv[1])),out=process.argv[2];fs.mkdirSync(out,{recursive:true});for(const name of ["device-backup.js","local-audio.js"])fs.writeFileSync(path.join(out,name),files.get("assets/www/js/"+name));' "$RUNNER_TEMP/ymm-next2-0938.apk" "$YMM_PREVIOUS_NEXT_JS"
           node tests/android-next-upgrade.browser.cjs
   # The unsigned candidate can compile and exercise its independent emulator
   # in parallel. Owner signing requires a successful WHOLE source run (both jobs),
