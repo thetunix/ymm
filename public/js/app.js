@@ -220,7 +220,7 @@ const SET_DEFAULTS={
   albumWheelScroll:1,trackMenuStyle:2,trackMenuScale:100,
   brandLogoStyle:0,
   waveScale:90,waveEnergy:60,waveReaction:70,waveCoverColor:1,waveMotion:1,waveLite:0,
-  mobileNavLabels:1,mobileNavHome:1,mobileNavSearch:1,mobileNavMytracks:1,mobileNavLibrary:1,mobileNavForyou:1,mobileLibraryLiked:0,playerHaptics:1,audioFade:0,audioFadeMs:800,uncensoredTracks:0
+  mobileNavLabels:1,mobileNavHome:1,mobileNavSearch:1,mobileNavMytracks:1,mobileNavLibrary:1,mobileNavForyou:1,mobileLibraryLiked:0,playerHaptics:1,audioFade:0,audioFadeMs:800,uncensoredTracks:0,showToasts:0
 };
 try{
   const lyricFontMigration='ymm.migration.lyfont48final';
@@ -612,6 +612,7 @@ function fmt(ms){ms=ms||0;const s=Math.floor(ms/1000);return Math.floor(s/60)+':
 function toast(m,kind){
   var message=String(m||'').trim();if(!message)return;
   var tone=kind||(/ошиб|не удалось|недоступ|недостаточно|не поддержива/i.test(message)?'error':/загруз|запуска|подключ|отправля/i.test(message)?'progress':'success');
+  if(tone!=='error'&&!getSetting('showToasts'))return;
   var duration=tone==='error'?5500:Math.max(3400,Math.min(6500,message.length*55));
   if(window.ymmIOS&&typeof window.ymmIOS.notify==='function'){
     try{window.ymmIOS.notify({message:message,kind:tone,duration:duration,glass:!!getSetting('liquidGlass')});return;}catch(_){}
@@ -1467,6 +1468,7 @@ function showSettings(){
         settingSwitch('restorePlayback','Восстанавливать последний трек','Возвращать очередь и позицию после перезапуска')+
         settingSwitch('albumWheelScroll','Прокрутка альбомов колёсиком мыши','Если выключить, колесо мыши будет прокручивать страницу даже над альбомами. Стрелки и горизонтальные жесты останутся.')+
         settingSwitch('tabNavigation','Навигация клавишей Tab','Разрешает переключать фокус между кнопками клавишей Tab')+
+        settingSwitch('showToasts','Уведомления','Всплывающие сообщения о действиях и смене режимов. По умолчанию выключены; сообщения об ошибках показываются всегда')+
       '</section>'+
       '<section class="settings-section" data-settings-category="app" id="settingsService"><header><span class="ic" data-i="settings"></span><div><h2>Обслуживание</h2><p>Диагностика и восстановление настроек</p></div></header>'+
         '<div class="settings-service-body"><details class="settings-service-action settings-reset-confirm" data-search="сброс сбросить заводские умолчания"><summary>Сбросить настройки</summary><p>Вернуть параметры YMM к исходным значениям? Музыка и аккаунт останутся.</p><div><button type="button" class="settings-reset" data-reset-cancel>Отмена</button><button type="button" class="settings-reset" data-reset-confirm>Сбросить настройки</button></div></details></div>'+

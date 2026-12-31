@@ -11,7 +11,7 @@ const toastCode = app.slice(app.indexOf('function toast(m,kind)'),app.indexOf('a
     const page=await browser.newPage();
     await page.route('**/*',route=>route.abort());
     await page.setContent('<style>'+fs.readFileSync(path.join(root,'public/css/app.css'),'utf8')+'</style><div class="toast" id="toast"></div>');
-    await page.addScriptTag({content:'window.$=id=>document.getElementById(id);window.svg=()=>"<svg></svg>";window.getSetting=()=>false;'+toastCode});
+    await page.addScriptTag({content:'window.$=id=>document.getElementById(id);window.svg=()=>"<svg></svg>";window.__showToasts=true;window.getSetting=k=>k==="showToasts"?window.__showToasts:false;'+toastCode});
     for(const size of [{width:375,height:812},{width:812,height:375}]){
       await page.setViewportSize(size);
       await page.evaluate(()=>toast('Фон изменён. Очень длинное уведомление с подробностями, которое должно помещаться на экране и не перекрывать кнопки плеера.'));
@@ -30,6 +30,14 @@ const toastCode = app.slice(app.indexOf('function toast(m,kind)'),app.indexOf('a
     await page.setViewportSize({width:375,height:812});
     await page.evaluate(()=>toast('Фон изменён'));
     await page.screenshot({path:path.join(root,'out/toast-mobile-check.png')});
+    await page.locator('.toast-close').click();
+    await page.evaluate(()=>{window.__showToasts=false;window.testNotice=null;window.ymmIOS={notify:payload=>window.testNotice=payload};toast('Случайный порядок · без повторов');});
+    assert.equal(await page.evaluate(()=>window.testNotice),null);
+    assert.ok(!(await page.locator('#toast').getAttribute('class')).includes('on'));
+    await page.evaluate(()=>toast('Не удалось сохранить'));
+    assert.equal(await page.evaluate(()=>window.testNotice?.kind),'error');
+    assert.ok(!(await page.locator('#toast').getAttribute('class')).includes('on'));
+    await page.evaluate(()=>{window.__showToasts=true;});
     await page.evaluate(()=>{window.ymmIOS={notify:payload=>window.testNotice=payload};toast('Сохранено');});
     assert.equal(await page.evaluate(()=>window.testNotice.message),'Сохранено');
     await page.evaluate(()=>{window.ymmIOS={notify:()=>{throw Error('bridge failed')}};toast('Резервный интерфейс');});

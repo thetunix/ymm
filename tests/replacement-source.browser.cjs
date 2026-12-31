@@ -13,7 +13,7 @@ async function verify(browser,width){
   const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'});
   const writes=[],errors=[],audio=[];let uid='test-user',serverOn=true;
   page.on('pageerror',e=>errors.push(String(e)));
-  await page.addInitScript(()=>{localStorage.setItem('ymm.setting.uncensoredTracks','1');});
+  await page.addInitScript(()=>{localStorage.setItem('ymm.setting.uncensoredTracks','1');localStorage.setItem('ymm.setting.showToasts','1');});
   try{
     await page.route('**/*',async r=>{
       const u=new URL(r.request().url()),p=u.pathname,method=r.request().method();

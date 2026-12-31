@@ -9,19 +9,21 @@ const shuffleIds=['#bshuf','#fshuf','#fmshuf'],repeatIds=['#brep','#frep','#fmre
 const opaque=c=>c!=='transparent'&&!/^rgba\([^)]*,\s*0(?:\.0+)?\)$/.test(c);
 async function visual(pg,selector,kind,on){
  // Native styling may animate a hover/border/box-shadow for one frame.
+ // The bar has no selected ring at all; fullscreen/mobile keep theirs.
  await pg.waitForFunction(({selector,kind,on})=>{
   const e=document.querySelector(selector);if(!e)return false;
   const s=getComputedStyle(e),p=getComputedStyle(e,'::after'),c=kind==='bar'?p.borderTopColor:s.borderTopColor;
-  const visible=kind==='overlay'?s.boxShadow.includes('inset'):c!=='transparent'&&!/^rgba\([^)]*,\s*0(?:\.0+)?\)$/.test(c);
-  return visible===on;
+  const painted=c!=='transparent'&&!/^rgba\([^)]*,\s*0(?:\.0+)?\)$/.test(c);
+  const visible=kind==='overlay'?s.boxShadow.includes('inset'):kind==='bar'?(p.borderTopStyle!=='none'&&p.borderTopWidth!=='0px'&&painted):painted;
+  return kind==='bar'?!visible:visible===on;
  },{selector,kind,on});
  const v=await pg.locator(selector).evaluate((e,kind)=>{
   const s=getComputedStyle(e),p=getComputedStyle(e,'::after'),r=e.getBoundingClientRect();
   return {paint:kind==='bar'?p.borderTopColor:s.borderTopColor,width:kind==='bar'?p.borderTopWidth:s.borderTopWidth,shadow:s.boxShadow,overflow:s.overflow,w:r.width,h:r.height};
  },kind);
  if(kind==='overlay')a.equal(v.shadow.includes('inset'),on,selector+' selected outline');
+ else if(kind==='bar')a.ok(v.width==='0px'||!opaque(v.paint),selector+' must have no selected ring in the bar');
  else {a.equal(v.width,'2px',selector+' consistent 2px outline');a.equal(opaque(v.paint),on,selector+' persistent ring');}
- if(kind==='bar')a.equal(v.overflow,'visible','outer ring must not be clipped');
  return v;
 }
 async function modes(pg,shuffled,repeat){
@@ -51,7 +53,7 @@ async function run(browser,profile){
   a.equal(await pg.evaluate(()=>cur_track().id),'101','mode button must not skip the current song');
   if(desktop){
    await pg.keyboard.press('Tab');await pg.locator(sh).focus();
-   await pg.waitForFunction(()=>{const e=document.querySelector('#bshuf'),s=getComputedStyle(e);return e===document.activeElement&&s.outlineStyle==='solid'&&s.outlineOffset==='8px';});
+   await pg.waitForFunction(()=>{const e=document.querySelector('#bshuf'),s=getComputedStyle(e);return e===document.activeElement&&s.outlineStyle==='solid'&&s.outlineOffset==='3px';});
    await visual(pg,sh,kind,true); // keyboard focus remains distinct from selection
   }
   await click(pg,rp);await modes(pg,true,1);await visual(pg,rp,kind,true);
@@ -61,11 +63,19 @@ async function run(browser,profile){
   if(desktop)await pg.waitForFunction(()=>document.querySelector('#bar').classList.contains('light-desktop-bar'));
   else await pg.waitForFunction(()=>document.querySelector('#full').classList.contains('light-mobile-player'));
   await modes(pg,true,2);
-  await pg.waitForFunction(({sh,kind,expected})=>{
-   const e=document.querySelector(sh);return getComputedStyle(e,kind==='bar'?'::after':null).borderTopColor===expected;
-  },{sh,kind,expected:desktop?'rgb(5, 5, 6)':'rgb(18, 21, 26)'});
-  const light=await visual(pg,sh,kind,true);await visual(pg,rp,kind,true);
-  a.equal(light.paint,desktop?'rgb(5, 5, 6)':'rgb(18, 21, 26)','light artwork requires a dark ring');
+  if(desktop){
+   // Bar ring is gone; in fullscreen the ring stays white but the selected
+   // icon colour turns dark on light artwork.
+   await visual(pg,sh,kind,true);await visual(pg,rp,kind,true);
+   await pg.waitForFunction(()=>getComputedStyle(document.querySelector('#fshuf')).color==='rgb(17, 19, 24)');
+   a.equal(await pg.locator('#fshuf').evaluate(e=>getComputedStyle(e).color),'rgb(17, 19, 24)','light artwork requires a dark fullscreen icon');
+  }else{
+   await pg.waitForFunction(({sh,kind,expected})=>{
+    const e=document.querySelector(sh);return getComputedStyle(e,kind==='bar'?'::after':null).borderTopColor===expected;
+   },{sh,kind,expected:'rgb(18, 21, 26)'});
+   const light=await visual(pg,sh,kind,true);await visual(pg,rp,kind,true);
+   a.equal(light.paint,'rgb(18, 21, 26)','light artwork requires a dark ring');
+  }
   await snap(pg,profile,'light-on',region);
   if(desktop){
    await pg.evaluate(()=>setSetting('desktopBarStyle',0));await pg.setViewportSize({width:1024,height:768});
@@ -108,7 +118,7 @@ async function run(browser,profile){
   a.equal(await pg.evaluate(()=>cur_track().id),'102');
   a.deepEqual(await pg.evaluate(()=>queue.map(t=>t.id)),tracks.map(t=>t.id),'shuffle round trip restores natural order');
   a.deepEqual(errors,[]);
-  console.log(profile,'persistent shuffle/repeat outline, initial/active/off ARIA, light art, refresh and queue roundtrip PASS');
+  console.log(profile,'ring-free bar, adaptive fullscreen icon colour, initial/active/off ARIA, light art, refresh and queue roundtrip PASS');
  }finally{await ctx.close();}
 }
 (async()=>{const executable=engine==='webkit'?process.env.YMM_WEBKIT:process.env.YMM_CHROMIUM;const b=await pw[engine].launch(executable?{executablePath:executable}:{});try{for(const profile of ['desktop','iphone','android'])await run(b,profile);}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
