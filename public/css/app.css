@@ -4158,11 +4158,12 @@ dialog.text-input-dialog::backdrop{background:rgba(0,0,0,.66);backdrop-filter:bl
   #bar.desktop-bar .binfo .bt,#bar.desktop-bar .pbtn:hover{color:var(--bar-fg)}
   #bar.desktop-bar .binfo .ba,#bar.desktop-bar .pbtn{color:var(--bar-quiet)}
   #bar.desktop-bar .pbtn.on{color:var(--bar-seek-accent)}
-  /* Selected ring only in the fullscreen player. The ring stays white;
-     the selected icon colour changes instead: accent on dark artwork,
-     dark on light artwork (.light-player follows cover luminance). */
-  #full :is(#fshuf,#frep).on{box-shadow:inset 0 0 0 2px rgba(255,255,255,.92);color:var(--acc)}
-  #full.light-player :is(#fshuf,#frep).on{color:#111318}
+  /* Mode icons sit on dark overlay buttons, including over light artwork.
+     Retain their normal light foreground on light covers; elsewhere use the
+     shared accent. Muted inactive icons need no persistent selection ring. */
+  #full :is(#fshuf,#frep):not(.on){color:rgba(255,255,255,.72)}
+  #full:not(.light-player) :is(#fshuf,#frep).on{color:var(--acc)}
+  html.keyboard-focus:not(.tab-navigation-disabled) #full .f-cover:has(:is(#fshuf,#frep):focus-visible) .f-ov{opacity:1}
   #bar.desktop-bar #bplay{color:var(--desktop-bar-color,#18181e);background:var(--bar-fg)}
   #bar.desktop-bar .desktop-bar-seek{
     position:absolute;
