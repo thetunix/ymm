@@ -72,19 +72,11 @@
     const h=r.headers.get('content-length'),size=h===null?null:Number(h);
     if(!r.ok||!r.body)throw Error('Не удалось прочитать локальный файл');return {size,stream:r.body};
   }
-  function fields(t){
-    const out={};for(const k of ['id','title','artist','album','albumId','trackNumber','discNumber','year','releaseDate','genre','durationMs','explicit','isrc','label']){
-      const x=t[k];if(typeof x==='string')out[k]=x.slice(0,512);else if(typeof x==='number'&&Number.isFinite(x)||typeof x==='boolean')out[k]=x;
-    }
-    if(Array.isArray(t.artistList))out.artists=t.artistList.slice(0,32).map(a=>a?.name).filter(a=>typeof a==='string').map(a=>a.slice(0,256));
-    return out;
-  }
   function official(url){try{const u=new URL(url);return u.protocol==='https:'&&u.host==='music.yandex.ru'&&!u.username&&!u.password&&!u.search&&!u.hash&&/^\/(?:album\/[1-9]\d*\/)?track\/[1-9]\d*$/.test(u.pathname)?u.href:'';}catch{return '';}}
   async function track(t,officialUrl,getUid){
     if(!t)return;
     const v=dialog('Сохранить трек',normalizeName(t));if(!v)return;
     const uid=getUid(),verify=()=>{if(uid!==getUid())throw Error('Аккаунт изменился');},local=window.ymmLocalAudio,native=win(),url=official(officialUrl),id=String(t.id);
-    const library=window.ymmLocalExportLibrary,canLibrary=!!(uid&&library&&/^u?\d{1,20}$/.test(id));
     const own=!!local?.contains?.(id),localPath=/^[a-z0-9_-]{1,80}$/i.test(id)?'/api/local-export/'+encodeURIComponent(id):'';
     let serverExt='',busy=false;
     v.d.classList.add('le-source-choices');
@@ -95,41 +87,52 @@
       if(note)button.append(el('small',note));return button;
     }
     function setNote(button,note){button.querySelector('small')?.remove();if(note)button.append(el('small',note));}
+    let coverCache;
+    function coverData(){
+      if(!coverCache)coverCache=(async()=>{
+        try{
+          const c=await window.ymmSharedLibrary?.load?.().catch(()=>null);
+          const album=t.albumId?c?.albums?.get(String(t.albumId)):null;
+          const url=album?.cover||c?.covers?.get(id)||t.coverHd||t.cover||'';
+          if(typeof url!=='string'||!/^https:\/\//i.test(url))return null;
+          const r=await fetch(url,{signal:v.signal,credentials:'omit',referrerPolicy:'no-referrer'});
+          if(!r.ok)return null;
+          const blob=await r.blob();
+          if(!blob.size||blob.size>8*1024*1024||blob.type&&!/^image\//.test(blob.type))return null;
+          return {bytes:new Uint8Array(await blob.arrayBuffer()),mime:blob.type||'image/jpeg'};
+        }catch(_){return null;}
+      })();
+      return coverCache;
+    }
     async function prepared(blob,ext,signal){
-      if(ext==='mp3'&&window.ymmLocalExportTags){const tagged=await window.ymmLocalExportTags.apply(blob,ext,t);checked(signal);return {blob:tagged.blob,note:tagged.tagged?'Теги взяты из карточки YMM.':'Исходные встроенные теги сохранены.'};}
+      if(ext==='mp3'&&window.ymmLocalExportTags){const tagged=await window.ymmLocalExportTags.apply(blob,ext,t,await coverData());checked(signal);return {blob:tagged.blob,note:tagged.tagged?'Теги взяты из карточки YMM.':'Исходные встроенные теги сохранены.'};}
       return {blob,note:'Исходные встроенные теги сохранены.'};
     }
-    async function saveLibrary(){
-      if(busy)return;busy=true;leave();v.working('Подготавливаем файл библиотеки…');
+    async function saveGithubLibrary(){
+      if(busy)return;busy=true;leave();lib.disabled=true;
       try{
-        verify();const file=library.get(uid,id);if(!file)throw Error('Файл не найден в подключённой папке');
-        const ext=await window.ymmLocalExportLibraryFormat(file);checked(v.signal);verify();const stem=normalizeName(t,file.name);
-        if(native){await save(v,{kind:'audio',stem,ext,verify:()=>{verify();if(library.get(uid,id)!==file)throw Error('Источник файла изменился');},load:async signal=>{const p=await prepared(file,ext,signal);return fromBlob(p.blob,p.note);}});return;}
-        const p=await prepared(file,ext,v.signal);checked(v.signal);verify();
+        verify();v.working('Скачиваем файл из библиотеки на GitHub…');
+        const audioUrl=await window.ymmSharedLibrary?.audio?.(id);checked(v.signal);verify();
+        if(!audioUrl)throw Error('В библиотеке на GitHub нет этого трека');
+        const r=await fetch(audioUrl,{signal:v.signal,credentials:'omit',referrerPolicy:'no-referrer'});checked(v.signal);verify();
+        if(!r.ok)throw Error('Не удалось получить файл из библиотеки на GitHub');
+        const blob=await r.blob();checked(v.signal);verify();
+        const ext=await window.ymmLocalExportLibraryFormat(blob);checked(v.signal);verify();const stem=normalizeName(t);
+        if(native){await save(v,{kind:'audio',stem,ext,verify,load:async signal=>{const p=await prepared(blob,ext,signal);return fromBlob(p.blob,p.note);}});return;}
+        const p=await prepared(blob,ext,v.signal);checked(v.signal);verify();
         const filename=(stem.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').trim().slice(0,100)||'YMM')+'.'+ext;
         if(window.ymmAndroid?.saveLocalFile)await window.ymmAndroid.saveLocalFile(p.blob,filename);
         else{const a=el('a'),object=URL.createObjectURL(p.blob);a.href=object;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(object),60000);}
         v.stop('Файл передан системе для сохранения.');
       }catch(e){if(!v.signal.aborted)v.stop(e.message||String(e),true);}finally{busy=false;}
     }
-    function selectLibrary(change=false){
-      if(!canLibrary||busy)return;verify();if(!change&&library.get(uid,id)){saveLibrary();return;}
-      leave();v.head.textContent='Подключить свой файл';v.d.setAttribute('aria-label','Подключить свой файл');v.sub.hidden=true;v.status.textContent='Выберите свой аудиофайл или папку с файлами. Выбор действует до перезапуска и не меняет общую библиотеку YMM.';
-      const folderPicker=el('input');folderPicker.type='file';folderPicker.setAttribute('webkitdirectory','');folderPicker.multiple=true;folderPicker.hidden=true;folderPicker.setAttribute('aria-label','Папка моей библиотеки');
-      const filePicker=el('input');filePicker.type='file';filePicker.accept='audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.webm';filePicker.hidden=true;filePicker.setAttribute('aria-label','Мой аудиофайл для этого трека');
-      folderPicker.onchange=()=>{try{verify();if(!library.attach(uid,folderPicker.files))return;if(library.get(uid,id))saveLibrary();else {v.status.setAttribute('role','alert');v.status.textContent='В выбранной папке нет однозначного файла с этим ID. Выберите свой файл.';}}catch(e){v.status.setAttribute('role','alert');v.status.textContent=e.message||String(e);}finally{folderPicker.value='';}};
-      filePicker.onchange=async()=>{try{verify();const f=filePicker.files[0];if(!f)return;await window.ymmLocalExportLibraryFormat(f);checked(v.signal);verify();library.attachFile(uid,id,f);saveLibrary();}catch(e){if(!v.signal.aborted){v.status.setAttribute('role','alert');v.status.textContent=e.message||String(e);}}finally{filePicker.value='';}};
-      v.detail.replaceChildren(btn('Выбрать файл…',()=>filePicker.click(),true),btn('Выбрать папку…',()=>folderPicker.click()),filePicker,folderPicker);
-      v.actions.replaceChildren(btn('Отмена',v.cancel));
-    }
-    const attached=canLibrary&&!!library.get(uid,id);
-    const lib=attached?row('Сохранить подключённый файл',()=>{try{verify();saveLibrary();}catch(e){leave();v.stop(e.message||String(e),true);}}):null;
+    const lib=row('Скачать из библиотеки',()=>{saveGithubLibrary();},'GitHub');lib.disabled=!/^u?\d{1,20}$/.test(id);
     function explainSources(){
       if(v.signal.aborted||!v.d.classList.contains('le-source-choices'))return;
-      v.status.textContent=!url&&!own&&!serverExt&&!attached&&t.sharedUpload
+      v.status.textContent=!url&&!own&&!serverExt&&t.sharedUpload
         ?'Трек есть в общей библиотеке YMM. Своего файла для сохранения нет; у этой записи нет ссылки на трек в Яндекс Музыке.':'';
     }
-    const choose=row(/^u\d+$/.test(id)?'Сохранить свой файл':'Сохранить локальную замену',async()=>{
+    const choose=row('Скачать локальную замену',async()=>{
       if(busy)return;busy=true;leave();choose.disabled=true;
       try{
         verify();if(!native){await local.download(id);v.stop('Файл передан системе для сохранения.');return;}
@@ -138,7 +141,7 @@
         const ext=record?extension(record.name):serverExt;if(!ext)throw Error('На этом устройстве нет своего файла для этого трека');
         await save(v,{kind:'audio',stem:normalizeName(t,record?.name),ext,verify,load:async(signal)=>{
           let blob=record?.blob,r;if(!blob){r=await getLocal(localPath,'GET',signal);if(!r.ok||r.headers.get('x-ymm-local-format')!==ext)throw Error('Локальный файл изменился или удалён');}
-          if(ext==='mp3'&&window.ymmLocalExportTags){if(!blob)blob=await r.blob();checked(signal);const tagged=await window.ymmLocalExportTags.apply(blob,ext,t);return fromBlob(tagged.blob,tagged.tagged?'Название и теги взяты из карточки YMM.':'Исходные встроенные теги сохранены без изменений.');}
+          if(ext==='mp3'&&window.ymmLocalExportTags){if(!blob)blob=await r.blob();checked(signal);const tagged=await window.ymmLocalExportTags.apply(blob,ext,t,await coverData());return fromBlob(tagged.blob,tagged.tagged?'Название и теги взяты из карточки YMM.':'Исходные встроенные теги сохранены без изменений.');}
           return blob?fromBlob(blob,'Исходные встроенные теги сохранены.'):Object.assign(fromResponse(r),{note:'Исходные встроенные теги сохранены.'});
         }});
       }catch(e){if(!v.signal.aborted)v.stop(e.message||String(e),true);}finally{busy=false;}
@@ -184,10 +187,8 @@
       }catch(e){if(!v.signal.aborted)v.stop(e.message||String(e),true);}finally{busy=false;}
     }
     const yandex=row('Скачать с Яндекс Музыки',()=>{saveYandex();},url?'':'Недоступно');yandex.disabled=!url;
-    v.detail.replaceChildren(...(lib?[lib]:[]),choose,yandex);
+    v.detail.replaceChildren(yandex,lib,choose);
     if(!native||own||!localPath)explainSources();
-    if(native){v.actions.append(btn('Сведения (.json)',()=>{leave();return save(v,{kind:'metadata',stem:normalizeName(t)+' — сведения',ext:'json',verify,load:async()=>fromBlob(new Blob([JSON.stringify(fields(t),null,2)],{type:'application/json'}))});}));}
-    if(canLibrary)v.actions.append(btn(attached?'Сменить файл':'Подключить свой файл…',()=>{try{selectLibrary(true);}catch(e){leave();v.stop(e.message||String(e),true);}}));
     v.actions.append(btn('Закрыть',v.cancel));
     if(native&&!own&&localPath)try{const r=await getLocal(localPath,'HEAD',v.signal);
       if(v.signal.aborted||!v.detail.contains(choose))return;verify();if(r.ok)serverExt=extension(r.headers.get('x-ymm-local-format'));
