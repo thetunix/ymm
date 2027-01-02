@@ -7,19 +7,43 @@ function el(){const handlers={},classes=new Set(),styles=new Map();return {handl
 function touchGestureContext(width=390,mobileCoverGestures=true){const full=el(),cover=el(),img=el(),sheet=el(),doc=el(),win=el();full.classes.add('on');win.innerWidth=width;doc.hidden=false;
   const controls={closest(sel){return sel==='button,a,input'?{}:sel==='#fcover'?cover:sel.includes('#full .f-cover')?cover:null;}};
   const surface={closest(sel){return sel==='#fcover'?cover:sel.includes('#full .f-cover')?cover:null;}};
-  const calls=[],tracks=[{id:'a'},{id:'b'},{id:'c'}];let track=tracks[1],t=10;
-  const ctx=vm.createContext({mobileCoverGestures,window:win,document:doc,$:id=>({full,fcov:img,fcover:cover,sheet}[id]),performance:{now:()=>t},matchMedia:()=>({matches:false}),dockDrag:null,fullCloseTimer:null,cur_track:()=>track,qi:1,next:()=>calls.push('next'),playAt:idx=>calls.push('play:'+idx),closeFull:()=>calls.push('close'),returnFullPlayer:()=>calls.push('return'),finishDockDrag(){}});
+  const calls=[],tracks=[{id:'a'},{id:'b'},{id:'c'}],frames=new Map();let track=tracks[1],t=10,frameId=0,reduced=false;doc.baseURI='https://ymm.test/';
+  const ctx=vm.createContext({mobileCoverGestures,window:win,document:doc,$:id=>({full,fcov:img,fcover:cover,sheet}[id]),performance:{now:()=>t},matchMedia:()=>({matches:reduced}),URL,requestAnimationFrame:fn=>{frames.set(++frameId,fn);return frameId;},cancelAnimationFrame:id=>frames.delete(id),dockDrag:null,fullCloseTimer:null,cur_track:()=>track,queue:tracks,failedTrackIds:new Set(),qi:1,next:()=>calls.push('next'),playAt:idx=>calls.push('play:'+idx),closeFull:()=>calls.push('close'),returnFullPlayer:()=>calls.push('return'),finishDockDrag(){}});
   vm.runInContext(section('// A horizontal drag on the artwork skips tracks;','function cancelPlayerDrag()'),ctx);
   function ev(kind,x,y,target=surface){const p={identifier:1,clientX:x,clientY:y};doc.handlers[kind]({type:kind,target,touches:kind==='touchend'||kind==='touchcancel'?[]:[p],changedTouches:[p],timeStamp:t+=30,cancelable:true,preventDefault(){},stopPropagation(){}});}
   function drag(dx,dy,kind='touchend',target=surface){ev('touchstart',200,200,target);ev('touchmove',200+dx,200+dy,target);ev(kind,200+dx,200+dy,target);}
   function mouse(kind,x,y,target=surface){(kind==='pointerdown'?cover:win).handlers[kind]?.({type:kind,button:0,pointerType:'mouse',pointerId:1,isPrimary:true,target,clientX:x,clientY:y,cancelable:true,preventDefault(){}});}
-  return {ctx,full,cover,img,sheet,calls,drag,ev,mouse,controls,surface,change:()=>track=tracks[2]};}
+  return {ctx,full,cover,img,sheet,calls,drag,ev,mouse,controls,surface,frames,flush(){const pending=Array.from(frames.values());frames.clear();pending.forEach(fn=>fn());},advance:ms=>{t+=ms;},reduce:()=>{reduced=true;},change:()=>track=tracks[2],track:()=>track};}
 
 test('mobile cover drag routes one next or actual previous; small/cancelled/vertical and controls do not skip',()=>{
   const f=touchGestureContext();f.drag(-100,0);f.drag(100,0);f.drag(30,0);f.drag(-100,0,'touchcancel');f.drag(0,140);f.drag(-100,0,'touchend',f.controls);
   assert.deepEqual(f.calls,['next','play:0','close']);assert(!f.img.styles.has('--swipe-x'));
   f.ev('touchstart',200,200);f.ev('touchmove',100,200);f.change();f.ev('touchend',100,200);assert.deepEqual(f.calls,['next','play:0','close']);
   f.drag(-100,0);assert.equal(f.calls.at(-1),'next');f.ctx.qi=0;f.drag(100,0);assert.equal(f.calls.at(-1),'next');
+});
+test('cover drag coalesces rapidly delivered touch moves into one animation frame; release cancels pending paint',()=>{
+  const f=touchGestureContext();f.ev('touchstart',200,200);f.ev('touchmove',180,200);f.ev('touchmove',125,200);f.ev('touchmove',100,200);
+  assert.equal(f.frames.size,1);assert(!f.img.styles.has('--swipe-x'));f.flush();assert(Math.abs(parseFloat(f.img.styles.get('--swipe-x'))+55)<.001);
+  assert(f.img.classes.has('cover-swipe-drag'));f.ev('touchmove',90,200);assert.equal(f.frames.size,1);
+  f.ev('touchend',90,200);assert.equal(f.frames.size,0);assert(!f.img.styles.has('--swipe-x'));assert(!f.img.classes.has('cover-swipe-drag'));assert.deepEqual(f.calls,['next']);
+});
+test('accepted swipe commits transport immediately, only animate fresh ready cover within the 250ms deadline',()=>{
+  const f=touchGestureContext();f.img.currentSrc='https://ymm.test/old.svg';f.img.complete=true;f.img.naturalWidth=512;
+  f.drag(-100,0);assert.deepEqual(f.calls,['next']);assert(!f.img.classes.has('cover-swipe-enter-right'));
+  f.change();f.ctx.prepareCoverSwipeArrival(f.track(),'/new.svg');assert(!f.img.classes.has('cover-swipe-enter-right'),'old image must not animate');
+  f.img.currentSrc=f.img.src='https://ymm.test/new.svg';assert(f.cover.classes.has('cover-swipe-loading'));f.img.handlers.load();assert(!f.cover.classes.has('cover-swipe-loading'));assert(f.img.classes.has('cover-swipe-enter-right'));assert.deepEqual(f.calls,['next']);
+  f.ev('touchstart',200,200);assert(!f.img.classes.has('cover-swipe-enter-right'));
+  const cold=touchGestureContext();cold.img.currentSrc='https://ymm.test/old.svg';cold.img.complete=true;cold.img.naturalWidth=512;cold.drag(-100,0);cold.change();cold.ctx.prepareCoverSwipeArrival(cold.track(),'/cold.svg');cold.advance(700);cold.img.currentSrc=cold.img.src='https://ymm.test/cold.svg';cold.img.handlers.load();assert(!cold.cover.classes.has('cover-swipe-loading'));assert(!cold.img.classes.has('cover-swipe-enter-right'),'late image must not replay transition');
+  const reduced=touchGestureContext();reduced.reduce();reduced.drag(-100,0);reduced.change();reduced.img.currentSrc='https://ymm.test/new.svg';reduced.img.complete=true;reduced.img.naturalWidth=512;reduced.ctx.prepareCoverSwipeArrival(reduced.track(),'/new.svg');assert.deepEqual(reduced.calls,['next']);assert.equal(reduced.frames.size,0);assert(!reduced.img.classes.has('cover-swipe-enter-right'));
+});
+test('new mobile marquee measurements are deduplicated and all reads precede writes',()=>{
+  const frames=[],events=[],ctx=vm.createContext({mobileCoverGestures:true,matchMedia:()=>({matches:false}),requestAnimationFrame:fn=>{frames.push(fn);return frames.length;}});
+  vm.runInContext(section('let playerNameObserver;','function setPlayerName('),ctx);
+  function label(name,width){const n=el();let available=100;Object.defineProperty(n,'clientWidth',{get(){events.push('read:'+name);return available;}});const first={};Object.defineProperty(first,'offsetWidth',{get(){events.push('read:'+name);return width;}});n.querySelector=()=>({firstElementChild:first});n.style.getPropertyValue=k=>n.styles.get(k)||'';const toggle=n.classList.toggle;n.classList.toggle=(...args)=>{events.push('write:'+name);toggle(...args);};const set=n.style.setProperty;n.style.setProperty=(...args)=>{events.push('write:'+name);set(...args);};return n;}
+  const title=label('title',240),artist=label('artist',220);
+  for(let i=0;i<5;i++){ctx.measurePlayerName(title);ctx.measurePlayerName(artist);}
+  assert.equal(frames.length,1);assert.deepEqual(events,[]);frames.shift()();
+  assert.deepEqual(events.slice(0,4),['read:title','read:title','read:artist','read:artist']);assert(events.slice(4).every(x=>x.startsWith('write:')));
 });
 test('wide mobile touch remains enabled, but desktop touch and mouse never skip tracks',()=>{
   const wide=touchGestureContext(1100,true);wide.drag(100,0);wide.drag(0,140);assert.deepEqual(wide.calls,['play:0']);

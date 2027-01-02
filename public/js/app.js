@@ -4079,14 +4079,37 @@ function fullCover(t){if(!t)return '';if(t.customCover||isLocalCover(t.cover))re
 // A single accessible artist button; long labels and titles animate only
 // while actually clipped (resize/font/layout changes may change the result).
 let playerNameObserver;var artistCreditsObserver;
-function measurePlayerName(el){
+let mobilePlayerNameFrame=0;
+const mobilePlayerNamePending=new Set();
+function readPlayerName(el){
   const strip=el?.querySelector('.player-name-strip'),first=strip?.firstElementChild;
-  if(!first||!el.clientWidth)return;
+  if(!first||!el.isConnected)return null;
+  const available=el.clientWidth;if(!available)return null;
   const width=first.offsetWidth-(el.classList.contains('name-overflow')?44:0);
-  const overflow=width>el.clientWidth+2&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
-  el.classList.toggle('name-overflow',overflow);
-  if(overflow)el.style.setProperty('--name-duration',Math.max(7,Math.min(34,(width+44)/24))+'s');
-  else el.style.removeProperty('--name-duration');
+  const overflow=width>available+2&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return {el,overflow,duration:overflow?Math.max(7,Math.min(34,(width+44)/24))+'s':''};
+}
+function applyPlayerName(measured){
+  if(!measured)return;
+  const {el,overflow,duration}=measured;
+  if(el.classList.contains('name-overflow')!==overflow)el.classList.toggle('name-overflow',overflow);
+  if(el.style.getPropertyValue('--name-duration')!==duration){
+    if(duration)el.style.setProperty('--name-duration',duration);else el.style.removeProperty('--name-duration');
+  }
+}
+function measurePlayerName(el){
+  if(!mobileCoverGestures){applyPlayerName(readPlayerName(el));return;}
+  if(!el)return;
+  // Title/artist/ResizeObserver/font callbacks used to alternate layout reads
+  // and writes while a new cover was compositing. One mobile frame measures
+  // all visible labels before applying any class/style changes.
+  mobilePlayerNamePending.add(el);
+  if(mobilePlayerNameFrame)return;
+  mobilePlayerNameFrame=requestAnimationFrame(()=>{
+    mobilePlayerNameFrame=0;
+    const nodes=Array.from(mobilePlayerNamePending);mobilePlayerNamePending.clear();
+    nodes.map(readPlayerName).forEach(applyPlayerName);
+  });
 }
 function setPlayerName(el,text,observe=false){
   if(!el)return;
@@ -4098,7 +4121,7 @@ function setPlayerName(el,text,observe=false){
     if(!playerNameObserver)playerNameObserver=new ResizeObserver(entries=>entries.forEach(entry=>measurePlayerName(entry.target)));
     playerNameObserver.observe(el);
   }else if(observe?.observe)observe.observe(el);
-  requestAnimationFrame(()=>measurePlayerName(el));
+  if(mobileCoverGestures)measurePlayerName(el);else requestAnimationFrame(()=>measurePlayerName(el));
   document.fonts?.ready?.then(()=>measurePlayerName(el));
 }
 function setFullArtists(t){
@@ -4223,7 +4246,7 @@ function updateNow(){refreshPlaybackModeButtons();const t=cur_track();if(!t)retu
   applyLySourceForTrack(t.id);
   setTrackCover($('bcov'),t.cover);setBarTitle(t.title);setBarArtists(t);
   {const va=document.getElementById('vibeArtist'),vt=document.getElementById('vibeTrack');if(va)va.textContent=t.artist||'';if(vt){vt.textContent=t.title||'';vt.insertAdjacentHTML?.('beforeend',replacementMark(t));}}
-  var _fcv=fullCover(t);setTrackCover($('fcov'),_fcv);setTrackCover($('fcovGlow'),_fcv);setFullTitle(t.title);setFullArtists(t);
+  var _fcv=fullCover(t);setTrackCover($('fcov'),_fcv);setTrackCover($('fcovGlow'),_fcv);prepareCoverSwipeArrival(t,_fcv);setFullTitle(t.title);setFullArtists(t);
   globalThis.ymmTrackMarks?.player(t);
   ['bexplicit','fexplicit'].forEach(function(id){const el=$(id);if(el)el.classList.toggle('show',!!t.explicit);});
   updateFullArtistAvatar(t);
@@ -5519,19 +5542,103 @@ function scrollTargetFrom(node){
 // lock vertically to dismiss the mobile player. Never switch axis mid-gesture.
 var fullSwipeState=null;
 let coverClickBlockedUntil=0;
+var coverSwipeFrame=0,coverSwipeOffset=0,coverSwipeReturnTimer=0,coverSwipeRequest=null,coverSwipeArrival=null,coverSwipeLoading=null;
 function coverDragTarget(target){return target?.closest?.('#fcover')&&!target.closest('button,a,input');}
 function coverDragAllowed(){const f=$('full');return mobileCoverGestures&&f.classList.contains('on')&&!fullCloseTimer&&!!cur_track()&&!$('sheet').classList.contains('on');}
-function coverDragPaint(dx){const img=$('fcov');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)img.style.setProperty('--swipe-x',Math.max(-120,Math.min(120,dx*.55))+'px');}
-function coverDragFinish(dx,commit){
-  const img=$('fcov');img.style.removeProperty('--swipe-x');coverClickBlockedUntil=performance.now()+450;
-  if(!commit||!coverDragAllowed()||(dx>0&&qi<=0))return;
+function coverMotionReduced(){return matchMedia('(prefers-reduced-motion: reduce)').matches;}
+function clearCoverSwipePaint(){
+  if(coverSwipeFrame)cancelAnimationFrame(coverSwipeFrame);
+  coverSwipeFrame=0;coverSwipeOffset=0;
+  if(coverSwipeReturnTimer)clearTimeout(coverSwipeReturnTimer);coverSwipeReturnTimer=0;
+  const img=$('fcov');img.style.removeProperty('--swipe-x');$('fcover').style.removeProperty('--swipe-x');
+  $('fcover').classList.remove('cover-swipe-placeholder-drag','cover-swipe-placeholder-return');
+  img.classList.remove('cover-swipe-drag','cover-swipe-return','cover-swipe-enter-left','cover-swipe-enter-right');
+}
+function cancelCoverSwipeVisual(){coverSwipeRequest=null;coverSwipeArrival=null;clearCoverSwipePaint();}
+function returnCoverSwipeVisual(){
+  coverSwipeRequest=null;coverSwipeArrival=null;
+  if(coverSwipeFrame)cancelAnimationFrame(coverSwipeFrame);coverSwipeFrame=0;
+  const img=$('fcov');
+  if(!img.classList.contains('cover-swipe-drag')||coverMotionReduced()||!coverDragAllowed()){clearCoverSwipePaint();return;}
+  // Cancelled/too-short drag releases ease back; no queue/media action.
+  img.classList.add('cover-swipe-return');img.style.setProperty('--swipe-x','0px');
+  if(coverSwipeLoading){$('fcover').classList.add('cover-swipe-placeholder-return');$('fcover').style.setProperty('--swipe-x','0px');}
+  coverSwipeReturnTimer=setTimeout(clearCoverSwipePaint,170);
+}
+function coverSwipeTarget(dx){
+  if(dx>0)return qi>0?queue[qi-1]:null;
+  let n=qi+1;while(n<queue.length&&failedTrackIds.has(String(queue[n]?.id||'')))n++;
+  return queue[n]||null; // Do not guess future pager/wave/repeat targets.
+}
+function coverDragPaint(dx){
+  if(coverMotionReduced())return;
+  coverSwipeOffset=Math.max(-120,Math.min(120,dx*.55));
+  if(coverSwipeFrame)return;
+  coverSwipeFrame=requestAnimationFrame(()=>{
+    coverSwipeFrame=0;
+    if(!fullSwipeState?.cover||fullSwipeState.axis!=='x'||!coverDragAllowed()||coverMotionReduced())return;
+    const img=$('fcov'),offset=coverSwipeOffset+'px';img.classList.add('cover-swipe-drag');img.style.setProperty('--swipe-x',offset);
+    if(coverSwipeLoading){$('fcover').classList.add('cover-swipe-placeholder-drag');$('fcover').style.setProperty('--swipe-x',offset);}
+  });
+}
+function animateReadyCoverSwipe(){
+  const arrival=coverSwipeArrival,img=$('fcov');
+  if(!arrival)return;
+  if(performance.now()-arrival.at>250||arrival.track!==cur_track()||!coverDragAllowed()||coverMotionReduced()){coverSwipeArrival=null;return;}
+  // currentSrc may be the previous image while WebKit decodes the new one.
+  // Never animate the stale image or postpone transport for a cold cover.
+  if(!img.complete||!img.naturalWidth||img.currentSrc!==arrival.src)return;
+  coverSwipeArrival=null;
+  img.classList.remove('cover-swipe-enter-left','cover-swipe-enter-right');
+  img.classList.add(arrival.direction<0?'cover-swipe-enter-right':'cover-swipe-enter-left');
+}
+function clearCoverSwipeLoading(){
+  coverSwipeLoading=null;const cover=$('fcover');$('full').classList.remove('cover-swipe-art-loading');
+  cover.classList.remove('cover-swipe-loading','cover-swipe-placeholder-drag','cover-swipe-placeholder-return');cover.style.removeProperty('--swipe-x');
+}
+function showCoverSwipeLoading(t,src){
+  const img=$('fcov');if(img.complete&&img.naturalWidth&&img.currentSrc===src){clearCoverSwipeLoading();return;}
+  // The actual image stays in the DOM to load/decode normally, but never
+  // present the outgoing album art under the new track title. Use the same
+  // bundled fallback already used for tracks, without another network URL.
+  coverSwipeLoading={track:t,src};$('full').classList.add('cover-swipe-art-loading');$('fcover').classList.add('cover-swipe-loading');
+}
+function fullCoverSwipeLoaded(){
+  const img=$('fcov');
+  if(coverSwipeLoading&&coverSwipeLoading.track===cur_track()&&img.complete&&img.naturalWidth&&img.currentSrc===img.src)clearCoverSwipeLoading();
+  animateReadyCoverSwipe();
+}
+function prepareCoverSwipeArrival(t,src){
+  if(!mobileCoverGestures)return;
+  if($('full').renderedTrack!==t)$('fcov').classList.remove('cover-swipe-enter-left','cover-swipe-enter-right');
+  const req=coverSwipeRequest,wasLoading=!!coverSwipeLoading;
+  if(coverSwipeLoading&&coverSwipeLoading.track!==t)clearCoverSwipeLoading();
+  if(!req&&!wasLoading)return;
+  if(req?.from===t)return;
+  coverSwipeRequest=null;coverSwipeArrival=null;
+  let uri;try{uri=new URL(src||trackCoverFallback,document.baseURI).href;}catch(_){return;}
+  if(req?.target===t||wasLoading)showCoverSwipeLoading(t,uri);
+  if(!src||req?.target!==t||!req.animate||!coverDragAllowed()||coverMotionReduced()||performance.now()-req.at>250)return;
+  coverSwipeArrival={at:req.at,track:t,direction:req.direction,src:uri};animateReadyCoverSwipe();
+}
+function coverDragFinish(dx,commit,sameTrack){
+  coverClickBlockedUntil=performance.now()+450;
+  if(!commit||!coverDragAllowed()||(dx>0&&qi<=0)){
+    if(sameTrack)returnCoverSwipeVisual();else cancelCoverSwipeVisual();return;
+  }
+  cancelCoverSwipeVisual();
+  const target=coverSwipeTarget(dx);if(target)coverSwipeRequest={from:cur_track(),target,direction:dx,at:performance.now(),animate:!coverMotionReduced()};
+  // Commit synchronously inside the user's gesture, including on iOS. The new
+  // cover can animate if it is ready promptly; cold images simply appear in
+  // place instead of replaying a delayed transition over the outgoing image.
   if(dx<0)next();else playAt(qi-1); // Artwork means the adjacent track, not seek-to-zero.
-  if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&img.animate)
-    img.animate([{opacity:.55,transform:'translateX('+(dx<0?22:-22)+'px)'},{opacity:1,transform:'translateX(0)'}],{duration:180,easing:'ease-out'});
 }
 const fullCoverNode=$('fcover');
 if(mobileCoverGestures){
   $('fcov').draggable=false;
+  $('fcov').addEventListener('load',fullCoverSwipeLoaded);
+  $('fcov').addEventListener('transitionend',e=>{if(e.propertyName==='transform'&&e.currentTarget.classList.contains('cover-swipe-return'))clearCoverSwipePaint();});
+  $('fcov').addEventListener('animationend',e=>{if(e.animationName==='coverSwipeEnterLeft'||e.animationName==='coverSwipeEnterRight')e.currentTarget.classList.remove('cover-swipe-enter-left','cover-swipe-enter-right');});
   fullCoverNode.addEventListener('click',function(e){
     if(e.detail&&performance.now()<coverClickBlockedUntil){e.preventDefault();e.stopImmediatePropagation();}
   },true);
@@ -5552,7 +5659,7 @@ document.addEventListener('touchstart',function(e){
     (!cover&&(!mobile||!target.closest('#full .f-top,#full .f-cover,#full .f-meta')))){fullSwipeState=null;return;}
   const vertical=mobile&&!(target.closest('.f-body')?.scrollTop>0);
   if(!cover&&!vertical)return;
-  if(cover)coverClickBlockedUntil=0;
+  if(cover){coverClickBlockedUntil=0;cancelCoverSwipeVisual();}
   const p=e.touches[0];fullSwipeState={time:e.timeStamp,full,cover,vertical,id:p.identifier,track:cur_track(),startX:p.clientX,startY:p.clientY,lastY:p.clientY,dx:0,axis:null,dragging:false};
 },{passive:true,capture:true});
 document.addEventListener('touchmove',function(e){
@@ -5588,7 +5695,7 @@ function finishFullSwipe(e){
   const state=fullSwipeState;fullSwipeState=null;
   const end=e.type==='touchend',p=end&&Array.from(e.changedTouches||[]).find(touch=>touch.identifier===state.id);
   const dx=p?p.clientX-state.startX:state.dx,dy=state.lastY-state.startY;
-  if(state.axis==='x'&&state.cover){coverDragFinish(dx,end&&!!p&&state.track===cur_track()&&Math.abs(dx)>=46&&Math.abs(dx)>Math.abs(p.clientY-state.startY)*1.25);return;}
+  if(state.axis==='x'&&state.cover){coverDragFinish(dx,end&&!!p&&state.track===cur_track()&&Math.abs(dx)>=46&&Math.abs(dx)>Math.abs(p.clientY-state.startY)*1.25,state.track===cur_track());return;}
   if(state.cover&&state.axis)coverClickBlockedUntil=performance.now()+450;
   if(!state.dragging)return;
   if(end&&(dy>105||dy>40&&dy/Math.max(1,e.timeStamp-state.time)>.5))closeFull();
@@ -5597,6 +5704,7 @@ function finishFullSwipe(e){
 document.addEventListener('touchend',finishFullSwipe,{passive:true,capture:true});
 document.addEventListener('touchcancel',finishFullSwipe,{passive:true,capture:true});
 function cancelPlayerDrag(){
+  if(mobileCoverGestures)cancelCoverSwipeVisual();
   const cancel={type:'touchcancel'};
   finishDockDrag(cancel);
   finishFullSwipe(cancel);

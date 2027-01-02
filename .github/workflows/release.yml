@@ -90,6 +90,12 @@ jobs:
           node tests/replacement-source.browser.cjs
           node tests/artist-avatar-source.browser.cjs
           node tests/artist-navigation-cover-swipe.browser.cjs
+          node tests/cover-swipe-visual.browser.cjs
+          YMM_TEST_ENGINE=webkit node tests/cover-swipe-visual.browser.cjs
+          node tests/full-player-title-badge.browser.cjs
+          YMM_BADGE_ENGINE=webkit node tests/full-player-title-badge.browser.cjs
+          node tests/mobile-glass-switches.browser.cjs
+          YMM_TEST_ENGINE=webkit node tests/mobile-glass-switches.browser.cjs
           node tests/official-album-refs.native.cjs
           node tests/official-album-refs.browser.cjs
           node tests/uploader-order.browser.cjs
