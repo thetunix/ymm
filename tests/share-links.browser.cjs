@@ -116,8 +116,8 @@ const owned={tracks:{'456':{title:'Fixture replacement',artist:'Fixture',enabled
    }
  }
  assert.equal(await page.evaluate(()=>window.systemShareCalls),0);assert.equal(await page.evaluate(()=>window.webClipboardCalls),0);
- // Default action on fresh ordinary track copies only the official verified ID
- // in native clipboard; no guessed or edited album, no per-track probe.
+ // Every default row-menu action copies the YMM fallback for an ordinary
+ // unindexed track, with no guessed/edited album or per-track probe.
  const ordinary={...official,id:'18669569',sourceUrl:'https://music.yandex.ru/track/18669569',albumId:'2077427'};
  const missingAlbum={...official,id:'187',sourceUrl:'https://music.yandex.ru/track/187',albumId:''};
  await page.evaluate(({ordinary,missingAlbum})=>{
@@ -125,12 +125,17 @@ const owned={tracks:{'456':{title:'Fixture replacement',artist:'Fixture',enabled
    localStorage.setItem('ymm.setting.trackMenuStyle','2');
    renderTracks(document.getElementById('content'),[ordinary,missingAlbum,{...missingAlbum,id:'188',sourceUrl:'https://music.yandex.ru/track/188',albumId:'999'}]);
  },{ordinary,missingAlbum});
- for(const [id,expected] of [[ordinary.id,'https://music.yandex.ru/track/18669569'],[missingAlbum.id,'https://music.yandex.ru/track/187'],['188',base+'?id=188']]){
-   let n=await page.evaluate(()=>window.nativeCopies.length);
-   await page.locator(`.tr[data-id="${id}"] .mbtn`).click({force:true});
-   await page.locator('#sheet .sit').filter({hasText:/^\u041f\u043e\u0434\u0435\u043b\u0438\u0442\u044c\u0441\u044f$/}).click();
-   await page.waitForFunction(n=>window.nativeCopies.length===n+1,n);
-   assert.equal(await page.evaluate(()=>window.nativeCopies.at(-1)),expected);
+ for(let style=1;style<=5;style++){
+   await page.evaluate(style=>localStorage.setItem('ymm.setting.trackMenuStyle',String(style)),style);
+   for(const id of [ordinary.id,missingAlbum.id,'188']){
+     let n=await page.evaluate(()=>window.nativeCopies.length);
+     await page.locator(`.tr[data-id="${id}"] .mbtn`).click({force:true});
+     assert.equal(await page.locator('#sheet').getAttribute('data-track-menu-style'),String(style));
+     if(style===5)await page.locator('[data-tm-category="2"]').click();
+     await page.locator('#sheet .sit').filter({hasText:/^Поделиться$/}).click();
+     await page.waitForFunction(n=>window.nativeCopies.length===n+1,n);
+     assert.equal(await page.evaluate(()=>window.nativeCopies.at(-1)),base+'?id='+id);
+   }
  }
  await page.evaluate(official=>renderTracks(document.getElementById('content'),[official]),official);
  // Browser-only (no native bridge): assert deferred ClipboardItem begins in

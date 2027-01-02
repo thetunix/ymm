@@ -6,7 +6,6 @@ const section = (start,end) => src.slice(src.indexOf(start),src.indexOf(end,src.
 const official={id:'12345678901234567',title:'Fixture song',artist:'Fixture artist',albumId:'88',durationMs:1000,catalogAvailable:true,sourceUrl:'https://music.yandex.ru/track/12345678901234567',cover:'https://avatars.yandex.net/get-music-content/1/fixture/1000x1000'};
 const custom={id:'u1789457498633213',title:'Fixture custom',artist:'Fixture',albumId:'a44',durationMs:1000,uploaded:true,sharedUpload:true};
 const base='https://thetunix.github.io/ymm/t/',canonical=id=>base+id+'/',generic=id=>base+'?id='+id;
-const ym=id=>'https://music.yandex.ru/track/'+id;
 const publicIds=[official.id,custom.id,'789','91340238','76711318','76711323','456'];
 let copied=[],toasts=[],opened=[],ack=[],localUpload=false,requestCount=0,closeCount=0,callback,indexRequests=[],lookupMode='complete',service=0,overrides=false,waitIndex;
 const window={isSecureContext:true,ymmLocalAudio:{hasUpload:()=>localUpload},ymmSharedLibrary:{cachedChanges:id=>({uploaded:id===custom.id,replacement:id==="456"}),cachedShareOverrides:()=>overrides,load:async()=>({uploads:new Map([[custom.id,custom]])})},ymmIOS:{onDeepLink:fn=>callback=fn,deepLinkConsumed:id=>ack.push(id)}};
@@ -49,24 +48,24 @@ vm.runInContext(section('function rememberPublicShareMetadata','let actTarget=nu
   assert.equal(indexRequests.length,1,'known index serves all subsequent shares without a per-track probe');
   overrides=true;await scope.shareTrack(official);assert.equal(copied.pop(),canonical(official.id));
   overrides=null;await scope.shareTrack({...official,renamed:true});assert.equal(copied.pop(),canonical(official.id));overrides=false;
-  reset();lookupMode='missing';await scope.shareTrack(edited);assert.equal(copied.pop(),ym('789'));assert.match(toasts.at(-1),/Яндекс/);
-  reset();lookupMode='offline';await scope.shareTrack(official);assert.equal(copied.pop(),ym(official.id));
+  reset();lookupMode='missing';await scope.shareTrack(edited);assert.equal(copied.pop(),generic('789'));assert.match(toasts.at(-1),/без превью/);
+  reset();lookupMode='offline';await scope.shareTrack(official);assert.equal(copied.pop(),generic(official.id));
   await scope.fmobShare();assert.equal(copied.pop(),generic(custom.id));assert.match(toasts.at(-1),/без превью/);
-  reset();lookupMode='malformed';await scope.shareTrack(official);assert.equal(copied.pop(),ym(official.id));
-  reset();lookupMode='old';await scope.shareTrack(official);assert.equal(copied.pop(),ym(official.id));
-  reset();lookupMode='hang';const started=Date.now();await scope.shareTrack(official);assert.equal(copied.pop(),ym(official.id));
+  reset();lookupMode='malformed';await scope.shareTrack(official);assert.equal(copied.pop(),generic(official.id));
+  reset();lookupMode='old';await scope.shareTrack(official);assert.equal(copied.pop(),generic(official.id));
+  reset();lookupMode='hang';const started=Date.now();await scope.shareTrack(official);assert.equal(copied.pop(),generic(official.id));
   assert(Date.now()-started>=500&&Date.now()-started<3500,'unreachable Pages index should not delay sharing like the old dynamic lookup');
-  // A fresh uncatalogued ordinary provider track uses the official landing
-  // page, with only the verified public track ID, never local metadata.
+  // An unindexed ordinary track must open YMM, without leaking local metadata
+  // or substituting a provider link merely because its metadata is verified.
   reset();lookupMode='missing';
   const ordinary={...official,id:'18669569',sourceUrl:'https://music.yandex.ru/track/18669569',albumId:'2077427'};
   scope.rememberPublicShareMetadata(ordinary);
   await scope.shareTrack({...ordinary,title:'PRIVATE RENAME',albumId:'999',cover:'blob:private'});
-  assert.equal(copied.pop(),ym('18669569'));assert.match(toasts.at(-1),/\u042f\u043d\u0434\u0435\u043a\u0441/);
-  // Provider-verified ordinary without an album can still use the official ID-only URL.
+  assert.equal(copied.pop(),generic('18669569'));assert.match(toasts.at(-1),/без превью/);
+  // Ordinary tracks without an album still use the YMM ID-only landing page.
   const missingAlbum={...ordinary,id:'609',sourceUrl:'https://music.yandex.ru/track/609',albumId:''};
-  scope.rememberPublicShareMetadata(missingAlbum);await scope.shareTrack(missingAlbum);assert.equal(copied.pop(),ym('609'));
-  // An unverified track must retain the generic YMM fallback, not claim preview.
+  scope.rememberPublicShareMetadata(missingAlbum);await scope.shareTrack(missingAlbum);assert.equal(copied.pop(),generic('609'));
+  // An unverified track also retains the generic YMM fallback, not a claimed preview.
   await scope.shareTrack({...ordinary,id:'610',sourceUrl:'https://music.yandex.ru/track/610',albumId:'999'});assert.equal(copied.pop(),generic('610'));
   // Shared replacements remain YMM-only if no page is indexed yet.
   overrides=true;await scope.shareTrack(ordinary);assert.equal(copied.pop(),generic(ordinary.id));overrides=false;

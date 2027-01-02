@@ -47,11 +47,13 @@ test('native clipboard still copies when lookup completes after the browser lose
  assert.equal(calls.at(-1).data.url,canonical(fixture.id));
  assert.equal(notices.at(-1),'Ссылка скопирована');
 });
-test('ordinary unindexed provider track copies official track ID only through Android bridge',async()=>{
+test('ordinary unindexed provider track copies YMM track ID only through Android bridge',async()=>{
  const {scope,state,calls}=setup();state.overrides=false;
  const t={...fixture,id:'18669569',sourceUrl:'https://music.yandex.ru/track/18669569',albumId:'2077427',catalogAvailable:true};
  scope.rememberPublicShareMetadata(t);await scope.shareTrack({...t,albumId:'999'});
- assert.equal(calls.at(-1).data.url,'https://music.yandex.ru/track/18669569');
+ assert.equal(calls.at(-1).data.url,'https://thetunix.github.io/ymm/t/?id=18669569');
+ await scope.shareTrack(t,true);
+ assert.equal(calls.at(-1).data.url,'https://music.yandex.ru/album/2077427/track/18669569');
 });
 test('offline published library track retains its verified canonical route',async()=>{
  const {scope,state,requests,calls,notices}=setup();state.network='offline';

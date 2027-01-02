@@ -5834,14 +5834,9 @@ async function fetchGithubShareIndex(){
 }
 function githubTrackRoute(t){
   const id=String(t?.id||''),known=shareKnownIds.ids.has(id);
-  // Pages cannot synthesize Telegram OG tags on request. For an ordinary
-  // numeric track with provider-verified metadata, prefer the official
-  // ID-only destination over a generic YMM landing page with no track preview.
-  // Never replace a library/custom route or export edited metadata into URLs.
-  const meta=!known&&!isPublicLibraryShare(t)&&yandexTrackShareUrl(t)?trackPublicShareMetadata(t,id):null;
-  if(meta){
-    return {url:'https://music.yandex.ru/track/'+id,officialFallback:true};
-  }
+  // Default sharing always opens YMM. Use the existing ID-only landing
+  // page for unindexed tracks; static Pages cannot synthesize their OG
+  // tags on request. The explicit Yandex action remains separate.
   return {url:known?githubTrackBase+id+'/':githubTrackBase+'?id='+id,github:true,known,previewIncomplete:known&&!shareKnownIds.complete.has(id)};
 }
 function refreshGithubShareIndex(){
@@ -5937,7 +5932,7 @@ async function shareTrack(t,yandex=false){
   const pending=native?null:yandex?copyText(url).then(()=>true,()=>false):startGestureShareCopy(routePromise,current);
   const route=await routePromise;url=route.url;
   if(!current()){if(pending)await pending;return;}
-  const message=route.officialFallback?'Ссылка Яндекс Музыки скопирована':'Ссылка скопирована'+(route.github&&!route.known?' (без превью трека)':route.previewIncomplete?' (превью неполное)':'');
+  const message='Ссылка скопирована'+(route.github&&!route.known?' (без превью трека)':route.previewIncomplete?' (превью неполное)':'');
   try{
     const copied=pending?await pending:false;
     if(!current())return;
