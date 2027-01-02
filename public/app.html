@@ -11,7 +11,7 @@
 <title>Музыка</title>
 <script src="/js/brand-logo.js?v=0.9.39"></script>
 <link rel="stylesheet" href="/css/fonts.css">
-<link rel="stylesheet" href="/css/app.css?v=0.9.39-mode-outline1">
+<link rel="stylesheet" href="/css/app.css?v=0.9.39-mode-outline1-artist-nav1">
 <link rel="stylesheet" href="/css/playlist-selection.css?v=5">
 <link rel="stylesheet" href="/css/track-menu.css?v=0.9.39-menu-scale3">
 <link rel="stylesheet" href="/css/local-export.css?v=0.9.39-library1">
@@ -133,7 +133,7 @@
     <div class="f-left">
       <div class="f-cover" id="fcover" onclick="onCoverTap(event)">
         <img id="fcovGlow" class="f-cover-glow" alt="" aria-hidden="true">
-        <img id="fcov" alt="">
+        <img id="fcov" alt="" draggable="false">
         <div class="f-ov">
           <div class="r1"><button class="ovb" onclick="openQueue()" title="Очередь"><span class="ic" data-i="queue"></span></button></div>
           <div class="r2">
@@ -151,7 +151,7 @@
         </div>
       </div>
       <div class="f-meta">
-        <img class="f-avatar" id="favatar" alt="">
+        <button class="f-avatar-link" id="favatarLink" type="button" onclick="faClick(event)" aria-label="Открыть страницу артиста" hidden disabled><img class="f-avatar" id="favatar" alt="" draggable="false"><span class="f-avatar-placeholder" id="favatarPlaceholder" aria-hidden="true"></span></button>
         <div class="f-meta-text">
           <button class="ft now-track-title" type="button" onclick="event.stopPropagation();openTrackInfo(cur_track())"><span class="f-title-group"><span id="ft">—</span><span class="ic explicit-ic now-explicit" id="fexplicit" data-i="explicit" title="Ненормативная лексика" aria-hidden="true"></span></span></button>
           <button class="fa artist-link" id="fa" type="button" onclick="faClick(event)"></button>
@@ -295,7 +295,7 @@
 <script src="/js/mobile-home-stage.js?v=0.9.39"></script>
 <script src="/js/desktop-wave-stage.js?v=0.9.39"></script>
 <script src="/js/playlist-selection.js?v=4"></script>
-<script src="/js/app.js?v=0.9.39-share-github1-mode-outline1-share-cache1"></script>
+<script src="/js/app.js?v=0.9.39-share-github1-mode-outline1-share-cache1-artist-nav1"></script>
 <script src="/js/track-menu.js?v=0.9.39-multiselect1"></script>
 <script src="/js/track-editor.js?v=0.9.39"></script>
 <script src="/js/equalizer.js?v=0.9.39"></script>

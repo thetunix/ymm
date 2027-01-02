@@ -1,0 +1,59 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const path=require('node:path'),root=path.join(__dirname,'..');
+const app=fs.readFileSync(path.join(root,'public/js/app.js'),'utf8'),html=fs.readFileSync(path.join(root,'public/app.html'),'utf8');
+function section(start,end){let i=app.indexOf(start),j=app.indexOf(end,i+1);assert(i>=0&&j>i);return app.slice(i,j);}
+function el(){const handlers={},classes=new Set(),styles=new Map();return {handlers,classes,styles,isConnected:true,classList:{contains:c=>classes.has(c),toggle:(c,on)=>{if(on)classes.add(c);else classes.delete(c);},add:(...cs)=>cs.forEach(c=>classes.add(c)),remove:(...cs)=>cs.forEach(c=>classes.delete(c))},style:{setProperty:(k,v)=>styles.set(k,v),removeProperty:k=>styles.delete(k)},addEventListener:(k,fn)=>handlers[k]=fn,setPointerCapture(){},animate(){},removeAttribute(){},setAttribute(){}};}
+function touchGestureContext(width=390){const full=el(),cover=el(),img=el(),sheet=el(),doc=el(),win=el();full.classes.add('on');win.innerWidth=width;doc.hidden=false;
+  const controls={closest(sel){return sel==='button,a,input'?{}:sel==='#fcover'?cover:sel.includes('#full .f-cover')?cover:null;}};
+  const surface={closest(sel){return sel==='#fcover'?cover:sel.includes('#full .f-cover')?cover:null;}};
+  const calls=[],tracks=[{id:'a'},{id:'b'},{id:'c'}];let track=tracks[1],t=10;
+  const ctx=vm.createContext({window:win,document:doc,$:id=>({full,fcov:img,fcover:cover,sheet}[id]),performance:{now:()=>t},matchMedia:()=>({matches:false}),dockDrag:null,fullCloseTimer:null,cur_track:()=>track,qi:1,next:()=>calls.push('next'),playAt:idx=>calls.push('play:'+idx),closeFull:()=>calls.push('close'),returnFullPlayer:()=>calls.push('return'),finishDockDrag(){}});
+  vm.runInContext(section('// A horizontal drag on the artwork skips tracks;','function cancelPlayerDrag()'),ctx);
+  function ev(kind,x,y,target=surface){const p={identifier:1,clientX:x,clientY:y};doc.handlers[kind]({type:kind,target,touches:kind==='touchend'||kind==='touchcancel'?[]:[p],changedTouches:[p],timeStamp:t+=30,cancelable:true,preventDefault(){},stopPropagation(){}});}
+  function drag(dx,dy,kind='touchend',target=surface){ev('touchstart',200,200,target);ev('touchmove',200+dx,200+dy,target);ev(kind,200+dx,200+dy,target);}
+  function mouse(kind,x,y,target=surface){(kind==='pointerdown'?cover:win).handlers[kind]({type:kind,button:0,pointerType:'mouse',pointerId:1,isPrimary:true,target,clientX:x,clientY:y,cancelable:true,preventDefault(){}});}
+  return {ctx,full,cover,img,sheet,calls,drag,ev,mouse,controls,surface,change:()=>track=tracks[2]};}
+
+test('mobile cover drag routes one next or actual previous; small/cancelled/vertical and controls do not skip',()=>{
+  const f=touchGestureContext();f.drag(-100,0);f.drag(100,0);f.drag(30,0);f.drag(-100,0,'touchcancel');f.drag(0,140);f.drag(-100,0,'touchend',f.controls);
+  assert.deepEqual(f.calls,['next','play:0','close']);assert(!f.img.styles.has('--swipe-x'));
+  f.ev('touchstart',200,200);f.ev('touchmove',100,200);f.change();f.ev('touchend',100,200);assert.deepEqual(f.calls,['next','play:0','close']);
+  f.drag(-100,0);assert.equal(f.calls.at(-1),'next');f.ctx.qi=0;f.drag(100,0);assert.equal(f.calls.at(-1),'next');
+});
+test('desktop touch and mouse drag preserve click action and reject overlay controls',()=>{
+  const f=touchGestureContext(1440);f.drag(100,0);f.drag(0,140);f.mouse('pointerdown',200,200);f.mouse('pointermove',90,200);f.mouse('pointerup',90,200);
+  assert.deepEqual(f.calls,['play:0','next']);let suppressed=false;f.cover.handlers.click({detail:1,preventDefault(){suppressed=true;},stopImmediatePropagation(){}});assert(suppressed);
+  f.mouse('pointerdown',200,200,f.controls);f.mouse('pointermove',300,200,f.controls);f.mouse('pointerup',300,200,f.controls);assert.equal(f.calls.length,2);
+  suppressed=false;f.cover.handlers.click({detail:1,preventDefault(){suppressed=true;},stopImmediatePropagation(){}});assert(!suppressed);
+});
+test('avatar is a native button bound to the current artist, including async portrait races',async()=>{
+  assert.match(html,/<button[^>]*id="favatarLink"[^>]*onclick="faClick\(event\)"/);
+  const img=el(),link=el(),placeholder=el();let current={id:'1',artistId:'51'},settle;let requests=0;
+  const ctx=vm.createContext({$:id=>({favatar:img,favatarLink:link,favatarPlaceholder:placeholder}[id]),cur_track:()=>current,currentArtistId:t=>t.artistId,jget:()=>{requests++;return new Promise(ok=>settle=ok);}});
+  vm.runInContext(section('const artistAvatarCache=','function isLocalCover('),ctx);
+  const old=ctx.updateFullArtistAvatar(current);assert(!link.hidden);current={id:'2',artistId:'52',artistCover:'/fixture-two'};await ctx.updateFullArtistAvatar(current);assert.equal(img.src,'/fixture-two');assert.equal(link.hidden,false);assert.equal(link.disabled,false);
+  settle({info:{artist:{id:'51',cover:'/old'}}});await old;assert.equal(img.src,'/fixture-two');assert.equal(requests,1);
+  current={id:'3',artistId:'',artistCover:'/unlinked'};await ctx.updateFullArtistAvatar(current);assert(link.disabled);assert.equal(link.hidden,true);
+});
+test('About menu shows a real metadata sheet, including loading, empty, retry and stale responses',async()=>{
+  const s=el(),veil=el(),profile=el(),photo=el(),name=el(),stat=el(),body=el(),view=el();const artist={id:'51',name:'Artist',cover:'/portrait'};
+  profile.querySelector=k=>({img:photo,h3:name,p:stat}[k]);s.querySelector=k=>({'.artist-about-details':body,'.artist-about-profile':profile,'.artist-about-open':view}[k]);
+  Object.defineProperty(s,'className',{set(v){s.classes=new Set(v.split(' '));if(v.includes('on'))s.classList.add('on');}});
+  body.append=child=>body.child=child;const wait=[];const calls=[];
+  const ctx=vm.createContext({sheetArtist:artist,closeSheet(){s.classList.remove('on');},$:id=>({sheet:s,veil}[id]),svg:()=>'',artistAudience:()=> '1200 listeners',rememberArtist(){},openArtist:id=>calls.push(id),jget:()=>new Promise((resolve,reject)=>wait.push({resolve,reject})),document:{createElement:()=>el()}});
+  vm.runInContext(section('function act_artist_info(){','async function act_artist_dislike'),ctx);
+  ctx.act_artist_info();assert.match(body.textContent,/Загрузка/);assert.match(s.innerHTML,/Об исполнителе/);assert.equal(name.textContent,'Artist');
+  wait.shift().resolve({info:{artist,description:'Fixture bio <b>safe</b>'}});await new Promise(setImmediate);assert.equal(body.textContent,'Fixture bio <b>safe</b>');view.onclick();assert.deepEqual(calls,['51']);
+  ctx.act_artist_info();wait.shift().resolve({info:{artist}});await new Promise(setImmediate);assert.match(body.textContent,/пока недоступно/);
+  ctx.act_artist_info();wait.shift().reject(Error('offline'));await new Promise(setImmediate);assert.match(body.textContent,/Не удалось/);assert.equal(body.child.textContent,'Повторить');body.child.onclick();assert.match(body.textContent,/Загрузка/);
+  ctx.closeSheet();wait.shift().resolve({info:{artist,description:'stale'}});await new Promise(setImmediate);assert.notEqual(body.textContent,'stale');
+});
+
+
+test('artist credits retain unique IDs, equal names, unresolved credits and unsplit legacy text',()=>{
+  const ctx=vm.createContext({});vm.runInContext(section('function usableArtistId(','function directArtistAvatar('),ctx);
+  const result=ctx.fullArtistCredits({artistId:'undefined',artist:'wrong',artistList:[{id:12,name:'Same'},{id:'12',name:'Duplicate'},{id:'13',name:'Same'},{id:'null',name:'Unknown'},{id:'undefined',name:'Also unknown'}]});
+  assert.deepEqual(JSON.parse(JSON.stringify(result.map(a=>[a.id,a.name]))),[['12','Same'],['13','Same'],['','Unknown'],['','Also unknown']]);
+  const legacy=ctx.fullArtistCredits({artistId:'44',artist:'A, B'});assert.equal(legacy.length,1);assert.equal(legacy[0].name,'A, B');
+});
