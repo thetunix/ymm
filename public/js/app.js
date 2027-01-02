@@ -4130,6 +4130,49 @@ function openArtistCredits(t,anchor){
   s.querySelector('header button')?.focus({preventScroll:true});
 }
 function faClick(e){if(e){e.preventDefault();e.stopPropagation();}openArtistCredits(cur_track(),e?.currentTarget);}
+
+/* Desktop touch screens can miss Chromium's compatibility click after using
+ * the artwork with mixed touch/mouse input. Handle only intentional taps on
+ * the artist button, and consume the claimed touch's final compatibility
+ * click even when cancelled by movement or a track/layout change. */
+if(!mobileCoverGestures){
+  const artistButton=$('fa');let artistTap=null;
+  const invalidateArtistTap=()=>{if(artistTap)artistTap.valid=false;};
+  const clearArtistTap=()=>{artistTap=null;};
+  document.addEventListener('touchstart',e=>{if(e.touches.length!==1)invalidateArtistTap();},{passive:true,capture:true});
+  artistButton.addEventListener('touchstart',e=>{
+    if(artistTap){invalidateArtistTap();return;}
+    if(window.innerWidth<900||e.touches.length!==1||artistButton.disabled||!cur_track()||!$('full').classList.contains('on')||$('sheet').classList.contains('on'))return;
+    const p=e.touches[0];artistTap={id:p.identifier,x:p.clientX,y:p.clientY,track:cur_track(),valid:true};
+  },{passive:true});
+  artistButton.addEventListener('touchmove',e=>{
+    const s=artistTap;if(!s)return;
+    const p=e.touches[0];if(e.touches.length!==1||p.identifier!==s.id||Math.hypot(p.clientX-s.x,p.clientY-s.y)>8)invalidateArtistTap();
+  },{passive:true});
+  artistButton.addEventListener('touchcancel',e=>{
+    if(!artistTap)return;
+    if(Array.from(e.changedTouches).some(p=>p.identifier===artistTap.id))clearArtistTap();
+    else invalidateArtistTap();
+  },{passive:true});
+  artistButton.addEventListener('touchend',e=>{
+    const s=artistTap;if(!s)return;
+    const p=Array.from(e.changedTouches).find(t=>t.identifier===s.id);
+    // A second finger can lift first; retain the invalid primary tap until its
+    // own end, so the browser cannot accidentally click the newly shown artist.
+    if(!p){invalidateArtistTap();return;}
+    clearArtistTap();
+    const alreadyPrevented=e.defaultPrevented;
+    if(e.cancelable)e.preventDefault();
+    if(!s.valid||e.touches.length||alreadyPrevented||!e.cancelable||window.innerWidth<900||artistButton.disabled||s.track!==cur_track()||!$('full').classList.contains('on')||$('sheet').classList.contains('on'))return;
+    const r=artistButton.getBoundingClientRect();
+    if(Math.hypot(p.clientX-s.x,p.clientY-s.y)>8||p.clientX<r.left||p.clientX>r.right||p.clientY<r.top||p.clientY>r.bottom||document.elementFromPoint(p.clientX,p.clientY)?.closest('#fa')!==artistButton)return;
+    faClick(e);
+  },{passive:false});
+  artistButton.addEventListener('contextmenu',invalidateArtistTap);
+  window.addEventListener('pagehide',clearArtistTap);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearArtistTap();});
+}
+
 function remeasurePlayerNames(){document.querySelectorAll('.player-name').forEach(measurePlayerName);}
 window.addEventListener('resize',remeasurePlayerNames);
 matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change',remeasurePlayerNames);

@@ -93,12 +93,41 @@ async function profileTest(browser,width,touch,mobile,desktopShell=false,userAge
     await page.waitForFunction(()=>document.querySelector('#ft').classList.contains('name-overflow')&&document.querySelector('#fa').classList.contains('name-overflow'));
     await page.waitForFunction(()=>getComputedStyle(document.querySelector('#fa .player-name-strip')).animationName==='mqroll');
     const activate=async selector=>touch?page.locator(selector).tap():page.locator(selector).click();
+    if(!mobile&&touch&&width>=900)await page.evaluate(()=>{window.artistOpenCalls=0;const original=openArtistCredits;openArtistCredits=(...args)=>{window.artistOpenCalls++;return original(...args);};});
     await activate('#fa');await page.locator('.artist-credits-list').waitFor();
+    if(!mobile&&touch&&width>=900){await page.waitForTimeout(400);assert.equal(await page.evaluate(()=>artistOpenCalls),1,'one touch, no duplicate compatibility click');}
     assert.equal(await page.locator('.artist-credit-row').count(),3);assert.equal(await page.locator('.artist-credit-row').last().isDisabled(),true);
     await page.waitForFunction(()=>document.querySelectorAll('.artist-credit-row')[1].querySelector('.artist-credit-name').classList.contains('name-overflow'));
     assert.equal(await page.locator('.artist-credit-row').nth(1).getAttribute('aria-label'),longName);
     await page.emulateMedia({reducedMotion:'reduce'});await page.waitForFunction(()=>getComputedStyle(document.querySelector('#fa .player-name-strip')).animationName==='none');
     await page.keyboard.press('Escape');await page.locator('.artist-credits-list').waitFor({state:'hidden'});assert(await page.locator('#full.on').isVisible());
+    // The hybrid desktop touch path must consume a claimed cancelled tap's
+    // browser compatibility click, not accidentally open the next track.
+    if(!mobile&&touch&&width>=900){
+      await page.locator('#fa').click();
+      await page.locator('.artist-credits-list').waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('.artist-credits-list').waitFor({state:'hidden'});
+      await page.locator('#fa').focus();
+      await page.keyboard.press('Enter');
+      await page.locator('.artist-credits-list').waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('.artist-credits-list').waitFor({state:'hidden'});
+      await page.locator('#fa').scrollIntoViewIfNeeded();
+      const bounds=await page.locator('#fa').boundingBox(),x=bounds.x+bounds.width*.3,y=bounds.y+bounds.height*.5;
+      const cdp=await page.context().newCDPSession(page);
+      const send=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints}),point=(x,y,id=1)=>({x,y,id});
+      const noChooser=async label=>{await page.waitForTimeout(400);assert.equal(await page.locator('.artist-credits-list').isVisible(),false,label);};
+      try{
+        await send('touchStart',[point(x,y)]);await send('touchMove',[point(x+20,y)]);await send('touchEnd',[]);await noChooser('drag cannot activate artist');
+        await send('touchStart',[point(x,y)]);await send('touchCancel',[]);await noChooser('cancel cannot activate artist');
+        await send('touchStart',[point(x,y)]);await send('touchStart',[point(x,y),point(5,5,2)]);await send('touchEnd',[]);await noChooser('multiple contacts cannot activate artist');
+        await send('touchStart',[point(x,y)]);
+        await page.evaluate(()=>{window.savedCreditTrack=queue[qi];queue[qi]={...queue[qi],id:'104'};updateNow();});
+        await send('touchEnd',[]);await noChooser('changed track cannot activate via compatibility click');
+        await page.evaluate(()=>{queue[qi]=savedCreditTrack;updateNow();delete window.savedCreditTrack;});
+      }finally{await cdp.detach();}
+    }
     await activate(hasAvatar?'#favatarLink':'#fa');await page.locator('.artist-credits-list').waitFor();await page.evaluate(()=>window.beforeArtistEpoch=audioPlayEpoch);
     await activate('.artist-credit-row:nth-child(2)');await page.waitForSelector('#full',{state:'hidden'});assert.match(page.url(),/#artist\/52$/);
     assert(await page.evaluate(()=>audioPlayEpoch===beforeArtistEpoch&&cur_track().id==='101'));
