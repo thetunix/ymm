@@ -4212,8 +4212,9 @@ function openBarMeta(e){if(!mobileBarMode())return;if(e){e.preventDefault();e.st
 function openBarTrack(e){if(e){e.preventDefault();e.stopPropagation();}openFull();}
 function setBarArtists(t){
   const artists=$('ba');
-  artists.replaceChildren();
+  artists.replaceChildren();artists.removeAttribute('title');
   const list=fullArtistCredits(t);
+  if(!mobileBarMode()&&list.length===1&&!list[0].id)artists.title=list[0].name;
   if(list.length>1){const link=document.createElement('button');link.type='button';link.className='bar-artist-link';link.textContent=list.map(a=>a.name).join(', ');link.title=link.textContent;link.onclick=event=>{event.stopPropagation();openArtistCredits(t,link);};artists.append(link);return;}
   list.filter(artist=>artist&&artist.name).forEach(function(artist,index){
     if(index)artists.append(', ');
@@ -6850,13 +6851,60 @@ function resetLyVariant(){
 /* личные тексты тянем с сервера сразу после загрузки */
 try{loadCustomLyricsMap();}catch(_){}
 
-/* ===== bar title (no marquee, truncate > 32 chars) + album explicit fallback ===== */
+/* ===== bar title (desktop ellipsis without moving transport) ===== */
+var desktopMiniFitFrame=0,desktopMiniFitObserver=null;
+function fitDesktopMiniText(){
+  desktopMiniFitFrame=0;
+  const bar=$('bar'),info=bar?.querySelector('.binfo'),meta=info?.querySelector('.bmeta');
+  if(!meta)return;
+  if(mobileBarMode()){
+    info.classList.remove('mini-meta-fitted');info.style.removeProperty('--mini-meta-width');return;
+  }
+  // Keep the original three flex regions and every control at its existing
+  // position. The metadata may use only the genuinely empty space before
+  // the first visible transport control (or the classic progress row).
+  const bounds=bar.getBoundingClientRect(),m=meta.getBoundingClientRect();
+  const scale=bar.offsetWidth?bounds.width/bar.offsetWidth:1;
+  if(!bounds.width||!scale||!Number.isFinite(m.left))return;
+  let edge=bounds.right;
+  bar.querySelectorAll('.btns button,.bright button,.bctr .prog').forEach(el=>{
+    const r=el.getBoundingClientRect();if(!r.width||!r.height)return;
+    // The classic progress row may be below both metadata lines. Its extra
+    // coarse-pointer seek hit area, when present, must still be respected.
+    let top=r.top,bottom=r.bottom;
+    if(el.classList.contains('prog')&&matchMedia('(pointer:coarse)').matches){
+      const seek=el.querySelector('.seek')?.getBoundingClientRect();
+      if(seek?.width){const y=(seek.top+seek.bottom)/2;top=Math.min(top,y-22*scale);bottom=Math.max(bottom,y+22*scale);}
+    }
+    if(bottom+2*scale>m.top&&top-2*scale<m.bottom)edge=Math.min(edge,r.left);
+  });
+  const width=Math.max(0,Math.floor((edge-m.left)/scale-8))+'px';
+  if(info.style.getPropertyValue('--mini-meta-width')!==width)info.style.setProperty('--mini-meta-width',width);
+  info.classList.add('mini-meta-fitted');
+}
+function scheduleDesktopMiniFit(){if(!desktopMiniFitFrame)desktopMiniFitFrame=requestAnimationFrame(fitDesktopMiniText);}
+function bindDesktopMiniFit(){
+  const bar=$('bar');if(!bar)return;
+  if(typeof ResizeObserver==='function'){
+    desktopMiniFitObserver=new ResizeObserver(scheduleDesktopMiniFit);
+    [bar,...bar.querySelectorAll('.binfo,.bctr,.btns,.bright,.prog')].forEach(el=>desktopMiniFitObserver.observe(el));
+  }
+  window.addEventListener('resize',scheduleDesktopMiniFit);
+  scheduleDesktopMiniFit();
+}
 function setBarTitle(text){
   const e=$('bt');
   if(!e)return;
   e.removeAttribute('data-mq');
   if(e.dataset)delete e.dataset.mqOn;
   var raw=String(text==null?'':text);
+  scheduleDesktopMiniFit();
+  if(!mobileBarMode()){
+    // The full text remains accessible and can use all available pixels.
+    // CSS, not a 32-character guess, chooses when to draw an ellipsis.
+    e.textContent=raw;e.title=raw;e.closest('button')?.setAttribute('aria-label',raw||'Трек');return;
+  }
+  e.closest('button')?.removeAttribute('aria-label');
   if(raw.length>32){
     e.textContent=raw.slice(0,32).trimEnd()+'...';
     e.title=raw;
@@ -6865,6 +6913,8 @@ function setBarTitle(text){
     e.removeAttribute('title');
   }
 }
+matchMedia('(min-width:900px)').addEventListener?.('change',()=>{const t=cur_track();if(t){setBarTitle(t.title);setBarArtists(t);}scheduleDesktopMiniFit();});
+bindDesktopMiniFit();
 var explicitAlbumIds=new Set();
 function noteExplicitTracks(list){try{(list||[]).forEach(function(t){if(t&&t.explicit&&t.albumId){explicitAlbumIds.add(String(t.albumId));if(explicitAlbumIds.size>4096)explicitAlbumIds.delete(explicitAlbumIds.values().next().value);}});}catch(_){}}
 function albumExplicitFix(a){try{if(a&&!a.explicit&&a.id&&explicitAlbumIds.has(String(a.id)))return Object.assign({},a,{explicit:true});}catch(_){}return a;}

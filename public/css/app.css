@@ -5053,3 +5053,19 @@ html.ymm-mobile-cover-gestures #full #fcov.cover-swipe-enter-right{animation:cov
 
 .player-name.name-overflow{text-align:start!important}
 .player-name:not(.name-overflow)>.player-name-strip>span:first-child{display:inline-block}
+
+/* Use the existing empty margin before desktop transport controls. The flex
+   allocation of the cover, center and right controls is intentionally
+   unchanged; only the text descendants may extend into measured space. */
+@media(min-width:900px){
+  #bar .binfo.mini-meta-fitted{overflow:visible}
+  /* The later flex region otherwise intercepts clicks in its empty area.
+     Keep the actual transport and progress controls fully interactive. */
+  #bar .binfo.mini-meta-fitted+.bctr{pointer-events:none}
+  #bar .binfo.mini-meta-fitted+.bctr :is(.btns button,.prog){pointer-events:auto}
+  #bar .binfo.mini-meta-fitted .bmeta{flex:0 0 var(--mini-meta-width);width:var(--mini-meta-width);max-width:var(--mini-meta-width)}
+  #bar .bmeta>.bt{max-width:100%;min-width:0;gap:4px}
+  #bar .bmeta>.bt #bt{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #bar .bmeta>.bt #bexplicit{flex:0 0 auto}
+  #bar .bmeta .bar-artist-link{display:block;width:max-content;max-width:100%;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
