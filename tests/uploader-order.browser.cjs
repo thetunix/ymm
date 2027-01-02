@@ -1,9 +1,11 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {chromium}=require(process.env.YMM_PLAYWRIGHT||'playwright');
+const engine=process.env.YMM_TEST_ENGINE||'chromium';
+const runner=require(process.env.YMM_PLAYWRIGHT||'playwright')[engine];
 const root=path.join(__dirname,'../public'),initial=['u1','42','u2'],moved=['42','u2','u1'];
 async function check(browser,width){
-  const ctx=await browser.newContext({viewport:{width,height:768},reducedMotion:'reduce'}),p=await ctx.newPage();
+  const phone=width<900;
+  const ctx=await browser.newContext({viewport:{width,height:phone?844:900},...(phone?{hasTouch:true,isMobile:true,userAgent:engine==='webkit'?'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1':'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36'}:{}),reducedMotion:'reduce'}),p=await ctx.newPage();
   let order=initial,forkOffline=false,uid='12',uploads=[],outsideWrites=[];
   await ctx.route('**/*',async r=>{
     const u=new URL(r.request().url()),s=u.pathname;
@@ -27,7 +29,7 @@ async function check(browser,width){
         '/api/album':{album:{id:'77',title:'Официальный'},items:[{id:'77',title:'Официальный трек'}]}}[s]||{items:[],ids:[],blocks:[]};
       return r.fulfill({json:{ok:true,...data}});
     }
-    const file=path.join(root,s==='/'?'app.html':s);
+    const file=path.join(process.env.YMM_ORDER_BASELINE_ROOT||root,s==='/'?'app.html':s);
     return r.fulfill(fs.existsSync(file)&&fs.statSync(file).isFile()?{path:file}:{status:404});
   });
   async function verify(ids){
@@ -51,8 +53,22 @@ async function check(browser,width){
     await show(initial);await expire();order=moved;await show(moved);
     await expire();forkOffline=true;await show(moved);
     assert.equal(await p.locator('.album-title').innerText(),'Порядок');
-    const modal=p.locator('#albumOrderDialog'),edit=()=>p.getByRole('button',{name:'Порядок треков',exact:true}).click();
-    await edit();await modal.locator('option[value="u9"]').waitFor({state:'attached'});
+    const modal=p.locator('#albumOrderDialog'),menu=p.locator('.album-menu-button'),item=p.getByRole('button',{name:'Порядок треков',exact:true});
+    const tap=target=>phone?target.tap():target.click();
+    const capture=process.env.YMM_ORDER_CAPTURES;
+    if(capture){fs.mkdirSync(capture,{recursive:true});await p.evaluate(()=>document.fonts.ready);await p.screenshot({path:path.join(capture,engine+'-'+width+'-album.png')});}
+    if(process.env.YMM_ORDER_BASELINE_ONLY)return;
+    const edit=async()=>{
+      assert.equal(await p.locator('.album-order-tools,.album-order-launch').count(),0,'no duplicate below album');
+      await tap(menu);await p.locator('#sheet.on').waitFor();
+      assert.equal(await item.count(),1,'one editable action in menu');
+      assert.ok(await item.locator('svg path').count()>0,'uses real YMM queue icon');
+      if(capture&&!fs.existsSync(path.join(capture,engine+'-'+width+'-menu.png'))){await p.waitForTimeout(300);await p.screenshot({path:path.join(capture,engine+'-'+width+'-menu.png')});}
+      if(process.env.YMM_ORDER_VISUAL_ONLY) return;
+      if(phone)await tap(item);else{await item.focus();await p.keyboard.press('Enter');}
+      await modal.waitFor();await p.locator('#sheet.on').waitFor({state:'hidden'});
+    };
+    await edit();if(process.env.YMM_ORDER_VISUAL_ONLY)return;await modal.locator('option[value="u9"]').waitFor({state:'attached'});
     await modal.locator('.ao-candidate').selectOption('u9');await modal.locator('.ao-place').fill('2');
     await modal.locator('.ao-insert').click();
     const row=(id)=>modal.locator('li[data-id="'+id+'"]');
@@ -70,7 +86,12 @@ async function check(browser,width){
     await modal.locator('.ao-candidate').selectOption('99');await modal.locator('.ao-place').fill('1');
     await modal.locator('.ao-insert').click();await modal.locator('.ao-save').click();await modal.waitFor({state:'detached'});await show(['99',...edited]);
     await p.evaluate(()=>openAlbum('77'));await p.locator('.album-title').waitFor();
-    assert.equal(await p.locator('.album-order-launch').count(),0,'unmodified official albums have no editor');
+    assert.equal(await p.locator('.album-title').innerText(),'Официальный');
+    assert.equal(await p.locator('.album-order-launch').count(),0,'unmodified official albums have no duplicate');
+    await tap(menu);await p.locator('#sheet.on').waitFor();
+    assert.equal(await item.count(),0,'unmodified official albums have no editor in menu');
+    assert.equal(await p.locator('#sheet .sit').filter({hasText:'Поделиться'}).count(),1,'other actions remain');
+    await p.keyboard.press('Escape');
     await show(['99',...edited]);
     {
       await p.locator('.album-menu-button').click();
@@ -96,4 +117,4 @@ async function check(browser,width){
 
   }finally{await ctx.close();}
 }
-(async()=>{const b=await chromium.launch({executablePath:process.env.YMM_CHROMIUM});try{for(const w of [1440,390])await check(b,w);}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{const b=await runner.launch({executablePath:engine==='webkit'?process.env.YMM_WEBKIT:process.env.YMM_CHROMIUM});try{for(const w of [1440,390])await check(b,w);}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

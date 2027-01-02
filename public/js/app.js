@@ -1032,7 +1032,7 @@ function openAlbumSheet(id,anchor){
     (liked?sit('heartf','Убрать отметку «Нравится»','act_album_like'):sit('heart','Нравится','act_album_like'))+
     sit('pin',pinned?'Открепить альбом':'Закрепить альбом','act_album_pin')+
     sit('album','Перейти к альбому','act_album_open')+
-    (editableAlbum(a,current?window._alb:[])?sit('list','Порядок треков','act_album_order'):'')+
+    (editableAlbum(a,current?window._alb:[])?'<button type="button" class="sit album-order-menu-item" onclick="act_album_order()"><span class="ic" data-i="queue" aria-hidden="true"></span>Порядок треков</button>':'')+
     (canEditTrackLibrary()&&(!isLibraryAlbum(id)||a.sharedAlbum&&!a.inheritedAlbum)?sit('upload','Загрузить трек','act_album_upload'):'')+
     sit('share','Поделиться','act_album_share');
   if(popover)s.classList.add('track-popover');
@@ -3404,7 +3404,6 @@ async function renderAlbum(id,trackId,autoplay=true,refresh=null){
       action('album-mix','shuffle','Перемешать','playQueue(shuffleArray((window._alb||[]).slice()),0)')+
 
       action('album-play','play','Слушать','playQueue(window._alb||[],0)')+'</div></div></section>'+
-      (editableAlbum(a,items)?'<div class="album-order-tools"><button type="button" class="album-order-launch" onclick="editCurrentAlbumOrder(&quot;'+albId+'&quot;)">Порядок треков</button></div>':'')+
       '<div class="album-tracklist" id="lst"></div><section class="album-related" id="albumRelated" hidden><h2>Другие альбомы</h2><div class="album-related-row"></div></section></div>';
     const wanted=String(trackId||''),index=wanted?items.findIndex(t=>t&&String(t.id)===wanted):-1;
     if(refresh){
