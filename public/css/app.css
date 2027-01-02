@@ -4934,73 +4934,53 @@ dialog.album-preview{position:fixed;inset:0;width:100%;height:100%;max-width:non
   #settingsPage .settings-look-preview,#settingsPage .settings-audio-preview{margin:10px 12px}
 }
 
-/* Mobile Liquid Glass switches. Reuse the actual mobile-platform marker so
-   narrow/touch Windows windows keep their original controls. These settings
-   already use full-row labels or menu actions; do not add another gesture or
-   renderer. A frosted pill and a transient clear-lens press are CSS-only. */
+/* Mobile switches: the actual MIT Liquid Glass UI optical renderer paints
+   the canvas. These are only layout, native hit targets and its plain CSS
+   fallback (flat track, white pill, no imitation glass rim). */
 html.ymm-mobile-cover-gestures :is(.setting-toggle,.eq-switch>i,#sheet .sit-toggle>.sheet-switch){
-  --switch-x:0px;--switch-travel:22px;--switch-knob-width:28px;--switch-knob-height:24px;
-  --switch-press:1;--switch-press-y:1;
-  --switch-thumb:linear-gradient(155deg,#fff 5%,#f8f8fa 46%,#d7d7de 100%);
-  position:relative;display:block;box-sizing:border-box;width:56px;height:30px;
-  padding:0;margin:0;border:1px solid #82828a;border-radius:999px;
-  background:linear-gradient(180deg,#ffffff19,#0000000e),#56565f;
-  box-shadow:inset 0 1px 2px #00000028;
-  transition:background-color .18s ease-out;
+  --switch-x:0px;--switch-fill:0%;--switch-travel:22px;--switch-knob-width:38px;--switch-knob-height:24px;--switch-direction:1;
+  position:relative;display:block;box-sizing:border-box;width:64px;height:28px;overflow:visible;
+  padding:0;margin:0;border:0;border-radius:999px;
+  background:#34353b;background-color:color-mix(in srgb,#34353b,var(--acc) var(--switch-drag-fill,var(--switch-fill)));
+  box-shadow:none;transition:background-color .15s ease-out;
 }
-html.ymm-mobile-cover-gestures .setting-toggle{
-  -webkit-appearance:none;appearance:none;justify-self:end;touch-action:manipulation;
-}
-html.ymm-mobile-cover-gestures .eq-switch{width:56px;height:48px}
-/* Keep the denser action sheet within its existing row height. */
-html.ymm-mobile-cover-gestures #sheet .sit-toggle>.sheet-switch{
-  width:50px;height:26px;flex:0 0 50px;--switch-travel:18px;--switch-knob-width:26px;--switch-knob-height:20px;
-}
-html.ymm-mobile-cover-gestures :is(.setting-toggle:checked,.eq-switch>input:checked+i,#sheet .sit-toggle>.sheet-switch.on){
-  --switch-x:var(--switch-travel);
-  border-color:#82828a;background:linear-gradient(180deg,#ffffff24,#0000000c),var(--acc);
-}
+html.ymm-mobile-cover-gestures .setting-toggle{-webkit-appearance:none;appearance:none;justify-self:end}
+html.ymm-mobile-cover-gestures :is(.setting-toggle,.eq-switch>input,#sheet .sit-toggle>.sheet-switch){touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+html.ymm-mobile-cover-gestures .eq-switch{width:64px;height:48px}
+/* Original Switch sizes: md 28px and sm 22px in the denser action sheet. */
+html.ymm-mobile-cover-gestures #sheet .sit-toggle>.sheet-switch{width:50px;height:22px;flex:0 0 50px;--switch-travel:17px;--switch-knob-width:30px;--switch-knob-height:18px}
+html.ymm-mobile-cover-gestures :is(.setting-toggle:checked,.eq-switch>input:checked+i,#sheet .sit-toggle>.sheet-switch.on){--switch-x:var(--switch-travel);--switch-fill:100%;background-color:var(--acc);background-color:color-mix(in srgb,#34353b,var(--acc) var(--switch-drag-fill,var(--switch-fill)))}
+html.ymm-mobile-cover-gestures :is(.setting-toggle,.eq-switch>i,#sheet .sit-toggle>.sheet-switch):dir(rtl){--switch-direction:-1}
 html.ymm-mobile-cover-gestures .setting-toggle::after,
 html.ymm-mobile-cover-gestures .eq-switch>i::before,
 html.ymm-mobile-cover-gestures #sheet .sit-toggle>.sheet-switch>i{
-  content:"";position:absolute;display:block;box-sizing:border-box;
-  left:2px;top:2px;margin:0;width:var(--switch-knob-width);height:var(--switch-knob-height);border-radius:999px;
-  background:var(--switch-thumb);border:1px solid #ffffffd9;
-  box-shadow:0 1px 3px #00000052,inset 0 -1px 1px #00000018,inset 0 1px 1px #ffffffd9;
-  transform:translateX(var(--switch-x)) scale(var(--switch-press),var(--switch-press-y));
-  transition:transform .19s cubic-bezier(.22,.74,.28,1);pointer-events:none;
+  content:"";position:absolute;display:block;box-sizing:border-box;left:auto;right:auto;inset-inline-start:2px;top:2px;margin:0;
+  width:var(--switch-knob-width);height:var(--switch-knob-height);border-radius:999px;background:#fff;border:1px solid #0000001a;box-shadow:none;
+  transform:translateX(calc(var(--switch-direction) * var(--switch-drag-x,var(--switch-x))));transition:transform .15s cubic-bezier(.22,.74,.28,1);pointer-events:none;
 }
-/* The old checked selectors set a dark thumb and a different translation. */
 html.ymm-mobile-cover-gestures .setting-toggle:checked::after,
 html.ymm-mobile-cover-gestures .eq-switch>input:checked+i::before,
-html.ymm-mobile-cover-gestures #sheet .sit-toggle>.sheet-switch.on>i{
-  background:var(--switch-thumb);
-  transform:translateX(var(--switch-x)) scale(var(--switch-press),var(--switch-press-y));
-}
-/* A press slightly swells the lens and shows the tint through it. The native
-   label/input still owns the click and cancels it when scrolling starts. */
-html.ymm-mobile-cover-gestures :is(.setting-toggle:active:not(:disabled),
-  .setting-row:active>.setting-toggle:not(:disabled),
-  .eq-enable:active .eq-switch>input:not(:disabled)+i,
-  .eq-switch>input:active:not(:disabled)+i,
-  #sheet .sit-toggle:active:not(:disabled):not([aria-disabled=true])>.sheet-switch){
-  --switch-press:1.13;--switch-press-y:1.07;
-  --switch-thumb:linear-gradient(155deg,#ffffffed 0%,#ffffff66 54%,#ffffffb3 100%);
-}
-html.ymm-mobile-cover-gestures :is(.setting-toggle:disabled,.eq-switch>input:disabled+i,#sheet .sit-toggle:is(:disabled,[aria-disabled=true])>.sheet-switch){
-  opacity:.46;cursor:default;
-}
+html.ymm-mobile-cover-gestures #sheet .sit-toggle>.sheet-switch.on>i{background:#fff;transform:translateX(calc(var(--switch-direction) * var(--switch-drag-x,var(--switch-x))))}
+html.ymm-mobile-cover-gestures :is(.setting-toggle,.eq-switch>i,#sheet .sit-toggle>.sheet-switch).switch-dragging{transition:none}
+html.ymm-mobile-cover-gestures .setting-toggle.switch-dragging::after,
+html.ymm-mobile-cover-gestures .eq-switch>i.switch-dragging::before,
+html.ymm-mobile-cover-gestures #sheet .sit-toggle>.sheet-switch.switch-dragging>i{transition:none}
+html.ymm-mobile-cover-gestures :is(.setting-toggle:disabled,.eq-switch>input:disabled+i,#sheet .sit-toggle:is(:disabled,[aria-disabled=true])>.sheet-switch){opacity:.46;cursor:default}
 html.ymm-mobile-cover-gestures .eq-switch>input:disabled{cursor:default}
-html.ymm-mobile-cover-gestures #settingsPage .setting-row:has(>.setting-toggle){min-height:48px}
+html.ymm-mobile-cover-gestures #settingsPage .setting-row:has(>.setting-toggle),
+html.ymm-mobile-cover-gestures #settingsPage .setting-row:has(>.ymm-upstream-switch-host){grid-template-columns:minmax(0,1fr) auto!important;min-height:48px;cursor:pointer}
+html.ymm-mobile-cover-gestures #settingsPage .setting-row:has(.setting-toggle:disabled){cursor:default}
+html.ymm-mobile-cover-gestures .ymm-upstream-switch-host{display:block;position:relative;width:64px;height:28px;overflow:visible;justify-self:end;flex:none}
+html.ymm-mobile-cover-gestures .ymm-upstream-switch-canvas{position:absolute;display:block;pointer-events:none;max-width:none;max-height:none;z-index:2;margin:0;padding:0;border:0;transform:none}
+html.ymm-mobile-cover-gestures :is(.setting-toggle,.eq-switch>i,#sheet .sit-toggle>.sheet-switch).ymm-upstream-ready{background:transparent!important;box-shadow:none!important;border-color:transparent!important;opacity:1}
+html.ymm-mobile-cover-gestures .setting-toggle.ymm-upstream-ready::after,
+html.ymm-mobile-cover-gestures .eq-switch>i.ymm-upstream-ready::before,
+html.ymm-mobile-cover-gestures #sheet .sit-toggle>.sheet-switch.ymm-upstream-ready>i{visibility:hidden}
 html.ymm-mobile-cover-gestures #settingsPage .setting-toggle:focus-visible,
 html.ymm-mobile-cover-gestures .eq-switch>input:focus-visible+i,
-html.ymm-mobile-cover-gestures #sheet .sit-toggle:focus-visible>.sheet-switch{
-  outline:2px solid #77777e;outline-offset:3px;
-}
+html.ymm-mobile-cover-gestures #sheet .sit-toggle:focus-visible>.sheet-switch{outline:2px solid #77777e;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){
-  html.ymm-mobile-cover-gestures :is(.setting-toggle,.eq-switch>i,#sheet .sit-toggle>.sheet-switch){
-    --switch-press:1!important;--switch-press-y:1!important;transition:none;
-  }
+  html.ymm-mobile-cover-gestures :is(.setting-toggle,.eq-switch>i,#sheet .sit-toggle>.sheet-switch){transition:none}
   html.ymm-mobile-cover-gestures .setting-toggle::after,
   html.ymm-mobile-cover-gestures .eq-switch>i::before,
   html.ymm-mobile-cover-gestures #sheet .sit-toggle>.sheet-switch>i{transition:none}

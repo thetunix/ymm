@@ -423,7 +423,16 @@ function stopMobileGlassWatch(){
 function startMobileGlassWatch(){
   stopMobileGlassWatch();
   var app=$('app');
-  if(app&&window.MutationObserver){mobileGlassObserver=new MutationObserver(invalidateMobileGlass);mobileGlassObserver.observe(app,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','src']});}
+  if(app&&window.MutationObserver){
+    // A mobile glass switch writes only its own transient tint/position while
+    // being dragged. Do not recapture the WebGL dock's whole body every sample.
+    // Its final class removal, real settings changes and every unrelated DOM
+    // mutation still invalidate the dock exactly as before.
+    mobileGlassObserver=new MutationObserver(records=>{
+      if(records.some(r=>r.type!=='attributes'||!['class','style'].includes(r.attributeName)||!r.target.classList?.contains('switch-dragging')))invalidateMobileGlass();
+    });
+    mobileGlassObserver.observe(app,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','src']});
+  }
   document.addEventListener('scroll',invalidateMobileGlass,true);
 }
 function restoreLiquidGlassBar(){
